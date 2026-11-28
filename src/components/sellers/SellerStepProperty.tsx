@@ -712,7 +712,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               ) : (
                 <>
                   На руки 100%: {formatRubles(paidAmount)} • Остаток долга:{' '}
-                  {formatRubles(Math.max(0, contractPrice - paidAmount))}
+                  {contractPrice - paidAmount === 0 ? '0 ₽ (оплачено 100%)' : formatRubles(Math.max(0, contractPrice - paidAmount))}
                 </>
               )
             ) : (

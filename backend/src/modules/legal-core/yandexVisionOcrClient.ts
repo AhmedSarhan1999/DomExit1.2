@@ -8,6 +8,7 @@
 import { execSync } from 'node:child_process';
 import { logger } from '../../lib/logger.js';
 import { getConfig } from '../../lib/config.js';
+import { getRuntimeIamToken } from '../../lib/runtimeIam.js';
 
 export interface OcrPageResult {
   pageNumber: number;
@@ -29,42 +30,50 @@ let cachedCliToken: { token: string; expiresAt: number } | null = null;
 export async function resolveVisionIamToken(overrideToken?: string): Promise<string> {
   if (overrideToken && overrideToken.trim()) return overrideToken.trim();
 
+  // 1. Check runtime IAM token from Serverless function context
+  const runtimeToken = getRuntimeIamToken();
+  if (runtimeToken) return runtimeToken;
+
   const cfg = getConfig();
   if (process.env.YC_AI_IAM_TOKEN) return process.env.YC_AI_IAM_TOKEN.trim();
   if (process.env.YC_IAM_TOKEN) return process.env.YC_IAM_TOKEN.trim();
   if (cfg.YC_AI_IAM_TOKEN) return cfg.YC_AI_IAM_TOKEN.trim();
 
-  // 1. Try compute metadata (when running inside Yandex Cloud Functions / Compute)
-  try {
-    const metaRes = await fetch('http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token', {
-      headers: { 'Metadata-Flavor': 'Google' },
-      signal: AbortSignal.timeout(1500),
-    });
-    if (metaRes.ok) {
-      const data = await metaRes.json() as any;
-      if (data?.access_token) return data.access_token;
-    }
-  } catch {
-    // Ignore metadata failure outside compute
-  }
+  const isServerless = Boolean(process.env.YC_FUNCTION_ID || process.env._HANDLER || process.env.LAMBDA_TASK_ROOT);
 
-  // 2. Try yc CLI token (cached 10 min)
-  if (cachedCliToken && Date.now() < cachedCliToken.expiresAt) {
-    return cachedCliToken.token;
-  }
-
-  try {
-    const token = execSync('yc iam create-token', {
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 8000,
-    }).trim();
-    if (token) {
-      cachedCliToken = { token, expiresAt: Date.now() + 10 * 60 * 1000 };
-      return token;
+  if (!isServerless) {
+    // 2. Try compute metadata (when running inside Compute VM)
+    try {
+      const metaRes = await fetch('http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token', {
+        headers: { 'Metadata-Flavor': 'Google' },
+        signal: AbortSignal.timeout(1500),
+      });
+      if (metaRes.ok) {
+        const data = await metaRes.json() as any;
+        if (data?.access_token) return data.access_token;
+      }
+    } catch {
+      // Ignore metadata failure outside compute
     }
-  } catch {
-    // CLI not available
+
+    // 3. Try yc CLI token (cached 10 min)
+    if (cachedCliToken && Date.now() < cachedCliToken.expiresAt) {
+      return cachedCliToken.token;
+    }
+
+    try {
+      const token = execSync('yc iam create-token', {
+        encoding: 'utf-8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 8000,
+      }).trim();
+      if (token) {
+        cachedCliToken = { token, expiresAt: Date.now() + 10 * 60 * 1000 };
+        return token;
+      }
+    } catch {
+      // CLI not available
+    }
   }
 
   throw new Error(

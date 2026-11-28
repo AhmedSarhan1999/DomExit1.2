@@ -303,7 +303,7 @@ export const MAX_SELLER_PAID_RUB = 50_000_000;
 /**
  * Strictly validates seller financial parameters:
  * - paidAmount between 2,000,000 ₽ and 50,000,000 ₽
- * - For DDU: paidAmount strictly less than contractPrice
+ * - For DDU: paidAmount cannot exceed contractPrice (paidAmount === contractPrice is 100% paid contract, remaining debt 0 ₽)
  * - For Secondary: paidAmount can equal contractPrice (no developer debt), cannot exceed contractPrice
  */
 export function validateSellerFinancials(
@@ -338,9 +338,9 @@ export function validateSellerFinancials(
     contractErrorEn = isSecondary
       ? 'Market value of the property must exceed 2,000,000 ₽.'
       : 'Total DDU contract price must exceed 2,000,000 ₽.';
-  } else if (!isSecondary && paidAmount >= contractPrice) {
-    contractErrorRu = 'Сумма, выплаченная застройщику, должна быть строго меньше полной стоимости договора ДДУ.';
-    contractErrorEn = 'Amount paid to developer must be strictly less than total DDU contract price.';
+  } else if (!isSecondary && paidAmount > contractPrice) {
+    contractErrorRu = 'Сумма, выплаченная застройщику, не может превышать полную стоимость договора ДДУ.';
+    contractErrorEn = 'Amount paid to developer cannot exceed total DDU contract price.';
   } else if (isSecondary && paidAmount > contractPrice) {
     contractErrorRu = 'Желаемая цена выхода не может превышать рыночную стоимость аналогов.';
     contractErrorEn = 'Desired exit price cannot exceed the market value of analogues.';

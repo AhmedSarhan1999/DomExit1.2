@@ -55,12 +55,21 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
   const [rejectReason, setRejectReason] = useState<string>('');
   const [rejectError, setRejectError] = useState<string | null>(null);
 
+  // Approval Modal State (Replaces window.confirm)
+  const [approvingItem, setApprovingItem] = useState<TierVerificationRequest | null>(null);
+
   // AI Verification State (Yandex Vision OCR + YandexGPT Lite)
   const [aiVerifications, setAiVerifications] = useState<Record<string, any>>({});
+  const [aiVerifyError, setAiVerifyError] = useState<Record<string, string>>({});
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
 
   const handleVerifyWithAi = async (req: TierVerificationRequest) => {
     setVerifyingId(req.id);
+    setAiVerifyError((prev) => {
+      const next = { ...prev };
+      delete next[req.id];
+      return next;
+    });
     try {
       const res = await apiClient.aiLab.verifyBuyerProof({
         targetType: 'tier_request',
@@ -82,11 +91,12 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
         throw new Error((res as any)?.error || (res as any)?.message || 'Не удалось выполнить проверку документа');
       }
     } catch (err: any) {
-      if (err?.status === 403 || err?.message?.includes('AI_FEATURE_DISABLED') || err?.error === 'AI_FEATURE_DISABLED') {
-        showError('Модуль ИИ-проверки платежеспособности отключен в настройках платформы.');
-      } else {
-        showError(err?.message || 'Ошибка запуска ИИ-проверки документа');
-      }
+      const errMsg =
+        err?.status === 403 || err?.message?.includes('AI_FEATURE_DISABLED') || err?.error === 'AI_FEATURE_DISABLED'
+          ? 'Модуль ИИ-проверки платежеспособности отключен в настройках платформы.'
+          : err?.message || 'Ошибка запуска ИИ-проверки документа';
+      setAiVerifyError((prev) => ({ ...prev, [req.id]: errMsg }));
+      showError(errMsg);
     } finally {
       setVerifyingId(null);
     }
@@ -149,16 +159,14 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
     }
   };
 
-  const handleApprove = async (req: TierVerificationRequest) => {
-    const budgetStr = (req.declaredBudgetRub || 0).toLocaleString('ru-RU');
+  const handleApprove = (req: TierVerificationRequest) => {
+    setApprovingItem(req);
+  };
+
+  const handleConfirmApprove = async () => {
+    if (!approvingItem) return;
+    const req = approvingItem;
     const investorName = req.userName || req.userEmail || 'инвестора';
-    if (
-      !window.confirm(
-        `Подтвердить статус Gold для ${investorName}?\n\nБюджет: ${budgetStr} ₽\nПользователю будет открыт эксклюзивный доступ к стадии P1.`
-      )
-    ) {
-      return;
-    }
 
     setActionLoadingId(req.id);
     try {
@@ -177,6 +185,7 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
       }
 
       showToast(`Статус Gold успешно подтвержден для ${investorName}!`);
+      setApprovingItem(null);
       await loadData();
     } catch (err: any) {
       showError(err.message || 'Не удалось подтвердить статус Gold');
@@ -505,6 +514,17 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
                       )}
                     </tr>
 
+                    {aiVerifyError[req.id] && (
+                      <tr key={`ai-err-${req.id}`} className="bg-rose-50/50 border-b border-rose-100">
+                        <td colSpan={activeSubTab === 'archive' ? 7 : 6} className="py-2.5 px-4">
+                          <div className="flex items-center space-x-2 text-xs text-rose-800">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                            <span><strong>Ошибка ИИ-проверки:</strong> {aiVerifyError[req.id]}</span>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+
                     {aiVerifications[req.id] && (() => {
                       const v = aiVerifications[req.id];
                       const ext = v.extracted || v;
@@ -711,6 +731,64 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
                   <XCircle className="w-3.5 h-3.5" />
                 )}
                 <span>Подтвердить отказ</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Approval Confirmation Modal (Replaces window.confirm) */}
+      {approvingItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center space-x-2">
+                <Award className="w-5 h-5 text-amber-500" />
+                <h3 className="text-base font-black text-slate-900">
+                  Подтверждение статуса Gold
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setApprovingItem(null)}
+                className="text-slate-400 hover:text-slate-600 text-xs font-bold"
+              >
+                Отмена
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Инвестор: <strong>{approvingItem.userName || approvingItem.userEmail || 'инвестор'}</strong>
+              <br />
+              Заявленный бюджет: <strong className="text-emerald-700">{(approvingItem.declaredBudgetRub || 0).toLocaleString('ru-RU')} ₽</strong>
+              <br />
+              Тип подтверждения: <strong>{approvingItem.proofType === 'cash_100_statement' ? 'Выписка 100% средств' : 'Одобрение ипотеки'}</strong>
+            </p>
+
+            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-xl">
+              Пользователю будет открыт эксклюзивный приоритетный доступ к закрытым лотам стадии <strong>P1</strong>. Клиенту будет направлено автоматическое уведомление в Telegram.
+            </div>
+
+            <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setApprovingItem(null)}
+                className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                disabled={actionLoadingId === approvingItem.id}
+                onClick={handleConfirmApprove}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center space-x-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {actionLoadingId === approvingItem.id ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>Подтвердить Gold</span>
               </button>
             </div>
           </div>

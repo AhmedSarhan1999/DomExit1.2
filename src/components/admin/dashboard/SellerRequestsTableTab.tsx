@@ -28,7 +28,7 @@ import {
   RussianCityCode,
   SellerExitRequest,
 } from '../../../types';
-import { formatRubles } from '../../../utils/formatters';
+import { formatRubles, pluralizeRu } from '../../../utils/formatters';
 import { getRegionByCode } from '../../../data/russianGeography';
 import { LotsRepository } from '../../../dal/repositories/LotsRepository';
 import { SellerRequestsRepository } from '../../../dal/repositories/SellerRequestsRepository';
@@ -255,7 +255,9 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
       todayDeveloperPrice: sr.todayDeveloperPrice || sr.contractPriceRub || 0,
       marketPrice: sr.contractPriceRub || 0,
       status: sr.status || 'intake_moderation',
-      approvalStatus: 'pending_owner_approval',
+      approvalStatus: sr.approvalStatus || 'pending_owner_approval',
+      assignedEmployeeId: sr.assignedEmployeeId || (sr as any).assignedCuratorId || (sr as any).curatorId,
+      assignedCuratorId: (sr as any).assignedCuratorId || sr.assignedEmployeeId || (sr as any).curatorId,
       createdAt: sr.timestamp || new Date().toISOString(),
       updatedAt: sr.timestamp || new Date().toISOString(),
       isPublished: false,
@@ -325,7 +327,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               <span>Стол рассмотрения заявок продавцов и назначения куратора (Owner Only)</span>
               {pendingSellerCount > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black">
-                  {pendingSellerCount} ожидают решения
+                  {pendingSellerCount} {pluralizeRu(pendingSellerCount, ['ожидает', 'ожидают', 'ожидают'])} решения
                 </span>
               )}
             </h3>
@@ -353,7 +355,24 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
             <tbody className="divide-y divide-slate-100">
               {allDisplayLots.map((lot) => {
                 const region = getRegionByCode(lot.city);
-                const hasCurator = Boolean(lot.assignedEmployeeId || (lot as any).assignedCuratorId);
+                const srMatch = findSellerRequestForLot(lot.lotCode);
+                const rawCuratorId =
+                  lot.assignedEmployeeId ||
+                  (lot as any).assignedCuratorId ||
+                  (lot as any).curatorId ||
+                  srMatch?.assignedEmployeeId ||
+                  (srMatch as any)?.assignedCuratorId;
+
+                const matchedEmp = employees.find(
+                  (e) =>
+                    e.id === rawCuratorId ||
+                    (e as any).userId === rawCuratorId ||
+                    (e as any).assignedEmployeeId === rawCuratorId ||
+                    (rawCuratorId && ((e.email && rawCuratorId.includes(e.email)) || (e.name && rawCuratorId.includes(e.name))))
+                );
+
+                const effectiveCuratorId = selectedEmployees[lot.id] || (matchedEmp ? matchedEmp.id : rawCuratorId) || '';
+                const hasCurator = Boolean(effectiveCuratorId);
                 const isPendingOwner =
                   lot.approvalStatus === 'pending_owner_approval' ||
                   lot.approvalStatus === 'pending_curator_assignment' ||
@@ -421,7 +440,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     </td>
                     <td className="py-3 px-3">
                       <select
-                        value={selectedEmployees[lot.id] || lot.assignedEmployeeId || (lot as any).assignedCuratorId || ''}
+                        value={effectiveCuratorId}
                         onChange={(e) => onSelectEmployeeForLot(lot.id, e.target.value)}
                         className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[210px]"
                       >
@@ -1045,7 +1064,24 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                         </label>
                         <select
                           value={
-                            selectedEmployees[modalLot.id] || modalLot.assignedEmployeeId || (modalLot as any).assignedCuratorId || ''
+                            selectedEmployees[modalLot.id] ||
+                            (() => {
+                              const modalSrMatch = findSellerRequestForLot(modalLot.lotCode);
+                              const rawId =
+                                modalLot.assignedEmployeeId ||
+                                (modalLot as any).assignedCuratorId ||
+                                (modalLot as any).curatorId ||
+                                modalSrMatch?.assignedEmployeeId ||
+                                (modalSrMatch as any)?.assignedCuratorId;
+                              const matched = employees.find(
+                                (e) =>
+                                  e.id === rawId ||
+                                  (e as any).userId === rawId ||
+                                  (e as any).assignedEmployeeId === rawId ||
+                                  (rawId && ((e.email && rawId.includes(e.email)) || (e.name && rawId.includes(e.name))))
+                              );
+                              return matched ? matched.id : rawId || '';
+                            })()
                           }
                           onChange={(e) => onSelectEmployeeForLot(modalLot.id, e.target.value)}
                           className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs bg-white text-slate-900 font-semibold"

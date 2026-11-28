@@ -48,6 +48,7 @@ const STAFF_COLLECTIONS = new Set([
   'partner_banks',
   'bank_employees',
   'bank_special_approvals',
+  'developer_accreditation_requests',
 ]);
 
 const OWNER_ONLY_COLLECTIONS = new Set([
@@ -1151,6 +1152,17 @@ export async function handleData(
             );
           }
         }
+        if (!item && collection === 'platform_settings' && id === 'public_channels') {
+          return json(event, 200, {
+            item: {
+              id: 'public_channels',
+              telegram: '@domexit_official',
+              youtube: '',
+              vk: '',
+              updatedAt: new Date().toISOString(),
+            },
+          });
+        }
         if (!item) return json(event, 404, { error: 'Запись не найдена' });
 
         if (collection === 'lots') {
@@ -1669,6 +1681,21 @@ export async function handleData(
         customMessageRu: 'Превышен лимит создания заявок. Пожалуйста, подождите 15 минут.',
       });
       if (!rateCheck.allowed) return rateCheck.response!;
+    }
+
+    // Rate Limiting on user_consents submission (20 / hour per IP)
+    if (method === 'POST' && collection === 'user_consents') {
+      const quotaRes = await consumeQuota({
+        scope: 'user_consents_ip_hour',
+        actorKey: clientIp || 'unknown',
+        limit: 20,
+        windowSec: 3600,
+      });
+      if (!quotaRes.allowed) {
+        return json(event, 429, {
+          error: 'Превышен лимит сохранения согласий (не более 20 в час). Пожалуйста, повторите позже.',
+        });
+      }
     }
 
     const isOwner = authUser?.role === 'owner';

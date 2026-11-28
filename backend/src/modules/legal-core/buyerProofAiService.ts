@@ -172,62 +172,82 @@ export async function verifyBuyerProofDocument(params: {
   }
 
   // 2. Download File from S3
-  const s3Res = await s3.send(
-    new GetObjectCommand({
-      Bucket: privateBucket,
-      Key: params.objectKey,
-    })
-  );
+  let fileBuffer: Buffer;
+  let mimeType: string;
+  let isPdf: boolean;
+  try {
+    const s3Res = await s3.send(
+      new GetObjectCommand({
+        Bucket: privateBucket,
+        Key: params.objectKey,
+      })
+    );
 
-  const bytes = await s3Res.Body?.transformToByteArray();
-  if (!bytes || bytes.length === 0) {
-    throw new Error('Файл подтверждения ملاءة отсутствует в S3 хранилище.');
+    const bytes = await s3Res.Body?.transformToByteArray();
+    if (!bytes || bytes.length === 0) {
+      throw new Error('Файл подтверждения платежеспособности отсутствует или пуст в S3 хранилище.');
+    }
+
+    // 10 MB limit for financial proofs
+    const MAX_FILE_SIZE = 10 * 1024 * 1024;
+    if (bytes.length > MAX_FILE_SIZE) {
+      throw new Error('Размер файла превышает допустимый лимит 10 МБ.');
+    }
+
+    fileBuffer = Buffer.from(bytes);
+    const ext = params.objectKey.split('.').pop()?.toLowerCase() || '';
+    isPdf = ext === 'pdf';
+    mimeType = isPdf
+      ? 'application/pdf'
+      : ext === 'png'
+      ? 'image/png'
+      : ext === 'webp'
+      ? 'image/webp'
+      : 'image/jpeg';
+  } catch (s3Err: any) {
+    logger.error('[BuyerProofAi] Step [s3_read] failed', { meta: { key: params.objectKey, error: s3Err.message } });
+    throw new Error(`[s3_read] Ошибка чтения документа из хранилища: ${s3Err.message}`);
   }
-
-  // 10 MB limit for financial proofs
-  const MAX_FILE_SIZE = 10 * 1024 * 1024;
-  if (bytes.length > MAX_FILE_SIZE) {
-    throw new Error('Размер файла превышает допустимый лимит 10 МБ.');
-  }
-
-  const fileBuffer = Buffer.from(bytes);
-  const ext = params.objectKey.split('.').pop()?.toLowerCase() || '';
-  const isPdf = ext === 'pdf';
-  const mimeType = isPdf
-    ? 'application/pdf'
-    : ext === 'png'
-    ? 'image/png'
-    : ext === 'webp'
-    ? 'image/webp'
-    : 'image/jpeg';
 
   // 3. Extract Text via Yandex Vision OCR (max 3 pages for statements)
   logger.info('[BuyerProofAi] Running Yandex Vision OCR on proof doc', {
     meta: { sizeBytes: fileBuffer.length, isPdf },
   });
 
-  const ocrPages = await recognizeDocumentWithYandexVision(fileBuffer, mimeType, {
-    maxPages: 3,
-    iamToken: params.overrideIamToken,
-  });
+  let fullOcrText = '';
+  try {
+    const ocrPages = await recognizeDocumentWithYandexVision(fileBuffer, mimeType, {
+      maxPages: 3,
+      iamToken: params.overrideIamToken,
+    });
 
-  const fullOcrText = ocrPages.map((p) => p.fullText).join('\n');
+    fullOcrText = ocrPages.map((p) => p.fullText).join('\n');
 
-  if (!fullOcrText || fullOcrText.trim().length === 0) {
-    throw new Error('Текст в документе не распознан. Возможно, скан низкого качества или размыт.');
+    if (!fullOcrText || fullOcrText.trim().length === 0) {
+      throw new Error('Текст в документе не распознан. Возможно, скан низкого качества или размыт.');
+    }
+  } catch (ocrErr: any) {
+    logger.error('[BuyerProofAi] Step [vision_ocr] failed', { meta: { key: params.objectKey, error: ocrErr.message } });
+    throw new Error(`[vision_ocr] Ошибка оптического распознавания Vision OCR: ${ocrErr.message}`);
   }
 
   // 4. Invoke YandexGPT Lite (Tier: lite, temperature: 0.05, maxTokens: 900)
   logger.info('[BuyerProofAi] Invoking YandexGPT Lite for financial extraction');
 
-  const gptRes = await completeJson<any>({
-    tier: 'lite',
-    systemPrompt: SYSTEM_PROMPT,
-    userPrompt: `ТЕКСТ ФИНАНСОВОГО ДОКУМЕНТА:\n${fullOcrText.slice(0, 10000)}`,
-    temperature: 0.05,
-    maxTokens: 900,
-    overrideIamToken: params.overrideIamToken,
-  });
+  let gptRes: any;
+  try {
+    gptRes = await completeJson<any>({
+      tier: 'lite',
+      systemPrompt: SYSTEM_PROMPT,
+      userPrompt: `ТЕКСТ ФИНАНСОВОГО ДОКУМЕНТА:\n${fullOcrText.slice(0, 10000)}`,
+      temperature: 0.05,
+      maxTokens: 900,
+      overrideIamToken: params.overrideIamToken,
+    });
+  } catch (gptErr: any) {
+    logger.error('[BuyerProofAi] Step [yandex_gpt] failed', { meta: { error: gptErr.message } });
+    throw new Error(`[yandex_gpt] Ошибка структурирования YandexGPT: ${gptErr.message}`);
+  }
 
   const gptData = gptRes.data;
 

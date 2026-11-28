@@ -1024,8 +1024,19 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
 
       return json(event, 200, { ok: true, verification });
     } catch (err: any) {
-      logger.error('Failed buyer proof verification', { meta: { targetId, error: err.message } });
-      return json(event, 400, { error: err.message || 'Ошибка проверки документа покупателя' });
+      logger.error('Failed buyer proof verification', { meta: { targetId, error: err.message, stack: err.stack } });
+      const isUpstream =
+        err.message?.includes('Yandex') ||
+        err.message?.includes('fetch failed') ||
+        err.message?.includes('OCR') ||
+        err.message?.includes('vision_ocr') ||
+        err.message?.includes('yandex_gpt');
+      return json(event, isUpstream ? 502 : 400, {
+        error: isUpstream
+          ? `Сервис распознавания документов временно недоступен (${err.message})`
+          : err.message || 'Ошибка проверки документа покупателя',
+        detail: err.message,
+      });
     }
   }
 

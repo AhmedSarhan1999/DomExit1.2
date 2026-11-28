@@ -379,7 +379,9 @@ export const AdminPipelinePage: React.FC = () => {
 
                 <span className="text-[10px] text-slate-500 uppercase block">Средний резерв</span>
 
-                <span className="text-base font-black text-sky-700">{avgDays} дн.</span>
+                <span className="text-base font-black text-sky-700">
+                  {avgDays === '—' || avgDays === 'NaN' || isNaN(Number(avgDays)) ? '—' : `${avgDays} дн.`}
+                </span>
 
               </div>
 

@@ -21,9 +21,22 @@ import { handleTierVerification } from './routes/tierVerification.js';
 import { handleAiLab } from './routes/aiLab.js';
 import { handlePublicJournal } from './routes/publicJournal.js';
 import { handleLegalCoreV1 } from './routes/legalCoreV1.js';
+import { setRuntimeIamToken } from './lib/runtimeIam.js';
 
-export async function handler(event: YcHttpEvent): Promise<YcHttpResponse> {
+export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttpResponse> {
   const startTime = Date.now();
+
+  // Capture Serverless runtime IAM token from invocation context if available
+  const contextIamToken =
+    context?.token?.access_token ||
+    context?.token?.accessToken ||
+    (typeof context?.token === 'string' ? context.token : null) ||
+    event.headers?.['x-yc-iam-token'] ||
+    event.headers?.['X-Yc-Iam-Token'];
+  if (contextIamToken) {
+    setRuntimeIamToken(contextIamToken);
+  }
+
   const cfg = getConfig();
 
   // Normalize path
