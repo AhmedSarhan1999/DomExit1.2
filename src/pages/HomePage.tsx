@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatRubles } from '../utils/formatters';
 import { useAuth } from '../context/AuthContext';
 import { DealsRepository } from '../dal/repositories/DealsRepository';
+import { LotsRepository } from '../dal/repositories/LotsRepository';
+import { Lot } from '../types';
 import { useMarketSettings } from '../utils/useMarketSettings';
 import {
   ShieldCheck,
@@ -28,6 +30,25 @@ export const HomePage: React.FC = () => {
   const [paidAmount, setPaidAmount] = useState<number>(3500000);
   const [calcPhone, setCalcPhone] = useState<string>('');
   const [calcSubmitted, setCalcSubmitted] = useState<boolean>(false);
+  const [publishedLots, setPublishedLots] = useState<Lot[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    LotsRepository.getAll({ status: 'available' })
+      .then((lots) => {
+        if (!isMounted) return;
+        const available = (lots || []).filter(
+          (l) => l.status === 'available' || (l.isPublished && l.approvalStatus === 'approved')
+        );
+        setPublishedLots(available.slice(0, 3));
+      })
+      .catch((err) => {
+        console.warn('Failed to load published lots for homepage:', err);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Financial calculations bound to dynamic market settings (Mission 2)
   const devPenalty = Math.round(paidAmount * (marketSettings.developerPenaltyPercent / 100));
@@ -414,10 +435,18 @@ export const HomePage: React.FC = () => {
           
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div>
-              <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-rose-100 text-rose-700 text-xs font-bold mb-2">
-                <Flame className="w-3.5 h-3.5" />
-                <span>{language === 'ru' ? 'Срочный выход из рассрочек' : 'Urgent Installment Exits'}</span>
-              </span>
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-rose-100 text-rose-700 text-xs font-bold">
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>{language === 'ru' ? 'Срочный выход из рассрочек' : 'Urgent Installment Exits'}</span>
+                </span>
+                {publishedLots.length === 0 && (
+                  <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold">
+                    <span>ℹ️</span>
+                    <span>{language === 'ru' ? 'Пример типовой сделки (кейс)' : 'Illustrative Deal Case'}</span>
+                  </span>
+                )}
+              </div>
               <h2 className="text-2xl font-black text-slate-950 tracking-tight">
                 {language === 'ru' ? 'Горячие объекты по старым ценам ДДУ' : 'Hot Units at Historical DDU Prices'}
               </h2>
@@ -427,116 +456,191 @@ export const HomePage: React.FC = () => {
               to="/opportunities"
               className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center space-x-1"
             >
-              <span>{language === 'ru' ? 'Все 9,227 лотов в каталоге' : 'All 9,227 units in catalog'}</span>
+              <span>{language === 'ru' ? 'Все лоты в каталоге' : 'All units in catalog'}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
 
-          {/* 3 Hot Cards */}
+          {/* Hot Cards: Real published lots or illustrative deal cases if catalog is empty */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            
-            {/* Hot 1: Primorsky Kvartal */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4">
-              <div className="flex justify-between items-start">
-                <div>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase">СПб • Приморский р-н</span>
-                  <h3 className="font-bold text-base text-slate-900 mt-0.5">ЖК «Приморский Квартал»</h3>
+            {publishedLots.length > 0 ? (
+              publishedLots.map((lot) => (
+                <div
+                  key={lot.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4"
+                >
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <span className="text-[11px] font-bold text-slate-400 uppercase">
+                        {lot.city || 'РФ'} • {lot.district || lot.streetAddress || 'Центральный р-н'}
+                      </span>
+                      <h3 className="font-bold text-base text-slate-900 mt-0.5">{lot.complexName}</h3>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                      {lot.discountPercent ? `-${lot.discountPercent}%` : '-15%'}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Кэш владельцу:' : 'Cash to Seller:'}</span>
+                      <span className="font-bold text-slate-900">
+                        {formatRubles(lot.cashPaidBySeller || lot.sellerReturnRub || 0)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ 2023 г.:' : 'Original DDU Price:'}</span>
+                      <span className="font-semibold text-slate-700">
+                        {formatRubles(lot.dduContractPrice || 0)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена застройщика сейчас:' : 'Current Developer Price:'}</span>
+                      <span className="font-semibold text-rose-600 line-through">
+                        {formatRubles(lot.todayDeveloperPrice || 0)}
+                      </span>
+                    </div>
+                  </div>
+                  <Link
+                    to={`/opportunities/${lot.lotCode}`}
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                  >
+                    <span>{language === 'ru' ? 'Запросить аудит лота' : 'Request Lot Audit'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                  -24%
-                </span>
-              </div>
-              <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Кэш владельцу:</span>
-                  <span className="font-bold text-slate-900">1 950 000 ₽</span>
+              ))
+            ) : (
+              <>
+                {/* Demo Case 1: Primorsky Kvartal */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="mb-1">
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                          {language === 'ru' ? 'Пример типовой сделки (кейс)' : 'Illustrative Deal Case'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-bold text-slate-400 uppercase">
+                        {language === 'ru' ? 'СПб • Приморский р-н' : 'SPb • Primorsky District'}
+                      </span>
+                      <h3 className="font-bold text-base text-slate-900 mt-0.5">
+                        {language === 'ru' ? 'ЖК «Приморский Квартал»' : 'RC "Primorsky Kvartal"'}
+                      </h3>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                      -24%
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Кэш владельцу:' : 'Cash to Seller:'}</span>
+                      <span className="font-bold text-slate-900">1 950 000 ₽</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ 2023 г.:' : 'Original DDU Price:'}</span>
+                      <span className="font-semibold text-slate-700">8 400 000 ₽</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена застройщика сейчас:' : 'Current Developer Price:'}</span>
+                      <span className="font-semibold text-rose-600 line-through">11 100 000 ₽</span>
+                    </div>
+                  </div>
+                  <Link
+                    to="/opportunities"
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                  >
+                    <span>{language === 'ru' ? 'Смотреть объекты в каталоге' : 'View Catalog Properties'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Цена в ДДУ 2023 г.:</span>
-                  <span className="font-semibold text-slate-700">8 400 000 ₽</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Цена застройщика сейчас:</span>
-                  <span className="font-semibold text-rose-600 line-through">11 100 000 ₽</span>
-                </div>
-              </div>
-              <Link
-                to="/opportunities/U-10492"
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
-              >
-                <span>{language === 'ru' ? 'Запросить аудит лота' : 'Request Lot Audit'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
 
-            {/* Hot 2: Krylya Premium */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4">
-              <div className="flex justify-between items-start">
-                <div>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase">Москва • Раменки</span>
-                  <h3 className="font-bold text-base text-slate-900 mt-0.5">ЖК «Крылья Премиум»</h3>
+                {/* Demo Case 2: Krylya Premium */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="mb-1">
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                          {language === 'ru' ? 'Пример типовой сделки (кейс)' : 'Illustrative Deal Case'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-bold text-slate-400 uppercase">
+                        {language === 'ru' ? 'Москва • Раменки' : 'Moscow • Ramenki'}
+                      </span>
+                      <h3 className="font-bold text-base text-slate-900 mt-0.5">
+                        {language === 'ru' ? 'ЖК «Крылья Премиум»' : 'RC "Krylya Premium"'}
+                      </h3>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                      -25.4%
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Кэш владельцу:' : 'Cash to Seller:'}</span>
+                      <span className="font-bold text-slate-900">4 200 000 ₽</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ 2023 г.:' : 'Original DDU Price:'}</span>
+                      <span className="font-semibold text-slate-700">18 500 000 ₽</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена застройщика сейчас:' : 'Current Developer Price:'}</span>
+                      <span className="font-semibold text-rose-600 line-through">24 800 000 ₽</span>
+                    </div>
+                  </div>
+                  <Link
+                    to="/opportunities"
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                  >
+                    <span>{language === 'ru' ? 'Смотреть объекты в каталоге' : 'View Catalog Properties'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                  -25.4%
-                </span>
-              </div>
-              <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Кэш владельцу:</span>
-                  <span className="font-bold text-slate-900">4 200 000 ₽</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Цена в ДДУ 2023 г.:</span>
-                  <span className="font-semibold text-slate-700">18 500 000 ₽</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Цена застройщика сейчас:</span>
-                  <span className="font-semibold text-rose-600 line-through">24 800 000 ₽</span>
-                </div>
-              </div>
-              <Link
-                to="/opportunities/U-10601"
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
-              >
-                <span>{language === 'ru' ? 'Запросить аудит лота' : 'Request Lot Audit'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
 
-            {/* Hot 3: Morskaya Naberezhnaya */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4">
-              <div className="flex justify-between items-start">
-                <div>
-                  <span className="text-[11px] font-bold text-slate-400 uppercase">СПб • Васильевский о-в</span>
-                  <h3 className="font-bold text-base text-slate-900 mt-0.5">ЖК «Морская Набережная»</h3>
+                {/* Demo Case 3: Morskaya Naberezhnaya */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <div className="mb-1">
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                          {language === 'ru' ? 'Пример типовой сделки (кейс)' : 'Illustrative Deal Case'}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-bold text-slate-400 uppercase">
+                        {language === 'ru' ? 'СПб • Васильевский о-в' : 'SPb • Vasilievsky Island'}
+                      </span>
+                      <h3 className="font-bold text-base text-slate-900 mt-0.5">
+                        {language === 'ru' ? 'ЖК «Морская Набережная»' : 'RC "Morskaya Naberezhnaya"'}
+                      </h3>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+                      -24.0%
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Кэш владельцу:' : 'Cash to Seller:'}</span>
+                      <span className="font-bold text-slate-900">1 750 000 ₽</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ 2023 г.:' : 'Original DDU Price:'}</span>
+                      <span className="font-semibold text-slate-700">7 900 000 ₽</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена застройщика сейчас:' : 'Current Developer Price:'}</span>
+                      <span className="font-semibold text-rose-600 line-through">10 400 000 ₽</span>
+                    </div>
+                  </div>
+                  <Link
+                    to="/opportunities"
+                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                  >
+                    <span>{language === 'ru' ? 'Смотреть объекты в каталоге' : 'View Catalog Properties'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                  -24.0%
-                </span>
-              </div>
-              <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Кэш владельцу:</span>
-                  <span className="font-bold text-slate-900">1 750 000 ₽</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Цена в ДДУ 2023 г.:</span>
-                  <span className="font-semibold text-slate-700">7 900 000 ₽</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Цена застройщика сейчас:</span>
-                  <span className="font-semibold text-rose-600 line-through">10 400 000 ₽</span>
-                </div>
-              </div>
-              <Link
-                to="/opportunities/U-10580"
-                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
-              >
-                <span>{language === 'ru' ? 'Запросить аудит лота' : 'Request Lot Audit'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
+              </>
+            )}
           </div>
 
         </div>
@@ -558,7 +662,9 @@ export const HomePage: React.FC = () => {
                 {t.calc2Min.title}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                {t.calc2Min.subtitle}. Введите сумму, которую вы уже перечислили девелоперу по договору ДДУ или рассрочки, и мгновенно узнайте сумму сохранения капитала.
+                {language === 'ru'
+                  ? `${t.calc2Min.subtitle}. Введите сумму, которую вы уже перечислили девелоперу по договору ДДУ или рассрочки, и мгновенно узнайте сумму сохранения капитала.`
+                  : `${t.calc2Min.subtitle}. Enter the amount you have already paid to the developer under DDU or installment, and instantly see the preserved capital.`}
               </p>
               <div className="space-y-3 pt-2 text-xs text-slate-600">
                 <div className="flex items-center space-x-2">
@@ -631,7 +737,7 @@ export const HomePage: React.FC = () => {
                       to="/portal"
                       className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-2"
                     >
-                      <span>Открыть мой кабинет дольщика</span>
+                      <span>{language === 'ru' ? 'Открыть мой кабинет дольщика' : 'Open My Client Portal'}</span>
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                     <button

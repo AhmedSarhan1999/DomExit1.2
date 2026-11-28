@@ -20,7 +20,13 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
   progress,
   onSelectLotCode,
 }) => {
-  const isStampIssued = Boolean(lot.isVerified);
+  const isStampIssued = Boolean(
+    lot.isVerified ||
+    lot.approvalStatus === 'approved_for_packaging' ||
+    lot.approvalStatus === 'approved' ||
+    lot.status === 'available' ||
+    (lot as any).status === 'published'
+  );
   const hasAnyCritical = progress.hasCriticalRadar || progress.hasCriticalAxis;
   const isZeroState =
     !isStampIssued &&
@@ -50,7 +56,7 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
 
           {isStampIssued ? (
             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black">
-              ✓ Штамп «Документы проверены» выдан
+              ✓ Аудит завершён ✓
             </span>
           ) : hasAnyCritical ? (
             <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-black">

@@ -18,11 +18,21 @@ export const ConsentGateModal: React.FC = () => {
   const [acceptedCheck, setAcceptedCheck] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const contentRef = React.useRef<HTMLDivElement>(null);
 
-  // Immediate synchronous guard: if user or device has already agreed to version 2026.1, suppress modal completely
-  const localAgreedVersion = typeof window !== 'undefined' ? localStorage.getItem('last_agreed_version') : null;
+  const scrollToConsent = () => {
+    if (contentRef.current) {
+      contentRef.current.scrollTo({ top: contentRef.current.scrollHeight, behavior: 'smooth' });
+    }
+  };
+
+  // Immediate synchronous guard scoped per user (152-FZ compliance: no leakage across user accounts)
+  const userKey = user?.id || user?.clientCode || 'guest';
+  const userAgreedKey = `last_agreed_version_${userKey}`;
+  const localAgreedVersion = typeof window !== 'undefined' ? localStorage.getItem(userAgreedKey) : null;
   const isAlreadyAgreed =
-    localAgreedVersion === CURRENT_POLICY_VERSION || user?.agreedPolicyVersion === CURRENT_POLICY_VERSION;
+    (localAgreedVersion === CURRENT_POLICY_VERSION && Boolean(user?.id)) ||
+    user?.agreedPolicyVersion === CURRENT_POLICY_VERSION;
 
   useEffect(() => {
     if (isAlreadyAgreed || !user) {
@@ -111,7 +121,7 @@ export const ConsentGateModal: React.FC = () => {
           if (user.id) {
             user.agreedPolicyVersion = CURRENT_POLICY_VERSION;
           }
-          localStorage.setItem('last_agreed_version', CURRENT_POLICY_VERSION);
+          localStorage.setItem(userAgreedKey, CURRENT_POLICY_VERSION);
           clientCache.invalidatePrefix('/api/data/user_consents');
           clientCache.invalidatePrefix('/api/data/users');
         })(),
@@ -151,7 +161,7 @@ export const ConsentGateModal: React.FC = () => {
         </div>
 
         {/* Updated Policies List */}
-        <div className="p-6 sm:p-8 space-y-4 max-h-[50vh] overflow-y-auto">
+        <div ref={contentRef} className="p-6 sm:p-8 space-y-4 max-h-[50vh] overflow-y-auto">
           <div className="space-y-3">
             {unconsentedPolicies.map((pol) => (
               <div
@@ -197,13 +207,24 @@ export const ConsentGateModal: React.FC = () => {
 
         {/* Footer Actions */}
         <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <Link
-            to="/legal/archive"
-            target="_blank"
-            className="text-xs font-bold text-slate-600 hover:text-emerald-700 underline transition-colors"
-          >
-            Архив и журнал версий
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/legal/archive"
+              target="_blank"
+              className="text-xs font-bold text-slate-600 hover:text-emerald-700 underline transition-colors"
+            >
+              Архив и журнал версий
+            </Link>
+            {!acceptedCheck && (
+              <button
+                type="button"
+                onClick={scrollToConsent}
+                className="text-[11px] font-bold text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition-colors cursor-pointer"
+              >
+                Прокрутите вниз и отметьте согласие ↓
+              </button>
+            )}
+          </div>
 
           <button
             type="button"

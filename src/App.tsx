@@ -29,6 +29,7 @@ const AdminClosingPage = React.lazy(() => import('./pages/AdminClosingPage').the
 const AdminBrokersPage = React.lazy(() => import('./pages/AdminBrokersPage').then((m) => ({ default: m.AdminBrokersPage })));
 const AdminArchiveLogsPage = React.lazy(() => import('./pages/AdminArchiveLogsPage').then((m) => ({ default: m.AdminArchiveLogsPage })));
 const AdminCuratorProfilePage = React.lazy(() => import('./pages/AdminCuratorProfilePage').then((m) => ({ default: m.AdminCuratorProfilePage })));
+const AdminNotFoundPage = React.lazy(() => import('./pages/AdminNotFoundPage').then((m) => ({ default: m.AdminNotFoundPage })));
 
 // Federal Law 152-FZ & 38-FZ Legal Engine & Unified /legal/* Routes
 const LegalIndexPage = React.lazy(() => import('./pages/legal/LegalIndexPage').then((m) => ({ default: m.LegalIndexPage })));
@@ -164,6 +165,9 @@ export const App: React.FC = () => {
 
                 {/* Curator Professional Profile */}
                 <Route path="/admin/profile" element={<AdminCuratorProfilePage />} />
+
+                {/* 404 for unknown /admin/* routes */}
+                <Route path="/admin/*" element={<AdminNotFoundPage />} />
               </Route>
 
               {/* Catch-all Fallback */}

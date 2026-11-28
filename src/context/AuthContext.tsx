@@ -55,6 +55,61 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Purge client storage helper compliant with 152-FZ privacy requirements
+export function purgeUserClientStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const keysToRemove: string[] = [
+      'domexit_user_consent_proofs_v1',
+      'last_agreed_version',
+      'domexit_dismiss_pwd_banner',
+      'domexit_return_url',
+      'domexit_cached_company_profile',
+      'domexit_cached_public_channels',
+      'domexit_partner_ref',
+      'domexit_auth_user',
+      'domexit_user_id',
+      'domexit_user',
+      'domexit_token',
+      'domexit_buyer_draft',
+      'domexit_seller_draft',
+    ];
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k) {
+        if (
+          k.startsWith('last_agreed_version') ||
+          k.startsWith('domexit_user') ||
+          k.startsWith('domexit_draft') ||
+          k.startsWith('domexit_seller') ||
+          k.startsWith('domexit_buyer') ||
+          k.startsWith('domexit_viewed_lots') ||
+          k.includes('consent_proof') ||
+          k.includes('user_consent')
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+    }
+
+    Array.from(new Set(keysToRemove)).forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch {}
+    });
+
+    try {
+      sessionStorage.clear();
+    } catch {}
+
+    clientCache.clear();
+    swrCache.clear();
+  } catch (err) {
+    console.warn('[AuthContext] purgeUserClientStorage warning:', err);
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -72,7 +127,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await apiClient.get<{ user?: UserProfile }>('/api/auth/me');
         if (isMounted) {
           if (res?.user) {
-            setUser(res.user);
+            setUser((prev) => {
+              if (prev && prev.id !== res.user?.id) {
+                purgeUserClientStorage();
+              }
+              return res.user || null;
+            });
           } else {
             setUser(null);
           }
@@ -134,6 +194,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         throw new Error('Не удалось получить профиль пользователя');
       }
 
+      if (user && user.id !== res.user.id) {
+        purgeUserClientStorage();
+      }
+
       setUser(res.user);
       swrCache.clear();
       clientCache.clear();
@@ -181,6 +245,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (!res?.user) {
         throw new Error('Ошибка создания профиля пользователя');
+      }
+
+      if (user && user.id !== res.user.id) {
+        purgeUserClientStorage();
       }
 
       setUser(res.user);
@@ -241,8 +309,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // Non-fatal if session already expired
     } finally {
       setUser(null);
-      swrCache.clear();
-      clientCache.clear();
+      purgeUserClientStorage();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('domexit:dal_updated'));
       }

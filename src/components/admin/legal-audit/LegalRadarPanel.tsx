@@ -831,14 +831,14 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                     : 'Не проверено'}
                 </span>
 
-                <div className="flex items-center space-x-1">
+                <div className="flex items-center space-x-1.5">
                   <button
                     type="button"
                     onClick={() => toggleCheckStatus(reg.id, 'clean')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
                       checkState?.status === 'clean'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-200'
+                        ? 'bg-emerald-600 text-white border-2 border-emerald-700 shadow-sm ring-2 ring-emerald-300/50 scale-105'
+                        : 'bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 hover:border-emerald-400 font-bold'
                     }`}
                   >
                     ✓ Чисто
@@ -846,10 +846,10 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleCheckStatus(reg.id, 'attention')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
                       checkState?.status === 'attention'
-                        ? 'bg-amber-500 text-white border-amber-500'
-                        : 'bg-white hover:bg-amber-50 text-amber-800 border-amber-200'
+                        ? 'bg-amber-500 text-white border-2 border-amber-600 shadow-sm ring-2 ring-amber-300/50 scale-105'
+                        : 'bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 hover:border-amber-400 font-bold'
                     }`}
                   >
                     ! Внимание
@@ -857,10 +857,10 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleCheckStatus(reg.id, 'critical')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
                       checkState?.status === 'critical'
-                        ? 'bg-rose-600 text-white border-rose-600'
-                        : 'bg-white hover:bg-rose-50 text-rose-800 border-rose-200'
+                        ? 'bg-rose-600 text-white border-2 border-rose-700 shadow-sm ring-2 ring-rose-300/50 scale-105'
+                        : 'bg-white hover:bg-rose-50 text-rose-800 border border-rose-300 hover:border-rose-400 font-bold'
                     }`}
                     title="Обнаружены критичные риски (блокирует выдачу штампа)"
                   >

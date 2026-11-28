@@ -2,13 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Cookie, ShieldCheck, Sliders, X } from 'lucide-react';
 import { CookieConsentPreferences } from '../../types';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 const STORAGE_KEY = 'domexit_cookie_consent';
 
 export const CookieConsentBanner: React.FC = () => {
+  const { language } = useLanguage();
   const [isVisible, setIsVisible] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [isLegalWallOpen, setIsLegalWallOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [preferences, setPreferences] = useState<CookieConsentPreferences>({
     essential: true,
     analytics: false,
@@ -20,9 +23,16 @@ export const CookieConsentBanner: React.FC = () => {
     const handleLegalWallToggle = (e: any) => {
       setIsLegalWallOpen(Boolean(e.detail?.open));
     };
+    const handleAuthModalToggle = (e: any) => {
+      setIsAuthModalOpen(Boolean(e.detail?.open));
+    };
+
     window.addEventListener('domexit:legal_wall_toggle', handleLegalWallToggle);
+    window.addEventListener('domexit:auth_modal_toggle', handleAuthModalToggle);
+
     return () => {
       window.removeEventListener('domexit:legal_wall_toggle', handleLegalWallToggle);
+      window.removeEventListener('domexit:auth_modal_toggle', handleAuthModalToggle);
     };
   }, []);
 
@@ -101,7 +111,7 @@ export const CookieConsentBanner: React.FC = () => {
     });
   };
 
-  if (isLegalWallOpen || (!isVisible && !showSettingsModal)) return null;
+  if (isLegalWallOpen || isAuthModalOpen || (!isVisible && !showSettingsModal)) return null;
 
   return (
     <>
@@ -120,7 +130,7 @@ export const CookieConsentBanner: React.FC = () => {
                 <div className="font-black text-slate-900 text-sm flex items-center space-x-2">
                   <span>Файлы Cookie и конфиденциальность</span>
                   <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                    Safe Browsing
+                    {language === 'ru' ? 'Безопасный просмотр' : 'Safe Browsing'}
                   </span>
                 </div>
                 <p>

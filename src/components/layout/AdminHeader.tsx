@@ -105,15 +105,6 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ title, subtitle }) => 
               </span>
             </button>
 
-            {/* Regulatory Russian Federation Compliance Badge */}
-            <div
-              className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 select-none"
-              title="Операционный контур РФ: строгое соответствие 214-ФЗ и 152-ФЗ"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-              <span>RU (Контур РФ)</span>
-            </div>
-
             {/* Notification Bell -> Archive Logs */}
             <Link
               to="/admin/archive-logs"

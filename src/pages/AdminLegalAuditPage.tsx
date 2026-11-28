@@ -500,13 +500,29 @@ export const AdminLegalAuditPage: React.FC = () => {
     await loadLotData();
   };
 
+  const isAuditCompleted = Boolean(
+    lot?.isVerified ||
+    lot?.approvalStatus === 'approved_for_packaging' ||
+    lot?.approvalStatus === 'approved' ||
+    lot?.status === 'available' ||
+    (lot as any)?.status === 'published'
+  );
+
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 pb-20">
       <AdminSidebar />
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <AdminHeader
-          title={`Юридический аудит и комплаенс — Лот #${currentLotCode}`}
-          subtitle="Поэтапный правовой аудит 214-ФЗ / 127-ФЗ: Документы и Реестры → 5 Разделов → Решение и Передача в упаковку"
+          title={
+            isAuditCompleted
+              ? `Юридический аудит завершён ✓ — Лот #${currentLotCode}`
+              : `Юридический аудит и комплаенс — Лот #${currentLotCode}`
+          }
+          subtitle={
+            isAuditCompleted
+              ? 'Правовой аудит успешно пройден: штамп верификации выдан, объект готов к упаковке'
+              : 'Поэтапный правовой аудит 214-ФЗ / 127-ФЗ: Документы и Реестры → 5 Разделов → Решение и Передача в упаковку'
+          }
         />
 
         <div className="p-4 sm:p-6 space-y-6 max-w-[1500px] w-full">

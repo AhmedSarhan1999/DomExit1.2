@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   X, 
@@ -55,6 +55,18 @@ export const AuthModal: React.FC = () => {
   const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
   const [forgotSuccess, setForgotSuccess] = useState<string | null>(null);
   const [forgotLoading, setForgotLoading] = useState(false);
+
+  // Notify system (e.g. CookieConsentBanner) when AuthModal toggles to prevent banner overlap
+  useEffect(() => {
+    if (isAuthModalOpen && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('domexit:auth_modal_toggle', { detail: { open: true } }));
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('domexit:auth_modal_toggle', { detail: { open: false } }));
+      }
+    };
+  }, [isAuthModalOpen]);
 
   if (!isAuthModalOpen) return null;
 
@@ -128,14 +140,22 @@ export const AuthModal: React.FC = () => {
     e.preventDefault();
     setLocalError(null);
 
-    if (!email || !password) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const cleanEmail = email.trim();
+
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      setLocalError(language === 'ru' ? 'Введите корректный email' : 'Enter a valid email');
+      return;
+    }
+
+    if (!password) {
       setLocalError(language === 'ru' ? 'Заполните email и пароль' : 'Please provide email and password');
       return;
     }
 
     try {
       if (mode === 'signin') {
-        const loggedUser = await loginWithEmail(email, password);
+        const loggedUser = await loginWithEmail(cleanEmail, password);
         if (loggedUser) {
           const isStaffOrOwner =
             loggedUser.role === 'owner' ||
@@ -170,14 +190,14 @@ export const AuthModal: React.FC = () => {
           return;
         }
 
-        const registered = await registerWithEmail(email, password, name, phone, 'buyer');
+        const registered = await registerWithEmail(cleanEmail, password, name, phone, 'buyer');
         if (registered) {
           try {
             await LegalRepository.logUserConsent({
               user_id: registered.id || registered.clientCode,
               user_name: name || registered.name,
               phone: phone || registered.phone,
-              email: email,
+              email: cleanEmail,
               action_type: 'registration',
               consented_documents: [
                 { document_slug: 'terms', is_accepted: consents.termsAgreed },
@@ -196,6 +216,11 @@ export const AuthModal: React.FC = () => {
       }
     } catch (err: any) {
       console.warn('Email auth notice:', err);
+      const errorMsg =
+        err?.response?.data?.error ||
+        err?.message ||
+        (language === 'ru' ? 'Неверный email или пароль' : 'Invalid email or password');
+      setLocalError(errorMsg);
     }
   };
 
@@ -288,7 +313,7 @@ export const AuthModal: React.FC = () => {
 
               {forgotStep === 1 ? (
                 /* Step 1: Request OTP code */
-                <form onSubmit={handleRequestResetCode} className="space-y-4">
+                <form noValidate onSubmit={handleRequestResetCode} className="space-y-4">
                   <div className="space-y-1">
                     <h3 className="text-base font-extrabold text-slate-900">
                       {language === 'ru' ? 'Восстановление доступа' : 'Password Recovery'}
@@ -335,7 +360,7 @@ export const AuthModal: React.FC = () => {
                 </form>
               ) : (
                 /* Step 2: Verify OTP and Set New Password */
-                <form onSubmit={handlePerformPasswordReset} className="space-y-3.5">
+                <form noValidate onSubmit={handlePerformPasswordReset} className="space-y-3.5">
                   <div className="space-y-1">
                     <h3 className="text-base font-extrabold text-slate-900">
                       {language === 'ru' ? 'Установка нового пароля' : 'Set New Password'}
@@ -484,7 +509,7 @@ export const AuthModal: React.FC = () => {
           </div>
 
           {/* Email / Password Form */}
-          <form onSubmit={handleEmailAuth} className="space-y-3.5">
+          <form noValidate onSubmit={handleEmailAuth} className="space-y-3.5">
             {mode === 'register' && (
               <>
                 <div>

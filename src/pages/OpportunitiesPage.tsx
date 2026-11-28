@@ -367,10 +367,14 @@ export const OpportunitiesPage: React.FC = () => {
                 {language === 'ru' ? 'ЧИСТАЯ ВЫГОДА' : 'NET ADVANTAGE'}
               </span>
               <span className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1 block">
-                до -{registryMetrics.maxSavingsPct}%
+                {registryMetrics.maxSavingsPct > 0
+                  ? `до -${registryMetrics.maxSavingsPct}%`
+                  : (language === 'ru' ? 'Дисконт ДДУ' : 'DDU Discount')}
               </span>
               <span className="text-[11px] font-medium text-emerald-700 mt-0.5 block">
-                {language === 'ru' ? 'От текущего прайса застройщика' : 'Below developer list price'}
+                {registryMetrics.maxSavingsPct > 0
+                  ? (language === 'ru' ? 'От текущего прайса застройщика' : 'Below developer list price')
+                  : (language === 'ru' ? 'Проверенные объекты ДДУ с дисконтом' : 'Verified DDU units with discount')}
               </span>
             </div>
 
