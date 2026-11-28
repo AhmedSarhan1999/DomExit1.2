@@ -455,14 +455,19 @@ export async function handleTierVerification(
           payload: { tier: 'gold', declaredBudgetRub: req.declaredBudgetRub, requestId: req.id },
         });
 
-        // Notify client via Telegram
-        await notifyUserTelegram(
-          req.userId,
-          `🎉 <b>Ваш инвестиционный статус повышен до GOLD!</b>\n\n` +
-          `Куратор проверил предоставленные документы и подтвердил ваш статус <b>Gold</b>.\n` +
-          `Теперь вам открыт эксклюзивный приоритетный доступ к закрытым лотам платформы (Стадия P1).\n\n` +
-          `Удачных инвестиций на DomExit!`
-        );
+        // Notify client via Telegram (safe fire-and-forget with strict 1s timeout to never hang approval)
+        Promise.race([
+          notifyUserTelegram(
+            req.userId,
+            `🎉 <b>Ваш инвестиционный статус повышен до GOLD!</b>\n\n` +
+            `Куратор проверил предоставленные документы и подтвердил ваш статус <b>Gold</b>.\n` +
+            `Теперь вам открыт эксклюзивный приоритетный доступ к закрытым лотам платформы (Стадия P1).\n\n` +
+            `Удачных инвестиций на DomExit!`
+          ),
+          new Promise((resolve) => setTimeout(resolve, 1000)),
+        ]).catch((telErr: any) => {
+          logger.warn('[tierVerification] Non-fatal telegram notify timeout/error on approval', { meta: { error: telErr?.message } });
+        });
       } else {
         // Rejected
         await ydb.putItem('audit_logs', {
@@ -493,15 +498,20 @@ export async function handleTierVerification(
           payload: { status: 'rejected', reason: reviewNote },
         });
 
-        // Notify client via Telegram
-        await notifyUserTelegram(
-          req.userId,
-          `ℹ️ <b>Статус заявки на верификацию Gold</b>\n\n` +
-          `Куратор рассмотрел вашу заявку на повышение статуса до Gold.\n` +
-          `К сожалению, заявка отклонена.\n` +
-          `<b>Причина отказа:</b> <i>${escapeHtml(reviewNote)}</i>\n\n` +
-          `Вы можете устранить замечания и подать новую заявку с обновленными документами в личном кабинете.`
-        );
+        // Notify client via Telegram (safe fire-and-forget with strict 1s timeout to never hang rejection)
+        Promise.race([
+          notifyUserTelegram(
+            req.userId,
+            `ℹ️ <b>Статус заявки на верификацию Gold</b>\n\n` +
+            `Куратор рассмотрел вашу заявку на повышение статуса до Gold.\n` +
+            `К сожалению, заявка отклонена.\n` +
+            `<b>Причина отказа:</b> <i>${escapeHtml(reviewNote)}</i>\n\n` +
+            `Вы можете устранить замечания и подать новую заявку с обновленными документами в личном кабинете.`
+          ),
+          new Promise((resolve) => setTimeout(resolve, 1000)),
+        ]).catch((telErr: any) => {
+          logger.warn('[tierVerification] Non-fatal telegram notify timeout/error on rejection', { meta: { error: telErr?.message } });
+        });
       }
 
       return json(event, 200, {

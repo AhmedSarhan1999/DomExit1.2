@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Landmark, ExternalLink, AlertCircle, MessageCircle } from 'lucide-react';
 import { KPIStats, Lot, SellerExitRequest, DealTrack } from '../../../types';
-import { formatRubles } from '../../../utils/formatters';
+import { formatRubles, pluralizeRu } from '../../../utils/formatters';
 
 export interface DashboardOverviewTabProps {
   kpis: KPIStats | null;
@@ -50,12 +50,14 @@ export const DashboardOverviewTab: React.FC<DashboardOverviewTabProps> = ({
             </span>
             <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
               {pendingSellerCount > 0
-                ? `${pendingSellerCount} новых`
-                : kpis?.todayNewRequestsGrowth || 'Активно'}
+                ? `${pendingSellerCount} ${pluralizeRu(pendingSellerCount, ['новая', 'новые', 'новых'])}`
+                : (kpis?.todayNewRequestsCount ?? sellerRequests.length) > 0
+                ? `${kpis?.todayNewRequestsCount ?? sellerRequests.length} ${pluralizeRu(kpis?.todayNewRequestsCount ?? sellerRequests.length, ['активная', 'активные', 'активных'])}`
+                : 'Контур активен'}
             </span>
           </div>
           <div className="text-3xl font-black text-slate-900">
-            {kpis?.todayNewRequestsCount ?? sellerRequests.length} заявок
+            {kpis?.todayNewRequestsCount ?? sellerRequests.length} {pluralizeRu(kpis?.todayNewRequestsCount ?? sellerRequests.length, ['заявка', 'заявки', 'заявок'])}
           </div>
           <p className="text-xs text-slate-500">
             Сумма возврата:{' '}
@@ -76,7 +78,7 @@ export const DashboardOverviewTab: React.FC<DashboardOverviewTabProps> = ({
             </span>
           </div>
           <div className="text-3xl font-black text-slate-900">
-            {kpis?.activeLotsCount ?? lots.length} объектов
+            {kpis?.activeLotsCount ?? lots.length} {pluralizeRu(kpis?.activeLotsCount ?? lots.length, ['объект', 'объекта', 'объектов'])}
           </div>
           <p className="text-xs text-slate-500">
             СПб: {kpis?.activeLotsSpbCount ?? 0} | МСК: {kpis?.activeLotsMskCount ?? 0} | Регионы РФ:{' '}

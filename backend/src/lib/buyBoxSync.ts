@@ -163,6 +163,7 @@ export async function syncBuyBoxAndUser(
     const userRecord = (await ydb.getItem('users', userId)) as any;
     if (userRecord) {
       userRecord.buyerTier = toSave.tier;
+      userRecord.tier = toSave.tier;
       userRecord.reliabilityScore = toSave.reliabilityScore ?? 100;
       userRecord.updatedAt = toSave.updatedAt;
       await ydb.putItem('users', userRecord);

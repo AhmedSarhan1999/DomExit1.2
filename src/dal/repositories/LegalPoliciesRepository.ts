@@ -240,7 +240,7 @@ export class LegalPoliciesRepository {
       policyVersion: params.policyVersion,
       policySha256: params.policySha256,
       consentedAt: new Date().toISOString(),
-      ipAddress: params.ipAddress || '127.0.0.1 (Yandex Cloud DC)',
+      ipAddress: params.ipAddress || (typeof window !== 'undefined' ? window.location.hostname : ''),
       userAgent: params.userAgent || (typeof navigator !== 'undefined' ? navigator.userAgent : 'Unknown Browser'),
       consentMethod: params.consentMethod,
     };

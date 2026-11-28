@@ -864,7 +864,11 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/legal-copilot/analyze' && method === 'POST') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
-      return json(event, 403, { error: 'AI_FEATURE_DISABLED', feature: 'gptLegalCopilot' });
+      return json(event, 403, {
+        error: 'AI_FEATURE_DISABLED',
+        feature: 'gptLegalCopilot',
+        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+      });
     }
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
@@ -904,7 +908,11 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/legal-copilot/analyses' && method === 'GET') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
-      return json(event, 403, { error: 'AI_FEATURE_DISABLED', feature: 'gptLegalCopilot' });
+      return json(event, 403, {
+        error: 'AI_FEATURE_DISABLED',
+        feature: 'gptLegalCopilot',
+        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+      });
     }
 
     const queryParams = event.queryStringParameters || {};
@@ -928,7 +936,11 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/buyer-verify/run' && method === 'POST') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
-      return json(event, 403, { error: 'AI_FEATURE_DISABLED', feature: 'gptLegalCopilot' });
+      return json(event, 403, {
+        error: 'AI_FEATURE_DISABLED',
+        feature: 'gptLegalCopilot',
+        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+      });
     }
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
@@ -965,7 +977,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       if (!resolvedObjectKey) {
         resolvedObjectKey = tr.proofFileKey || tr.fileKey || tr.documentKey || tr.s3Key || '';
       }
-      declaredAmountRub = Number(tr.budgetRub || tr.declaredAmountRub || 0);
+      declaredAmountRub = Number(tr.declaredBudgetRub || tr.budgetRub || tr.declaredAmountRub || 0);
 
       if (targetUserId) {
         const u = await ydb.getItem<any>('users', targetUserId);
@@ -1023,7 +1035,11 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/buyer-verify/results' && method === 'GET') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
-      return json(event, 403, { error: 'AI_FEATURE_DISABLED', feature: 'gptLegalCopilot' });
+      return json(event, 403, {
+        error: 'AI_FEATURE_DISABLED',
+        feature: 'gptLegalCopilot',
+        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+      });
     }
 
     const queryParams = event.queryStringParameters || {};

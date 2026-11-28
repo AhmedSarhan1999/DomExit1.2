@@ -26,6 +26,19 @@ export function formatPercent(value: number): string {
 }
 
 /**
+ * Standard Russian grammatical pluralization:
+ * forms: [one, few, many] e.g. ['заявка', 'заявки', 'заявок']
+ */
+export function pluralizeRu(n: number, forms: [string, string, string]): string {
+  const abs = Math.abs(Math.round(n)) % 100;
+  const num = abs % 10;
+  if (abs > 10 && abs < 20) return forms[2];
+  if (num > 1 && num < 5) return forms[1];
+  if (num === 1) return forms[0];
+  return forms[2];
+}
+
+/**
  * Removes any markdown or latex math artifacts like $\ge 50\%$
  * and formats clean professional Russian legal/banking text
  */

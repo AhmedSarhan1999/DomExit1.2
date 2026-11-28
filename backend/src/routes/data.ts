@@ -1076,6 +1076,7 @@ export async function handleData(
         : all.filter((item: any) => {
             const isOwnerOfRecord =
               item.userId === authUser.id ||
+              (authUser.clientCode && item.clientCode === authUser.clientCode) ||
               item.sellerId === authUser.id ||
               item.buyerId === authUser.id ||
               item.senderId === authUser.id;
@@ -1343,7 +1344,29 @@ export async function handleData(
               const statusesToFetch = statusFilter
                 ? [statusFilter]
                 : isStaff
-                ? ['available', 'in_deal', 'reserved', 'active', 'deal_closing', 'draft', 'pending_legal', 'packaging', 'sold', 'closed', 'completed', 'rejected', 'archived']
+                ? [
+                    'available',
+                    'in_deal',
+                    'reserved',
+                    'active',
+                    'deal_closing',
+                    'draft',
+                    'pending_legal',
+                    'packaging',
+                    'sold',
+                    'closed',
+                    'completed',
+                    'rejected',
+                    'archived',
+                    'intake_moderation',
+                    'new',
+                    'pending_owner_review',
+                    'pending_owner_approval',
+                    'pending_curator_assignment',
+                    'docs_requested',
+                    'approved_assigned',
+                    'pending_moderation',
+                  ]
                 : ['available', 'in_deal', 'reserved', 'active', 'deal_closing', 'sold'];
 
               const queries: Promise<any[]>[] = statusesToFetch.map((st) =>
@@ -2098,7 +2121,7 @@ export async function handleData(
 
     // 3. Client isolated collections write
     if (CLIENT_ISOLATED_COLLECTIONS.has(collection)) {
-      if (!authUser && collection !== 'seller_requests') {
+      if (!authUser && collection !== 'seller_requests' && collection !== 'user_consents') {
         return json(event, 401, { error: 'Требуется авторизация' });
       }
       const isStaff = authUser?.role === 'owner' || authUser?.role === 'employee';
@@ -2143,6 +2166,20 @@ export async function handleData(
       } else if (collection === 'curator_messages' || collection === 'deal_messages') {
         itemToSave.threadChannel =
           itemToSave.threadChannel === 'buyer_curator' ? 'buyer_curator' : 'seller_curator';
+      }
+
+      // Stamp real client IP, User-Agent, and user identity for 152-FZ compliance
+      if (collection === 'user_consents') {
+        const clientIp = getClientIp(event);
+        const normHeaders = normalizeHeaders(event.headers, event.multiValueHeaders);
+        const userAgent = normHeaders['user-agent'] || itemToSave.userAgent || 'Unknown Browser';
+        itemToSave.ipAddress = clientIp;
+        itemToSave.userAgent = userAgent;
+        itemToSave.timestamp = itemToSave.timestamp || new Date().toISOString();
+        if (authUser) {
+          itemToSave.userId = authUser.id;
+          if (authUser.clientCode) itemToSave.clientCode = authUser.clientCode;
+        }
       }
 
       // Auto-match preliminary requests on seller_requests submission

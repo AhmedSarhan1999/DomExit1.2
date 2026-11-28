@@ -69,7 +69,7 @@ export class AnalyticsRepository {
 
     return {
       todayNewRequestsCount,
-      todayNewRequestsGrowth: activeLots.length > 0 ? `+${activeLots.length} активн.` : '0 активн.',
+      todayNewRequestsGrowth: activeLots.length > 0 ? `+${activeLots.length} активн.` : 'Активно',
       todayNewRequestsReturnRub,
       activeLotsCount: activeLots.length,
       activeLotsSpbCount: spbCount,

@@ -105,26 +105,13 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ title, subtitle }) => 
               </span>
             </button>
 
-            {/* Dual RU/EN language switcher in admin */}
-            <div className="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setLanguage('ru')}
-                className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
-                  language === 'ru' ? 'bg-emerald-600 text-white font-bold' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                RU
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage('en')}
-                className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
-                  language === 'en' ? 'bg-emerald-600 text-white font-bold' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                EN
-              </button>
+            {/* Regulatory Russian Federation Compliance Badge */}
+            <div
+              className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 select-none"
+              title="Операционный контур РФ: строгое соответствие 214-ФЗ и 152-ФЗ"
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span>RU (Контур РФ)</span>
             </div>
 
             {/* Notification Bell -> Archive Logs */}

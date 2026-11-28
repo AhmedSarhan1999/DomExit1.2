@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   UserCheck,
   Eye,
@@ -233,6 +234,43 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
 
   const [editingDeveloper, setEditingDeveloper] = useState<{ id: string; name: string; inn: string } | null>(null);
 
+  // Merge lots with any sellerRequests that don't have a lot entry so no seller request is ever dropped
+  const existingLotCodes = new Set(lots.map((l) => (l.lotCode || l.id || '').toUpperCase()));
+  const missingSellerLots: Lot[] = sellerRequests
+    .filter((sr) => sr.lotCode && !existingLotCodes.has(sr.lotCode.toUpperCase()))
+    .map((sr: any) => ({
+      id: sr.id,
+      lotCode: sr.lotCode,
+      city: sr.city || 'msk',
+      district: sr.district || '—',
+      complexName: sr.complexName || 'Новый объект от продавца',
+      developer: sr.developer || '—',
+      areaM2: sr.areaM2 || 0,
+      floor: sr.floor || 1,
+      totalFloors: sr.totalFloors || 1,
+      rooms: sr.rooms || '1k',
+      dduContractPrice: sr.contractPriceRub || sr.dduContractPrice || 0,
+      cashPaidBySeller: sr.paidAmountRub || sr.cashPaidBySeller || sr.sellerReturnRub || 0,
+      remainingMortgageDebt: sr.remainingDebtRub || sr.remainingMortgageDebt || 0,
+      todayDeveloperPrice: sr.todayDeveloperPrice || sr.contractPriceRub || 0,
+      marketPrice: sr.contractPriceRub || 0,
+      status: sr.status || 'intake_moderation',
+      approvalStatus: 'pending_owner_approval',
+      createdAt: sr.timestamp || new Date().toISOString(),
+      updatedAt: sr.timestamp || new Date().toISOString(),
+      isPublished: false,
+      photos: [],
+      sellerName: sr.sellerName,
+      sellerPhone: sr.sellerPhone,
+      deliveryDate: sr.deliveryDate || '2026-12-31',
+      deliveryYear: 2026,
+      finishing: sr.finishing || 'subordinated',
+      imageUrl: '',
+      tags: [],
+    } as unknown as Lot));
+
+  const allDisplayLots = [...lots, ...missingSellerLots];
+
   const findSellerRequestForLot = (lotCode: string): SellerExitRequest | undefined =>
     sellerRequests.find((r) => r.lotCode.toUpperCase() === lotCode.toUpperCase());
 
@@ -313,7 +351,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {lots.map((lot) => {
+              {allDisplayLots.map((lot) => {
                 const region = getRegionByCode(lot.city);
                 const hasCurator = Boolean(lot.assignedEmployeeId || (lot as any).assignedCuratorId);
                 const isPendingOwner =
@@ -397,6 +435,20 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     </td>
                     <td className="py-3 px-3 text-right">
                       <div className="flex items-center justify-end space-x-1.5">
+                        <Link
+                          to={`/admin/legal-audit/${lot.lotCode}`}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold border border-slate-200 transition-colors"
+                          title="Юридический аудит (5 разделов)"
+                        >
+                          Юр. аудит
+                        </Link>
+                        <Link
+                          to={`/admin/packaging/${lot.lotCode}`}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold border border-slate-200 transition-colors"
+                          title="Упаковка и витрина лота"
+                        >
+                          Упаковка
+                        </Link>
                         <button
                           type="button"
                           onClick={() => {

@@ -85,7 +85,11 @@ export const AdminMatchmakerPage: React.FC = () => {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <AdminHeader
-          title={`Матчмейкер и тактовый отбор покупателей — Лот #${lot?.lotCode || currentLotCode}`}
+          title={
+            lot?.lotCode || currentLotCode
+              ? `Матчмейкер и тактовый отбор покупателей — Лот #${lot?.lotCode || currentLotCode}`
+              : 'Матчмейкер и очередь — Тактовый отбор покупателей'
+          }
           subtitle="Закрытый дроп, гибридная очередь покупателей и управление приоритетом депонирования"
         />
 

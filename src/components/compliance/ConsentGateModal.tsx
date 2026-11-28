@@ -4,6 +4,8 @@ import { ShieldCheck, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { LegalPoliciesRepository } from '../../dal/repositories/LegalPoliciesRepository';
 import { UsersRepository } from '../../dal/repositories/UsersRepository';
+import { UserConsentsRepository } from '../../dal/repositories/UserConsentsRepository';
+import { clientCache } from '../../services/clientCache';
 import { LegalPolicyVersion } from '../../types';
 import { withAsyncTimeout, ASYNC_NETWORK_TIMEOUT_MESSAGE } from '../../utils/asyncGuard';
 
@@ -46,6 +48,22 @@ export const ConsentGateModal: React.FC = () => {
     checkConsents();
   }, [user, isAlreadyAgreed]);
 
+  // Notify system and CookieConsentBanner about Legal Wall status
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:legal_wall_toggle', { detail: { open: isOpen && unconsentedPolicies.length > 0 } })
+      );
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('domexit:legal_wall_toggle', { detail: { open: false } })
+        );
+      }
+    };
+  }, [isOpen, unconsentedPolicies.length]);
+
   if (isAlreadyAgreed || !isOpen || unconsentedPolicies.length === 0) {
     return null;
   }
@@ -60,7 +78,22 @@ export const ConsentGateModal: React.FC = () => {
         (async () => {
           const userId = user.id || user.email || user.clientCode || 'anon-client';
 
-          // 1. Record proof of consent for each policy in vault
+          // 1. Persist user consent record to server-side user_consents collection via DatabaseGateway
+          await UserConsentsRepository.recordConsent({
+            userId: user.id,
+            clientCode: user.clientCode,
+            email: user.email,
+            phone: user.phone,
+            formSource: 'consent_gate_modal_v2.1',
+            consents: {
+              pdProcessing: true,
+              termsAgreed: true,
+              ads: false,
+              distribution: false,
+            },
+          }).catch((err) => console.warn('Failed to persist user_consent record to server:', err));
+
+          // 2. Record proof of consent for each policy in vault
           for (const pol of unconsentedPolicies) {
             await LegalPoliciesRepository.recordProofOfConsent({
               userId,
@@ -73,12 +106,14 @@ export const ConsentGateModal: React.FC = () => {
             });
           }
 
-          // 2. Persist consent in user profile in DB and in localStorage
+          // 3. Persist consent in user profile in DB and in localStorage
           await UsersRepository.updateAgreedPolicyVersion(userId, CURRENT_POLICY_VERSION);
           if (user.id) {
             user.agreedPolicyVersion = CURRENT_POLICY_VERSION;
           }
           localStorage.setItem('last_agreed_version', CURRENT_POLICY_VERSION);
+          clientCache.invalidatePrefix('/api/data/user_consents');
+          clientCache.invalidatePrefix('/api/data/users');
         })(),
         15000,
         ASYNC_NETWORK_TIMEOUT_MESSAGE

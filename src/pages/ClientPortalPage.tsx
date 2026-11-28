@@ -304,8 +304,8 @@ export const ClientPortalPage: React.FC = () => {
         policyType: pol.policyType,
         policyVersion: pol.versionNumber,
         policySha256: pol.sha256Hash,
-        consentedAt: '2026-03-01T10:00:00Z',
-        ipAddress: '178.154.221.45 (Yandex Cloud DC Мытищи)',
+        consentedAt: (user as any)?.createdAt || new Date().toISOString(),
+        ipAddress: (typeof window !== 'undefined' ? window.location.hostname : 'Защищенный шлюз'),
         userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'Mozilla/5.0 Chrome/122',
         consentMethod: 'web_form',
       }));

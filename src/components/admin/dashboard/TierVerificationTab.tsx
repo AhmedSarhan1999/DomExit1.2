@@ -19,6 +19,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { apiClient } from '../../../services/apiClient';
+import { clientCache } from '../../../services/clientCache';
 import { TierVerificationRequest } from '../../../types';
 import { TierVerificationRepository } from '../../../dal/repositories/TierVerificationRepository';
 import { PaginationControls } from '../PaginationControls';
@@ -66,21 +67,26 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
         targetId: req.id,
         objectKey: req.documentKey,
       });
-      if (res.ok && res.verification) {
+      const v = res?.verification || (res as any)?.result;
+      if (res?.ok && v) {
         setAiVerifications((prev) => ({
           ...prev,
-          [req.id]: res.verification,
+          [req.id]: v,
         }));
         showToast(
-          res.verification.isCached
+          v.isCached
             ? '✓ Результат проверки загружен из кэша (0 ₽)'
             : '✓ ИИ-проверка документа завершена успешно!'
         );
       } else {
-        throw new Error('Не удалось выполнить проверку документа');
+        throw new Error((res as any)?.error || (res as any)?.message || 'Не удалось выполнить проверку документа');
       }
     } catch (err: any) {
-      showError(err.message || 'Ошибка запуска ИИ-проверки документа');
+      if (err?.status === 403 || err?.message?.includes('AI_FEATURE_DISABLED') || err?.error === 'AI_FEATURE_DISABLED') {
+        showError('Модуль ИИ-проверки платежеспособности отключен в настройках платформы.');
+      } else {
+        showError(err?.message || 'Ошибка запуска ИИ-проверки документа');
+      }
     } finally {
       setVerifyingId(null);
     }
@@ -144,9 +150,11 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
   };
 
   const handleApprove = async (req: TierVerificationRequest) => {
+    const budgetStr = (req.declaredBudgetRub || 0).toLocaleString('ru-RU');
+    const investorName = req.userName || req.userEmail || 'инвестора';
     if (
       !window.confirm(
-        `Подтвердить статус Gold для инвестора ${req.userName || req.userEmail}?\n\nБюджет: ${req.declaredBudgetRub.toLocaleString('ru-RU')} ₽\nПользователю будет открыт эксклюзивный доступ к стадии P1.`
+        `Подтвердить статус Gold для ${investorName}?\n\nБюджет: ${budgetStr} ₽\nПользователю будет открыт эксклюзивный доступ к стадии P1.`
       )
     ) {
       return;
@@ -155,8 +163,21 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
     setActionLoadingId(req.id);
     try {
       await TierVerificationRepository.makeDecision(req.id, 'approved');
-      showToast(`Статус Gold успешно подтвержден для ${req.userName || req.userEmail}!`);
-      loadData();
+      clientCache.invalidatePrefix('/api/tier-requests');
+      
+      // Optimistic list update
+      if (activeSubTab === 'pending') {
+        setItems((prev) => prev.filter((item) => item.id !== req.id));
+        setPendingCount((prev) => Math.max(0, prev - 1));
+        onPendingCountChange?.(Math.max(0, pendingCount - 1));
+      } else {
+        setItems((prev) =>
+          prev.map((item) => (item.id === req.id ? { ...item, status: 'approved' } : item))
+        );
+      }
+
+      showToast(`Статус Gold успешно подтвержден для ${investorName}!`);
+      await loadData();
     } catch (err: any) {
       showError(err.message || 'Не удалось подтвердить статус Gold');
     } finally {
@@ -172,14 +193,28 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
       return;
     }
 
-    setActionLoadingId(rejectingItem.id);
+    const targetId = rejectingItem.id;
+    setActionLoadingId(targetId);
     setRejectError(null);
     try {
-      await TierVerificationRepository.makeDecision(rejectingItem.id, 'rejected', trimmed);
-      showToast(`Заявка ${rejectingItem.id} отклонена.`);
+      await TierVerificationRepository.makeDecision(targetId, 'rejected', trimmed);
+      clientCache.invalidatePrefix('/api/tier-requests');
+
+      // Optimistic list update
+      if (activeSubTab === 'pending') {
+        setItems((prev) => prev.filter((item) => item.id !== targetId));
+        setPendingCount((prev) => Math.max(0, prev - 1));
+        onPendingCountChange?.(Math.max(0, pendingCount - 1));
+      } else {
+        setItems((prev) =>
+          prev.map((item) => (item.id === targetId ? { ...item, status: 'rejected', reviewNote: trimmed } : item))
+        );
+      }
+
+      showToast(`Заявка ${targetId} отклонена.`);
       setRejectingItem(null);
       setRejectReason('');
-      loadData();
+      await loadData();
     } catch (err: any) {
       setRejectError(err.message || 'Не удалось отклонить заявку');
     } finally {
@@ -570,6 +605,21 @@ export const TierVerificationTab: React.FC<TierVerificationTabProps> = ({
                                 <strong className="text-indigo-900">Вывод ИИ:</strong>{' '}
                                 {ext.summaryRu}
                               </p>
+                            )}
+                            {ext.recommendationRu && (
+                              <p className="mt-1 text-[11px] text-emerald-900 font-sans">
+                                <strong className="text-emerald-800">Рекомендация:</strong>{' '}
+                                {ext.recommendationRu}
+                              </p>
+                            )}
+                            {Array.isArray(ext.warnings) && ext.warnings.length > 0 && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {ext.warnings.map((w: string, idx: number) => (
+                                  <span key={idx} className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold">
+                                    ⚠ {w}
+                                  </span>
+                                ))}
+                              </div>
                             )}
                           </td>
                         </tr>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { formatRubles } from '../utils/formatters';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
@@ -240,7 +240,23 @@ export const AdminDashboardPage: React.FC = () => {
     ? employeeDeals.filter((d) => d.stage === 'closing_escrow').length
     : 0;
 
-  const pendingSellerCount = lots.filter((l) => l.approvalStatus === 'pending_owner_approval').length;
+  const pendingSellerCount = useMemo(() => {
+    const pendingLots = lots.filter(
+      (l: any) =>
+        l.approvalStatus === 'pending_owner_approval' ||
+        l.approvalStatus === 'pending_curator_assignment' ||
+        l.status === 'intake_moderation' ||
+        !l.assignedEmployeeId
+    );
+    const pendingRequests = sellerRequests.filter(
+      (sr: any) =>
+        sr.status === 'pending_owner_review' ||
+        sr.status === 'new' ||
+        sr.status === 'intake_moderation' ||
+        !sr.assignedCuratorId
+    );
+    return Math.max(pendingLots.length, pendingRequests.length);
+  }, [lots, sellerRequests]);
   const pendingPartnerCount = partners.filter((p) => p.status === 'pending').length;
   const pendingDevReqCount = developerRequests.filter((r) => r.status === 'pending').length;
 

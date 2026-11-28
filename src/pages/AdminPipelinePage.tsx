@@ -228,7 +228,7 @@ export const AdminPipelinePage: React.FC = () => {
 
       ? (deals.reduce((acc, d) => acc + Math.max(1, d.daysLeft), 0) / deals.length).toFixed(1)
 
-      : '9.5';
+      : '—';
 
 
 

@@ -28,8 +28,8 @@ export class UserConsentsRepository {
     };
   }): Promise<UserConsentRecord> {
     const userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : 'NodeJS/SSR';
-    // Realistic client-side captured pseudo-IP identifier or local origin
-    const ipAddress = params.ip || (typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1');
+    // Client-side captured origin; overwritten on backend with real client IP from API Gateway
+    const ipAddress = params.ip || (typeof window !== 'undefined' && window.location.hostname !== '127.0.0.1' ? window.location.hostname : '');
 
     const items = params.consents || params.consentItems || {
       pdProcessing: true,

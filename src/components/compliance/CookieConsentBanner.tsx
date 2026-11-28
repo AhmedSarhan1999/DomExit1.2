@@ -8,12 +8,23 @@ const STORAGE_KEY = 'domexit_cookie_consent';
 export const CookieConsentBanner: React.FC = () => {
   const [isVisible, setIsVisible] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [isLegalWallOpen, setIsLegalWallOpen] = useState(false);
   const [preferences, setPreferences] = useState<CookieConsentPreferences>({
     essential: true,
     analytics: false,
     marketing: false,
     updatedAt: '',
   });
+
+  useEffect(() => {
+    const handleLegalWallToggle = (e: any) => {
+      setIsLegalWallOpen(Boolean(e.detail?.open));
+    };
+    window.addEventListener('domexit:legal_wall_toggle', handleLegalWallToggle);
+    return () => {
+      window.removeEventListener('domexit:legal_wall_toggle', handleLegalWallToggle);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -90,7 +101,7 @@ export const CookieConsentBanner: React.FC = () => {
     });
   };
 
-  if (!isVisible && !showSettingsModal) return null;
+  if (isLegalWallOpen || (!isVisible && !showSettingsModal)) return null;
 
   return (
     <>
@@ -98,7 +109,7 @@ export const CookieConsentBanner: React.FC = () => {
         <aside
           role="region"
           aria-label="Настройки файлов cookie"
-          className="fixed bottom-0 left-0 right-0 z-50 p-4 sm:p-6 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-2xl animate-fade-in"
+          className="fixed bottom-0 left-0 right-0 z-40 p-4 sm:p-6 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-2xl animate-fade-in"
         >
           <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="flex items-start space-x-3.5">
