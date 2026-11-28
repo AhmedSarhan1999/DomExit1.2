@@ -20,6 +20,7 @@ const PUBLIC_COLLECTIONS = new Set([
   'market_settings',
   'legal_settings',
   'legal_documents',
+  'legal_revisions',
   'company_profile',
   'public_channels',
   'platform_settings',
@@ -59,10 +60,15 @@ const OWNER_ONLY_COLLECTIONS = new Set([
 
 export function sanitizeLotForPublic(lot: Record<string, any>, authUser: UserProfile | null): Record<string, any> {
   const isOwner = authUser?.role === 'owner';
-  const isAssignedStaff =
-    authUser?.role === 'employee' &&
-    (lot.assignedEmployeeId === authUser.assignedEmployeeId || lot.assignedEmployeeId === authUser.id);
-  const isSelfSeller = authUser?.id && lot.sellerId === authUser.id;
+  const isAssignedStaff = isEmployeeAssignedToRecord(authUser, lot);
+  const isSelfSeller = Boolean(
+    authUser?.id && (
+      lot.sellerId === authUser.id ||
+      lot.sellerUserId === authUser.id ||
+      lot.ownerId === authUser.id ||
+      (authUser.email && lot.sellerEmail && lot.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
+    )
+  );
 
   if (isOwner || isAssignedStaff || isSelfSeller) {
     return lot;
@@ -1130,6 +1136,38 @@ export async function handleData(
 
       if (id) {
         let item = await ydb.getItem(collection, id);
+        if (!item && collection === 'legal_documents') {
+          const cleanId = id.trim().toLowerCase();
+          const candidateIds = [cleanId, `doc-${cleanId}`, cleanId.replace(/^doc-/, '')];
+          for (const cand of candidateIds) {
+            item = await ydb.getItem('legal_documents', cand);
+            if (item) break;
+          }
+          if (!item) {
+            const allDocs = await ydb.scanAll('legal_documents', 100);
+            item = (allDocs || []).find((d: any) =>
+              (d.slug && d.slug.toLowerCase() === cleanId) ||
+              (d.id && d.id.toLowerCase() === cleanId) ||
+              (d.id && d.id.toLowerCase() === `doc-${cleanId}`)
+            ) || null;
+          }
+        }
+        if (!item && collection === 'legal_revisions') {
+          const cleanId = id.trim().toLowerCase();
+          const candidateIds = [cleanId, `rev-${cleanId}`, cleanId.replace(/^rev-/, '')];
+          for (const cand of candidateIds) {
+            item = await ydb.getItem('legal_revisions', cand);
+            if (item) break;
+          }
+          if (!item) {
+            const allRevs = await ydb.scanAll('legal_revisions', 100);
+            item = (allRevs || []).find((r: any) =>
+              (r.document_slug && r.document_slug.toLowerCase() === cleanId) ||
+              (r.id && r.id.toLowerCase() === cleanId) ||
+              (r.document_id && r.document_id.toLowerCase() === cleanId)
+            ) || null;
+          }
+        }
         if (!item && collection === 'lots') {
           if (ydb.isV2TablesEnabled()) {
             const cleanId = id.trim();
@@ -1180,7 +1218,14 @@ export async function handleData(
               item.isPublished === true ||
               item.approvalStatus === 'approved';
             const isAllowedStatus = allowedStatuses.has(item.status);
-            const isSeller = authUser?.id && item.sellerId === authUser.id;
+            const isSeller = Boolean(
+              authUser?.id && (
+                item.sellerId === authUser.id ||
+                item.sellerUserId === authUser.id ||
+                item.ownerId === authUser.id ||
+                (authUser.email && item.sellerEmail && item.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
+              )
+            );
             if ((!isApproved || !isAllowedStatus) && !isSeller) {
               return json(event, 404, { error: 'Объект не найден или снят с публикации' });
             }
@@ -1297,7 +1342,14 @@ export async function handleData(
                 (lot: any) =>
                   ((lot.isApproved === true || lot.isPublished === true || lot.approvalStatus === 'approved') &&
                     allowedStatuses.has(lot.status)) ||
-                  (authUser?.id && lot.sellerId === authUser.id)
+                  Boolean(
+                    authUser?.id && (
+                      lot.sellerId === authUser.id ||
+                      lot.sellerUserId === authUser.id ||
+                      lot.ownerId === authUser.id ||
+                      (authUser.email && lot.sellerEmail && lot.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
+                    )
+                  )
               );
 
           const sanitizedPage = visibleRaw.map((lot: any) => sanitizeLotForPublic(lot, authUser));
@@ -1430,7 +1482,14 @@ export async function handleData(
           filtered = all.filter(
             (lot: any) =>
               ((lot.isApproved === true || lot.isPublished === true || lot.approvalStatus === 'approved') && allowedStatuses.has(lot.status)) ||
-              (authUser?.id && lot.sellerId === authUser.id)
+              Boolean(
+                authUser?.id && (
+                  lot.sellerId === authUser.id ||
+                  lot.sellerUserId === authUser.id ||
+                  lot.ownerId === authUser.id ||
+                  (authUser.email && lot.sellerEmail && lot.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
+                )
+              )
           );
         }
 
@@ -1610,7 +1669,11 @@ export async function handleData(
         ? memoryCache.get(collection)
         : null;
       if (!all) {
-        all = await ydb.scanAll(collection);
+        try {
+          all = await ydb.scanAll(collection);
+        } catch {
+          all = [];
+        }
         if (!isStaff && CACHEABLE_COLLECTIONS.has(collection)) {
           memoryCache.set(collection, all);
         }
@@ -2694,20 +2757,84 @@ export async function handleData(
 
           const hasDeveloper = Boolean(itemToSave.developer && String(itemToSave.developer).trim());
           const hasComplex = Boolean(itemToSave.complexName && String(itemToSave.complexName).trim());
-          const hasArea = Boolean(itemToSave.areaM2 || itemToSave.area || (itemToSave.specs && itemToSave.specs.totalArea));
-          const hasPrice = Boolean(itemToSave.cashPaidBySeller || itemToSave.sellerReturnRub || itemToSave.price || itemToSave.dduContractPrice);
-          const hasImage = Boolean(
-            itemToSave.imageUrl ||
-            (Array.isArray(itemToSave.images) && itemToSave.images.length > 0) ||
-            (Array.isArray(itemToSave.photos) && itemToSave.photos.length > 0) ||
-            (Array.isArray(itemToSave.curatorApprovedImages) && itemToSave.curatorApprovedImages.length > 0)
+          const hasArea = Boolean(
+            itemToSave.areaM2 ||
+            itemToSave.area ||
+            (itemToSave.specs && (itemToSave.specs.totalArea || itemToSave.specs.areaM2 || itemToSave.specs.area))
+          );
+          const hasPrice = Boolean(
+            itemToSave.cashPaidBySeller ||
+            itemToSave.sellerReturnRub ||
+            itemToSave.price ||
+            itemToSave.dduContractPrice ||
+            itemToSave.todayDeveloperPrice
           );
 
-          if (!hasDeveloper || !hasComplex || !hasArea || !hasPrice || !hasImage) {
+          // Support photos across all image arrays and promote if needed
+          const imageList = [
+            ...(Array.isArray(itemToSave.images) ? itemToSave.images : []),
+            ...(Array.isArray(itemToSave.photos) ? itemToSave.photos : []),
+            ...(Array.isArray(itemToSave.approvedGalleryImages) ? itemToSave.approvedGalleryImages : []),
+            ...(Array.isArray(itemToSave.galleryImages) ? itemToSave.galleryImages : []),
+            ...(Array.isArray(itemToSave.curatorApprovedImages) ? itemToSave.curatorApprovedImages : []),
+            ...(Array.isArray(itemToSave.sellerUploadedPhotos) ? itemToSave.sellerUploadedPhotos : []),
+            ...(Array.isArray(itemToSave.sellerSubmittedImages) ? itemToSave.sellerSubmittedImages : []),
+            ...(itemToSave.imageUrl ? [itemToSave.imageUrl] : []),
+          ].filter((x) => typeof x === 'string' && x.trim().length > 0);
+
+          const hasImage = imageList.length > 0;
+          if (hasImage) {
+            if (!itemToSave.imageUrl || String(itemToSave.imageUrl).trim() === '') {
+              itemToSave.imageUrl = imageList[0];
+            }
+            if (!Array.isArray(itemToSave.images) || itemToSave.images.length === 0) {
+              itemToSave.images = imageList;
+            }
+            if (!Array.isArray(itemToSave.approvedGalleryImages) || itemToSave.approvedGalleryImages.length === 0) {
+              itemToSave.approvedGalleryImages = imageList;
+            }
+          }
+
+          const missingFields: string[] = [];
+          if (!hasDeveloper) missingFields.push('Застройщик');
+          if (!hasComplex) missingFields.push('ЖК');
+          if (!hasArea) missingFields.push('Площадь');
+          if (!hasPrice) missingFields.push('Цена');
+          if (!hasImage) missingFields.push('Фотографии');
+
+          if (missingFields.length > 0) {
             return json(event, 400, {
-              error: 'Упаковка лота не завершена (отсутствуют обязательные поля: ЖК, Застройщик, Площадь, Цена или Фотографии)',
+              error: `Упаковка лота не завершена (отсутствуют обязательные поля: ${missingFields.join(', ')})`,
               code: 'PACKAGING_INCOMPLETE',
+              missingFields,
             });
+          }
+
+          // Force full publication state attributes
+          itemToSave.status = 'available';
+          itemToSave.isPublished = true;
+          itemToSave.isApproved = true;
+          itemToSave.currentStage = Math.max(Number(itemToSave.currentStage) || 3, 3);
+          itemToSave.approvalStatus = 'approved';
+          if (!itemToSave.publishedAt) {
+            itemToSave.publishedAt = new Date().toISOString();
+          }
+          if (!itemToSave.dropConfig) {
+            itemToSave.dropConfig = {
+              mode: 'staged_drop',
+              launchedAt: new Date().toISOString(),
+              launchedBy: authUser?.name || 'Куратор DomExit',
+              goldExclusiveHours: 0,
+              goldExclusiveUntil: new Date().toISOString(),
+              windowHours: 48,
+              closesAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+              maxApplicationsCap: 5,
+              currentValidApplications: 0,
+              waveStatus: 'silver_wave',
+              matchedGoldCount: 0,
+              matchedSilverCount: 0,
+              reDropCount: 1,
+            };
           }
         }
 
@@ -2796,6 +2923,10 @@ export async function handleData(
         if (method === 'POST') {
           void telegramNotifier.notifyNewSellerSubmission(itemToSave);
         }
+
+        memoryCache.invalidate('lots');
+        appCache.invalidatePrefix('lots:');
+        appCache.invalidatePrefix('lot:');
 
         return json(event, 200, { success: true, item: itemToSave });
       }

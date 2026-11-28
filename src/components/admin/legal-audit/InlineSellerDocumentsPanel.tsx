@@ -100,14 +100,21 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
   );
 
   const handlePreviewDoc = async (doc: DocumentMetadata) => {
+    const win = window.open('about:blank', '_blank');
     try {
       const url = await StorageService.resolveObjectDataUrl(doc);
       if (url) {
-        window.open(url, '_blank', 'noopener,noreferrer');
+        if (win) {
+          win.location.href = url;
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
       } else {
+        if (win) win.close();
         onNotice('Не удалось получить защищённую ссылку для просмотра файла.');
       }
     } catch (err: any) {
+      if (win) win.close();
       onNotice(`Ошибка открытия файла: ${err?.message || 'Сбой S3'}`);
     }
   };

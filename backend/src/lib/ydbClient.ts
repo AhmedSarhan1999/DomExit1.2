@@ -218,20 +218,31 @@ export class YdbClient {
 
   async getItem<T = any>(tableName: string, id: string): Promise<T | null> {
     const resolvedTable = this.resolveTableName(tableName);
-    const res = await this.callApi('DynamoDB_20120810.GetItem', {
-      TableName: resolvedTable,
-      Key: {
-        id: { S: id },
-      },
-    });
+    try {
+      const res = await this.callApi('DynamoDB_20120810.GetItem', {
+        TableName: resolvedTable,
+        Key: {
+          id: { S: id },
+        },
+      });
 
-    if (!res?.Item) return null;
+      if (!res?.Item) return null;
 
-    const obj: Record<string, any> = {};
-    for (const [k, v] of Object.entries(res.Item)) {
-      obj[k] = fromDynamo(v);
+      const obj: Record<string, any> = {};
+      for (const [k, v] of Object.entries(res.Item)) {
+        obj[k] = fromDynamo(v);
+      }
+      return obj as T;
+    } catch (err: any) {
+      if (
+        err?.message?.includes('non-existent table') ||
+        err?.message?.includes('ResourceNotFoundException') ||
+        err?.message?.includes('Cannot do operations')
+      ) {
+        return null;
+      }
+      throw err;
     }
-    return obj as T;
   }
 
   async putItem(tableName: string, item: Record<string, any>): Promise<void> {
@@ -348,22 +359,33 @@ export class YdbClient {
     const items: T[] = [];
     let lastEvaluatedKey: any = undefined;
 
-    do {
-      const payload: Record<string, any> = {
-        TableName: resolvedTable,
-        Limit: Math.min(limit - items.length, 100),
-      };
-      if (lastEvaluatedKey) {
-        payload.ExclusiveStartKey = lastEvaluatedKey;
+    try {
+      do {
+        const payload: Record<string, any> = {
+          TableName: resolvedTable,
+          Limit: Math.min(limit - items.length, 100),
+        };
+        if (lastEvaluatedKey) {
+          payload.ExclusiveStartKey = lastEvaluatedKey;
+        }
+
+        const res = await this.callApi('DynamoDB_20120810.Scan', payload);
+        items.push(...this.parseDynamoItems<T>(res?.Items));
+
+        lastEvaluatedKey = res?.LastEvaluatedKey;
+      } while (lastEvaluatedKey && items.length < limit);
+
+      return items;
+    } catch (err: any) {
+      if (
+        err?.message?.includes('non-existent table') ||
+        err?.message?.includes('ResourceNotFoundException') ||
+        err?.message?.includes('Cannot do operations')
+      ) {
+        return [];
       }
-
-      const res = await this.callApi('DynamoDB_20120810.Scan', payload);
-      items.push(...this.parseDynamoItems<T>(res?.Items));
-
-      lastEvaluatedKey = res?.LastEvaluatedKey;
-    } while (lastEvaluatedKey && items.length < limit);
-
-    return items;
+      throw err;
+    }
   }
 
   async scanPage<T = any>(

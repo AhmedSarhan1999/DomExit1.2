@@ -110,8 +110,20 @@ export const App: React.FC = () => {
                 {/* Unified Federal Law 152-FZ / 38-FZ Legal Engine */}
                 <Route path="/legal" element={<LegalIndexPage />} />
                 <Route path="/legal/:slug" element={<LegalDocumentReaderPage />} />
-                <Route path="/legal-archive" element={<LegalArchivePage />} />
+                <Route path="/legal/archive" element={<LegalArchivePage />} />
+                <Route path="/legal/archive/:archiveId" element={<LegalArchiveSnapshotPage />} />
+                <Route path="/legal-archive" element={<Navigate to="/legal/archive" replace />} />
                 <Route path="/legal-archive/:archiveId" element={<LegalArchiveSnapshotPage />} />
+                <Route path="/archive" element={<Navigate to="/legal/archive" replace />} />
+
+                {/* Direct Root Legal Shorthands */}
+                <Route path="/terms" element={<Navigate to="/legal/terms" replace />} />
+                <Route path="/privacy" element={<Navigate to="/legal/privacy" replace />} />
+                <Route path="/consent-pd" element={<Navigate to="/legal/consent-pd" replace />} />
+                <Route path="/cookies" element={<Navigate to="/legal/cookies" replace />} />
+                <Route path="/consent-ads" element={<Navigate to="/legal/consent-ads" replace />} />
+                <Route path="/consent-distribution" element={<Navigate to="/legal/consent-distribution" replace />} />
+                <Route path="/call-recording" element={<Navigate to="/legal/call-recording" replace />} />
 
                 {/* Client & Buyer Portal */}
                 <Route path="/portal" element={<ClientPortalPage />} />

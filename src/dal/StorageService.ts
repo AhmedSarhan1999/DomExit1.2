@@ -223,6 +223,19 @@ class YandexS3CompatibleStorageService implements IStorageService {
    */
   async resolveObjectDataUrl(doc: DocumentMetadata): Promise<string> {
     if (doc.cloudUrl) return doc.cloudUrl;
+    if ((doc as any).downloadUrl) return (doc as any).downloadUrl;
+    if ((doc as any).url && typeof (doc as any).url === 'string' && (doc as any).url.startsWith('http')) {
+      return (doc as any).url;
+    }
+
+    const objKey = doc.objectKey || (doc as any).storageKey || (doc as any).key;
+    if (!objKey) {
+      if (doc.previewDataUrl) return doc.previewDataUrl;
+      throw new Error('Ключ файла (objectKey) отсутствует в метаданных документа');
+    }
+
+    const lotCode = doc.entityId || (doc as any).lotId || (doc as any).lotCode || '';
+    const filename = doc.name || 'document.pdf';
 
     try {
       const res = await apiClient.get<{
@@ -231,15 +244,16 @@ class YandexS3CompatibleStorageService implements IStorageService {
         key: string;
       }>(
         `/api/storage/presign-download?key=${encodeURIComponent(
-          doc.objectKey
-        )}&lotCode=${encodeURIComponent(doc.entityId)}&filename=${encodeURIComponent(doc.name)}`
+          objKey
+        )}&lotCode=${encodeURIComponent(lotCode)}&filename=${encodeURIComponent(filename)}`
       );
 
       if (res?.downloadUrl) {
         return res.downloadUrl;
       }
     } catch (err: any) {
-      console.warn('[StorageService] Error getting presigned download URL:', err.message);
+      console.warn('[StorageService] Error getting presigned download URL:', err?.message || err);
+      throw err;
     }
 
     if (doc.previewDataUrl) return doc.previewDataUrl;

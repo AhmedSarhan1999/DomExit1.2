@@ -105,6 +105,14 @@ export const PartnersPublicPage: React.FC = () => {
 
       setAssignedCode(partner.referralCode);
       setSubmitted(true);
+    } catch (err: any) {
+      console.error('Failed to submit partner application:', err);
+      setErrorMsg(
+        err?.data?.error ||
+        err?.response?.data?.error ||
+        err?.message ||
+        'Ошибка отправки заявки на партнерство. Пожалуйста, проверьте правильность введенных данных.'
+      );
     } finally {
       setIsSubmitting(false);
     }

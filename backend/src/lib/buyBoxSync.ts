@@ -80,23 +80,34 @@ export async function getUnifiedBuyBox(ydb: any, userId: string): Promise<BuyerB
     }
   }
 
-  // Reconcile approved Gold tier from users or tier_verification_requests
-  let hasApprovedGold = primary?.tier === 'gold';
-  let userRecord: UserProfile | null = null;
-  if (!hasApprovedGold) {
-    userRecord = (await ydb.getItem('users', userId)) as UserProfile | null;
-    if ((userRecord as any)?.buyerTier === 'gold') {
-      hasApprovedGold = true;
-    } else {
-      const allReqs = ((await ydb.scanAll('tier_verification_requests', 200)) || []) as TierVerificationRequest[];
-      const approvedReq = allReqs.find((r: TierVerificationRequest) => r.userId === userId && r.status === 'approved');
-      if (approvedReq) {
-        hasApprovedGold = true;
-      }
-    }
+  // Reconcile approved Gold tier strictly from tier_verification_requests
+  let hasApprovedGoldRequest = false;
+  try {
+    const allReqs = ydb.isV2TablesEnabled?.()
+      ? ((await ydb.queryAllByIndex({ tableName: 'tier_verification_requests', indexName: 'userId-createdAt-index', hashKey: 'userId', hashValue: userId }).catch(() => [])) || [])
+      : ((await ydb.scanAll('tier_verification_requests', 200)) || []);
+    hasApprovedGoldRequest = (allReqs || []).some((r: any) => r.userId === userId && r.status === 'approved');
+  } catch {
+    hasApprovedGoldRequest = false;
   }
 
-  if (hasApprovedGold && (!primary || primary.tier !== 'gold')) {
+  let userRecord: UserProfile | null = (await ydb.getItem('users', userId)) as UserProfile | null;
+
+  // Strict Gold Gate: If user or buybox has 'gold', but NO approved verification request exists,
+  // revert to 'silver' so unverified users never show "РАНГ GOLD подтвержден"
+  if ((primary?.tier === 'gold' || (userRecord as any)?.buyerTier === 'gold') && !hasApprovedGoldRequest) {
+    if (primary) {
+      primary.tier = 'silver';
+      primary.updatedAt = new Date().toISOString();
+      await ydb.putItem('buy_boxes', primary);
+    }
+    if (userRecord && (userRecord as any).buyerTier === 'gold') {
+      (userRecord as any).buyerTier = 'silver';
+      await ydb.putItem('users', userRecord).catch(() => {});
+      appCache.invalidatePrefix('users');
+      invalidateAuthUserCache(userId);
+    }
+  } else if (hasApprovedGoldRequest && (!primary || primary.tier !== 'gold')) {
     const now = new Date().toISOString();
     primary = {
       ...(primary || {

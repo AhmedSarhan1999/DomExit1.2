@@ -114,11 +114,21 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
         }
       }
 
-      setTier(resolvedTier);
-
       if (tierReqsRes.status === 'fulfilled' && tierReqsRes.value.ok) {
-        setCurrentTierRequest(tierReqsRes.value.currentRequest || null);
+        const currentReq = tierReqsRes.value.currentRequest || null;
+        const reqList = (tierReqsRes.value as any).requests || [];
+        const hasApprovedReq =
+          currentReq?.status === 'approved' ||
+          reqList.some((r: any) => r.status === 'approved');
+        setCurrentTierRequest(currentReq);
+        if (resolvedTier === 'gold' && !hasApprovedReq) {
+          resolvedTier = 'silver';
+        }
+      } else if (resolvedTier === 'gold') {
+        resolvedTier = 'silver';
       }
+
+      setTier(resolvedTier);
     } catch (err: any) {
       console.warn('[BuyerBuyBoxTab] Non-fatal load error:', err.message);
     } finally {

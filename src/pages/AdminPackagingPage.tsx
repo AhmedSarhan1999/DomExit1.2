@@ -43,6 +43,8 @@ import { Bot } from 'lucide-react';
 import { AvmValuationCard } from '../components/admin/packaging/AvmValuationCard';
 import { AiPackagingStudioPanel } from '../components/admin/packaging/AiPackagingStudioPanel';
 
+import { clientCache } from '../services/clientCache';
+
 export const AdminPackagingPage: React.FC = () => {
   const { lotId } = useParams<{ lotId: string }>();
   const navigate = useNavigate();
@@ -51,6 +53,7 @@ export const AdminPackagingPage: React.FC = () => {
   const [lot, setLot] = useState<Lot | null>(null);
   const [accessibleLots, setAccessibleLots] = useState<Lot[]>([]);
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
 
   // 152-FZ Privacy & Floor
   const [hideFloor, setHideFloor] = useState<boolean>(true);
@@ -412,7 +415,8 @@ export const AdminPackagingPage: React.FC = () => {
         ]
       : lot.metroStations || [];
 
-    const effectiveCover = coverImageUrl || approvedPhotos[0] || lot.imageUrl;
+    const effectiveApproved = approvedPhotos.length > 0 ? approvedPhotos : sellerPhotos;
+    const effectiveCover = coverImageUrl || effectiveApproved[0] || lot.imageUrl || '';
 
     return {
       ...lot,
@@ -448,9 +452,9 @@ export const AdminPackagingPage: React.FC = () => {
       sellerBanks,
       seller_banks: sellerBanks,
       imageUrl: effectiveCover,
-      images: approvedPhotos,
-      approvedGalleryImages: approvedPhotos,
-      galleryImages: approvedPhotos.length > 0 ? approvedPhotos : (effectiveCover ? [effectiveCover] : []),
+      images: effectiveApproved.length > 0 ? effectiveApproved : (effectiveCover ? [effectiveCover] : []),
+      approvedGalleryImages: effectiveApproved,
+      galleryImages: effectiveApproved.length > 0 ? effectiveApproved : (effectiveCover ? [effectiveCover] : []),
       sellerUploadedPhotos: sellerPhotos,
       sellerSubmittedImages: sellerPhotos,
       headline,
@@ -466,43 +470,62 @@ export const AdminPackagingPage: React.FC = () => {
 
   const handleSaveDraft = async () => {
     if (!lot) return;
-    const isLive = lot.isPublished || lot.status === 'available' || lot.status === 'in_deal';
-    const updatedLot = buildUpdatedLotData();
-    if (isLive) {
-      updatedLot.isPublished = true;
-      updatedLot.isApproved = true;
-      if (updatedLot.status === 'draft') updatedLot.status = 'available';
+    try {
+      setPublishError(null);
+      const isLive = lot.isPublished || lot.status === 'available' || lot.status === 'in_deal';
+      const updatedLot = buildUpdatedLotData();
+      if (isLive) {
+        updatedLot.isPublished = true;
+        updatedLot.isApproved = true;
+        if (updatedLot.status === 'draft') updatedLot.status = 'available';
+      }
+      await LotsRepository.update(updatedLot);
+      setLot(updatedLot);
+      clientCache.invalidatePrefix('/api/data/lots');
+      setNotificationMsg(
+        isLive
+          ? 'Объявление моментально обновлено и синхронизировано с каталогом!'
+          : 'Черновик упаковки успешно сохранен (без изменения статуса публикации).'
+      );
+      setTimeout(() => setNotificationMsg(null), 4000);
+    } catch (err: any) {
+      console.error('Draft save error:', err);
+      setPublishError(`Ошибка сохранения: ${err?.data?.error || err?.message || 'Сбой'}`);
+      setTimeout(() => setPublishError(null), 8000);
     }
-    await LotsRepository.update(updatedLot);
-    setLot(updatedLot);
-    setNotificationMsg(
-      isLive
-        ? 'Объявление моментально обновлено и синхронизировано с каталогом!'
-        : 'Черновик упаковки успешно сохранен (без изменения статуса публикации).'
-    );
-    setTimeout(() => setNotificationMsg(null), 4000);
   };
 
   const hasAssignedCurator = Boolean(lot?.assignedEmployeeId || lot?.assignedCuratorId);
 
   const handlePublishOpenCatalog = async () => {
     if (!lot) return;
+    setPublishError(null);
+    setNotificationMsg(null);
     if (!hasAssignedCurator) {
-      setNotificationMsg('Этап 0: Сначала назначьте персонального куратора перед публикацией лота.');
+      setPublishError('Этап 0: Сначала назначьте персонального куратора перед публикацией лота.');
       return;
     }
     const updatedLot = buildUpdatedLotData();
-    const result = await LotsRepository.publishToOpenCatalog(
-      lot.lotCode,
-      operatorName,
-      updatedLot
-    );
-    if (result) {
-      setLot(result);
-      setNotificationMsg(
-        `Лот #${lot.lotCode} успешно опубликован в ОТКРЫТОМ каталоге DomExit!`
+    try {
+      const result = await LotsRepository.publishToOpenCatalog(
+        lot.lotCode,
+        operatorName,
+        updatedLot
       );
-      setTimeout(() => setNotificationMsg(null), 5000);
+      if (result) {
+        setLot(result);
+        clientCache.invalidatePrefix('/api/data/lots');
+        clientCache.invalidatePrefix('/api/matching/');
+        setNotificationMsg(
+          `✓ Лот #${lot.lotCode} успешно опубликован в ОТКРЫТОМ каталоге DomExit!`
+        );
+        setTimeout(() => setNotificationMsg(null), 6000);
+      }
+    } catch (err: any) {
+      console.error('Packaging publication error:', err);
+      const errMsg = err?.data?.error || err?.message || 'Сбой публикации лота';
+      setPublishError(errMsg);
+      setTimeout(() => setPublishError(null), 10000);
     }
   };
 
@@ -574,6 +597,21 @@ export const AdminPackagingPage: React.FC = () => {
             </div>
             <button
               onClick={() => setNotificationMsg(null)}
+              className="text-white/80 hover:text-white ml-2 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {publishError && (
+          <div className="mx-6 mt-4 p-4 rounded-2xl bg-rose-600 text-white font-bold text-xs shadow-lg flex items-center justify-between animate-fade-in">
+            <div className="flex items-center space-x-2">
+              <Ban className="w-5 h-5 text-white shrink-0" />
+              <span>{publishError}</span>
+            </div>
+            <button
+              onClick={() => setPublishError(null)}
               className="text-white/80 hover:text-white ml-2 cursor-pointer"
             >
               ✕

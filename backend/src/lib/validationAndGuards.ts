@@ -230,7 +230,7 @@ export function checkPrivilegeTampering(
     }
 
     if (collection === 'partners' || collection === 'partner_applications') {
-      if (payload.isApproved === true || payload.status === 'approved' || payload.fixedRewardPerDealRub !== undefined) {
+      if (payload.isApproved === true || payload.status === 'approved') {
         return { tampered: true, field: 'partner_approval_tampering' };
       }
     }

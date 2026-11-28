@@ -314,6 +314,15 @@ export const ClientPortalPage: React.FC = () => {
 
     // Seller lots & deals deduplication
     const effectiveSellerLots = [...mySellerLots];
+    for (const lot of lotsData) {
+      const isOwner =
+        (uid && (lot.sellerUserId === uid || (lot as any).ownerId === uid || (lot as any).sellerId === uid)) ||
+        (clientCode && (lot.sellerClientCode === clientCode || (lot as any).ownerClientCode === clientCode)) ||
+        (user?.email && (lot as any).sellerEmail && String((lot as any).sellerEmail).toLowerCase() === user.email.toLowerCase());
+      if (isOwner && !effectiveSellerLots.some((l) => (l.lotCode || l.id)?.toUpperCase() === (lot.lotCode || lot.id)?.toUpperCase())) {
+        effectiveSellerLots.push(lot);
+      }
+    }
     for (const deal of mySellerDeals) {
       if (deal.lotCode && !effectiveSellerLots.some((l) => l.lotCode?.toUpperCase() === deal.lotCode?.toUpperCase())) {
         const found = lotsData.find((l) => l.lotCode?.toUpperCase() === deal.lotCode?.toUpperCase());
@@ -339,13 +348,13 @@ export const ClientPortalPage: React.FC = () => {
     setSellerRequests(mySellerReqs);
 
     const activeCode =
-      selectedSellerLotCode && effectiveSellerLots.some((l) => l.lotCode === selectedSellerLotCode)
+      selectedSellerLotCode && deduplicatedSellerLots.some((l) => l.lotCode === selectedSellerLotCode)
         ? selectedSellerLotCode
-        : effectiveSellerLots[0]?.lotCode || '';
+        : deduplicatedSellerLots[0]?.lotCode || '';
     setSelectedSellerLotCode(activeCode);
 
     if (activeCode) {
-      const activeLotObj = mySellerLots.find((l) => l.lotCode === activeCode);
+      const activeLotObj = deduplicatedSellerLots.find((l) => l.lotCode === activeCode);
       const docs = await StorageService.getDocumentsByEntity('lot', activeCode);
       setSellerVaultDocs(docs);
 

@@ -1,6 +1,8 @@
 import { PartnerEntry } from '../../types';
 import { DatabaseGateway } from '../DatabaseGateway';
 import { PaginatedResult } from '../../services/apiClient';
+import { clientCache } from '../../services/clientCache';
+import { swrCache } from '../cache/SWRCache';
 import { UsersRepository } from './UsersRepository';
 import { AuditLogsRepository } from './AuditLogsRepository';
 
@@ -86,6 +88,11 @@ export class PartnersRepository {
       DatabaseGateway.save<PartnerEntry>(COLLECTION, newPartner),
       DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, newPartner),
     ]);
+
+    swrCache.invalidatePrefix('getAll:partners');
+    swrCache.invalidatePrefix('getAll:partner_applications');
+    clientCache.invalidatePrefix('/api/data/partners');
+    clientCache.invalidatePrefix('/api/data/partner_applications');
 
     await AuditLogsRepository.addLog({
       operatorId: uid || newPartner.id,

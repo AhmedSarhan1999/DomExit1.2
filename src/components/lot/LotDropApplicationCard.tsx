@@ -146,12 +146,17 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           setConfirmedCashRub(Number(bbRes.buyBox.availableLiquidityRub));
         }
 
-        const approvedGold =
-          resolvedTier === 'gold' &&
-          Boolean(
-            (tierReqRes?.requests || []).some((r: any) => r.status === 'approved') ||
-              resolvedTier === 'gold'
-          );
+        let finalTier: BuyBoxTier = resolvedTier || 'silver';
+        const tierReqData = tierReqRes as any;
+        const hasApprovedTierReq = Boolean(
+          (tierReqData?.requests || []).some((r: any) => r.status === 'approved') ||
+          (tierReqData?.currentRequest && tierReqData.currentRequest.status === 'approved')
+        );
+        if (finalTier === 'gold' && !hasApprovedTierReq) {
+          finalTier = 'silver';
+          setUserTier('silver');
+        }
+        const approvedGold = finalTier === 'gold' && hasApprovedTierReq;
         setHasGoldProofApproved(approvedGold);
 
         if (myAppsRes?.ok) {

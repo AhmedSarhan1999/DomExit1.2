@@ -5,6 +5,7 @@ import { EmployeesRepository } from './EmployeesRepository';
 import { PropertyLifecycleService } from '../../services/propertyLifecycleService';
 import { swrCache } from '../cache/SWRCache';
 import { apiClient } from '../../services/apiClient';
+import { clientCache } from '../../services/clientCache';
 
 const COLLECTION = 'lots';
 
@@ -255,10 +256,17 @@ export class LotsRepository {
     const cleanPhone = (phone || '').replace(/[^\d]/g, '');
 
     return list.filter((l) => {
-      if (cleanUid && l.sellerUserId && l.sellerUserId.toLowerCase() === cleanUid) return true;
-      if (cleanCode && l.sellerClientCode && l.sellerClientCode.toLowerCase() === cleanCode) return true;
-      if (cleanEmail && (l as any).sellerEmail && (l as any).sellerEmail.toLowerCase() === cleanEmail) return true;
-      if (cleanPhone && (l as any).sellerPhone && (l as any).sellerPhone.replace(/[^\d]/g, '') === cleanPhone) return true;
+      if (cleanUid && (
+        (l.sellerUserId && l.sellerUserId.toLowerCase() === cleanUid) ||
+        ((l as any).ownerId && String((l as any).ownerId).toLowerCase() === cleanUid) ||
+        ((l as any).sellerId && String((l as any).sellerId).toLowerCase() === cleanUid)
+      )) return true;
+      if (cleanCode && (
+        (l.sellerClientCode && l.sellerClientCode.toLowerCase() === cleanCode) ||
+        ((l as any).ownerClientCode && String((l as any).ownerClientCode).toLowerCase() === cleanCode)
+      )) return true;
+      if (cleanEmail && (l as any).sellerEmail && String((l as any).sellerEmail).toLowerCase() === cleanEmail) return true;
+      if (cleanPhone && (l as any).sellerPhone && String((l as any).sellerPhone).replace(/[^\d]/g, '') === cleanPhone) return true;
       return false;
     });
   }
@@ -357,9 +365,34 @@ export class LotsRepository {
   ): Promise<Lot | null> {
     const lot = await this.getByCode(lotCode);
     if (!lot) return null;
+
+    const candidateImages = [
+      ...(additionalUpdates?.images || []),
+      ...(lot.images || []),
+      ...(additionalUpdates?.approvedGalleryImages || []),
+      ...(lot.approvedGalleryImages || []),
+      ...(additionalUpdates?.galleryImages || []),
+      ...(lot.galleryImages || []),
+      ...(additionalUpdates?.sellerUploadedPhotos || []),
+      ...(lot.sellerUploadedPhotos || []),
+      ...(additionalUpdates?.sellerSubmittedImages || []),
+      ...(lot.sellerSubmittedImages || []),
+    ].filter((img): img is string => typeof img === 'string' && img.trim().length > 0);
+
+    const uniqueImages = Array.from(new Set(candidateImages));
+    const mainImageUrl =
+      additionalUpdates?.imageUrl ||
+      lot.imageUrl ||
+      uniqueImages[0] ||
+      '';
+
     const updated: Lot = {
       ...lot,
       ...additionalUpdates,
+      images: uniqueImages.length > 0 ? uniqueImages : lot.images || [],
+      approvedGalleryImages: uniqueImages.length > 0 ? uniqueImages : lot.approvedGalleryImages || [],
+      galleryImages: uniqueImages.length > 0 ? uniqueImages : lot.galleryImages || [],
+      imageUrl: mainImageUrl,
       status: 'available',
       approvalStatus: 'approved',
       isApproved: true,
@@ -383,6 +416,10 @@ export class LotsRepository {
       },
     };
     await DatabaseGateway.save<Lot>(COLLECTION, updated);
+    this.invalidateLotCache(lot.lotCode);
+    clientCache.invalidatePrefix('/api/data/lots');
+    clientCache.invalidatePrefix('/api/matching/');
+    swrCache.invalidatePrefix('getAll:lots');
 
     // Simultaneously advance the linked deal stage to buyer_matching
     try {
@@ -797,12 +834,16 @@ export class LotsRepository {
   static invalidateLotCache(lotCode?: string): void {
     swrCache.invalidatePrefix('getAll:lots');
     swrCache.invalidatePrefix('getAll:demo_lots');
+    clientCache.invalidatePrefix('/api/data/lots');
+    clientCache.invalidatePrefix('/api/matching/');
     if (lotCode) {
       const codeUpper = lotCode.trim().toUpperCase();
       swrCache.invalidatePrefix(`getById:lots:${lotCode}`);
       swrCache.invalidatePrefix(`getById:demo_lots:${lotCode}`);
       swrCache.invalidatePrefix(`getById:lots:${codeUpper}`);
       swrCache.invalidatePrefix(`getById:demo_lots:${codeUpper}`);
+      clientCache.invalidatePrefix(`/api/data/lots/${lotCode}`);
+      clientCache.invalidatePrefix(`/api/data/lots/${codeUpper}`);
     }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
