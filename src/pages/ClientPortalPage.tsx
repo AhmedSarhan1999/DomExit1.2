@@ -350,7 +350,7 @@ export const ClientPortalPage: React.FC = () => {
     const activeCode =
       selectedSellerLotCode && deduplicatedSellerLots.some((l) => l.lotCode === selectedSellerLotCode)
         ? selectedSellerLotCode
-        : deduplicatedSellerLots[0]?.lotCode || '';
+        : deduplicatedSellerLots.find((l) => l.status !== 'closed')?.lotCode || deduplicatedSellerLots[0]?.lotCode || '';
     setSelectedSellerLotCode(activeCode);
 
     if (activeCode) {
@@ -859,12 +859,15 @@ export const ClientPortalPage: React.FC = () => {
           entityType="lot"
           entityId={activeSellerLot.lotCode}
           secondaryEntityType="deal"
-          secondaryEntityId={activeSellerDeal?.dealId}
+          secondaryEntityId={
+            activeSellerDeal?.dealId ||
+            allDeals.find((d) => String(d.lotCode || '').toUpperCase() === String(activeSellerLot.lotCode || '').toUpperCase())?.dealId
+          }
           entityTitle={`${activeSellerLot.complexName} (#${activeSellerLot.lotCode})`}
           uploadedByUid={user?.id || 'usr-seller-001'}
-          clientCode={user?.clientCode || 'DEX-784105'}
+          clientCode={user?.clientCode || ''}
           mode="seller"
-          canUpload={true}
+          canUpload={activeSellerLot.status !== 'closed'}
           canReview={false}
           onDocumentsChanged={(updated) => setSellerVaultDocs(updated)}
         />
@@ -882,7 +885,7 @@ export const ClientPortalPage: React.FC = () => {
         }
         entityTitle={`Документы по сделке (#${buyerVaultLotCode})`}
         uploadedByUid={user?.id || 'usr-buyer-001'}
-        clientCode={user?.clientCode || 'DEX-000000'}
+        clientCode={user?.clientCode || ''}
         mode="general"
         canUpload={true}
         canReview={false}

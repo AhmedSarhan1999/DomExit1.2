@@ -109,6 +109,9 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
 
   const activeStageNum = activeSellerDeal ? STAGE_NUM_MAP[activeSellerDeal.stage] || 1 : 2;
 
+  const activeLots = sellerLots.filter((l) => l.status !== 'closed');
+  const closedLots = sellerLots.filter((l) => l.status === 'closed');
+
   if (sellerLots.length === 0) {
     return (
       <div className="space-y-6">
@@ -131,6 +134,87 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
             <Plus className="w-4 h-4 text-emerald-400" />
             <span>Подать заявку на выход из ДДУ</span>
           </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // Seller has only closed lots: show success banner and closed archive
+  if (activeLots.length === 0 && closedLots.length > 0) {
+    return (
+      <div className="space-y-6">
+        <div className="bg-gradient-to-r from-emerald-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-emerald-500/30 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center space-x-2 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold border border-emerald-500/30">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Все сделки успешно закрыты</span>
+            </div>
+            <h3 className="text-lg sm:text-xl font-black">
+              Поздравляем с успешным выходом из ДДУ!
+            </h3>
+            <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
+              Все ваши объекты переданы покупателям, аккредитивы раскрыты, а выплаты перечислены вам в полном объеме (100% кэш, 0% комиссии платформы).
+            </p>
+          </div>
+          <Link
+            to="/sellers"
+            className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center space-x-2 shrink-0 shadow-lg cursor-pointer transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Подать еще один объект</span>
+          </Link>
+        </div>
+
+        {/* Closed Sales Archive Card */}
+        <div className="bg-white rounded-3xl p-6 border border-emerald-200 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-sm font-black text-slate-900 flex items-center space-x-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+              <span>
+                🏆 Архив завершённых продаж ({closedLots.length})
+              </span>
+            </h4>
+          </div>
+          <div className="space-y-3">
+            {closedLots.map((closedLot) => (
+              <div
+                key={closedLot.id}
+                className="p-5 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded">
+                      #{closedLot.lotCode}
+                    </span>
+                    <span className="font-black text-slate-900 text-sm">
+                      {closedLot.complexName}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                      ✓ Сделка закрыта
+                    </span>
+                  </div>
+                  <p className="text-slate-700 text-xs">
+                    Выплата продавцу: <strong className="text-emerald-900">{formatRubles(closedLot.cashPaidBySeller || activeSellerDeal?.sellerReturnRub || 0)}</strong>{' '}
+                    <span className="text-slate-500">(100% кэш, 0% комиссии)</span>
+                    {closedLot.closedAt ? ` • Закрыта: ${new Date(closedLot.closedAt).toLocaleDateString('ru-RU')}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSellerLotCode(closedLot.lotCode);
+                      onOpenSellerVault();
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
+                  >
+                    <FolderLock className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Документы сделки →</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );
@@ -616,51 +700,51 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
       )}
 
       {/* Completed / Closed Seller Archive */}
-      {sellerLots.some((l) => l.status === 'closed') && (
+      {closedLots.length > 0 && (
         <div className="bg-white rounded-3xl p-6 border border-emerald-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-black text-slate-900 flex items-center space-x-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>
-                Архив завершённых продаж ({sellerLots.filter((l) => l.status === 'closed').length})
+                🏆 Архив завершённых продаж ({closedLots.length})
               </span>
             </h4>
           </div>
           <div className="space-y-3">
-            {sellerLots
-              .filter((l) => l.status === 'closed')
-              .map((closedLot) => (
-                <div
-                  key={closedLot.id}
-                  className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold text-emerald-800">#{closedLot.lotCode}</span>
-                      <span className="font-black text-slate-900">{closedLot.complexName}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
-                        ✓ Сделка закрыта
-                      </span>
-                    </div>
-                    <p className="text-slate-600">
-                      Выплата продавцу: <strong>{formatRubles(closedLot.cashPaidBySeller)}</strong>
-                      {closedLot.closedAt ? ` • Закрыта: ${new Date(closedLot.closedAt).toLocaleDateString('ru-RU')}` : ''}
-                    </p>
+            {closedLots.map((closedLot) => (
+              <div
+                key={closedLot.id}
+                className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-emerald-800">#{closedLot.lotCode}</span>
+                    <span className="font-black text-slate-900">{closedLot.complexName}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                      ✓ Сделка закрыта
+                    </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectSellerLotCode(closedLot.lotCode);
-                        onOpenSellerVault();
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs cursor-pointer"
-                    >
-                      Документы закрытия →
-                    </button>
-                  </div>
+                  <p className="text-slate-600">
+                    Выплата продавцу: <strong>{formatRubles(closedLot.cashPaidBySeller || activeSellerDeal?.sellerReturnRub || 0)}</strong>{' '}
+                    <span className="text-slate-500">(100% кэш, 0% комиссии)</span>
+                    {closedLot.closedAt ? ` • Закрыта: ${new Date(closedLot.closedAt).toLocaleDateString('ru-RU')}` : ''}
+                  </p>
                 </div>
-              ))}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectSellerLotCode(closedLot.lotCode);
+                      onOpenSellerVault();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs cursor-pointer inline-flex items-center space-x-1.5"
+                  >
+                    <FolderLock className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Документы закрытия →</span>
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

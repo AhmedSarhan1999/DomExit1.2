@@ -122,7 +122,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
       await StorageService.uploadDocument({
         file,
         uploadedByUid: uploadedByUid || 'usr-guest',
-        clientCode: clientCode || 'DEX-000000',
+        clientCode: clientCode || '',
         entityType,
         entityId,
         category,
@@ -238,9 +238,8 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
               <p className="text-xs text-slate-400 mt-0.5 flex items-center space-x-2">
                 <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <span>
-                  {entityTitle
-                    ? `${entityTitle} • Клиент ${clientCode}`
-                    : `Документы к сделке • Клиент ${clientCode}`}
+                  {entityTitle || (language === 'ru' ? 'Документы к сделке' : 'Deal Documents')}
+                  {clientCode && clientCode !== 'DEX-000000' ? ` • Клиент ${clientCode}` : ''}
                 </span>
               </p>
             </div>

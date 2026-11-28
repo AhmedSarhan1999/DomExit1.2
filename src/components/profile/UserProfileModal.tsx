@@ -787,7 +787,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-600">ID клиента (Client Code):</span>
                   <span className="font-mono font-bold text-xs text-slate-900">
-                    {currentUser.clientCode || 'DEX-000000'}
+                    {currentUser.clientCode || '—'}
                   </span>
                 </div>
 

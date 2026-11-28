@@ -21,6 +21,7 @@ import {
   getClosingProgressPercent,
   normalizeClosingStepNum,
 } from '../utils/closingWorkflow';
+import { calculateDealFinancials } from '../utils/dealFinancials';
 import { downloadPepCertificate } from '../utils/pepCertificate';
 import {
   Building2,
@@ -148,13 +149,10 @@ export const AdminClosingPage: React.FC = () => {
 
   const currentStep = deal?.escrowWorkflow?.step || 'curator_review';
 
-  const sellerReturnRub = deal?.sellerReturnRub ?? lot?.cashPaidBySeller ?? 0;
-  const platformFeeRub =
-    deal?.escrowWorkflow?.platformFeeRub ||
-    lot?.serviceCommissionRub ||
-    Math.round((lot?.dduContractPrice || sellerReturnRub) * 0.025);
-  const totalEscrowDepositRub =
-    deal?.escrowWorkflow?.depositedAmountRub || sellerReturnRub + platformFeeRub;
+  const financials = calculateDealFinancials(deal, lot);
+  const sellerReturnRub = financials.settlementAmountRub;
+  const platformFeeRub = financials.platformFeeRub;
+  const totalEscrowDepositRub = financials.totalEscrowDepositRub;
   const remainingDebtRub =
     lot?.remainingInstallmentDebt ??
     Math.max(0, (lot?.dduContractPrice || sellerReturnRub) - sellerReturnRub);

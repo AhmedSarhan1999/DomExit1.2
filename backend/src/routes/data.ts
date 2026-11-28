@@ -1035,13 +1035,75 @@ export async function handleData(
             ]);
             all = Array.from(new Map([...asBuyer, ...asSeller].map((d: any) => [d.id, d])).values());
           } else if (collection === 'documents_vault') {
-            all = await ydb.queryAllByIndex<any>({
+            // Fetch user's own uploaded documents
+            const ownDocs = await ydb.queryAllByIndex<any>({
               tableName: 'documents_vault',
               indexName: 'ownerId-uploadedAt-index',
               hashKey: 'ownerId',
               hashValue: authUser.id,
               scanIndexForward: false,
-            });
+            }).catch(() => []);
+
+            // Identify all lots and deals where user is winning buyer, deal participant, or seller
+            const [asBuyerDeals, asSellerDeals, buyerApps, sellerLots] = await Promise.all([
+              ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'buyerId-createdAt-index', hashKey: 'buyerId', hashValue: authUser.id, scanIndexForward: false }).catch(() => []),
+              ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'sellerId-createdAt-index', hashKey: 'sellerId', hashValue: authUser.id, scanIndexForward: false }).catch(() => []),
+              ydb.queryAllByIndex<any>({ tableName: 'buyer_applications', indexName: 'userId-createdAt-index', hashKey: 'userId', hashValue: authUser.id, scanIndexForward: false }).catch(() => []),
+              ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'ownerId-createdAt-index', hashKey: 'ownerId', hashValue: authUser.id, scanIndexForward: false }).catch(() => []),
+            ]);
+
+            const authorizedLotCodes = new Set<string>();
+            const authorizedDealIds = new Set<string>();
+
+            for (const d of [...asBuyerDeals, ...asSellerDeals]) {
+              if (d.id) authorizedDealIds.add(String(d.id).trim().toUpperCase());
+              if (d.dealId) authorizedDealIds.add(String(d.dealId).trim().toUpperCase());
+              if (d.lotCode) authorizedLotCodes.add(String(d.lotCode).trim().toUpperCase());
+              if (d.lotId) authorizedLotCodes.add(String(d.lotId).trim().toUpperCase());
+            }
+
+            for (const a of buyerApps) {
+              const status = String(a.status || a.queueStatus || '');
+              if (['priority_1', 'in_deal', 'completed'].includes(status)) {
+                if (a.lotCode) authorizedLotCodes.add(String(a.lotCode).trim().toUpperCase());
+                if (a.lotId) authorizedLotCodes.add(String(a.lotId).trim().toUpperCase());
+                if (a.dealId) authorizedDealIds.add(String(a.dealId).trim().toUpperCase());
+              }
+            }
+
+            for (const l of sellerLots) {
+              if (l.lotCode) authorizedLotCodes.add(String(l.lotCode).trim().toUpperCase());
+              if (l.id) authorizedLotCodes.add(String(l.id).trim().toUpperCase());
+            }
+
+            const qEntityId = String(event.queryStringParameters?.entityId || event.queryStringParameters?.lotId || '').trim().toUpperCase();
+            if (qEntityId && (authorizedLotCodes.has(qEntityId) || authorizedDealIds.has(qEntityId))) {
+              authorizedLotCodes.add(qEntityId);
+            }
+
+            const externalDocLists = await Promise.all([
+              ...Array.from(authorizedLotCodes).map((code) =>
+                ydb.queryAllByIndex<any>({ tableName: 'documents_vault', indexName: 'lotId-uploadedAt-index', hashKey: 'lotId', hashValue: code, scanIndexForward: false }).catch(() => [])
+              ),
+              ...Array.from(authorizedDealIds).map((dealId) =>
+                ydb.queryAllByIndex<any>({ tableName: 'documents_vault', indexName: 'lotId-uploadedAt-index', hashKey: 'lotId', hashValue: dealId, scanIndexForward: false }).catch(() => [])
+              ),
+            ]);
+
+            const docMap = new Map<string, any>();
+            for (const doc of ownDocs) {
+              if (doc.id) docMap.set(doc.id, doc);
+            }
+            for (const doc of externalDocLists.flat()) {
+              if (!doc || !doc.id) continue;
+              const isApproved = doc.status === 'approved';
+              const isDealDoc = doc.entityType === 'deal';
+              const isLotPassportOrReport = doc.category === 'lot_passport' || doc.category === 'investment_memo' || doc.category === 'audit_report';
+              if (isApproved || isDealDoc || isLotPassportOrReport) {
+                docMap.set(doc.id, doc);
+              }
+            }
+            all = Array.from(docMap.values());
           } else {
             all = await ydb.scanAll(collection);
           }
@@ -1083,11 +1145,18 @@ export async function handleData(
         : all.filter((item: any) => {
             const isOwnerOfRecord =
               item.userId === authUser.id ||
+              item.ownerId === authUser.id ||
+              item.uploadedByUid === authUser.id ||
               (authUser.clientCode && item.clientCode === authUser.clientCode) ||
               item.sellerId === authUser.id ||
               item.buyerId === authUser.id ||
               item.senderId === authUser.id;
             if (isOwnerOfRecord) return true;
+
+            if (collection === 'documents_vault') {
+              // Any item in `all` for documents_vault was specifically verified for authorized lots/deals
+              return true;
+            }
 
             if (isPartner) {
               const isPartnerOfRecord =
@@ -1211,7 +1280,6 @@ export async function handleData(
               'reserved',
               'in_deal',
               'deal_closing',
-              'sold',
             ]);
             const isApproved =
               item.isApproved === true ||
@@ -1335,7 +1403,7 @@ export async function handleData(
             exclusiveStartKey: cursor && cursor !== '0' ? cursor : undefined,
           });
 
-          const allowedStatuses = new Set(['active', 'available', 'reserved', 'in_deal', 'deal_closing', 'sold']);
+          const allowedStatuses = new Set(['active', 'available', 'reserved', 'in_deal', 'deal_closing']);
           const visibleRaw = isStaff
             ? pageRes.items
             : pageRes.items.filter(
@@ -1431,7 +1499,7 @@ export async function handleData(
                     'approved_assigned',
                     'pending_moderation',
                   ]
-                : ['available', 'in_deal', 'reserved', 'active', 'deal_closing', 'sold'];
+                : ['available', 'in_deal', 'reserved', 'active', 'deal_closing'];
 
               const queries: Promise<any[]>[] = statusesToFetch.map((st) =>
                 ydb.queryAllByIndex<any>({
@@ -1477,7 +1545,6 @@ export async function handleData(
             'reserved',
             'in_deal',
             'deal_closing',
-            'sold',
           ]);
           filtered = all.filter(
             (lot: any) =>
@@ -1802,7 +1869,7 @@ export async function handleData(
 
       return json(event, valResult.statusCode || 400, {
         error: valResult.error || 'Некорректные данные запроса',
-        code: valResult.incidentType,
+        code: valResult.code || valResult.incidentType,
       });
     }
 
@@ -2256,6 +2323,30 @@ export async function handleData(
       } else if (collection === 'curator_messages' || collection === 'deal_messages') {
         itemToSave.threadChannel =
           itemToSave.threadChannel === 'buyer_curator' ? 'buyer_curator' : 'seller_curator';
+      }
+
+      // Strict guard on buyer applications: cannot apply to closed/unpublished lots (BUG-054)
+      if (collection === 'buyer_applications' && method === 'POST') {
+        const targetLotCode = String(itemToSave.lotCode || itemToSave.lotId || '').trim();
+        if (targetLotCode) {
+          let lotForCheck: any = null;
+          if (ydb.isV2TablesEnabled()) {
+            lotForCheck =
+              (await ydb.getItem<any>('lots', targetLotCode).catch(() => null)) ||
+              (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: targetLotCode, limit: 5 }))[0] ||
+              (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: targetLotCode.toUpperCase(), limit: 5 }))[0] ||
+              null;
+          } else {
+            const allLots = await ydb.scanAll<any>('lots', 500);
+            lotForCheck = (allLots || []).find((l: any) => String(l.lotCode || l.id || '').toUpperCase() === targetLotCode.toUpperCase());
+          }
+          if (lotForCheck && (lotForCheck.status === 'closed' || lotForCheck.status !== 'available' || lotForCheck.isPublished !== true)) {
+            return json(event, 400, {
+              code: 'LOT_NOT_AVAILABLE',
+              error: 'Этот лот уже закрыт или недоступен для подачи заявок',
+            });
+          }
+        }
       }
 
       // Stamp real client IP, User-Agent, and user identity for 152-FZ compliance

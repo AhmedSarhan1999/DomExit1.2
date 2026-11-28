@@ -93,7 +93,7 @@ export interface LotDropConfig {
   closesAt: string;
   maxApplicationsCap: number;
   currentValidApplications: number;
-  waveStatus: 'draft' | 'gold_wave' | 'silver_wave' | 'capped_closed' | 'expired_closed';
+  waveStatus: 'draft' | 'gold_wave' | 'silver_wave' | 'capped_closed' | 'expired_closed' | 'closed';
   matchedGoldCount: number;
   matchedSilverCount: number;
   silverWaveNotifiedAt?: string;

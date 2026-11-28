@@ -38,6 +38,7 @@ import {
 import { logger } from '../lib/logger.js';
 import { runSlaSweep } from '../lib/slaSweeperService.js';
 import { isEmployeeAssignedToRecord } from '../lib/rbac.js';
+import { calculateDealFinancials } from '../lib/dealFinancials.js';
 
 async function notifyStaff(text: string): Promise<void> {
   try {
@@ -756,6 +757,14 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       return json(event, 404, { error: `Объект #${lotCode} не найден` });
     }
 
+    // Strict guard: closed or unpublished lots cannot receive new bids/applications (BUG-054)
+    if (lot.status === 'closed' || lot.status !== 'available' || lot.isPublished !== true) {
+      return json(event, 400, {
+        code: 'LOT_NOT_AVAILABLE',
+        error: 'Этот лот уже закрыт или недоступен для подачи заявок',
+      });
+    }
+
     if (!isOwner && !isEmployeeAssignedToRecord(authUser, lot)) {
       return json(event, 403, {
         error: 'Запуск дропа разрешен только владельцу или назначенному куратору',
@@ -881,6 +890,14 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     const lot = await findLotByCode(ydb, lotCode);
     if (!lot) {
       return json(event, 404, { error: `Объект #${lotCode} не найден` });
+    }
+
+    // Strict guard: closed or unpublished lots cannot receive new bids/applications (BUG-054)
+    if (lot.status === 'closed' || lot.status !== 'available' || lot.isPublished !== true) {
+      return json(event, 400, {
+        code: 'LOT_NOT_AVAILABLE',
+        error: 'Этот лот уже закрыт или недоступен для подачи заявок',
+      });
     }
 
     // Forbid self-application by the lot owner/seller
@@ -2554,18 +2571,23 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         });
       }
 
-      // 1. Update Deal
+      // 1. Update Deal with Unified Deal Financials (BUG-052)
+      const financials = calculateDealFinancials(deal, lot);
+      deal.settlementAmountRub = financials.settlementAmountRub;
+      deal.commissionBaseRub = financials.commissionBaseRub;
+      deal.sellerReturnRub = financials.settlementAmountRub;
       deal.escrowWorkflow = deal.escrowWorkflow || {
         step: 'deal_finalized',
         bankName: '',
         escrowAccountNumber: '',
-        depositedAmountRub: Math.round((deal.sellerReturnRub || 0) * 1.025),
+        depositedAmountRub: financials.totalEscrowDepositRub,
         signingProofPhotos: [],
         signingProofVideos: [],
       };
       deal.escrowWorkflow.step = 'deal_finalized';
       deal.escrowWorkflow.fundsReleasedAt = deal.escrowWorkflow.fundsReleasedAt || nowIso;
-      deal.escrowWorkflow.platformFeeRub = Math.round((deal.sellerReturnRub || 0) * 0.025);
+      deal.escrowWorkflow.platformFeeRub = financials.platformFeeRub;
+      deal.escrowWorkflow.depositedAmountRub = financials.totalEscrowDepositRub;
       deal.stage = 'completed';
       deal.status = 'closed';
       deal.closedAt = deal.closedAt || nowIso;
@@ -2578,14 +2600,28 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       memoryCache.invalidate('deals');
       appCache.invalidatePrefix('deals');
 
-      // 2. Update Lot
+      // 2. Update Lot & Expel from Catalog (BUG-054)
       if (lot) {
         lot.status = 'closed';
+        lot.isPublished = false;
+        lot.isApproved = false;
         lot.currentStage = 5;
         lot.closedAt = lot.closedAt || nowIso;
+        if (lot.dropConfig) {
+          lot.dropConfig.waveStatus = 'closed';
+          lot.dropConfig.closesAt = nowIso;
+        }
         await ydb.putItem('lots', lot);
         memoryCache.invalidate('lots');
         appCache.invalidatePrefix('lots');
+        appCache.invalidatePrefix('lot:');
+        if (lot.lotCode) {
+          appCache.invalidatePrefix(`lot:public:${lot.lotCode}`);
+          appCache.invalidatePrefix(`lot:public:${String(lot.lotCode).toUpperCase()}`);
+        }
+        if (lot.id) {
+          appCache.invalidatePrefix(`lot:public:${lot.id}`);
+        }
       }
 
       // 3. Update Buyer Applications + Unfreeze Standby + +5 SLA & completedDealsCount

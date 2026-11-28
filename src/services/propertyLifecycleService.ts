@@ -248,7 +248,7 @@ export class PropertyLifecycleService {
     const request: SellerExitRequest = {
       id: sreqId,
       uid: payload.uid,
-      clientCode: payload.clientCode || 'DEX-000000',
+      clientCode: payload.clientCode || '',
       lotId,
       lotCode,
       dealId,

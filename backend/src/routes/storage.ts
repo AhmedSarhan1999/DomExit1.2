@@ -249,14 +249,15 @@ export async function handleStorage(
             ]);
         const userDeal = (deals || []).find(
           (d: any) =>
-            String(d.lotCode || d.lotId || '').toUpperCase() === targetCode &&
+            (String(d.lotCode || d.lotId || '').toUpperCase() === targetCode ||
+             String(d.id || d.dealId || '').toUpperCase() === targetCode) &&
             (d.buyerId === authUser.id || d.buyerUserId === authUser.id || d.sellerId === authUser.id || d.sellerUserId === authUser.id)
         );
         const isWinningBuyer = (apps || []).some(
           (a: any) =>
             String(a.lotCode || '').toUpperCase() === targetCode &&
             String(a.userId) === String(authUser.id) &&
-            ['priority_1', 'in_deal', 'completed'].includes(String(a.queueStatus || ''))
+            ['priority_1', 'in_deal', 'completed'].includes(String(a.status || a.queueStatus || ''))
         );
         const isApplicantOwnProof =
           (apps || []).some(
@@ -268,12 +269,19 @@ export async function handleStorage(
           ) ||
           (vaultDocs || []).some(
             (d: any) =>
-              String(d.entityId || '').toUpperCase() === targetCode &&
-              String(d.uploadedByUid || '') === String(authUser.id) &&
-              d.objectKey === key
+              (String(d.entityId || d.lotId || '').toUpperCase() === targetCode ||
+               String(d.dealId || '').toUpperCase() === targetCode) &&
+              String(d.uploadedByUid || d.ownerId || '') === String(authUser.id) &&
+              (d.objectKey === key || d.id === key)
           );
+        const isVaultDocForUser = (vaultDocs || []).some(
+          (d: any) =>
+            (d.objectKey === key || d.id === key) &&
+            (userDeal || isWinningBuyer) &&
+            (d.status === 'approved' || d.entityType === 'deal' || d.category === 'lot_passport')
+        );
 
-        if (!userDeal && !isWinningBuyer && !isApplicantOwnProof) {
+        if (!userDeal && !isWinningBuyer && !isApplicantOwnProof && !isVaultDocForUser) {
           const clientIp = getClientIp(event);
           await recordSecurityIncident({
             type: 'auth_bruteforce_or_probe',

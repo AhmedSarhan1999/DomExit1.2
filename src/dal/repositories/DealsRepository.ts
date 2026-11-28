@@ -4,6 +4,7 @@ import { apiClient, PaginatedResult } from '../../services/apiClient';
 import { LotsRepository } from './LotsRepository';
 import { CandidatesRepository } from './CandidatesRepository';
 import { AuditLogsRepository } from './AuditLogsRepository';
+import { calculateDealFinancials } from '../../utils/dealFinancials';
 
 const COLLECTION = 'deals';
 
@@ -231,29 +232,50 @@ export class DealsRepository {
     const deal = await this.getById(dealId);
     if (!deal) return null;
 
+    const lot = await LotsRepository.getByCode(deal.lotCode);
+    const financials = calculateDealFinancials(deal, lot);
+    const nowIso = new Date().toISOString();
+
+    // Call server-side atomic finalization endpoint
+    try {
+      await apiClient.matching.finalizeDeal(dealId, bankOfficerName);
+    } catch (apiErr) {
+      console.warn('[DealsRepository] finalizeDeal API call warning:', apiErr);
+    }
+
+    deal.settlementAmountRub = financials.settlementAmountRub;
+    deal.commissionBaseRub = financials.commissionBaseRub;
+    deal.sellerReturnRub = financials.settlementAmountRub;
     deal.escrowWorkflow = deal.escrowWorkflow || {
       step: 'deal_finalized',
       bankName: '',
       escrowAccountNumber: '',
-      depositedAmountRub: Math.round(deal.sellerReturnRub * 1.025),
+      depositedAmountRub: financials.totalEscrowDepositRub,
       signingProofPhotos: [],
       signingProofVideos: [],
     };
     deal.escrowWorkflow.step = 'deal_finalized';
-    deal.escrowWorkflow.fundsReleasedAt = new Date().toISOString();
-    deal.escrowWorkflow.platformFeeRub = Math.round(deal.sellerReturnRub * 0.025);
+    deal.escrowWorkflow.fundsReleasedAt = nowIso;
+    deal.escrowWorkflow.platformFeeRub = financials.platformFeeRub;
+    deal.escrowWorkflow.depositedAmountRub = financials.totalEscrowDepositRub;
     deal.stage = 'completed';
     deal.status = 'closed';
-    deal.closedAt = new Date().toISOString();
+    deal.closedAt = nowIso;
     deal.daysLeft = 0;
     if (deal.partnerRefCode) {
       deal.partnerPayoutStatus = 'paid';
     }
 
-    const lot = await LotsRepository.getByCode(deal.lotCode);
     if (lot) {
       lot.status = 'closed';
+      lot.isPublished = false;
+      lot.isApproved = false;
       lot.currentStage = 5;
+      lot.closedAt = nowIso;
+      if (lot.dropConfig) {
+        lot.dropConfig.waveStatus = 'closed';
+        lot.dropConfig.closesAt = nowIso;
+      }
       await LotsRepository.update(lot);
     }
 
