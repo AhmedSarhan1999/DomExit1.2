@@ -88,6 +88,19 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
       const subPath = path.substring('/api'.length);
       response = await handleData(event, subPath);
     }
+    // Reject dead legacy paths /api/lots* and /api/public/lots* consistently
+    else if (
+      path === '/api/lots' ||
+      path.startsWith('/api/lots/') ||
+      path === '/api/public/lots' ||
+      path.startsWith('/api/public/lots/')
+    ) {
+      response = json(event, 404, {
+        error: 'Not Found',
+        code: 'LEGACY_PATH_REMOVED',
+        message: 'Используйте актуальный маршрут /api/data/lots',
+      });
+    }
     // 6. Telegram Engine & Webhooks (/api/telegram/*)
     else if (path.startsWith('/api/telegram')) {
       const subPath = path.substring('/api'.length);

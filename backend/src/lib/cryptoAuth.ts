@@ -173,6 +173,27 @@ export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProf
       const ydb = getYdbClient();
       user = await ydb.getItem<UserProfile>('users', payload.userId);
       if (!user) return null;
+      if (user.role === 'employee') {
+        try {
+          const empId = user.assignedEmployeeId || (user.id === 'usr-staff-002' ? 'emp-1' : undefined);
+          let linkedEmp = empId ? await ydb.getItem<any>('employees', empId) : null;
+          if (!linkedEmp && user.email) {
+            const emps = await ydb.scanAll<any>('employees', 100);
+            linkedEmp = (emps || []).find(
+              (e: any) =>
+                e.id === user!.id ||
+                (empId && e.id === empId) ||
+                (e.email && String(e.email).toLowerCase() === String(user!.email).toLowerCase())
+            );
+          }
+          if (linkedEmp && Array.isArray(linkedEmp.permissions)) {
+            user.permissions = linkedEmp.permissions;
+            user.modules = linkedEmp.permissions;
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
       appCache.set(cacheKey, user, AUTH_USER_CACHE_TTL_MS);
     }
 

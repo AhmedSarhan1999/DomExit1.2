@@ -673,6 +673,8 @@ export interface UserProfile {
   partnerId?: string;
   referralCode?: string;
   assignedEmployeeId?: string;
+  permissions?: string[];
+  modules?: string[];
   favorites: string[];
   registeredAt: string;
   activeDealId?: string;

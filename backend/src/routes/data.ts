@@ -12,8 +12,20 @@ import { recordJournalEvent } from '../lib/journal.js';
 import { telegramNotifier } from '../lib/telegramNotifier.js';
 import { validateCollectionPayload } from '../lib/validationAndGuards.js';
 import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js';
-import { isEmployeeAssignedToRecord, getVisibleChatMessages } from '../lib/rbac.js';
+import {
+  isEmployeeAssignedToRecord,
+  getVisibleChatMessages,
+  hasEmployeeModuleAccess,
+  getEmployeeAssignedScope,
+} from '../lib/rbac.js';
 import { validateArticleForPublish } from '../modules/proptech-ai/journalSeoService.js';
+import {
+  toPublicLotDto,
+  toScopedLotDto,
+  toScopedDealDto,
+  toPublicCuratorDto,
+  toPublicPlatformSettingsDto,
+} from '../lib/dtoProjectors.js';
 
 const PUBLIC_COLLECTIONS = new Set([
   'lots',
@@ -60,30 +72,7 @@ const OWNER_ONLY_COLLECTIONS = new Set([
 ]);
 
 export function sanitizeLotForPublic(lot: Record<string, any>, authUser: UserProfile | null): Record<string, any> {
-  const isOwner = authUser?.role === 'owner';
-  const isAssignedStaff = isEmployeeAssignedToRecord(authUser, lot);
-  const isSelfSeller = Boolean(
-    authUser?.id && (
-      lot.sellerId === authUser.id ||
-      lot.sellerUserId === authUser.id ||
-      lot.ownerId === authUser.id ||
-      (authUser.email && lot.sellerEmail && lot.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
-    )
-  );
-
-  if (isOwner || isAssignedStaff || isSelfSeller) {
-    return lot;
-  }
-
-  // 152-FZ Privacy Barrier: Redact sensitive seller information for visitors and non-owning clients
-  const sanitized = { ...lot };
-  delete sanitized.sellerPhone;
-  delete sanitized.sellerEmail;
-  delete sanitized.sellerInn;
-  delete sanitized.apartmentNumber;
-  delete sanitized.sellerSubmittedImages;
-  delete sanitized.sellerPhotos;
-  return sanitized;
+  return toScopedLotDto(lot, authUser) ?? toPublicLotDto(lot);
 }
 
 export function projectLotForCard(lot: Record<string, any>): Record<string, any> {
@@ -318,13 +307,13 @@ function applyPaginationAndFilters(
 ): { items: any[]; total: number; page: number; limit: number; totalPages: number; hasMore: boolean } {
   const q = query || {};
   const page = Math.max(1, parseInt(q['page'] || '1', 10) || 1);
-  const limit = Math.min(100, Math.max(1, parseInt(q['limit'] || '25', 10) || 25));
+  const limit = Math.min(50, Math.max(1, parseInt(q['limit'] || '12', 10) || 12));
   const status = q['status']?.trim()?.toLowerCase();
   const category = q['category']?.trim()?.toLowerCase();
   const role = q['role']?.trim()?.toLowerCase();
   const lotCode = q['lotCode']?.trim()?.toLowerCase();
   const city = (q['city'] || q['region'])?.trim()?.toLowerCase();
-  const search = q['search']?.trim()?.toLowerCase();
+  const search = (q['q'] || q['search'])?.trim()?.toLowerCase();
   const sort = q['sort']?.trim()?.toLowerCase();
 
   let filtered = items;
@@ -413,9 +402,10 @@ function applyPaginationAndFilters(
 
   const total = filtered.length;
   const totalPages = Math.ceil(total / limit) || 1;
-  const startIndex = (page - 1) * limit;
+  const rawOffset = q['offset'] !== undefined ? parseInt(q['offset'], 10) : NaN;
+  const startIndex = Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : (page - 1) * limit;
   const paginatedItems = filtered.slice(startIndex, startIndex + limit);
-  const hasMore = page < totalPages;
+  const hasMore = startIndex + paginatedItems.length < total;
 
   return {
     items: paginatedItems,
@@ -685,7 +675,34 @@ export async function handleData(
         }
       }
 
-      return json(event, 200, { items: Array.from(curatorMap.values()) });
+      let assignedCuratorIds = new Set<string>();
+      if (authUser && !isStaff) {
+        try {
+          const [buyerDeals, sellerDeals, userLots] = ydb.isV2TablesEnabled()
+            ? await Promise.all([
+                ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'buyerId-createdAt-index', hashKey: 'buyerId', hashValue: authUser.id }).catch(() => []),
+                ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'sellerId-createdAt-index', hashKey: 'sellerId', hashValue: authUser.id }).catch(() => []),
+                ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'ownerId-createdAt-index', hashKey: 'ownerId', hashValue: authUser.id }).catch(() => []),
+              ])
+            : [[], [], []];
+          for (const rec of [...buyerDeals, ...sellerDeals, ...userLots]) {
+            if (rec?.assignedEmployeeId) assignedCuratorIds.add(String(rec.assignedEmployeeId));
+            if (rec?.assignedCuratorId) assignedCuratorIds.add(String(rec.assignedCuratorId));
+            if (rec?.curator?.id) assignedCuratorIds.add(String(rec.curator.id));
+          }
+        } catch {
+          // non-fatal
+        }
+      }
+
+      const projectedCurators = Array.from(curatorMap.values()).map((c: any) =>
+        toPublicCuratorDto(c, {
+          isStaff,
+          isAssignedParty: assignedCuratorIds.has(String(c.id)),
+        })
+      );
+
+      return json(event, 200, { items: projectedCurators });
     }
 
     // 1. Owner-only & Append-Only Audit Logs collections
@@ -693,7 +710,10 @@ export async function handleData(
       const isOwner = authUser?.role === 'owner';
       const isEmployee = authUser?.role === 'employee';
       if (collection === 'audit_logs') {
-        if (!authUser || (!isOwner && !isEmployee)) {
+        if (!authUser) {
+          return json(event, 401, { error: 'Требуется авторизация' });
+        }
+        if (!isOwner && !isEmployee) {
           return json(event, 403, { error: 'Доступ к журналу аудита разрешен только сотрудникам платформы' });
         }
         const q = event.queryStringParameters || {};
@@ -809,8 +829,11 @@ export async function handleData(
         return json(event, 200, { items: visibleLogs });
       }
 
+      if (!authUser) {
+        return json(event, 401, { error: 'Требуется авторизация' });
+      }
       if (!isOwner) {
-        return json(event, 401, { error: 'Доступ ограничен владельцем платформы (owner)' });
+        return json(event, 403, { error: 'Доступ ограничен владельцем платформы (owner)' });
       }
 
       if (id) {
@@ -847,13 +870,19 @@ export async function handleData(
         return json(event, 401, { error: 'Требуется авторизация' });
       }
 
-      const isStaff = authUser.role === 'owner' || authUser.role === 'employee';
+      const isOwner = authUser.role === 'owner';
+      const isStaff = isOwner || authUser.role === 'employee';
       const isPartner = Boolean(
         authUser.isPartnerApproved ||
         authUser.roles?.includes('partner') ||
         authUser.role === 'partner' ||
         authUser.activeRole === 'partner'
       );
+
+      // Partners & partner_applications full access is owner-only (employees get 403; partners only see self)
+      if ((collection === 'partners' || collection === 'partner_applications') && !isOwner && !isPartner) {
+        return json(event, 403, { error: 'Доступ к партнерской базе разрешен только владельцу платформы' });
+      }
 
       const isPartnerAllowedCol =
         collection === 'partners' ||
@@ -868,27 +897,26 @@ export async function handleData(
         const item = await ydb.getItem(collection, id);
         if (!item) return json(event, 404, { error: 'Запись не найдена' });
 
-        if (!isStaff && isPartner) {
+        if (!isOwner && (collection === 'partners' || collection === 'partner_applications')) {
           const cleanEmail = (authUser.email || '').trim().toLowerCase();
           const partnerId = authUser.partnerId || authUser.id;
           const partnerRef = authUser.partnerRefCode || authUser.referralCode;
-
-          if (collection === 'partners' || collection === 'partner_applications') {
-            const isSelf =
-              item.userId === authUser.id ||
-              item.uid === authUser.id ||
-              (cleanEmail && item.email?.trim().toLowerCase() === cleanEmail) ||
-              item.id === partnerId ||
-              item.referralCode === partnerRef;
-            if (!isSelf) return json(event, 403, { error: 'Доступ к чужой партнерской записи запрещен' });
-          } else if (collection === 'partner_preliminary_requests') {
-            const isMyRequest =
-              item.partnerId === authUser.id ||
-              item.partnerId === partnerId ||
-              item.userId === authUser.id ||
-              (partnerRef && item.partnerRefCode === partnerRef);
-            if (!isMyRequest) return json(event, 403, { error: 'Доступ к чужой брони запрещен' });
-          }
+          const isSelf =
+            item.userId === authUser.id ||
+            item.uid === authUser.id ||
+            (cleanEmail && item.email?.trim().toLowerCase() === cleanEmail) ||
+            item.id === partnerId ||
+            (partnerRef && item.referralCode === partnerRef);
+          if (!isSelf) return json(event, 403, { error: 'Доступ к чужой партнерской записи запрещен' });
+        } else if (!isStaff && isPartner && collection === 'partner_preliminary_requests') {
+          const partnerId = authUser.partnerId || authUser.id;
+          const partnerRef = authUser.partnerRefCode || authUser.referralCode;
+          const isMyRequest =
+            item.partnerId === authUser.id ||
+            item.partnerId === partnerId ||
+            item.userId === authUser.id ||
+            (partnerRef && item.partnerRefCode === partnerRef);
+          if (!isMyRequest) return json(event, 403, { error: 'Доступ к чужой брони запрещен' });
         }
 
         return json(event, 200, { item });
@@ -902,27 +930,26 @@ export async function handleData(
       const all = await ydb.scanAll(collection);
       let visibleItems = all;
 
-      if (!isStaff && isPartner) {
+      if (!isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         const cleanEmail = (authUser.email || '').trim().toLowerCase();
         const partnerId = authUser.partnerId || authUser.id;
         const partnerRef = authUser.partnerRefCode || authUser.referralCode;
-
-        if (collection === 'partners' || collection === 'partner_applications') {
-          visibleItems = all.filter((item: any) =>
-            item.userId === authUser.id ||
-            item.uid === authUser.id ||
-            (cleanEmail && item.email?.trim().toLowerCase() === cleanEmail) ||
-            item.id === partnerId ||
-            item.referralCode === partnerRef
-          );
-        } else if (collection === 'partner_preliminary_requests') {
-          visibleItems = all.filter((item: any) =>
-            item.partnerId === authUser.id ||
-            item.partnerId === partnerId ||
-            item.userId === authUser.id ||
-            (partnerRef && item.partnerRefCode === partnerRef)
-          );
-        }
+        visibleItems = all.filter((item: any) =>
+          item.userId === authUser.id ||
+          item.uid === authUser.id ||
+          (cleanEmail && item.email?.trim().toLowerCase() === cleanEmail) ||
+          item.id === partnerId ||
+          (partnerRef && item.referralCode === partnerRef)
+        );
+      } else if (!isStaff && isPartner && collection === 'partner_preliminary_requests') {
+        const partnerId = authUser.partnerId || authUser.id;
+        const partnerRef = authUser.partnerRefCode || authUser.referralCode;
+        visibleItems = all.filter((item: any) =>
+          item.partnerId === authUser.id ||
+          item.partnerId === partnerId ||
+          item.userId === authUser.id ||
+          (partnerRef && item.partnerRefCode === partnerRef)
+        );
       }
 
       if (isPaginated) {
@@ -951,7 +978,86 @@ export async function handleData(
         const item = await ydb.getItem(collection, id);
         if (!item) return json(event, 404, { error: 'Запись не найдена' });
 
+        // user_consents strict privacy: only owner can view arbitrary users' consents (clients/employees see only self)
+        if (collection === 'user_consents' && authUser.role !== 'owner') {
+          if (item.userId !== authUser.id && (!authUser.clientCode || item.clientCode !== authUser.clientCode)) {
+            return json(event, 403, { error: 'Доступ к чужим согласиям 152-ФЗ запрещен' });
+          }
+          return json(event, 200, { item });
+        }
+
         if (!isStaff) {
+          if (collection === 'documents_vault') {
+            const isSelfDoc =
+              item.ownerId === authUser.id ||
+              item.uploadedByUid === authUser.id ||
+              item.uploadedBy === authUser.id ||
+              item.userId === authUser.id ||
+              (authUser.clientCode && item.clientCode === authUser.clientCode);
+
+            if (!isSelfDoc) {
+              // Check seller ownership or verified winner / deal participant access
+              const targetCode = String(item.lotCode || item.lotId || item.entityId || '').trim().toUpperCase();
+              const targetDealId = String(item.dealId || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
+              const [buyerDeals, sellerDeals, buyerApps, sellerLots] = ydb.isV2TablesEnabled()
+                ? await Promise.all([
+                    ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'buyerId-createdAt-index', hashKey: 'buyerId', hashValue: authUser.id }).catch(() => []),
+                    ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'sellerId-createdAt-index', hashKey: 'sellerId', hashValue: authUser.id }).catch(() => []),
+                    ydb.queryAllByIndex<any>({ tableName: 'buyer_applications', indexName: 'userId-createdAt-index', hashKey: 'userId', hashValue: authUser.id }).catch(() => []),
+                    ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'ownerId-createdAt-index', hashKey: 'ownerId', hashValue: authUser.id }).catch(() => []),
+                  ])
+                : await Promise.all([
+                    ydb.scanAll<any>('deals', 300),
+                    Promise.resolve([]),
+                    ydb.scanAll<any>('buyer_applications', 300),
+                    ydb.scanAll<any>('lots', 300),
+                  ]);
+
+              const ownsLot = (sellerLots || []).some(
+                (l: any) =>
+                  (l.sellerId === authUser.id || l.sellerUserId === authUser.id || l.ownerId === authUser.id) &&
+                  (String(l.lotCode || '').trim().toUpperCase() === targetCode || String(l.id || '').trim().toUpperCase() === targetCode)
+              );
+
+              const inDeal = [...(buyerDeals || []), ...(sellerDeals || [])].some(
+                (d: any) =>
+                  (d.buyerId === authUser.id || d.buyerUserId === authUser.id || d.sellerId === authUser.id || d.sellerUserId === authUser.id) &&
+                  ((targetCode && (String(d.lotCode || '').trim().toUpperCase() === targetCode || String(d.lotId || '').trim().toUpperCase() === targetCode)) ||
+                    (targetDealId && (String(d.id || '').trim().toUpperCase() === targetDealId || String(d.dealId || '').trim().toUpperCase() === targetDealId)))
+              );
+
+              const isVerifiedWinner = (buyerApps || []).some((a: any) => {
+                const st = String(a.status || a.queueStatus || '');
+                return (
+                  String(a.userId) === String(authUser.id) &&
+                  ['priority_1', 'in_deal', 'completed'].includes(st) &&
+                  ((targetCode && (String(a.lotCode || '').trim().toUpperCase() === targetCode || String(a.lotId || '').trim().toUpperCase() === targetCode)) ||
+                    (targetDealId && String(a.dealId || '').trim().toUpperCase() === targetDealId))
+                );
+              });
+
+              const docVisibleToWinner =
+                item.status === 'approved' ||
+                item.entityType === 'deal' ||
+                item.category === 'lot_passport' ||
+                item.category === 'investment_memo' ||
+                item.category === 'audit_report';
+
+              if (!ownsLot && !((inDeal || isVerifiedWinner) && docVisibleToWinner)) {
+                return json(event, 403, { error: 'Доступ к чужому документу запрещен' });
+              }
+            }
+            return json(event, 200, { item });
+          }
+
+          if (collection === 'deals') {
+            const scopedDeal = toScopedDealDto(item, authUser);
+            if (!scopedDeal) {
+              return json(event, 403, { error: 'Доступ к чужой сделке запрещен' });
+            }
+            return json(event, 200, { item: scopedDeal });
+          }
+
           const isOwnerOfRecord =
             item.userId === authUser.id ||
             item.sellerId === authUser.id ||
@@ -972,29 +1078,21 @@ export async function handleData(
           if (!isOwnerOfRecord && !isPartnerOfRecord) {
             return json(event, 403, { error: 'Доступ к чужой записи запрещен' });
           }
-        } else if (authUser.role === 'employee' && collection === 'deals') {
-          let assigned = isEmployeeAssignedToRecord(authUser, item);
-          if (!assigned && (item.lotCode || item.lotId)) {
-            const targetLc = String(item.lotCode || item.lotId).trim();
-            let linkedLot: any = null;
-            if (ydb.isV2TablesEnabled()) {
-              linkedLot =
-                (item.lotId ? await ydb.getItem<any>('lots', String(item.lotId)).catch(() => null) : null) ||
-                (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: targetLc, limit: 5 }))[0] ||
-                (targetLc !== targetLc.toUpperCase()
-                  ? (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: targetLc.toUpperCase(), limit: 5 }))[0]
-                  : null);
-            } else {
-              const allLots = await ydb.scanAll<any>('lots', 500);
-              linkedLot = (allLots || []).find(
-                (l: any) => String(l.lotCode || l.id || '').toUpperCase() === targetLc.toUpperCase()
-              );
-            }
-            assigned = isEmployeeAssignedToRecord(authUser, linkedLot);
-          }
-          if (!assigned) {
+        } else if (authUser.role === 'employee') {
+          const scope = await getEmployeeAssignedScope(authUser, ydb);
+          const itemLotCode = String(item.lotCode || item.lotId || (item.entityType === 'lot' ? item.entityId : '') || '').trim().toUpperCase();
+          const itemDealId = String(item.dealId || (collection === 'deals' ? item.id : '') || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
+          const itemEntityId = String(item.entityId || '').trim().toUpperCase();
+
+          const isAssignedDocOrRecord =
+            isEmployeeAssignedToRecord(authUser, item) ||
+            (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
+            (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
+            (itemEntityId && (scope.assignedLotCodes.has(itemEntityId) || scope.assignedDealIds.has(itemEntityId)));
+
+          if (!isAssignedDocOrRecord) {
             return json(event, 403, {
-              error: 'Доступ ограничен: вы не назначены куратором этой сделки',
+              error: 'Доступ ограничен: объект или сделка не назначены вам',
               code: 'NOT_ASSIGNED_TO_LOT',
             });
           }
@@ -1002,14 +1100,68 @@ export async function handleData(
         return json(event, 200, { item });
       }
 
+      // Full GET user_consents is restricted: 403 for employees, own records for clients, all for owner
+      if (collection === 'user_consents' && authUser.role === 'employee') {
+        return json(event, 403, { error: 'Реестр согласий пользователей доступен только владельцу платформы' });
+      }
+
       if (collection === 'deal_messages' || collection === 'curator_messages') {
         const items = await getVisibleChatMessages(authUser, ydb);
         return json(event, 200, { items, total: items.length });
       }
 
+      // Employee server-side scoping across ALL client-isolated operational collections (BUG-314)
+      if (authUser.role === 'employee') {
+        const scope = await getEmployeeAssignedScope(authUser, ydb);
+        if (scope.assignedLotCodes.size === 0 && scope.assignedDealIds.size === 0) {
+          return isPaginated
+            ? json(event, 200, applyPaginationAndFilters([], event.queryStringParameters))
+            : json(event, 200, { items: [] });
+        }
+
+        let empItems: any[] = [];
+        if (collection === 'deals') {
+          empItems = scope.assignedDeals;
+        } else {
+          const allCol = await ydb.scanAll<any>(collection, 500);
+          if (collection === 'buy_boxes') {
+            const appsCol = await ydb.scanAll<any>('buyer_applications', 500);
+            const allowedBuyerIds = new Set(
+              (appsCol || [])
+                .filter((a: any) => {
+                  const lc = String(a.lotCode || a.lotId || '').trim().toUpperCase();
+                  return lc && scope.assignedLotCodes.has(lc);
+                })
+                .map((a: any) => String(a.userId || ''))
+                .filter(Boolean)
+            );
+            empItems = (allCol || []).filter((bb: any) => bb.userId && allowedBuyerIds.has(String(bb.userId)));
+          } else {
+            empItems = (allCol || []).filter((item: any) => {
+              if (isEmployeeAssignedToRecord(authUser, item)) return true;
+              const lc = String(item.lotCode || item.lotId || (item.entityType === 'lot' ? item.entityId : '') || '').trim().toUpperCase();
+              const did = String(item.dealId || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
+              const eid = String(item.entityId || '').trim().toUpperCase();
+              return (
+                (lc && scope.assignedLotCodes.has(lc)) ||
+                (did && scope.assignedDealIds.has(did)) ||
+                (eid && (scope.assignedLotCodes.has(eid) || scope.assignedDealIds.has(eid)))
+              );
+            });
+          }
+        }
+
+        const fields = event.queryStringParameters?.fields;
+        if (collection === 'deals' && fields === 'summary') {
+          empItems = empItems.map(projectDealForAdminSummary);
+        }
+        return isPaginated
+          ? json(event, 200, applyPaginationAndFilters(empItems, event.queryStringParameters))
+          : json(event, 200, { items: empItems });
+      }
+
       const statusParam = event.queryStringParameters?.status?.trim();
       let all: any[] = [];
-      let prefilteredEmployeeLots: any[] | null = null;
 
       if (ydb.isV2TablesEnabled()) {
         if (!isStaff && !isPartner) {
@@ -1108,20 +1260,6 @@ export async function handleData(
           } else {
             all = await ydb.scanAll(collection);
           }
-        } else if (authUser.role === 'employee' && collection === 'deals') {
-          const staffIds = Array.from(new Set([authUser.id, authUser.assignedEmployeeId].filter(Boolean) as string[]));
-          const [assignedLotLists, directDealLists] = await Promise.all([
-            Promise.all(staffIds.map((sid) => ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'assignedCuratorId-createdAt-index', hashKey: 'assignedCuratorId', hashValue: sid }))),
-            Promise.all(staffIds.map((sid) => ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'assignedCuratorId-createdAt-index', hashKey: 'assignedCuratorId', hashValue: sid }))),
-          ]);
-          prefilteredEmployeeLots = assignedLotLists.flat();
-          const lotKeys = Array.from(
-            new Set(prefilteredEmployeeLots.flatMap((l: any) => [l.id, l.lotCode].filter(Boolean).map(String)))
-          ).slice(0, 30);
-          const lotDealLists = await Promise.all(
-            lotKeys.map((lk) => ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'lotId-createdAt-index', hashKey: 'lotId', hashValue: lk }))
-          );
-          all = Array.from(new Map([...directDealLists.flat(), ...lotDealLists.flat()].map((d: any) => [d.id, d])).values());
         } else if (
           isStaff &&
           statusParam &&
@@ -1174,22 +1312,17 @@ export async function handleData(
             return false;
           });
 
-      if (authUser.role === 'employee' && collection === 'deals') {
-        const allLots = prefilteredEmployeeLots || (await ydb.scanAll<any>('lots', 500));
-        const lotByCode = new Map<string, any>();
-        for (const l of allLots || []) {
-          const lc = String(l.lotCode || l.id || '').toUpperCase();
-          if (lc) lotByCode.set(lc, l);
-        }
-        visibleItems = visibleItems.filter((d: any) => {
-          const linkedLot = lotByCode.get(String(d.lotCode || d.lotId || '').toUpperCase());
-          return isEmployeeAssignedToRecord(authUser, d) || isEmployeeAssignedToRecord(authUser, linkedLot);
-        });
-      }
-
       const fields = event.queryStringParameters?.fields;
-      if (collection === 'deals' && fields === 'summary') {
-        visibleItems = visibleItems.map(projectDealForAdminSummary);
+      if (collection === 'deals') {
+        if (isStaff) {
+          if (fields === 'summary') {
+            visibleItems = visibleItems.map(projectDealForAdminSummary);
+          }
+        } else {
+          visibleItems = visibleItems
+            .map((d: any) => toScopedDealDto(d, authUser))
+            .filter(Boolean);
+        }
       }
 
       if (isPaginated) {
@@ -1273,56 +1406,102 @@ export async function handleData(
         }
         if (!item) return json(event, 404, { error: 'Запись не найдена' });
 
+        if (collection === 'platform_settings') {
+          const isOwner = authUser?.role === 'owner';
+          const scopedSetting = toPublicPlatformSettingsDto(item, isOwner);
+          if (!scopedSetting) {
+            if (!authUser) return json(event, 401, { error: 'Требуется авторизация' });
+            return json(event, 403, { error: 'Доступ к внутренней конфигурации ограничен владельцем' });
+          }
+          return json(event, 200, { item: scopedSetting });
+        }
+
         if (collection === 'lots') {
-          if (!isStaff) {
-            const allowedStatuses = new Set([
-              'active',
-              'available',
-              'reserved',
-              'in_deal',
-              'deal_closing',
-            ]);
-            const isApproved =
-              item.isApproved === true ||
-              item.isPublished === true ||
-              item.approvalStatus === 'approved';
-            const isAllowedStatus = allowedStatuses.has(item.status);
-            const isSeller = Boolean(
-              authUser?.id && (
-                item.sellerId === authUser.id ||
-                item.sellerUserId === authUser.id ||
-                item.ownerId === authUser.id ||
-                (authUser.email && item.sellerEmail && item.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
-              )
-            );
-            if ((!isApproved || !isAllowedStatus) && !isSeller) {
-              return json(event, 404, { error: 'Объект не найден или снят с публикации' });
+          if (authUser?.role === 'employee') {
+            if (!isEmployeeAssignedToRecord(authUser, item)) {
+              return json(event, 403, {
+                error: 'Доступ ограничен: вы не назначены куратором этого объекта',
+                code: 'NOT_ASSIGNED_TO_LOT',
+              });
             }
-
-            // Public LRU cache for individual lot details (60s TTL)
-            const cacheKey = `lot:public:${id}`;
-            const cached = appCache.getWithMeta(cacheKey);
-            const cacheHeaders = {
-              'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
-              'ETag': cached?.etag || generateETag(item),
-              'X-Cache': cached ? 'HIT' : 'MISS',
-            };
-
-            if (cached && ifNoneMatch && ifNoneMatch === cached.etag) {
-              return notModified(event, cacheHeaders);
-            }
-
-            const sanitizedItem = sanitizeLotForPublic(item, authUser);
-            if (!cached) {
-              appCache.set(cacheKey, sanitizedItem, 60000, cacheHeaders.ETag);
-            }
-
-            return json(event, 200, { item: cached ? cached.data : sanitizedItem }, {
-              extraHeaders: cacheHeaders,
+            return json(event, 200, { item: toScopedLotDto(item, authUser) }, {
+              extraHeaders: { 'Cache-Control': 'private, no-store' },
             });
           }
-          return json(event, 200, { item: sanitizeLotForPublic(item, authUser) }, {
-            extraHeaders: { 'Cache-Control': 'private, no-store' },
+
+          if (authUser?.role === 'owner') {
+            return json(event, 200, { item }, {
+              extraHeaders: { 'Cache-Control': 'private, no-store' },
+            });
+          }
+
+          // Public or Client (Buyer / Seller) caller
+          const isPublicAvailable =
+            item.status === 'available' &&
+            item.isPublished === true &&
+            item.isApproved === true;
+
+          const isSeller = Boolean(
+            authUser?.id && (
+              item.sellerId === authUser.id ||
+              item.sellerUserId === authUser.id ||
+              item.ownerId === authUser.id ||
+              (authUser.email && item.sellerEmail && String(item.sellerEmail).trim().toLowerCase() === authUser.email.toLowerCase())
+            )
+          );
+
+          let isWinnerBuyer = Boolean(
+            authUser?.id && (item.buyerId === authUser.id || item.buyerUserId === authUser.id)
+          );
+
+          if (!isWinnerBuyer && authUser?.id && !isSeller) {
+            try {
+              const targetCode = String(item.lotCode || item.id || '').trim().toUpperCase();
+              const apps = ydb.isV2TablesEnabled()
+                ? await ydb.queryAllByIndex<any>({ tableName: 'buyer_applications', indexName: 'userId-createdAt-index', hashKey: 'userId', hashValue: authUser.id })
+                : await ydb.scanAll<any>('buyer_applications', 300);
+              isWinnerBuyer = (apps || []).some(
+                (a: any) =>
+                  String(a.userId) === String(authUser.id) &&
+                  ['priority_1', 'in_deal', 'completed'].includes(String(a.status || a.queueStatus || '')) &&
+                  (String(a.lotCode || '').trim().toUpperCase() === targetCode || String(a.lotId || '').trim().toUpperCase() === targetCode)
+              );
+            } catch {
+              // non-fatal
+            }
+          }
+
+          if (!isPublicAvailable && !isSeller && !isWinnerBuyer) {
+            return json(event, 404, { error: 'Объект не найден или снят с публикации' });
+          }
+
+          if (isSeller || isWinnerBuyer) {
+            return json(event, 200, { item: toScopedLotDto(item, authUser, { isVerifiedWinner: isWinnerBuyer }) }, {
+              extraHeaders: { 'Cache-Control': 'private, no-store' },
+            });
+          }
+
+          // Strict public DTO cached cleanly (zero PII / internal fields)
+          const cacheKey = `lot:public:${id}`;
+          const cached = !isFresh ? appCache.getWithMeta(cacheKey) : null;
+          const publicDto = cached ? cached.data : toPublicLotDto(item);
+          const etag = cached?.etag || generateETag(publicDto);
+          const cacheHeaders = {
+            'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
+            ETag: etag,
+            'X-Cache': cached ? 'HIT' : 'MISS',
+          };
+
+          if (cached && ifNoneMatch && ifNoneMatch === cached.etag) {
+            return notModified(event, cacheHeaders);
+          }
+
+          if (!cached) {
+            appCache.set(cacheKey, publicDto, 60000, etag);
+          }
+
+          return json(event, 200, { item: publicDto }, {
+            extraHeaders: cacheHeaders,
           });
         }
         return json(event, 200, { item });
@@ -1330,44 +1509,44 @@ export async function handleData(
 
       if (collection === 'lots') {
         const q = event.queryStringParameters || {};
+        const isOwner = authUser?.role === 'owner';
+        const isEmployee = authUser?.role === 'employee';
         const cursor = q['cursor'];
         const pageStr = q['page'];
+        const rawOffsetParam = q['offset'];
         const limit = Math.min(50, Math.max(1, parseInt(q['limit'] || '12', 10) || 12));
-        const fields = q['fields']; // 'card' or 'full'
-        const statusFilter = q['status']?.trim()?.toLowerCase();
+        const fields = q['fields']; // 'card' | 'summary' | 'full'
+        const statusFilter = isStaff ? q['status']?.trim()?.toLowerCase() : undefined;
+        const clientPassedStatus = q['status']?.trim()?.toLowerCase();
         const lotCodeFilter = q['lotCode']?.trim()?.toLowerCase();
         const locationFilter = (q['city'] || q['region'] || q['district'])?.trim()?.toLowerCase();
         const developerFilter = q['developer']?.trim()?.toLowerCase();
         const roomsFilter = q['rooms']?.trim()?.toLowerCase();
         const priceMin = q['priceMin'] ? Number(q['priceMin']) : undefined;
         const priceMax = q['priceMax'] ? Number(q['priceMax']) : undefined;
-        const searchFilter = q['search']?.trim()?.toLowerCase();
+        const searchFilter = (q['q'] || q['search'])?.trim()?.toLowerCase();
         const sortFilter = q['sort']?.trim()?.toLowerCase();
 
-        // Check if query is default Page 1 catalog query (unauthenticated/visitor, default params)
-        const isDefaultPage1 =
-          !isStaff &&
-          !isFresh &&
-          (!cursor || cursor === '0') &&
-          (!pageStr || pageStr === '1') &&
-          !searchFilter &&
-          !locationFilter &&
-          !statusFilter &&
-          !lotCodeFilter &&
-          !developerFilter &&
-          !roomsFilter &&
-          priceMin === undefined &&
-          priceMax === undefined &&
-          (!sortFilter || sortFilter === 'newest');
+        let offset = 0;
+        if (rawOffsetParam !== undefined) {
+          offset = Math.max(0, parseInt(rawOffsetParam, 10) || 0);
+        } else if (cursor !== undefined) {
+          offset = decodeCursor(cursor);
+        } else if (pageStr) {
+          const pageNum = Math.max(1, parseInt(pageStr, 10) || 1);
+          offset = (pageNum - 1) * limit;
+        }
 
-        const cacheKey = `lots:catalog:p1:${fields || 'card'}:${limit}`;
+        // Strict public cache key (only served to unauthenticated guests or public buyers with no private owner/seller data)
+        const isPublicCacheEligible = !authUser && !isFresh && !clientPassedStatus && !lotCodeFilter && !developerFilter && priceMin === undefined && priceMax === undefined;
+        const publicCacheKey = `lots:public:${limit}:${offset}:${cursor || ''}:${searchFilter || ''}:${locationFilter || ''}:${roomsFilter || ''}:${sortFilter || ''}:${fields || ''}`;
 
-        if (isDefaultPage1) {
-          const cached = appCache.getWithMeta(cacheKey);
+        if (isPublicCacheEligible) {
+          const cached = appCache.getWithMeta(publicCacheKey);
           if (cached) {
             const cacheHeaders = {
               'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
-              'ETag': cached.etag || '',
+              ETag: cached.etag || '',
               'X-Cache': 'HIT',
             };
             if (ifNoneMatch && ifNoneMatch === cached.etag) {
@@ -1377,195 +1556,125 @@ export async function handleData(
           }
         }
 
-        // True YDB LastEvaluatedKey Cursor Pagination path on GSI (status-publishedAt-index)
-        const canUseDirectYdbCursor =
-          ydb.isV2TablesEnabled() &&
-          (!isStaff || Boolean(statusFilter)) &&
-          (isPaginated || cursor !== undefined) &&
-          (!pageStr || pageStr === '1') &&
-          !lotCodeFilter &&
-          !searchFilter &&
-          !locationFilter &&
-          !developerFilter &&
-          !roomsFilter &&
-          priceMin === undefined &&
-          priceMax === undefined &&
-          (!sortFilter || sortFilter === 'newest');
+        let all: any[] = [];
+        if (isEmployee) {
+          // Strict employee scoping (BUG-314): an employee with 0 assigned lots ALWAYS receives []
+          const scope = await getEmployeeAssignedScope(authUser!, ydb);
+          all = scope.assignedLots;
+        } else if (ydb.isV2TablesEnabled()) {
+          if (lotCodeFilter) {
+            const rawCode = q['lotCode']!.trim();
+            const [exactMatches, upperMatches] = await Promise.all([
+              ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: rawCode }),
+              rawCode.toUpperCase() !== rawCode
+                ? ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: rawCode.toUpperCase() })
+                : Promise.resolve([]),
+            ]);
+            all = Array.from(new Map([...exactMatches, ...upperMatches].map((l: any) => [l.id, l])).values());
+          } else {
+            const statusesToFetch = statusFilter
+              ? [statusFilter]
+              : isOwner
+              ? [
+                  'available',
+                  'in_deal',
+                  'reserved',
+                  'active',
+                  'deal_closing',
+                  'draft',
+                  'pending_legal',
+                  'packaging',
+                  'sold',
+                  'closed',
+                  'completed',
+                  'rejected',
+                  'archived',
+                  'intake_moderation',
+                  'new',
+                  'pending_owner_review',
+                  'pending_owner_approval',
+                  'pending_curator_assignment',
+                  'docs_requested',
+                  'approved_assigned',
+                  'pending_moderation',
+                ]
+              : ['available'];
 
-        if (canUseDirectYdbCursor) {
-          const queryStatus = statusFilter || 'available';
-          const pageRes = await ydb.queryByIndex<any>({
-            tableName: 'lots',
-            indexName: 'status-publishedAt-index',
-            hashKey: 'status',
-            hashValue: queryStatus,
-            scanIndexForward: false,
-            limit,
-            exclusiveStartKey: cursor && cursor !== '0' ? cursor : undefined,
-          });
-
-          const allowedStatuses = new Set(['active', 'available', 'reserved', 'in_deal', 'deal_closing']);
-          const visibleRaw = isStaff
-            ? pageRes.items
-            : pageRes.items.filter(
-                (lot: any) =>
-                  ((lot.isApproved === true || lot.isPublished === true || lot.approvalStatus === 'approved') &&
-                    allowedStatuses.has(lot.status)) ||
-                  Boolean(
-                    authUser?.id && (
-                      lot.sellerId === authUser.id ||
-                      lot.sellerUserId === authUser.id ||
-                      lot.ownerId === authUser.id ||
-                      (authUser.email && lot.sellerEmail && lot.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
-                    )
-                  )
-              );
-
-          const sanitizedPage = visibleRaw.map((lot: any) => sanitizeLotForPublic(lot, authUser));
-          const finalItems =
-            fields === 'card'
-              ? sanitizedPage.map(projectLotForCard)
-              : fields === 'summary'
-              ? sanitizedPage.map(projectLotForAdminSummary)
-              : sanitizedPage;
-
-          const responsePayload = {
-            items: finalItems,
-            nextCursor: pageRes.nextCursor,
-            hasMore: Boolean(pageRes.nextCursor),
-            totalMatching: finalItems.length,
-            stats: {
-              totalCount: finalItems.length,
-              activeCount: finalItems.filter((l: any) => l.status === 'active' || l.status === 'available').length,
-            },
-          };
-
-          const etag = generateETag(responsePayload);
-          const cacheControl = isStaff ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60';
-          const headers: Record<string, string> = {
-            'Cache-Control': cacheControl,
-            ETag: etag,
-            'X-Cache': isDefaultPage1 ? 'MISS' : 'BYPASS',
-          };
-          if (isDefaultPage1) {
-            appCache.set(cacheKey, responsePayload, 60000, etag);
-          }
-          if (!isStaff && ifNoneMatch && ifNoneMatch === etag) {
-            return notModified(event, headers);
-          }
-          return json(event, 200, responsePayload, { extraHeaders: headers });
-        }
-
-        // Non-cursor / filtered / multi-status catalog path (still zero scanAll when V2 enabled!)
-        let all: any[] | null = null;
-        if (!isStaff && !isFresh && CACHEABLE_COLLECTIONS.has('lots')) {
-          all = memoryCache.get('lots');
-        }
-
-        if (!all) {
-          if (ydb.isV2TablesEnabled()) {
-            if (lotCodeFilter) {
-              const rawCode = q['lotCode']!.trim();
-              const [exactMatches, upperMatches] = await Promise.all([
-                ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: rawCode }),
-                rawCode.toUpperCase() !== rawCode
-                  ? ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: rawCode.toUpperCase() })
-                  : Promise.resolve([]),
-              ]);
-              all = Array.from(new Map([...exactMatches, ...upperMatches].map((l: any) => [l.id, l])).values());
-            } else {
-              const statusesToFetch = statusFilter
-                ? [statusFilter]
-                : isStaff
-                ? [
-                    'available',
-                    'in_deal',
-                    'reserved',
-                    'active',
-                    'deal_closing',
-                    'draft',
-                    'pending_legal',
-                    'packaging',
-                    'sold',
-                    'closed',
-                    'completed',
-                    'rejected',
-                    'archived',
-                    'intake_moderation',
-                    'new',
-                    'pending_owner_review',
-                    'pending_owner_approval',
-                    'pending_curator_assignment',
-                    'docs_requested',
-                    'approved_assigned',
-                    'pending_moderation',
-                  ]
-                : ['available', 'in_deal', 'reserved', 'active', 'deal_closing'];
-
-              const queries: Promise<any[]>[] = statusesToFetch.map((st) =>
+            const queries: Promise<any[]>[] = statusesToFetch.map((st) =>
+              ydb.queryAllByIndex<any>({
+                tableName: 'lots',
+                indexName: 'status-publishedAt-index',
+                hashKey: 'status',
+                hashValue: st,
+                scanIndexForward: false,
+                limit: 200,
+              })
+            );
+            // Only fetch authenticated seller's own lots when they are not attempting to probe draft/moderation filters
+            if (!isStaff && authUser?.id && !clientPassedStatus) {
+              queries.push(
                 ydb.queryAllByIndex<any>({
                   tableName: 'lots',
-                  indexName: 'status-publishedAt-index',
-                  hashKey: 'status',
-                  hashValue: st,
+                  indexName: 'ownerId-createdAt-index',
+                  hashKey: 'ownerId',
+                  hashValue: authUser.id,
                   scanIndexForward: false,
-                  limit: 200,
+                  limit: 100,
                 })
               );
-              if (!isStaff && authUser?.id && !statusFilter) {
-                queries.push(
-                  ydb.queryAllByIndex<any>({
-                    tableName: 'lots',
-                    indexName: 'ownerId-createdAt-index',
-                    hashKey: 'ownerId',
-                    hashValue: authUser.id,
-                    scanIndexForward: false,
-                    limit: 100,
-                  })
-                );
-              }
-              const chunks = await Promise.all(queries);
-              all = Array.from(new Map(chunks.flat().map((l: any) => [l.id, l])).values());
-              all.sort((a: any, b: any) =>
-                String(b.publishedAt || b.createdAt || '').localeCompare(String(a.publishedAt || a.createdAt || ''))
-              );
             }
-          } else {
-            all = await ydb.scanAll('lots');
+            const chunks = await Promise.all(queries);
+            all = Array.from(new Map(chunks.flat().map((l: any) => [l.id, l])).values());
+            all.sort((a: any, b: any) =>
+              String(b.publishedAt || b.createdAt || '').localeCompare(String(a.publishedAt || a.createdAt || ''))
+            );
           }
-          if (!isStaff && CACHEABLE_COLLECTIONS.has('lots') && !lotCodeFilter && !statusFilter) {
-            memoryCache.set('lots', all);
+        } else {
+          all = await ydb.scanAll('lots');
+        }
+
+        // Strict layer enforcement & DTO projection BEFORE any caching
+        let projectedList: any[] = [];
+        let containsPrivateUserData = false;
+
+        if (isOwner) {
+          projectedList = all;
+          containsPrivateUserData = true;
+        } else if (isEmployee) {
+          projectedList = all.filter((lot: any) => isEmployeeAssignedToRecord(authUser, lot));
+          containsPrivateUserData = true;
+        } else {
+          for (const lot of all) {
+            const isPublicCatalogLot =
+              lot.status === 'available' &&
+              lot.isPublished === true &&
+              lot.isApproved === true;
+
+            const isOwnSellerLot = Boolean(
+              authUser?.id &&
+              !clientPassedStatus &&
+              (lot.sellerId === authUser.id ||
+                lot.sellerUserId === authUser.id ||
+                lot.ownerId === authUser.id ||
+                (authUser.email && lot.sellerEmail && String(lot.sellerEmail).trim().toLowerCase() === authUser.email.toLowerCase()))
+            );
+
+            if (isPublicCatalogLot) {
+              if (isOwnSellerLot) {
+                projectedList.push(toScopedLotDto(lot, authUser)!);
+                containsPrivateUserData = true;
+              } else {
+                projectedList.push(toPublicLotDto(lot));
+              }
+            } else if (isOwnSellerLot) {
+              projectedList.push(toScopedLotDto(lot, authUser)!);
+              containsPrivateUserData = true;
+            }
           }
         }
 
-        let filtered = all;
-        if (!isStaff) {
-          const allowedStatuses = new Set([
-            'active',
-            'available',
-            'reserved',
-            'in_deal',
-            'deal_closing',
-          ]);
-          filtered = all.filter(
-            (lot: any) =>
-              ((lot.isApproved === true || lot.isPublished === true || lot.approvalStatus === 'approved') && allowedStatuses.has(lot.status)) ||
-              Boolean(
-                authUser?.id && (
-                  lot.sellerId === authUser.id ||
-                  lot.sellerUserId === authUser.id ||
-                  lot.ownerId === authUser.id ||
-                  (authUser.email && lot.sellerEmail && lot.sellerEmail.toLowerCase() === authUser.email.toLowerCase())
-                )
-              )
-          );
-        }
-
-        // Apply 152-ФЗ Privacy Barrier AFTER cache retrieval
-        const sanitized = filtered.map((lot: any) => sanitizeLotForPublic(lot, authUser));
-
-        // Apply filters & sort
-        let matching = sanitized;
+        // Apply query filters & sort
+        let matching = projectedList;
 
         if (statusFilter) {
           matching = matching.filter((l: any) => String(l.status || '').toLowerCase() === statusFilter);
@@ -1598,24 +1707,24 @@ export async function handleData(
         if (roomsFilter) {
           matching = matching.filter((l: any) => {
             if (roomsFilter === 'studio') return String(l.rooms || '').toLowerCase().includes('ст') || l.rooms === 0 || l.rooms === '0';
-            return String(l.rooms) === roomsFilter;
+            return String(l.rooms) === roomsFilter || String(l.roomsCount ?? '') === roomsFilter;
           });
         }
         if (priceMin !== undefined && !isNaN(priceMin)) {
-          matching = matching.filter((l: any) => (l.price ?? l.currentPrice ?? 0) >= priceMin);
+          matching = matching.filter((l: any) => (l.cashPaidBySeller ?? l.price ?? l.todayDeveloperPrice ?? 0) >= priceMin);
         }
         if (priceMax !== undefined && !isNaN(priceMax)) {
-          matching = matching.filter((l: any) => (l.price ?? l.currentPrice ?? 0) <= priceMax);
+          matching = matching.filter((l: any) => (l.cashPaidBySeller ?? l.price ?? l.todayDeveloperPrice ?? 0) <= priceMax);
         }
         if (searchFilter) {
           matching = matching.filter((l: any) => {
             const str = [
+              l.headline,
               l.title,
               l.complexName,
               l.housingComplex,
               l.developerName,
               l.city,
-              l.address,
               l.district,
               l.description,
               l.lotCode,
@@ -1632,19 +1741,19 @@ export async function handleData(
         if (sortFilter) {
           matching = [...matching].sort((a: any, b: any) => {
             if (sortFilter === 'price_asc') {
-              return (Number(a.price ?? a.currentPrice ?? 0)) - (Number(b.price ?? b.currentPrice ?? 0));
+              return Number(a.cashPaidBySeller ?? a.price ?? 0) - Number(b.cashPaidBySeller ?? b.price ?? 0);
             }
             if (sortFilter === 'price_desc') {
-              return (Number(b.price ?? b.currentPrice ?? 0)) - (Number(a.price ?? a.currentPrice ?? 0));
+              return Number(b.cashPaidBySeller ?? b.price ?? 0) - Number(a.cashPaidBySeller ?? a.price ?? 0);
             }
             if (sortFilter === 'discount_desc') {
-              const da = Number(a.discount ?? a.discountPercent ?? a.discountRub ?? 0);
-              const db = Number(b.discount ?? b.discountPercent ?? b.discountRub ?? 0);
+              const da = Number(a.discountPercent ?? a.savingsPercent ?? a.discount ?? 0);
+              const db = Number(b.discountPercent ?? b.savingsPercent ?? b.discount ?? 0);
               return db - da;
             }
             if (sortFilter === 'newest') {
-              const ta = a.createdAt || a.publishedAt || a.updatedAt ? new Date(a.createdAt || a.publishedAt || a.updatedAt).getTime() : 0;
-              const tb = b.createdAt || b.publishedAt || b.updatedAt ? new Date(b.createdAt || b.publishedAt || b.updatedAt).getTime() : 0;
+              const ta = a.publishedAt || a.createdAt ? new Date(a.publishedAt || a.createdAt).getTime() : 0;
+              const tb = b.publishedAt || b.createdAt ? new Date(b.publishedAt || b.createdAt).getTime() : 0;
               return tb - ta;
             }
             return 0;
@@ -1657,23 +1766,13 @@ export async function handleData(
           activeCount: matching.filter((l: any) => l.status === 'active' || l.status === 'available').length,
         };
 
-        let offset = 0;
-        if (cursor !== undefined) {
-          offset = decodeCursor(cursor);
-        } else if (pageStr) {
-          const pageNum = Math.max(1, parseInt(pageStr, 10) || 1);
-          offset = (pageNum - 1) * limit;
-        }
-
         const sliced = matching.slice(offset, offset + limit);
         const finalItems =
-          fields === 'card'
-            ? sliced.map(projectLotForCard)
-            : fields === 'summary'
+          isStaff && fields === 'summary'
             ? sliced.map(projectLotForAdminSummary)
             : sliced;
-        const hasMore = offset + limit < totalMatching;
-        const nextCursor = hasMore ? encodeCursor(offset + limit) : null;
+        const hasMore = offset + sliced.length < totalMatching;
+        const nextCursor = hasMore ? encodeCursor(offset + sliced.length) : null;
 
         let responsePayload: any;
         if (cursor !== undefined || (isPaginated && (fields === 'card' || fields === 'summary'))) {
@@ -1707,30 +1806,51 @@ export async function handleData(
             stats,
           };
         } else {
-          // Backward compatible safety cap (max 100)
-          const rawItems = fields === 'summary' ? sanitized.map(projectLotForAdminSummary) : sanitized;
           responsePayload = {
-            items: rawItems.slice(0, 100),
+            items: finalItems,
+            total: totalMatching,
+            limit,
+            offset,
+            hasMore,
           };
         }
 
         const etag = generateETag(responsePayload);
-        const cacheControl = isStaff ? 'private, no-store' : 'public, max-age=30, stale-while-revalidate=60';
+        const canCachePublic = isPublicCacheEligible && !containsPrivateUserData;
+        const cacheControl = canCachePublic
+          ? 'public, max-age=30, stale-while-revalidate=60'
+          : 'private, no-store';
         const headers: Record<string, string> = {
           'Cache-Control': cacheControl,
-          'ETag': etag,
-          'X-Cache': isDefaultPage1 ? 'MISS' : 'BYPASS',
+          ETag: etag,
+          'X-Cache': canCachePublic ? 'MISS' : 'BYPASS',
         };
 
-        if (isDefaultPage1) {
-          appCache.set(cacheKey, responsePayload, 60000, etag);
+        if (canCachePublic) {
+          appCache.set(publicCacheKey, responsePayload, 60000, etag);
         }
 
-        if (!isStaff && ifNoneMatch && ifNoneMatch === etag) {
+        if (canCachePublic && ifNoneMatch && ifNoneMatch === etag) {
           return notModified(event, headers);
         }
 
         return json(event, 200, responsePayload, { extraHeaders: headers });
+      }
+
+      if (collection === 'platform_settings') {
+        const isOwner = authUser?.role === 'owner';
+        let rawSettings: any[] = [];
+        try {
+          rawSettings = await ydb.scanAll(collection);
+        } catch {
+          rawSettings = [];
+        }
+        const safeSettings = rawSettings
+          .map((s: any) => toPublicPlatformSettingsDto(s, isOwner))
+          .filter(Boolean);
+        return json(event, 200, isPaginated ? applyPaginationAndFilters(safeSettings, event.queryStringParameters) : { items: safeSettings }, {
+          extraHeaders: { 'Cache-Control': isOwner ? 'private, no-store' : 'public, max-age=60' },
+        });
       }
 
       let all: any[] | null = !isStaff && !isFresh && CACHEABLE_COLLECTIONS.has(collection)
@@ -2141,6 +2261,8 @@ export async function handleData(
       await ydb.putItem(collection, itemToSave);
       if (collection === 'users') {
         invalidateAuthUserCache(itemToSave.id || docId);
+      } else if (collection === 'employees') {
+        appCache.invalidatePrefix('auth:user:');
       }
 
       const safeItem = { ...itemToSave };
@@ -2266,6 +2388,8 @@ export async function handleData(
       await ydb.putItem(collection, itemToSave);
       if (collection === 'users') {
         invalidateAuthUserCache(itemToSave.id || docId);
+      } else if (collection === 'employees') {
+        appCache.invalidatePrefix('auth:user:');
       }
 
       // Record immutable journal event if collection is journaled
@@ -2418,6 +2542,12 @@ export async function handleData(
       // RBAC Assignment Guard for employees modifying documents_vault or deals
       if (authUser?.role === 'employee') {
         if (collection === 'deals' && method === 'PUT') {
+          if (!hasEmployeeModuleAccess(authUser, 'closing')) {
+            return json(event, 403, {
+              error: 'Доступ к модулю «Сделки в банках (Эскроу)» не выдан вашему профилю',
+              code: 'MODULE_ACCESS_DENIED',
+            });
+          }
           const existingDealRec = await ydb.getItem<any>('deals', docId).catch(() => null);
           const targetCode = String(itemToSave.lotCode || existingDealRec?.lotCode || '').trim().toUpperCase();
           let linkedLot: any = null;
@@ -2600,6 +2730,8 @@ export async function handleData(
       await ydb.putItem(collection, itemToSave);
       if (collection === 'users') {
         invalidateAuthUserCache(itemToSave.id || docId);
+      } else if (collection === 'employees') {
+        appCache.invalidatePrefix('auth:user:');
       }
 
       // Record immutable journal event
@@ -2695,12 +2827,37 @@ export async function handleData(
           }
         }
 
-        // RBAC Assignment Guard for employees updating existing lots
-      if (method === 'PUT' && authUser.role === 'employee' && existingLotRecord) {
-        if (!isEmployeeAssignedToRecord(authUser, existingLotRecord)) {
+      // RBAC Assignment & Module Guards for employees updating existing lots (BUG-321)
+      if (method === 'PUT' && authUser.role === 'employee') {
+        if (existingLotRecord && !isEmployeeAssignedToRecord(authUser, existingLotRecord)) {
           return json(event, 403, {
             error: 'Доступ ограничен: вы не назначены куратором этого объекта',
             code: 'NOT_ASSIGNED_TO_LOT',
+          });
+        }
+        const touchesLegalAudit =
+          itemToSave.isVerified === true ||
+          itemToSave.approvalStatus === 'approved_for_packaging' ||
+          itemToSave.approvalStatus === 'rejected' ||
+          itemToSave.legalAuditAxes !== undefined ||
+          itemToSave.legalRadarChecks !== undefined;
+        const touchesPackaging =
+          itemToSave.isPublished === true ||
+          itemToSave.status === 'available' ||
+          itemToSave.approvedPhotos !== undefined ||
+          itemToSave.curatorApprovedImages !== undefined ||
+          itemToSave.headline !== undefined;
+
+        if (touchesLegalAudit && !hasEmployeeModuleAccess(authUser, 'legal_audit')) {
+          return json(event, 403, {
+            error: 'Доступ к модулю «Юридический аудит» не выдан вашему профилю',
+            code: 'MODULE_ACCESS_DENIED',
+          });
+        }
+        if (touchesPackaging && !hasEmployeeModuleAccess(authUser, 'packaging')) {
+          return json(event, 403, {
+            error: 'Доступ к модулю «Упаковка и публикация лотов» не выдан вашему профилю',
+            code: 'MODULE_ACCESS_DENIED',
           });
         }
       }
@@ -3042,6 +3199,8 @@ export async function handleData(
       await ydb.putItem(collection, itemToSave);
       if (collection === 'users') {
         invalidateAuthUserCache(itemToSave.id || docId);
+      } else if (collection === 'employees') {
+        appCache.invalidatePrefix('auth:user:');
       }
       return json(event, 200, { success: true, item: itemToSave });
     }

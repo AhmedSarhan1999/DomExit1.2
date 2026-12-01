@@ -53,6 +53,8 @@ export interface UserProfile {
   telegramChatId?: string;
   telegramBotUsername?: string;
   assignedEmployeeId?: string;
+  permissions?: string[];
+  modules?: string[];
   isPartnerApproved?: boolean;
   isInvestorApproved?: boolean;
   partnerRefCode?: string;

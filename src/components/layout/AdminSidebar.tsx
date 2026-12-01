@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
+import { hasEmployeeModuleAccess, StaffModuleKey } from '../../utils/rbacUi';
 import {
   LayoutDashboard,
   GitPullRequest,
@@ -38,7 +39,14 @@ export const AdminSidebar: React.FC = () => {
         user.email === 'amaas9499@gmail.com')
   );
 
-  const allNavItems = [
+  const allNavItems: Array<{
+    path: string;
+    matchPrefix: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    roles: string[];
+    moduleKey: StaffModuleKey;
+  }> = [
     {
       path: '/admin/dashboard',
       matchPrefix: '/admin/dashboard',
@@ -51,6 +59,7 @@ export const AdminSidebar: React.FC = () => {
         : 'My Assigned Lots',
       icon: LayoutDashboard,
       roles: ['owner', 'employee'],
+      moduleKey: 'dashboard',
     },
     {
       path: '/admin/pipeline',
@@ -64,6 +73,7 @@ export const AdminSidebar: React.FC = () => {
         : 'My Deal Pipeline',
       icon: GitPullRequest,
       roles: ['owner', 'employee'],
+      moduleKey: 'pipeline',
     },
     {
       path: '/admin/matchmaker',
@@ -77,6 +87,7 @@ export const AdminSidebar: React.FC = () => {
         : 'My Lots Buyer Offers',
       icon: Users,
       roles: ['owner', 'employee'],
+      moduleKey: 'matchmaker',
     },
     {
       path: '/admin/packaging',
@@ -84,6 +95,7 @@ export const AdminSidebar: React.FC = () => {
       label: language === 'ru' ? 'Каталог и упаковка лотов' : 'Packaging Studio',
       icon: PackageCheck,
       roles: ['owner', 'employee'],
+      moduleKey: 'packaging',
     },
     {
       path: '/admin/legal-audit',
@@ -91,6 +103,7 @@ export const AdminSidebar: React.FC = () => {
       label: language === 'ru' ? 'Юридический аудит (5 разделов)' : 'Legal Audit (5 Sections)',
       icon: Scale,
       roles: ['owner', 'employee'],
+      moduleKey: 'legal_audit',
     },
     {
       path: '/admin/closing',
@@ -98,6 +111,7 @@ export const AdminSidebar: React.FC = () => {
       label: language === 'ru' ? 'Сделки в банках (Эскроу)' : 'Bank Escrow Closing',
       icon: Building2,
       roles: ['owner', 'employee'],
+      moduleKey: 'closing',
     },
     {
       path: '/admin/brokers',
@@ -105,11 +119,14 @@ export const AdminSidebar: React.FC = () => {
       label: language === 'ru' ? 'Сеть брокеров и агентов' : 'Brokers & Agent Network',
       icon: Users,
       roles: ['owner'],
+      moduleKey: 'brokers',
     },
   ];
 
   const visibleNavItems = allNavItems.filter((item) => {
-    if (isEmployee) return item.roles.includes('employee');
+    if (isEmployee || (!isOwner && user?.role === 'employee')) {
+      return item.roles.includes('employee') && hasEmployeeModuleAccess(user, item.moduleKey);
+    }
     return true;
   });
 

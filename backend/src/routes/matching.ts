@@ -37,8 +37,9 @@ import {
 } from '../lib/buyBoxSync.js';
 import { logger } from '../lib/logger.js';
 import { runSlaSweep } from '../lib/slaSweeperService.js';
-import { isEmployeeAssignedToRecord } from '../lib/rbac.js';
+import { isEmployeeAssignedToRecord, hasEmployeeModuleAccess } from '../lib/rbac.js';
 import { calculateDealFinancials } from '../lib/dealFinancials.js';
+import { toPublicLotDto } from '../lib/dtoProjectors.js';
 
 async function notifyStaff(text: string): Promise<void> {
   try {
@@ -655,9 +656,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       const matches: any[] = [];
 
       for (const rawLot of allLots || []) {
-        // Only active approved lots in catalog
+        // Strictly allow only active approved & published lots in catalog matches (BUG-511)
         const status = rawLot.status || 'available';
-        if (status === 'draft' || status === 'hidden' || status === 'blocked' || status === 'closed') {
+        if (status !== 'available' || rawLot.isPublished !== true || rawLot.isApproved !== true) {
           continue;
         }
         if (isSelfOwnedLot(rawLot, authUser)) {
@@ -698,7 +699,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         const existingApp = myAppsMap.get(rawLot.lotCode);
         const alreadyApplied = Boolean(existingApp && isActiveApplication(existingApp));
 
-        const cleanLot = sanitizeLotForPublic(rawLot, authUser);
+        const cleanLot = toPublicLotDto(rawLot);
 
         matches.push({
           lot: cleanLot,
@@ -762,6 +763,13 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       return json(event, 400, {
         code: 'LOT_NOT_AVAILABLE',
         error: 'Этот лот уже закрыт или недоступен для подачи заявок',
+      });
+    }
+
+    if (!isOwner && !hasEmployeeModuleAccess(authUser, 'packaging')) {
+      return json(event, 403, {
+        error: 'Доступ к модулю «Упаковка и публикация лотов» не выдан вашему профилю',
+        code: 'MODULE_ACCESS_DENIED',
       });
     }
 
@@ -1168,6 +1176,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     if (!isStaff) {
       return json(event, 403, { error: 'Доступ к управлению очередью разрешен только сотрудникам' });
     }
+    if (!hasEmployeeModuleAccess(authUser, 'matchmaker')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Матчмейкинг»', code: 'MODULE_ACCESS_DENIED' });
+    }
 
     const lotCode = decodeURIComponent(queueMatch[1]);
     try {
@@ -1354,6 +1365,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     if (!isStaff) {
       return json(event, 403, { error: 'Назначение приоритета разрешено только сотрудникам платформы' });
     }
+    if (!hasEmployeeModuleAccess(authUser, 'matchmaker')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Матчмейкинг»', code: 'MODULE_ACCESS_DENIED' });
+    }
 
     const lotCode = selectPriorityMatch[1];
     const lotForCheck = await findLotByCode(ydb, lotCode);
@@ -1527,6 +1541,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   if (promoteMatch && method === 'POST') {
     if (!isStaff) {
       return json(event, 403, { error: 'Ротация очереди разрешена только сотрудникам платформы' });
+    }
+    if (!hasEmployeeModuleAccess(authUser, 'matchmaker')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Матчмейкинг»', code: 'MODULE_ACCESS_DENIED' });
     }
 
     const lotCode = promoteMatch[1];
@@ -1796,6 +1813,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   if (subPath === '/confirm-step' && method === 'POST') {
     if (!isStaff) {
       return json(event, 403, { error: 'Подтверждение этапов сделки доступно только сотрудникам' });
+    }
+    if (!hasEmployeeModuleAccess(authUser, 'closing')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Закрытие»', code: 'MODULE_ACCESS_DENIED' });
     }
 
     const body = parseBody<{
@@ -2130,6 +2150,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     if (!isStaff) {
       return json(event, 403, { error: 'Проверка заявок разрешена только сотрудникам платформы' });
     }
+    if (!hasEmployeeModuleAccess(authUser, 'matchmaker')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Матчмейкинг»', code: 'MODULE_ACCESS_DENIED' });
+    }
     const appId = decodeURIComponent(verifyAppMatch[1]);
     const body = parseBody<{
       curatorVerificationStatus?: 'pending' | 'verified' | 'needs_clarification';
@@ -2196,6 +2219,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   if (selectWinnerMatch && method === 'POST') {
     if (!isStaff) {
       return json(event, 403, { error: 'Выбор победителя разрешен только сотрудникам платформы' });
+    }
+    if (!hasEmployeeModuleAccess(authUser, 'matchmaker')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Матчмейкинг»', code: 'MODULE_ACCESS_DENIED' });
     }
     const appId = decodeURIComponent(selectWinnerMatch[1]);
     const body = parseBody<{ replaceExistingWinner?: boolean }>(event) || {};
@@ -2340,6 +2366,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     if (!isStaff) {
       return json(event, 403, { error: 'Управление списком ожидания разрешено только сотрудникам платформы' });
     }
+    if (!hasEmployeeModuleAccess(authUser, 'matchmaker')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Матчмейкинг»', code: 'MODULE_ACCESS_DENIED' });
+    }
     const appId = decodeURIComponent(setWaitlistMatch[1]);
     const body = parseBody<{
       targetStatus?: 'reserve_2' | 'reserve_3' | 'waitlist' | 'pending_review';
@@ -2431,6 +2460,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   if (rejectAppMatch && method === 'POST') {
     if (!isStaff) {
       return json(event, 403, { error: 'Отклонение заявок разрешено только сотрудникам платформы' });
+    }
+    if (!hasEmployeeModuleAccess(authUser, 'matchmaker')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Матчмейкинг»', code: 'MODULE_ACCESS_DENIED' });
     }
     const appId = decodeURIComponent(rejectAppMatch[1]);
     const body = parseBody<{ rejectionReason?: string }>(event) || {};
@@ -2545,6 +2577,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   if (finalizeMatch && method === 'POST') {
     if (!isStaff) {
       return json(event, 403, { error: 'Завершение сделки доступно только сотрудникам DomExit' });
+    }
+    if (!hasEmployeeModuleAccess(authUser, 'closing')) {
+      return json(event, 403, { error: 'Доступ к модулю «Сделки в банках (Эскроу)» не выдан вашему профилю', code: 'MODULE_ACCESS_DENIED' });
     }
 
     const dealId = decodeURIComponent(finalizeMatch[1]);
@@ -2794,6 +2829,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     if (!isStaff) {
       return json(event, 403, { error: 'Создание задач доступно только сотрудникам DomExit' });
     }
+    if (!hasEmployeeModuleAccess(authUser, 'closing')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Закрытие»', code: 'MODULE_ACCESS_DENIED' });
+    }
     const dealId = decodeURIComponent(createTaskMatch[1]);
     const body = parseBody<{
       title: string;
@@ -2916,6 +2954,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   if (approveTaskMatch && method === 'POST') {
     if (!isStaff) {
       return json(event, 403, { error: 'Подтверждение задач доступно только сотрудникам' });
+    }
+    if (!hasEmployeeModuleAccess(authUser, 'closing')) {
+      return json(event, 403, { error: 'Нет доступа к модулю «Закрытие»', code: 'MODULE_ACCESS_DENIED' });
     }
     const dealId = decodeURIComponent(approveTaskMatch[1]);
     const taskId = decodeURIComponent(approveTaskMatch[2]);

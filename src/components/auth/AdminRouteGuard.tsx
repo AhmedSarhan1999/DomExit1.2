@@ -1,8 +1,9 @@
 import React from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { ShieldAlert, ArrowLeft, Loader2, LogIn } from 'lucide-react';
+import { ShieldAlert, ArrowLeft, Loader2, LogIn, Lock } from 'lucide-react';
 import { securityLogger } from '../../dal/telemetry/securityLogger';
+import { getRequiredModuleForAdminPath, hasEmployeeModuleAccess } from '../../utils/rbacUi';
 
 interface AdminRouteGuardProps {
   children?: React.ReactNode;
@@ -16,6 +17,7 @@ interface AdminRouteGuardProps {
  */
 export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) => {
   const { user, loading, openAuthModal } = useAuth();
+  const location = useLocation();
 
   const staffRoles = new Set(['owner', 'admin', 'employee']);
   const isStaff = Boolean(
@@ -23,6 +25,10 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
       ((user.activeRole && staffRoles.has(user.activeRole)) ||
         (user.role && staffRoles.has(user.role)))
   );
+
+  const requiredModule = getRequiredModuleForAdminPath(location.pathname);
+  const hasModulePermission =
+    !requiredModule || hasEmployeeModuleAccess(user, requiredModule);
 
   React.useEffect(() => {
     if (!loading && !isStaff) {
@@ -32,8 +38,15 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
         'high',
         user?.clientCode
       );
+    } else if (!loading && isStaff && !hasModulePermission) {
+      securityLogger.log(
+        'UNAUTHORIZED_ADMIN_ATTEMPT',
+        `Попытка доступа сотрудника к запрещённому модулю ${requiredModule} (${location.pathname})`,
+        'medium',
+        user?.clientCode
+      );
     }
-  }, [loading, isStaff, user]);
+  }, [loading, isStaff, hasModulePermission, requiredModule, location.pathname, user]);
 
   if (loading) {
     return (
@@ -43,6 +56,36 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
           <span className="text-xs text-slate-400 font-medium tracking-wide">
             Проверка прав доступа к закрытому контуру...
           </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (isStaff && !hasModulePermission) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 py-12">
+        <div className="max-w-md w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-8 shadow-2xl text-center space-y-5">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <span className="px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[11px] font-bold uppercase tracking-widest inline-block">
+              HTTP 403 • Модуль ограничен
+            </span>
+            <h2 className="text-xl font-black text-white tracking-tight">
+              Нет прав на этот раздел CRM
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+              Ваша учётная запись сотрудника не имеет разрешения на доступ к модулю «{requiredModule}». Обратитесь к владельцу платформы для выдачи прав.
+            </p>
+          </div>
+          <Link
+            to="/admin/dashboard"
+            className="inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Вернуться в дашборд</span>
+          </Link>
         </div>
       </div>
     );
