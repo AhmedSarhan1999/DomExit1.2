@@ -78,6 +78,11 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
+const RouteResetBoundary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { pathname, search } = useLocation();
+  return <AppErrorBoundary resetKey={`${pathname}${search}`}>{children}</AppErrorBoundary>;
+};
+
 export const App: React.FC = () => {
   return (
     <AppErrorBoundary>
@@ -87,6 +92,7 @@ export const App: React.FC = () => {
           <ScrollToTop />
           <CookieConsentBanner />
           <ConsentGateModal />
+          <RouteResetBoundary>
           <Suspense fallback={<PageSkeletonLoader />}>
             <Routes>
               {/* Public Layout Wrapping Global Header & Footer */}
@@ -178,6 +184,7 @@ export const App: React.FC = () => {
             {/* AI Concierge Floating Widget */}
             <DomExitConciergeWidget />
           </Suspense>
+          </RouteResetBoundary>
           <GlobalToastViewport />
         </BrowserRouter>
       </AuthProvider>

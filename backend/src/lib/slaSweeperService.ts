@@ -7,6 +7,7 @@ import { callTelegramApi, escapeHtml } from './telegramClient.js';
 import { findTelegramBindingByUser } from './telegramWorkflow.js';
 import { computeMatchScore } from './buyBoxEngine.js';
 import { logger } from './logger.js';
+import { writeServerAuditLog } from './auditLogger.js';
 import { getAiLabConfig } from '../modules/proptech-ai/aiFeatureFlags.js';
 import { syncCbrKeyRate } from '../modules/proptech-ai/cbrSyncService.js';
 import { runLegislativeRadarScan } from '../modules/legal-core/legislativeRadarService.js';
@@ -176,6 +177,18 @@ export async function runSlaSweep(
             actor: { role: 'system', email: 'sla-sweeper' },
             payload: { waveStatus: 'silver_wave', silverWaveNotifiedAt: isoNow },
           });
+          await writeServerAuditLog({
+            actionType: 'other',
+            actorId: 'system',
+            actorName: 'SLA Sweeper',
+            actorRole: 'system',
+            title: `Открыта волна Silver для лота #${lot.lotCode || lot.id}`,
+            description: 'Автоматический переход закрытого дропа в волну Silver по расписанию SLA Sweeper.',
+            entityType: 'lot',
+            entityId: String(lot.lotCode || lot.id),
+            lotCode: lot.lotCode || lot.id,
+            payload: { waveStatus: 'silver_wave' },
+          });
 
           // Notify matching Silver buyers via Telegram
           for (const bb of activeSilverBuyBoxes) {
@@ -226,6 +239,18 @@ export async function runSlaSweep(
           collection: 'lots',
           recordId: lot.lotCode || lot.id,
           actor: { role: 'system', email: 'sla-sweeper' },
+          payload: { waveStatus: 'expired_closed' },
+        });
+        await writeServerAuditLog({
+          actionType: 'sla_drop_closed',
+          actorId: 'system',
+          actorName: 'SLA Sweeper',
+          actorRole: 'system',
+          title: `Окно дропа закрыто по истечении срока: #${lot.lotCode || lot.id}`,
+          description: 'Автоматическое закрытие окна заявок по истечении таймера дропа.',
+          entityType: 'lot',
+          entityId: String(lot.lotCode || lot.id),
+          lotCode: lot.lotCode || lot.id,
           payload: { waveStatus: 'expired_closed' },
         });
       }

@@ -30,6 +30,7 @@ import {
   getEmployeeAssignedScope,
 } from '../lib/rbac.js';
 import { validateArticleForPublish } from '../modules/proptech-ai/journalSeoService.js';
+import { writeServerAuditLog } from '../lib/auditLogger.js';
 import {
   toPublicLotDto,
   toScopedLotDto,
@@ -737,39 +738,6 @@ export async function handleData(
         const q = event.queryStringParameters || {};
         const qOperatorId = q['operatorId']?.trim();
         const qLotCode = q['lotCode']?.trim().toUpperCase();
-        const qCursor = q['cursor']?.trim();
-        const qPage = q['page']?.trim();
-        const limit = Math.min(100, Math.max(1, parseInt(q['limit'] || '25', 10) || 25));
-
-        if (
-          ydb.isV2TablesEnabled() &&
-          isOwner &&
-          !qOperatorId &&
-          !qLotCode &&
-          !q['status'] &&
-          !q['category'] &&
-          !q['search'] &&
-          (isPaginated || qCursor !== undefined) &&
-          (!qPage || qPage === '1')
-        ) {
-          const pageRes = await ydb.queryByIndex<any>({
-            tableName: 'audit_logs',
-            indexName: 'partitionKey-timestamp-index',
-            hashKey: 'partitionKey',
-            hashValue: 'AUDIT',
-            scanIndexForward: false,
-            limit,
-            exclusiveStartKey: qCursor,
-          });
-          return json(event, 200, {
-            items: pageRes.items,
-            nextCursor: pageRes.nextCursor,
-            hasMore: Boolean(pageRes.nextCursor),
-            total: pageRes.items.length,
-            page: 1,
-            limit,
-          });
-        }
 
         let visibleLogs: any[] = [];
         if (ydb.isV2TablesEnabled()) {
@@ -780,7 +748,7 @@ export async function handleData(
               hashKey: 'targetId',
               hashValue: qLotCode,
               scanIndexForward: false,
-              limit: 300,
+              limit: 500,
             });
           } else if (qOperatorId && isOwner) {
             visibleLogs = await ydb.queryAllByIndex<any>({
@@ -789,21 +757,19 @@ export async function handleData(
               hashKey: 'actorId',
               hashValue: qOperatorId,
               scanIndexForward: false,
-              limit: 300,
-            });
-          } else {
-            visibleLogs = await ydb.queryAllByIndex<any>({
-              tableName: 'audit_logs',
-              indexName: 'partitionKey-timestamp-index',
-              hashKey: 'partitionKey',
-              hashValue: 'AUDIT',
-              scanIndexForward: false,
               limit: 500,
             });
+          } else {
+            // Read all audit_logs (supports both canonical partitionKey='AUDIT' and legacy rows)
+            visibleLogs = (await ydb.scanAll<any>('audit_logs', 1000)) || [];
           }
         } else {
-          visibleLogs = (await ydb.scanAll<any>('audit_logs')) || [];
+          visibleLogs = (await ydb.scanAll<any>('audit_logs', 1000)) || [];
         }
+
+        visibleLogs = [...visibleLogs].sort((a: any, b: any) =>
+          String(b?.timestamp || '').localeCompare(String(a?.timestamp || ''))
+        );
 
         if (isEmployee) {
           let assignedLots: any[] = [];
@@ -831,12 +797,15 @@ export async function handleData(
           visibleLogs = visibleLogs.filter(
             (log: any) =>
               log.operatorId === authUser.id ||
+              log.actorId === authUser.id ||
               log.performedBy === authUser.id ||
               (log.lotCode && myLotCodes.has(String(log.lotCode).toUpperCase()))
           );
         }
         if (qOperatorId) {
-          visibleLogs = visibleLogs.filter((l: any) => l.operatorId === qOperatorId || l.performedBy === qOperatorId);
+          visibleLogs = visibleLogs.filter(
+            (l: any) => l.operatorId === qOperatorId || l.actorId === qOperatorId || l.performedBy === qOperatorId
+          );
         }
         if (qLotCode) {
           visibleLogs = visibleLogs.filter((l: any) => String(l.lotCode || '').toUpperCase() === qLotCode);
@@ -844,7 +813,7 @@ export async function handleData(
         if (isPaginated) {
           return json(event, 200, applyPaginationAndFilters(visibleLogs, event.queryStringParameters));
         }
-        return json(event, 200, { items: visibleLogs });
+        return json(event, 200, { items: visibleLogs, total: visibleLogs.length });
       }
 
       if (!authUser) {
@@ -2429,13 +2398,21 @@ export async function handleData(
           return json(event, 403, { error: 'Изменение записей журнала аудита запрещено (Append-Only)' });
         }
 
+        const safeAction = String(payloadToSave.actionType || payloadToSave.action || 'other').trim();
         const safeLog = {
           ...itemToSave,
-          id: payloadToSave.id || `log-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`,
+          id: payloadToSave.id || `aud-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`,
+          partitionKey: 'AUDIT',
+          actionType: safeAction,
+          action: safeAction,
+          actorId: authUser.id,
+          actorName: authUser.name || authUser.email || 'Сотрудник DomExit',
+          actorRole: authUser.role,
           operatorId: authUser.id,
           performedBy: authUser.id,
           operatorName: authUser.name || authUser.email || 'Сотрудник DomExit',
           operatorRole: authUser.role === 'owner' ? 'owner' : 'curator',
+          targetId: String(payloadToSave.lotCode || payloadToSave.dealId || payloadToSave.entityId || 'SYSTEM').toUpperCase(),
           timestamp: new Date().toISOString(),
         };
         await ydb.putItem('audit_logs', safeLog);
@@ -2447,9 +2424,20 @@ export async function handleData(
       }
 
       if (collection === 'users') {
+        const cleanUserEmail = String(itemToSave.email || '').trim().toLowerCase();
+        if (method === 'POST' && cleanUserEmail) {
+          const existingUsersByEmail = await ydb.findByField<any>('users', 'email', cleanUserEmail).catch(() => []);
+          if ((existingUsersByEmail || []).length > 0) {
+            return json(event, 409, {
+              error: `Пользователь с email ${cleanUserEmail} уже существует`,
+              code: 'EMAIL_ALREADY_EXISTS',
+            });
+          }
+        }
+
         let existingUser = await ydb.getItem<any>('users', docId);
-        if (!existingUser && itemToSave.email) {
-          const byEmail = await ydb.findByField<any>('users', 'email', itemToSave.email.trim().toLowerCase());
+        if (!existingUser && cleanUserEmail) {
+          const byEmail = await ydb.findByField<any>('users', 'email', cleanUserEmail);
           existingUser = byEmail.find((u: any) => Boolean(u.passwordHash)) || byEmail[0];
         }
 
@@ -2473,11 +2461,42 @@ export async function handleData(
         }
       }
 
+      // Duplicate email guard for creating employees (BUG-343)
+      if (method === 'POST' && collection === 'employees') {
+        const cleanEmpEmail = String(itemToSave.email || '').trim().toLowerCase();
+        if (cleanEmpEmail) {
+          const [existingUsersByEmail, allEmps] = await Promise.all([
+            ydb.findByField<any>('users', 'email', cleanEmpEmail).catch(() => []),
+            ydb.scanAll<any>('employees', 300).catch(() => []),
+          ]);
+          const empExists = (allEmps || []).some(
+            (e: any) => String(e.email || '').trim().toLowerCase() === cleanEmpEmail
+          );
+          if (empExists || (existingUsersByEmail || []).length > 0) {
+            return json(event, 409, {
+              error: `Сотрудник или пользователь с email ${cleanEmpEmail} уже зарегистрирован`,
+              code: 'EMAIL_ALREADY_EXISTS',
+            });
+          }
+        }
+      }
+
       await ydb.putItem(collection, itemToSave);
       if (collection === 'users') {
         invalidateAuthUserCache(itemToSave.id || docId);
       } else if (collection === 'employees') {
         appCache.invalidatePrefix('auth:user:');
+        await writeServerAuditLog({
+          actionType: method === 'POST' ? 'employee_created' : 'employee_updated',
+          title:
+            method === 'POST'
+              ? `Добавлен сотрудник: ${itemToSave.name || itemToSave.email}`
+              : `Обновлён профиль сотрудника: ${itemToSave.name || itemToSave.email}`,
+          description: `Email: ${itemToSave.email || '—'}, Должность: ${itemToSave.role || 'Куратор'}.`,
+          authUser,
+          entityType: 'employee',
+          entityId: docId,
+        });
       }
 
       const safeItem = { ...itemToSave };
@@ -2612,11 +2631,57 @@ export async function handleData(
         }
       }
 
+      // Duplicate email guard for creating employees (BUG-343)
+      if (method === 'POST' && collection === 'employees') {
+        const cleanEmpEmail = String(itemToSave.email || '').trim().toLowerCase();
+        if (cleanEmpEmail) {
+          const [existingUsersByEmail, allEmps] = await Promise.all([
+            ydb.findByField<any>('users', 'email', cleanEmpEmail).catch(() => []),
+            ydb.scanAll<any>('employees', 300).catch(() => []),
+          ]);
+          const empExists = (allEmps || []).some(
+            (e: any) => String(e.email || '').trim().toLowerCase() === cleanEmpEmail
+          );
+          if (empExists || (existingUsersByEmail || []).length > 0) {
+            return json(event, 409, {
+              error: `Сотрудник или пользователь с email ${cleanEmpEmail} уже зарегистрирован`,
+              code: 'EMAIL_ALREADY_EXISTS',
+            });
+          }
+        }
+      }
+
       await ydb.putItem(collection, itemToSave);
-      if (collection === 'users') {
-        invalidateAuthUserCache(itemToSave.id || docId);
-      } else if (collection === 'employees') {
+      if (collection === 'employees') {
         appCache.invalidatePrefix('auth:user:');
+        await writeServerAuditLog({
+          actionType: method === 'POST' ? 'employee_created' : 'employee_updated',
+          title:
+            method === 'POST'
+              ? `Добавлен сотрудник: ${itemToSave.name || itemToSave.email}`
+              : `Обновлён профиль сотрудника: ${itemToSave.name || itemToSave.email}`,
+          description: `Email: ${itemToSave.email || '—'}, Должность: ${itemToSave.role || 'Куратор'}.`,
+          authUser,
+          entityType: 'employee',
+          entityId: docId,
+        });
+      } else if (collection === 'partners' || collection === 'partner_applications') {
+        const approvedAction = itemToSave.status === 'approved' || itemToSave.isApproved === true;
+        if (method === 'POST' || approvedAction) {
+          await writeServerAuditLog({
+            actionType: approvedAction ? 'partner_approved' : 'partner_submitted',
+            title: approvedAction
+              ? `Одобрен B2B-партнёр: ${itemToSave.name || itemToSave.email}`
+              : `Подана заявка на партнёрство: ${itemToSave.name || itemToSave.email}`,
+            description: `Организация: ${itemToSave.organization || 'Независимый партнёр'}, Код: ${itemToSave.referralCode || '—'}.`,
+            authUser: authUser || undefined,
+            actorId: authUser?.id || itemToSave.userId || 'guest',
+            actorName: authUser?.name || itemToSave.name || 'Заявитель',
+            actorRole: authUser?.role || 'client',
+            entityType: collection,
+            entityId: docId,
+          });
+        }
       }
 
       // Record immutable journal event if collection is journaled
@@ -2959,10 +3024,61 @@ export async function handleData(
       }
 
       await ydb.putItem(collection, itemToSave);
-      if (collection === 'users') {
-        invalidateAuthUserCache(itemToSave.id || docId);
-      } else if (collection === 'employees') {
-        appCache.invalidatePrefix('auth:user:');
+      if (collection === 'documents_vault' && method === 'POST') {
+        await writeServerAuditLog({
+          actionType: 'document_uploaded',
+          title: `Загружен документ: ${itemToSave.name || docId}`,
+          description: `Категория: ${itemToSave.categoryLabelRu || itemToSave.category || 'Документ'}. Объект: ${itemToSave.entityId || '—'}.`,
+          authUser: authUser || undefined,
+          actorId: authUser?.id || itemToSave.uploadedByUid || 'client',
+          actorName: authUser?.name || authUser?.email || itemToSave.clientCode || 'Клиент',
+          actorRole: authUser?.role || 'client',
+          entityType: 'documents_vault',
+          entityId: docId,
+          lotCode: itemToSave.entityType === 'lot' ? String(itemToSave.entityId || '') : undefined,
+        });
+      } else if (collection === 'buyer_applications' && method === 'POST') {
+        await writeServerAuditLog({
+          actionType: 'buyer_applied',
+          title: `Подана заявка покупателя по лоту #${itemToSave.lotCode || itemToSave.lotId || ''}`,
+          description: `Создана заявка ${docId}.`,
+          authUser: authUser || undefined,
+          actorId: authUser?.id || itemToSave.userId || 'client',
+          actorName: authUser?.name || authUser?.email || 'Покупатель',
+          actorRole: authUser?.role || 'buyer',
+          entityType: 'buyer_application',
+          entityId: docId,
+          lotCode: itemToSave.lotCode || itemToSave.lotId,
+        });
+      } else if (collection === 'seller_requests' && method === 'POST') {
+        await writeServerAuditLog({
+          actionType: 'other',
+          title: `Подана заявка продавца #${itemToSave.lotCode || docId}`,
+          description: `ЖК: ${itemToSave.complexName || 'Не указан'}, Стоимость: ${Number(itemToSave.contractPriceRub || 0).toLocaleString('ru-RU')} ₽.`,
+          authUser: authUser || undefined,
+          actorId: authUser?.id || itemToSave.userId || 'guest',
+          actorName: authUser?.name || itemToSave.sellerName || 'Продавец',
+          actorRole: authUser?.role || 'seller',
+          entityType: 'seller_request',
+          entityId: docId,
+          lotCode: itemToSave.lotCode,
+        });
+      } else if (
+        collection === 'deals' &&
+        isUpdate &&
+        (itemToSave.stage === 'completed' || itemToSave.status === 'closed' || itemToSave.status === 'completed') &&
+        existingRecord?.status !== 'closed'
+      ) {
+        await writeServerAuditLog({
+          actionType: 'deal_closed',
+          title: `Сделка ${docId} переведена в закрытый статус`,
+          description: `Лот #${itemToSave.lotCode || existingRecord?.lotCode || ''}.`,
+          authUser,
+          entityType: 'deal',
+          entityId: docId,
+          lotCode: itemToSave.lotCode || existingRecord?.lotCode,
+          dealId: docId,
+        });
       }
 
       // Record immutable journal event
@@ -3397,6 +3513,50 @@ export async function handleData(
           payload: itemToSave,
         });
 
+        const lotCodeVal = itemToSave.lotCode || existingLotRecord?.lotCode || docId;
+        const nextCurator = itemToSave.assignedEmployeeId || itemToSave.assignedCuratorId;
+        const prevCurator = existingLotRecord?.assignedEmployeeId || existingLotRecord?.assignedCuratorId;
+        const isCuratorAssignedNow = Boolean(isUpdate && nextCurator && nextCurator !== prevCurator);
+        const isLegalApprovedNow = Boolean(isUpdate && itemToSave.isVerified === true && existingLotRecord?.isVerified !== true);
+        const isLegalRejectedNow = Boolean(isUpdate && itemToSave.approvalStatus === 'rejected' && existingLotRecord?.approvalStatus !== 'rejected');
+        const isPublishedNow = Boolean(isUpdate && itemToSave.isPublished === true && existingLotRecord?.isPublished !== true);
+
+        const lotAuditAction =
+          method === 'POST'
+            ? 'lot_created'
+            : isPublishedNow
+            ? 'lot_published'
+            : isLegalApprovedNow
+            ? 'legal_approved'
+            : isLegalRejectedNow
+            ? 'legal_rejected'
+            : isCuratorAssignedNow
+            ? 'curator_assigned'
+            : 'lot_updated';
+
+        const lotAuditTitle =
+          method === 'POST'
+            ? `Создан объект #${lotCodeVal}`
+            : isPublishedNow
+            ? `Лот #${lotCodeVal} опубликован в открытом каталоге`
+            : isLegalApprovedNow
+            ? `Выдан правовой штамп по лоту #${lotCodeVal}`
+            : isLegalRejectedNow
+            ? `Лот #${lotCodeVal} отклонён по итогам проверки`
+            : isCuratorAssignedNow
+            ? `Куратор ${itemToSave.assignedEmployeeName || nextCurator} закреплён за лотом #${lotCodeVal}`
+            : `Обновлены данные лота #${lotCodeVal}`;
+
+        await writeServerAuditLog({
+          actionType: lotAuditAction,
+          title: lotAuditTitle,
+          description: `Статус: ${itemToSave.status || existingLotRecord?.status || 'draft'}, ЖК: ${itemToSave.complexName || existingLotRecord?.complexName || '—'}.`,
+          authUser,
+          entityType: 'lot',
+          entityId: docId,
+          lotCode: lotCodeVal,
+        });
+
         // Notify staff on newly submitted lot
         if (method === 'POST') {
           void telegramNotifier.notifyNewSellerSubmission(itemToSave);
@@ -3410,10 +3570,15 @@ export async function handleData(
       }
 
       await ydb.putItem(collection, itemToSave);
-      if (collection === 'users') {
-        invalidateAuthUserCache(itemToSave.id || docId);
-      } else if (collection === 'employees') {
-        appCache.invalidatePrefix('auth:user:');
+      if (collection === 'market_settings') {
+        await writeServerAuditLog({
+          actionType: 'market_settings_updated',
+          title: `Обновлены макроэкономические параметры (Ключевая ставка: ${itemToSave.cbrKeyRatePercent ?? '—'}%, Семейная: ${itemToSave.familyMortgageRatePercent ?? '—'}%)`,
+          description: `Комиссия покупателя: ${itemToSave.buyerCommissionPercent ?? '—'}%, Штраф застройщика: ${itemToSave.developerPenaltyPercent ?? '—'}%.`,
+          authUser,
+          entityType: 'market_settings',
+          entityId: docId,
+        });
       }
       return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
     }

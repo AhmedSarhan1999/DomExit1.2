@@ -3,6 +3,7 @@ import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
+  resetKey?: string;
 }
 
 interface AppErrorBoundaryState {
@@ -21,6 +22,12 @@ export class AppErrorBoundary extends React.Component<
     hasError: false,
     errorMessage: '',
   };
+
+  public componentDidUpdate(prevProps: AppErrorBoundaryProps): void {
+    if (this.state.hasError && this.props.resetKey !== prevProps.resetKey) {
+      this.setState({ hasError: false, errorMessage: '' });
+    }
+  }
 
   public static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
     return {

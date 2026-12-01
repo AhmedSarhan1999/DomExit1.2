@@ -21,6 +21,7 @@ import { callTelegramApi, escapeHtml } from '../lib/telegramClient.js';
 import { findTelegramBindingByUser } from '../lib/telegramWorkflow.js';
 import { consumeQuota, recordSecurityIncident, maskEmail } from '../lib/anomalyDetector.js';
 import { lookupIdempotencyResponse, storeIdempotencyResponse } from '../lib/writeGuards.js';
+import { writeServerAuditLog } from '../lib/auditLogger.js';
 import { sanitizeLotForPublic } from './data.js';
 import {
   computeMatchScore,
@@ -149,28 +150,29 @@ const VERIFICATION_STATUS_SET = new Set(['pending', 'verified', 'needs_clarifica
 const WAITLIST_TARGET_SET = new Set(['reserve_2', 'reserve_3', 'waitlist', 'pending_review']);
 
 async function writeMatchingAuditLog(
-  ydb: any,
+  _ydb: any,
   authUser: UserProfile,
   params: { lotCode: string; actionType: string; title: string; description: string; metadata?: Record<string, any> }
 ): Promise<void> {
-  try {
-    await ydb.putItem('audit_logs', {
-      id: `aud-${crypto.randomUUID()}`,
-      timestamp: new Date().toISOString(),
-      lotCode: params.lotCode,
-      operatorId: authUser.id,
-      performedBy: authUser.id,
-      operatorName: authUser.name || authUser.email || 'Куратор DomExit',
-      operatorRole: authUser.role === 'owner' ? 'owner' : 'curator',
-      actionType: params.actionType,
-      title: params.title,
-      description: params.description,
-      userEmail: authUser.email,
-      metadata: params.metadata || {},
-    });
-  } catch (err: any) {
-    logger.warn('Failed writing matching audit log', { meta: { error: err.message, lotCode: params.lotCode } });
-  }
+  const mappedAction =
+    params.actionType === 'buyer_winner_selected'
+      ? 'buyer_selected'
+      : params.actionType === 'buyer_application_rejected'
+      ? 'other'
+      : params.actionType === 'buyer_deal_withdrawn_sla_penalty'
+      ? 'other'
+      : 'other';
+
+  await writeServerAuditLog({
+    actionType: mappedAction,
+    title: params.title,
+    description: params.description,
+    authUser,
+    entityType: 'buyer_application',
+    entityId: params.metadata?.appId || params.lotCode,
+    lotCode: params.lotCode,
+    payload: { legacyActionType: params.actionType, ...(params.metadata || {}) },
+  });
 }
 
 async function syncLotDropSeats(ydb: any, lotCode: string, preloadedApps?: BuyerApplication[]): Promise<any | null> {
@@ -1158,6 +1160,17 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       payload: newApp,
     });
 
+    await writeServerAuditLog({
+      actionType: 'buyer_applied',
+      title: `Подана заявка покупателя на лот #${lotCode}`,
+      description: `Покупатель ${newApp.userName || resolvedEmail} подал заявку (${submittedPaymentMethod}, кэш: ${resolvedConfirmedCash.toLocaleString('ru-RU')} ₽).`,
+      authUser,
+      entityType: 'buyer_application',
+      entityId: appId,
+      lotCode,
+      payload: { paymentMethod: submittedPaymentMethod, confirmedCashRub: resolvedConfirmedCash },
+    });
+
     // Notify staff on Telegram
     const text =
       `📥 <b>НОВАЯ ЗАЯВКА В ТАКТОВЫЙ ДРОП: #${escapeHtml(lotCode)}</b>\n` +
@@ -2101,26 +2114,15 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         }
 
         // 4. Audit log + staff Telegram alert
-        await ydb.putItem('audit_logs', {
-          id: `log-${crypto.randomUUID()}`,
-          timestamp: now,
-          lotCode: app.lotCode,
-          operatorId: authUser.id,
-          operatorName: authUser.name || authUser.email,
-          operatorRole: 'client',
-          actionType: 'buyer_deal_withdrawn_sla_penalty',
+        await writeServerAuditLog({
+          actionType: 'other',
           title: `Отказ победителя от сделки по лоту #${app.lotCode} (штраф SLA -15)`,
-          description: `Покупатель ${app.userName || app.userEmail} отказался от активной сделки. Рейтинг SLA: ${prevScore}% → ${newReliabilityScore}%. Разморожено заявок в листе ожидания: ${unfrozenCount}.`,
-          performedBy: authUser.id,
-          userEmail: authUser.email,
-          metadata: {
-            lotCode: app.lotCode,
-            appId: app.id,
-            prevScore,
-            newReliabilityScore,
-            penaltyApplied,
-            unfrozenCount,
-          },
+          description: `Покупатель ${app.userName || app.userEmail || authUser.id} отказался от активной сделки. Рейтинг SLA: ${prevScore}% → ${newReliabilityScore}%. Разморожено заявок: ${unfrozenCount}.`,
+          authUser,
+          entityType: 'buyer_application',
+          entityId: app.id,
+          lotCode: app.lotCode,
+          payload: { prevScore, newReliabilityScore, penaltyApplied, unfrozenCount },
         });
 
         await notifyStaff(
@@ -2770,16 +2772,16 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       appCache.invalidatePrefix('seller_requests');
 
       // 5. Audit Log + Journal
-      await ydb.putItem('audit_logs', {
-        id: `log-finalize-${deal.dealId || deal.id}-${Date.now()}`,
-        lotCode: targetLotCode,
-        dealId: deal.dealId || deal.id,
-        operatorName: bankOfficerName,
-        operatorRole: authUser.role === 'owner' ? 'owner' : 'curator',
-        actionType: 'escrow_released',
+      await writeServerAuditLog({
+        actionType: 'deal_closed',
         title: `Аккредитив раскрыт: ${(deal.sellerReturnRub || 0).toLocaleString('ru-RU')} ₽ выплачено продавцу`,
-        description: `Сделка успешно завершена. Комиссия DomExit (2.5% = ${(deal.escrowWorkflow.platformFeeRub || 0).toLocaleString('ru-RU')} ₽) перечислена.`,
-        timestamp: nowIso,
+        description: `Сделка успешно завершена. Комиссия DomExit (${(deal.escrowWorkflow.platformFeeRub || 0).toLocaleString('ru-RU')} ₽) зафиксирована.`,
+        authUser,
+        entityType: 'deal',
+        entityId: String(deal.dealId || deal.id),
+        lotCode: targetLotCode,
+        dealId: String(deal.dealId || deal.id),
+        payload: { sellerReturnRub: deal.sellerReturnRub || 0, platformFeeRub: deal.escrowWorkflow.platformFeeRub || 0 },
       });
       memoryCache.invalidate('audit_logs');
 

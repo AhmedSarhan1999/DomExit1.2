@@ -855,5 +855,45 @@ export async function validateCollectionPayload(params: {
     if (sanitized.name) sanitized.name = sanitizeText(sanitized.name, 160);
   }
 
+  if (collection === 'employees' || (collection === 'users' && (sanitized.role === 'employee' || sanitized.role === 'admin'))) {
+    if (method === 'POST' || sanitized.name !== undefined) {
+      const rawEmpName = typeof sanitized.name === 'string' ? sanitized.name.replace(/<[^>]*>/g, '').trim() : '';
+      if (!rawEmpName || rawEmpName.length < 2 || rawEmpName.length > 160) {
+        return {
+          valid: false,
+          statusCode: 400,
+          error: 'Укажите корректное ФИО сотрудника (от 2 до 160 символов без HTML-тегов)',
+        };
+      }
+      sanitized.name = sanitizeText(rawEmpName, 160);
+    }
+
+    if (method === 'POST' || sanitized.phone !== undefined) {
+      const phRes = validateRussianPhone(String(sanitized.phone || ''));
+      if (!phRes.valid) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'INVALID_PHONE',
+          error: 'Укажите корректный российский номер телефона сотрудника (+7 ...)',
+        };
+      }
+      if (phRes.normalized) {
+        sanitized.phone = phRes.normalized;
+      }
+    }
+
+    if (sanitized.email !== undefined) {
+      if (typeof sanitized.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sanitized.email.trim())) {
+        return {
+          valid: false,
+          statusCode: 400,
+          error: 'Укажите корректный email сотрудника',
+        };
+      }
+      sanitized.email = sanitized.email.trim().toLowerCase();
+    }
+  }
+
   return { valid: true, sanitizedPayload: sanitized };
 }

@@ -29,6 +29,7 @@ import { sendEmail, renderPasswordResetEmail, maskEmail } from '../lib/emailServ
 import { logger } from '../lib/logger.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
 import { memoryCache, appCache } from '../lib/memoryCache.js';
+import { writeServerAuditLog } from '../lib/auditLogger.js';
 
 export function normalizeRussianPhone(raw: string | undefined | null): string | undefined {
   if (!raw) return undefined;
@@ -208,6 +209,16 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
 
     await ydb.putItem('users', userToSave);
 
+    await writeServerAuditLog({
+      actionType: 'auth_register',
+      title: `Регистрация нового пользователя: ${name || email}`,
+      description: `Создана учётная запись (${userToSave.role}, ${maskEmail(email)}).`,
+      authUser: userToSave,
+      entityType: 'user',
+      entityId: userToSave.id,
+      payload: { emailMasked: maskEmail(userToSave.email), role: userToSave.role },
+    });
+
     const tokenVersion = userToSave.tokenVersion ?? 1;
     const sessionToken = createJwt(
       {
@@ -300,6 +311,16 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
 
     resetFailedLogin(rateKey);
 
+    await writeServerAuditLog({
+      actionType: 'auth_login',
+      title: `Вход в систему: ${user.name || maskEmail(user.email)}`,
+      description: `Авторизация по паролю (${user.role}).`,
+      authUser: user,
+      entityType: 'user',
+      entityId: user.id,
+      payload: { emailMasked: maskEmail(user.email), role: user.role },
+    });
+
     const tokenVersion = user.tokenVersion ?? 1;
     const sessionToken = createJwt(
       {
@@ -381,6 +402,15 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
 
     await ydb.putItem('users', dbUser);
     invalidateAuthUserCache(dbUser.id);
+
+    await writeServerAuditLog({
+      actionType: 'password_changed',
+      title: `Смена пароля учётной записи: ${dbUser.name || maskEmail(dbUser.email)}`,
+      description: 'Пользователь изменил пароль входа (токен-версия увеличена).',
+      authUser: dbUser,
+      entityType: 'user',
+      entityId: dbUser.id,
+    });
 
     const sessionToken = createJwt(
       {
@@ -476,6 +506,15 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     await ydb.putItem('users', dbUser);
     invalidateAuthUserCache(dbUser.id);
 
+    await writeServerAuditLog({
+      actionType: 'password_changed',
+      title: `Смена пароля учётной записи: ${dbUser.name || maskEmail(dbUser.email)}`,
+      description: 'Пользователь изменил пароль входа (токен-версия увеличена).',
+      authUser: dbUser,
+      entityType: 'user',
+      entityId: dbUser.id,
+    });
+
     const sessionToken = createJwt(
       {
         userId: dbUser.id,
@@ -514,7 +553,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     if (dbUser) {
       dbUser.passwordSetupDismissedAt = new Date().toISOString();
       await ydb.putItem('users', dbUser);
-    invalidateAuthUserCache(dbUser.id);
+      invalidateAuthUserCache(dbUser.id);
     }
     return json(event, 200, { success: true });
   }
@@ -756,16 +795,15 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     invalidateAuthUserCache(user.id);
 
     // Audit log
-    try {
-      await ydb.putItem('audit_logs', {
-        id: `aud-${crypto.randomUUID()}`,
-        action: 'PASSWORD_RESET',
-        targetUserId: user.id,
-        targetEmailMasked: maskEmail(email),
-        clientIp,
-        timestamp: new Date().toISOString(),
-      });
-    } catch {}
+    await writeServerAuditLog({
+      actionType: 'password_changed',
+      title: `Сброс пароля по одноразовому коду: ${user.name || maskEmail(email)}`,
+      description: `Пароль обновлён через восстановление (${maskEmail(email)}).`,
+      authUser: user,
+      entityType: 'user',
+      entityId: user.id,
+      payload: { targetEmailMasked: maskEmail(email) },
+    });
 
     return json(event, 200, {
       ok: true,
@@ -949,6 +987,16 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     // ensure existing record is saved with passwordHash intact
     await ydb.putItem('users', existing);
     invalidateAuthUserCache(existing.id);
+
+    await writeServerAuditLog({
+      actionType: 'role_switched',
+      title: `Смена активной роли: ${existing.name || maskEmail(existing.email)} → ${targetRole}`,
+      description: `Активный режим переключён на роль «${targetRole}».`,
+      authUser: existing,
+      entityType: 'user',
+      entityId: existing.id,
+      payload: { targetRole },
+    });
 
     const sessionToken = createJwt(
       {

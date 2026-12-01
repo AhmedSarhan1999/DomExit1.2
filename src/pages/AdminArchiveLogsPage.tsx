@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
-import { AuditLogsRepository } from '../dal/repositories/AuditLogsRepository';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { DealsRepository } from '../dal/repositories/DealsRepository';
+import { apiClient } from '../services/apiClient';
 import { FileManager } from '../utils/fileManager';
 import { AuditLogEntry } from '../types';
 import { PaginationControls } from '../components/admin/PaginationControls';
@@ -18,13 +18,127 @@ import {
   X,
   CheckCircle2,
   ShieldCheck,
+  Loader2,
 } from 'lucide-react';
+
+const LEGACY_ACTION_MAP: Record<string, { actionType: string; title: string }> = {
+  AI_LAB_CONFIG_UPDATED: {
+    actionType: 'ai_config_updated',
+    title: 'Обновлена конфигурация AI Lab',
+  },
+  CBR_KEY_RATE_SYNCED: {
+    actionType: 'market_settings_updated',
+    title: 'Синхронизация ключевой ставки ЦБ РФ',
+  },
+  PASSWORD_RESET: {
+    actionType: 'password_changed',
+    title: 'Сброс пароля пользователя',
+  },
+  CASCADE_DELETE_LOT: {
+    actionType: 'lot_updated',
+    title: 'Каскадное удаление объекта',
+  },
+  DELETE_ITEM: {
+    actionType: 'lot_updated',
+    title: 'Удаление записи из коллекции',
+  },
+};
+
+const ACTION_FILTER_ALIASES: Record<string, string[]> = {
+  buyer_selected: ['buyer_selected', 'buyer_matched', 'buyer_winner_selected'],
+  lot_published: ['lot_published', 'packaging_published'],
+  deal_closed: ['deal_closed', 'escrow_released', 'funds_released_closed'],
+  legal_approved: ['legal_approved'],
+  legal_rejected: ['legal_rejected'],
+  buyer_applied: ['buyer_applied', 'buyer_bid_submitted'],
+  partner_submitted: ['partner_submitted', 'partner_application_submitted'],
+  partner_approved: ['partner_approved', 'partner_application_decided'],
+  curator_assigned: ['curator_assigned', 'lot_assigned_to_curator', 'seller_request_decided'],
+  document_uploaded: ['document_uploaded', 'document_vault_action', 'doc_uploaded'],
+  market_settings_updated: ['market_settings_updated', 'CBR_KEY_RATE_SYNCED'],
+  ai_config_updated: ['ai_config_updated', 'AI_LAB_CONFIG_UPDATED'],
+};
+
+function normalizeAuditRow(raw: any, index: number): AuditLogEntry {
+  const safeRaw = raw && typeof raw === 'object' ? raw : {};
+  const legacyAction = String(safeRaw.action || '').trim();
+  const legacyMapped = LEGACY_ACTION_MAP[legacyAction];
+
+  const resolvedActionType = String(
+    safeRaw.actionType || legacyMapped?.actionType || (legacyAction ? legacyAction.toLowerCase() : 'other')
+  ).trim() || 'other';
+
+  const resolvedActorRole = String(
+    safeRaw.operatorRole || safeRaw.actorRole || (safeRaw.actorId === 'system' ? 'system' : 'system')
+  ).trim();
+
+  const resolvedOperatorName = String(
+    safeRaw.operatorName ||
+      safeRaw.actorName ||
+      (resolvedActorRole === 'system' || safeRaw.actorId === 'system'
+        ? 'SLA Sweeper / Система'
+        : safeRaw.operatorId || safeRaw.actorId || safeRaw.performedBy || 'Системный процесс')
+  ).trim();
+
+  let parsedPayload: Record<string, any> | undefined =
+    safeRaw.metadata && typeof safeRaw.metadata === 'object' && !Array.isArray(safeRaw.metadata)
+      ? safeRaw.metadata
+      : undefined;
+
+  if (!parsedPayload && typeof safeRaw.payload === 'string' && safeRaw.payload.trim().startsWith('{')) {
+    try {
+      const obj = JSON.parse(safeRaw.payload);
+      if (obj && typeof obj === 'object') parsedPayload = obj;
+    } catch {
+      // ignore non-JSON payload
+    }
+  } else if (!parsedPayload && safeRaw.payload && typeof safeRaw.payload === 'object') {
+    parsedPayload = safeRaw.payload;
+  }
+
+  const resolvedLotCode =
+    safeRaw.lotCode ||
+    safeRaw.targetLotCode ||
+    (safeRaw.targetId && String(safeRaw.targetId).startsWith('U-') ? String(safeRaw.targetId) : undefined);
+
+  const resolvedTitle = String(
+    safeRaw.title ||
+      legacyMapped?.title ||
+      (legacyAction ? `Системное событие: ${legacyAction}` : `Операция: ${resolvedActionType}`)
+  ).trim();
+
+  const resolvedDescription = String(
+    safeRaw.description ||
+      (safeRaw.targetCollection ? `Коллекция: ${safeRaw.targetCollection}, ID: ${safeRaw.targetId || '—'}` : '') ||
+      (safeRaw.targetEmailMasked ? `Субъект: ${safeRaw.targetEmailMasked}` : '') ||
+      (parsedPayload ? JSON.stringify(parsedPayload) : 'Операция зафиксирована в журнале аудита')
+  ).trim();
+
+  return {
+    id: String(safeRaw.id || `aud-${index}-${safeRaw.timestamp || '0'}`),
+    timestamp: String(safeRaw.timestamp || safeRaw.createdAt || new Date(0).toISOString()),
+    lotCode: resolvedLotCode ? String(resolvedLotCode) : undefined,
+    dealId: safeRaw.dealId ? String(safeRaw.dealId) : undefined,
+    operatorId: String(safeRaw.operatorId || safeRaw.actorId || safeRaw.performedBy || 'system'),
+    operatorName: resolvedOperatorName,
+    operatorRole: (['owner', 'curator', 'system', 'client'].includes(resolvedActorRole)
+      ? resolvedActorRole
+      : resolvedActorRole === 'employee'
+      ? 'curator'
+      : 'system') as AuditLogEntry['operatorRole'],
+    actionType: resolvedActionType as AuditLogEntry['actionType'],
+    title: resolvedTitle,
+    description: resolvedDescription,
+    attachments: Array.isArray(safeRaw.attachments) ? safeRaw.attachments : [],
+    metadata: parsedPayload || {},
+  };
+}
 
 export const AdminArchiveLogsPage: React.FC = () => {
   const { language } = useLanguage();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const isEmployee = Boolean(user && user.activeRole === 'employee');
+  const isEmployee = Boolean(user && user.activeRole === 'employee' && user.role !== 'owner');
   const isOwner = Boolean(
     user &&
       (user.role === 'owner' ||
@@ -36,6 +150,8 @@ export const AdminArchiveLogsPage: React.FC = () => {
   );
 
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>(searchParams.get('q') || '');
   const [selectedOperator, setSelectedOperator] = useState<string>('all');
   const [selectedActionType, setSelectedActionType] = useState<string>('all');
@@ -47,35 +163,75 @@ export const AdminArchiveLogsPage: React.FC = () => {
   useEffect(() => {
     const urlQuery = searchParams.get('q') || '';
     setSearchQuery(urlQuery);
+    setCurrentPage(1);
   }, [searchParams]);
 
+  // Close inspector modal on Escape key (BUG-305)
   useEffect(() => {
+    if (!selectedLog) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedLog(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedLog]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+
     async function load() {
-      const allLogs = await AuditLogsRepository.getAllLogs();
-
-      if (isEmployee) {
-        const empId = user?.assignedEmployeeId || user?.id || '';
-        const [assignedLots, assignedDeals] = await Promise.all([
-          LotsRepository.getByAssignedEmployee(empId),
-          DealsRepository.getByEmployee(empId),
-        ]);
-        const allowedLotCodes = new Set(assignedLots.map((l) => l.lotCode.toUpperCase()));
-        const allowedDealIds = new Set(assignedDeals.map((d) => d.dealId.toUpperCase()));
-        const currentUserName = (user?.name || '').toLowerCase();
-
-        const scopedLogs = allLogs.filter((log) => {
-          if (log.lotCode && allowedLotCodes.has(log.lotCode.toUpperCase())) return true;
-          if (log.dealId && allowedDealIds.has(log.dealId.toUpperCase())) return true;
-          if (currentUserName && log.operatorName.toLowerCase().includes(currentUserName)) return true;
-          return false;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const res = await apiClient.get<{ items?: any[] }>('/api/data/audit_logs', {
+          skipCache: true,
         });
-        setLogs(scopedLogs);
-      } else {
-        setLogs(allLogs);
+        const rawItems = Array.isArray(res?.items) ? res.items : [];
+        const normalized = rawItems
+          .map((row, idx) => normalizeAuditRow(row, idx))
+          .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+
+        if (!active) return;
+
+        if (isEmployee) {
+          const empId = user?.assignedEmployeeId || user?.id || '';
+          const [assignedLots, assignedDeals] = await Promise.all([
+            LotsRepository.getByAssignedEmployee(empId),
+            DealsRepository.getByEmployee(empId),
+          ]);
+          const allowedLotCodes = new Set(assignedLots.map((l) => String(l.lotCode || '').toUpperCase()));
+          const allowedDealIds = new Set(assignedDeals.map((d) => String(d.dealId || '').toUpperCase()));
+          const currentUserName = String(user?.name || '').toLowerCase();
+
+          const scopedLogs = normalized.filter((log) => {
+            if (log.lotCode && allowedLotCodes.has(String(log.lotCode).toUpperCase())) return true;
+            if (log.dealId && allowedDealIds.has(String(log.dealId).toUpperCase())) return true;
+            if (currentUserName && String(log.operatorName || '').toLowerCase().includes(currentUserName)) {
+              return true;
+            }
+            return log.operatorId === user?.id;
+          });
+          if (active) setLogs(scopedLogs);
+        } else {
+          setLogs(normalized);
+        }
+      } catch (err: any) {
+        if (active) {
+          setLoadError(err?.message || 'Не удалось загрузить журнал аудита');
+          setLogs([]);
+        }
+      } finally {
+        if (active) setLoading(false);
       }
     }
     load();
-  }, [isEmployee, user?.assignedEmployeeId, user?.name]);
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.role, user?.activeRole, isEmployee, user?.assignedEmployeeId, user?.name]);
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
@@ -87,28 +243,33 @@ export const AdminArchiveLogsPage: React.FC = () => {
     }
   };
 
-  const filteredLogs = logs.filter((log) => {
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().replace(/^#/, '');
-      const matchText =
-        log.title.toLowerCase().includes(q) ||
-        log.description.toLowerCase().includes(q) ||
-        (log.lotCode && log.lotCode.toLowerCase().includes(q)) ||
-        (log.dealId && log.dealId.toLowerCase().includes(q)) ||
-        log.operatorName.toLowerCase().includes(q);
-      if (!matchText) return false;
-    }
+  const filteredLogs = useMemo(() => {
+    return logs.filter((log) => {
+      if (searchQuery.trim()) {
+        const q = String(searchQuery || '').toLowerCase().replace(/^#/, '');
+        const matchText =
+          String(log.title ?? '').toLowerCase().includes(q) ||
+          String(log.description ?? '').toLowerCase().includes(q) ||
+          String(log.lotCode ?? '').toLowerCase().includes(q) ||
+          String(log.dealId ?? '').toLowerCase().includes(q) ||
+          String(log.operatorName ?? '').toLowerCase().includes(q) ||
+          String(log.actionType ?? '').toLowerCase().includes(q);
+        if (!matchText) return false;
+      }
 
-    if (selectedOperator !== 'all') {
-      if (log.operatorName !== selectedOperator) return false;
-    }
+      if (selectedOperator !== 'all') {
+        if (String(log.operatorName ?? '') !== selectedOperator) return false;
+      }
 
-    if (selectedActionType !== 'all') {
-      if (log.actionType !== selectedActionType) return false;
-    }
+      if (selectedActionType !== 'all') {
+        const accepted = ACTION_FILTER_ALIASES[selectedActionType] || [selectedActionType];
+        const act = String(log.actionType ?? '');
+        if (!accepted.includes(act)) return false;
+      }
 
-    return true;
-  });
+      return true;
+    });
+  }, [logs, searchQuery, selectedOperator, selectedActionType]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
   const safePage = Math.min(currentPage, totalPages);
@@ -117,6 +278,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
   const formatTimestamp = (iso: string) => {
     try {
       const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso || '—');
       return d.toLocaleString('ru-RU', {
         year: 'numeric',
         month: '2-digit',
@@ -126,34 +288,43 @@ export const AdminArchiveLogsPage: React.FC = () => {
         second: '2-digit',
       });
     } catch {
-      return iso;
+      return String(iso || '—');
     }
   };
 
   const getActionBadgeColor = (action?: string) => {
     switch (action) {
       case 'legal_approved':
+      case 'lot_published':
       case 'packaging_published':
       case 'escrow_released':
+      case 'deal_closed':
       case 'funds_released_closed':
       case 'credit_limit_granted':
+      case 'curator_assigned':
       case 'seller_request_decided':
+      case 'partner_approved':
       case 'partner_application_decided':
       case 'investor_application_decided':
         return 'bg-emerald-50 text-emerald-800 border-emerald-200';
       case 'escrow_transferred_to_bank':
       case 'escrow_funds_deposited':
       case 'signing_proof_uploaded':
+      case 'document_uploaded':
       case 'document_vault_action':
+      case 'pep_signed':
       case 'vip_telegram_broadcast':
         return 'bg-sky-50 text-sky-800 border-sky-200';
       case 'deal_cancelled_relisted':
       case 'legal_rejected':
+      case 'sla_drop_closed':
         return 'bg-rose-50 text-rose-800 border-rose-200';
       case 'doc_requested':
       case 'seller_request_submitted':
+      case 'partner_submitted':
       case 'partner_application_submitted':
       case 'investor_application_submitted':
+      case 'buyer_applied':
       case 'buyer_bid_submitted':
         return 'bg-amber-50 text-amber-800 border-amber-200';
       default:
@@ -162,6 +333,8 @@ export const AdminArchiveLogsPage: React.FC = () => {
   };
 
   const handleExportAuditCsv = () => {
+    if (filteredLogs.length === 0) return;
+
     const headers = [
       'ID',
       'Timestamp_ISO',
@@ -173,7 +346,13 @@ export const AdminArchiveLogsPage: React.FC = () => {
       'Title',
       'Description',
     ];
-    const escapeCsv = (val: string) => `"${(val || '').replace(/"/g, '""')}"`;
+    // Neutralize CSV formula injection (=, +, -, @) and escape quotes (BUG-341)
+    const escapeCsv = (val: unknown) => {
+      const str = String(val ?? '');
+      const neutralized = /^[=+\-@]/.test(str) ? `'${str}` : str;
+      return `"${neutralized.replace(/"/g, '""')}"`;
+    };
+
     const rows = filteredLogs.map((l) =>
       [
         escapeCsv(l.id),
@@ -191,7 +370,15 @@ export const AdminArchiveLogsPage: React.FC = () => {
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const blobUrl = URL.createObjectURL(blob);
     const fileName = `DomExit_Audit_Journal_${new Date().toISOString().slice(0, 10)}.csv`;
-    FileManager.downloadFile(fileName, blobUrl);
+
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fileName;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
 
     setExportNotice(
       `Выгружено записей в CSV-реестр: ${filteredLogs.length} (${fileName})`
@@ -287,26 +474,30 @@ export const AdminArchiveLogsPage: React.FC = () => {
                 className="px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-slate-50 text-slate-800 focus:bg-white cursor-pointer"
               >
                 <option value="all">Все типы решений</option>
-                <option value="seller_request_submitted">Заявки продавцов (новые)</option>
-                <option value="seller_request_decided">Решения по продавцам (Триаж)</option>
-                <option value="legal_approved">Юр. одобрение (42/42)</option>
+                <option value="lot_created">Создание объектов</option>
+                <option value="lot_updated">Обновление объектов</option>
+                <option value="curator_assigned">Назначение куратора</option>
+                <option value="legal_approved">Юр. одобрение</option>
                 <option value="legal_rejected">Юр. отклонение</option>
                 <option value="doc_requested">Запрос доп. документов</option>
-                <option value="document_vault_action">Проверка документов в хранилище</option>
-                <option value="packaging_published">Публикация в каталоге</option>
-                <option value="buyer_bid_submitted">Предложения покупателей</option>
-                <option value="buyer_matched">Отбор покупателя</option>
-                <option value="escrow_transferred_to_bank">Передача в банк</option>
-                <option value="escrow_funds_deposited">Депонирование средств СБР</option>
-                <option value="signing_proof_uploaded">Фото/штамп Росреестра</option>
-                <option value="escrow_released">Раскрытие аккредитива</option>
-                <option value="deal_cancelled_relisted">Срыв сделки / Перевыставление</option>
-                <option value="credit_limit_granted">Кредитный лимит банка</option>
+                <option value="document_uploaded">Документы и хранилище</option>
+                <option value="lot_published">Публикация в каталоге</option>
+                <option value="buyer_applied">Предложения покупателей</option>
+                <option value="buyer_selected">Отбор покупателя</option>
+                <option value="pep_signed">Подписание ПЭП (63-ФЗ)</option>
+                <option value="deal_closed">Закрытие сделки / СБР</option>
+                <option value="sla_drop_closed">Автозакрытие дропов SLA</option>
+                <option value="other">Прочее</option>
                 {isOwner && (
                   <>
-                    <option value="partner_application_submitted">Заявки B2B-партнеров</option>
-                    <option value="partner_application_decided">Аккредитация B2B-партнеров</option>
+                    <option value="partner_submitted">Заявки B2B-партнеров</option>
+                    <option value="partner_approved">Аккредитация B2B-партнеров</option>
+                    <option value="employee_created">Создание сотрудников</option>
+                    <option value="employee_updated">Обновление сотрудников</option>
                     <option value="market_settings_updated">Обновление ставок ЦБ / рынка</option>
+                    <option value="ai_config_updated">Конфигурация AI Lab</option>
+                    <option value="auth_login">Входы в систему</option>
+                    <option value="auth_register">Регистрации</option>
                   </>
                 )}
               </select>
@@ -314,8 +505,9 @@ export const AdminArchiveLogsPage: React.FC = () => {
               {/* CSV Export CTA */}
               <button
                 type="button"
+                disabled={filteredLogs.length === 0}
                 onClick={handleExportAuditCsv}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Экспорт CSV</span>
@@ -357,7 +549,22 @@ export const AdminArchiveLogsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredLogs.length === 0 ? (
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-slate-500 text-xs">
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
+                          <span>Загрузка журнала решений...</span>
+                        </span>
+                      </td>
+                    </tr>
+                  ) : loadError ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-rose-600 text-xs font-semibold">
+                        {loadError}
+                      </td>
+                    </tr>
+                  ) : filteredLogs.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-12 text-center text-slate-500 text-xs">
                         По заданным параметрам фильтрации записей в журнале аудита не найдено.

@@ -133,8 +133,8 @@ export class UsersRepository {
       investorPackagePreference: user.investorPackagePreference,
     };
 
-    await DatabaseGateway.save<UserProfile>(COLLECTION, newUser);
-    return newUser;
+    const created = await DatabaseGateway.create<UserProfile>(COLLECTION, newUser);
+    return created || newUser;
   }
 
   static async updateRole(

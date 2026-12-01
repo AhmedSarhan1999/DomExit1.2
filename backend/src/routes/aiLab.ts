@@ -27,6 +27,7 @@ import { getConfig } from '../lib/config.js';
 import { consumeQuota } from '../lib/anomalyDetector.js';
 import { logger } from '../lib/logger.js';
 import { memoryCache, appCache } from '../lib/memoryCache.js';
+import { writeServerAuditLog } from '../lib/auditLogger.js';
 
 import {
   getAiLabConfig,
@@ -405,19 +406,15 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
 
     await saveAiLabConfig(newConfig);
 
-    try {
-      const ydb = getYdbClient();
-      await ydb.putItem('audit_logs', {
-        id: `ai-cfg-${Date.now()}`,
-        action: 'AI_LAB_CONFIG_UPDATED',
-        actorId: authUser.id,
-        actorRole: 'owner',
-        payload: JSON.stringify({ masterLabEnabled: newConfig.masterLabEnabled }),
-        timestamp: new Date().toISOString(),
-      });
-    } catch {
-      // non-fatal
-    }
+    await writeServerAuditLog({
+      actionType: 'ai_config_updated',
+      title: 'Обновлена конфигурация AI Lab',
+      description: `Изменены настройки AI-модулей (masterLabEnabled: ${newConfig.masterLabEnabled ? 'вкл.' : 'выкл.'}).`,
+      authUser,
+      entityType: 'ai_config',
+      entityId: 'ai_lab_config',
+      payload: { masterLabEnabled: newConfig.masterLabEnabled },
+    });
 
     return json(event, 200, {
       ok: true,
@@ -525,19 +522,15 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     }
 
     const result = await syncCbrKeyRate();
-    try {
-      const ydb = getYdbClient();
-      await ydb.putItem('audit_logs', {
-        id: `cbr-sync-${Date.now()}`,
-        action: 'CBR_KEY_RATE_SYNCED',
-        actorId: authUser.id,
-        actorRole: 'owner',
-        payload: JSON.stringify({ keyRate: result.keyRate, changed: result.changed, source: result.source }),
-        timestamp: new Date().toISOString(),
-      });
-    } catch {
-      // non-fatal
-    }
+    await writeServerAuditLog({
+      actionType: 'market_settings_updated',
+      title: `Синхронизация ключевой ставки ЦБ РФ (${result.keyRate ?? '—'}%)`,
+      description: `Источник: ${result.source || 'CBR'}. Изменено: ${result.changed ? 'Да' : 'Нет'}.`,
+      authUser,
+      entityType: 'market_settings',
+      entityId: 'market_parameters',
+      payload: { keyRate: result.keyRate, changed: result.changed, source: result.source },
+    });
 
     return json(event, result.ok ? 200 : 502, result);
   }

@@ -66,7 +66,8 @@ export class AuditLogsRepository {
       metadata: entry.metadata || {},
     };
 
-    await DatabaseGateway.create<AuditLogEntry>(COLLECTION, newLog);
+    // Audit logging is handled atomically server-side via writeServerAuditLog (BUG-041, BUG-106, BUG-517).
+    // Client-side callers receive a deterministic object without triggering PUT/POST 403 errors.
     return newLog;
   }
 }

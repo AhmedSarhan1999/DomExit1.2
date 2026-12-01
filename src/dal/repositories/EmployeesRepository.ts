@@ -90,8 +90,8 @@ export class EmployeesRepository {
       status: employee.status || 'active',
       permissions: employee.permissions || ['legal_audit', 'packaging', 'matchmaker', 'closing'],
     };
-    await DatabaseGateway.save<Employee>(COLLECTION, newEmp);
-    return newEmp;
+    const created = await DatabaseGateway.create<Employee>(COLLECTION, newEmp);
+    return created || newEmp;
   }
 
   static async update(employee: Employee): Promise<Employee> {

@@ -6,7 +6,7 @@ import { UsersRepository } from '../../../dal/repositories/UsersRepository';
 import { AuditLogsRepository } from '../../../dal/repositories/AuditLogsRepository';
 import { TierVerificationRepository } from '../../../dal/repositories/TierVerificationRepository';
 import { withAsyncTimeout, ASYNC_NETWORK_TIMEOUT_MESSAGE } from '../../../utils/asyncGuard';
-import { formatRussianPhoneInput } from '../../../utils/validators';
+import { formatRussianPhoneInput, isValidRussianPhone } from '../../../utils/validators';
 import { PaginationControls } from '../PaginationControls';
 import { TierVerificationTab } from './TierVerificationTab';
 
@@ -152,18 +152,11 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
     try {
       setIsSubmittingEmp(true);
       await withAsyncTimeout(EmployeesRepository.delete(emp.id), 15000);
-      await AuditLogsRepository.addLog({
-        operatorName,
-        operatorRole: 'owner',
-        actionType: 'employee_created_modified',
-        title: `Удален сотрудник: ${emp.name}`,
-        description: `Сотрудник ${emp.name} (${emp.email}) удален из системы.`,
-      });
       showToast(`Сотрудник «${emp.name}» успешно удален.`);
       await loadAllData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Delete employee error:', err);
-      showError(ASYNC_NETWORK_TIMEOUT_MESSAGE);
+      showError(err?.message || ASYNC_NETWORK_TIMEOUT_MESSAGE);
     } finally {
       setIsSubmittingEmp(false);
     }
@@ -172,15 +165,26 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
   // Edit employee details (Full Staff CRUD)
   const handleEditEmployeeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingEmp || !editEmpName.trim() || !editEmpEmail.trim()) return;
+    if (!editingEmp) return;
+
+    const cleanName = editEmpName.replace(/<[^>]*>/g, '').trim();
+    const cleanEmail = editEmpEmail.trim().toLowerCase();
+    if (!cleanName || cleanName.length < 2 || !cleanEmail) {
+      showError('Укажите корректное ФИО (без HTML-тегов) и email сотрудника.');
+      return;
+    }
+    if (!isValidRussianPhone(editEmpPhone)) {
+      showError('Укажите корректный российский номер телефона сотрудника (+7 XXX XXX-XX-XX).');
+      return;
+    }
 
     try {
       setIsSubmittingEmp(true);
       await withAsyncTimeout(
         EmployeesRepository.update({
           ...editingEmp,
-          name: editEmpName.trim(),
-          email: editEmpEmail.trim(),
+          name: cleanName,
+          email: cleanEmail,
           role: editEmpRole,
           phone: editEmpPhone.trim(),
           telegram: editEmpTg.trim(),
@@ -189,21 +193,13 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
         15000
       );
 
-      await AuditLogsRepository.addLog({
-        operatorName,
-        operatorRole: 'owner',
-        actionType: 'employee_created_modified',
-        title: `Обновлены данные сотрудника: ${editEmpName}`,
-        description: `Email: ${editEmpEmail}, Должность: ${editEmpRole}. Права обновлены.`,
-      });
-
       setShowEditEmpModal(false);
       setEditingEmp(null);
-      showToast(`Данные сотрудника «${editEmpName}» успешно сохранены.`);
+      showToast(`Данные сотрудника «${cleanName}» успешно сохранены.`);
       await loadAllData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Edit employee error:', err);
-      showError(ASYNC_NETWORK_TIMEOUT_MESSAGE);
+      showError(err?.message || ASYNC_NETWORK_TIMEOUT_MESSAGE);
     } finally {
       setIsSubmittingEmp(false);
     }
@@ -212,17 +208,39 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
   // Add new employee & auto-register user
   const handleAddEmployeeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newEmpEmail || !newEmpName) return;
+    const cleanEmail = newEmpEmail.trim().toLowerCase();
+    const cleanName = newEmpName.replace(/<[^>]*>/g, '').trim();
+
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      showError('Укажите корректный email сотрудника.');
+      return;
+    }
+    if (!cleanName || cleanName.length < 2) {
+      showError('Укажите корректное ФИО сотрудника (минимум 2 символа, без HTML-тегов).');
+      return;
+    }
+    if (!isValidRussianPhone(newEmpPhone)) {
+      showError('Укажите корректный российский номер телефона сотрудника (+7 XXX XXX-XX-XX).');
+      return;
+    }
+
+    const dupEmail =
+      employees.some((emp) => (emp.email || '').trim().toLowerCase() === cleanEmail) ||
+      usersList.some((u) => (u.email || '').trim().toLowerCase() === cleanEmail);
+    if (dupEmail) {
+      showError(`Пользователь или сотрудник с email ${cleanEmail} уже зарегистрирован.`);
+      return;
+    }
 
     try {
       setIsSubmittingEmp(true);
       const createdEmp = await withAsyncTimeout(
         EmployeesRepository.add({
-          email: newEmpEmail,
-          name: newEmpName,
+          email: cleanEmail,
+          name: cleanName,
           role: newEmpRole,
-          phone: newEmpPhone,
-          telegram: newEmpTg,
+          phone: newEmpPhone.trim(),
+          telegram: newEmpTg.trim(),
           permissions: newEmpPerms,
           status: 'active',
           activeLotsCount: 0,
@@ -242,10 +260,10 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
 
       await withAsyncTimeout(
         UsersRepository.add({
-          email: newEmpEmail,
-          name: newEmpName,
-          phone: newEmpPhone,
-          telegram: newEmpTg,
+          email: cleanEmail,
+          name: cleanName,
+          phone: newEmpPhone.trim(),
+          telegram: newEmpTg.trim(),
           assignedEmployeeId: createdEmp.id,
           role: mappedRole === 'owner' ? 'admin' : mappedRole,
           roles:
@@ -258,22 +276,15 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
         15000
       );
 
-      await AuditLogsRepository.addLog({
-        operatorName,
-        operatorRole: 'owner',
-        actionType: 'employee_created_modified',
-        title: `Добавлен новый сотрудник: ${newEmpName}`,
-        description: `Email: ${newEmpEmail}, Должность: ${newEmpRole}. Доступ куратора активирован.`,
-      });
-
       setShowAddEmpModal(false);
       setNewEmpEmail('');
       setNewEmpName('');
-      showToast(`Сотрудник ${newEmpName} (${newEmpEmail}) успешно добавлен в штат.`);
+      setNewEmpPhone('+7 (');
+      showToast(`Сотрудник ${cleanName} (${cleanEmail}) успешно добавлен в штат.`);
       await loadAllData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Add employee error:', err);
-      showError(ASYNC_NETWORK_TIMEOUT_MESSAGE);
+      showError(err?.message || ASYNC_NETWORK_TIMEOUT_MESSAGE);
     } finally {
       setIsSubmittingEmp(false);
     }

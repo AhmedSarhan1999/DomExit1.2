@@ -12,6 +12,7 @@ import { recordJournalEvent } from '../lib/journal.js';
 import { logger } from '../lib/logger.js';
 import { sendEmail, renderPepOtpEmail, maskEmail } from '../lib/emailService.js';
 import { lookupIdempotencyResponse, storeIdempotencyResponse } from '../lib/writeGuards.js';
+import { writeServerAuditLog } from '../lib/auditLogger.js';
 
 export async function handlePep(event: YcHttpEvent, subPath: string): Promise<YcHttpResponse> {
   const method = (event.httpMethod || 'GET').toUpperCase();
@@ -395,6 +396,17 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       recordId: sigId,
       actor: { userId: authUser.id, role: authUser.role, email: authUser.email },
       payload: signatureRecord,
+    });
+
+    await writeServerAuditLog({
+      actionType: 'pep_signed',
+      title: `Подписан документ ПЭП (63-ФЗ): ${doc.documentTitle}`,
+      description: `Объект #${lotCode}, канал: ${channelUsed}, номер подписи: ${sigId}.`,
+      authUser,
+      entityType: 'pep_signature',
+      entityId: sigId,
+      lotCode,
+      payload: { documentType, deliveryChannel: channelUsed },
     });
 
     // Record user consent in user_consents table

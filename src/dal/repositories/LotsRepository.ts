@@ -327,7 +327,7 @@ export class LotsRepository {
       // Keep existing curator
     }
 
-    await DatabaseGateway.save<Lot>(COLLECTION, lot);
+    const saved = await DatabaseGateway.save<Lot>(COLLECTION, lot);
     this.invalidateLotCache(lot.lotCode);
 
     // Atomically sync assigned curator onto linked DealTrack so Pipeline shows real curator immediately
@@ -346,16 +346,13 @@ export class LotsRepository {
       // Non-fatal
     }
 
-    await AuditLogsRepository.addLog({
-      lotCode: lot.lotCode,
-      operatorName,
-      operatorRole: 'owner',
-      actionType: 'lot_assigned_to_curator',
-      title: `Объект #${lot.lotCode} одобрен и закреплен за куратором: ${employeeName}`,
-      description: `Назначен персональный куратор ${employeeName} (${employeeId}) для правового аудита и ведения сделки.`,
-    });
-
-    return lot;
+    return {
+      ...lot,
+      ...(saved || {}),
+      assignedEmployeeId: saved?.assignedEmployeeId || employeeId,
+      assignedCuratorId: (saved as any)?.assignedCuratorId || employeeId,
+      assignedEmployeeName: saved?.assignedEmployeeName || employeeName,
+    };
   }
 
   static async publishToOpenCatalog(
