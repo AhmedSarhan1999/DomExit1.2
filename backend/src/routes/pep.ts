@@ -11,6 +11,7 @@ import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js'
 import { recordJournalEvent } from '../lib/journal.js';
 import { logger } from '../lib/logger.js';
 import { sendEmail, renderPepOtpEmail, maskEmail } from '../lib/emailService.js';
+import { lookupIdempotencyResponse, storeIdempotencyResponse } from '../lib/writeGuards.js';
 
 export async function handlePep(event: YcHttpEvent, subPath: string): Promise<YcHttpResponse> {
   const method = (event.httpMethod || 'GET').toUpperCase();
@@ -235,6 +236,16 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 
   // 3. POST /api/pep/verify-and-sign
   if (subPath === '/verify-and-sign' && method === 'POST') {
+    const idem = await lookupIdempotencyResponse({
+      event,
+      actorId: authUser.id,
+      routeKey: 'pep_verify_and_sign',
+      ydb,
+    });
+    if (idem.cached) {
+      return json(event, idem.cached.statusCode, idem.cached.body);
+    }
+
     const body = parseBody<{
       documentType?: PepDocumentType;
       lotCode?: string;
@@ -449,11 +460,21 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       }
     } catch {}
 
-    return json(event, 200, {
+    const pepRespBody = {
       ok: true,
       success: true,
       signature: signatureRecord,
+    };
+    await storeIdempotencyResponse({
+      cacheKey: idem.key,
+      statusCode: 200,
+      body: pepRespBody,
+      ydb,
+      actorId: authUser.id,
+      routeKey: 'pep_verify_and_sign',
     });
+
+    return json(event, 200, pepRespBody);
   }
 
   // 4. GET /api/pep/my-signatures

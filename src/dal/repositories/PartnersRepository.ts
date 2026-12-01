@@ -54,12 +54,14 @@ export class PartnersRepository {
     );
   }
 
-  static async add(partner: Partial<PartnerEntry>): Promise<PartnerEntry> {
+  static async add(
+    partner: Partial<PartnerEntry>,
+    options?: { idempotencyKey?: string }
+  ): Promise<PartnerEntry> {
     const nowIso = new Date().toISOString();
     const uid = partner.uid || partner.userId;
-    const generatedRef = `PART-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const newPartner: PartnerEntry = {
+    const createPayload: Partial<PartnerEntry> & { id: string } = {
       id: partner.id || `partner-${Date.now()}`,
       userId: uid,
       uid,
@@ -73,21 +75,26 @@ export class PartnersRepository {
       city: partner.city,
       category: partner.category || 'mortgage_broker',
       leadsCountMonthly: 0,
-      paidBonusesRub: 0,
-      pendingBonusesRub: 0,
-      fixedRewardPerDealRub: 30000,
-      referralCode: partner.referralCode || generatedRef,
       phone: partner.phone || '+7 (999) 000-00-00',
       documentIds: partner.documentIds || [],
-      status: partner.status || 'pending',
-      isApproved: partner.status === 'approved',
+      status: 'pending',
     };
 
-    // Save to both collections for guaranteed consistency
-    await Promise.all([
-      DatabaseGateway.save<PartnerEntry>(COLLECTION, newPartner),
-      DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, newPartner),
+    // Save to both collections via strict POST with Idempotency-Key (BUG-339, BUG-514)
+    const [createdPrimary] = await Promise.all([
+      DatabaseGateway.create<Partial<PartnerEntry> & { id: string }>(
+        COLLECTION,
+        createPayload,
+        options?.idempotencyKey ? { idempotencyKey: `${options.idempotencyKey}-partners` } : undefined
+      ),
+      DatabaseGateway.create<Partial<PartnerEntry> & { id: string }>(
+        LEGACY_COLLECTION,
+        createPayload,
+        options?.idempotencyKey ? { idempotencyKey: `${options.idempotencyKey}-papps` } : undefined
+      ),
     ]);
+
+    const newPartner = createdPrimary as PartnerEntry;
 
     swrCache.invalidatePrefix('getAll:partners');
     swrCache.invalidatePrefix('getAll:partner_applications');

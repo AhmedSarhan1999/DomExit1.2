@@ -993,26 +993,8 @@ export class LotsRepository {
   }
 
   static async incrementViews(lotCode: string): Promise<Lot | null> {
-    const lot = await this.getByCode(lotCode);
-    if (!lot) return null;
-    const baseViews =
-      typeof lot.viewsCount === 'number'
-        ? lot.viewsCount
-        : 110 + (lot.lotCode.charCodeAt(lot.lotCode.length - 1) % 90);
-    lot.viewsCount = baseViews + 1;
-    if (!lot.publishedAt) {
-      lot.publishedAt = '2026-10-28T14:30:00.000Z';
-    }
-    if (typeof lot.favoritesCount !== 'number') {
-      lot.favoritesCount = 12 + (lot.lotCode.charCodeAt(lot.lotCode.length - 1) % 19);
-    }
-    try {
-      await DatabaseGateway.save<Lot>(COLLECTION, lot);
-      this.invalidateLotCache(lot.lotCode);
-    } catch {
-      // In case of non-staff/unauthenticated user, saving view counts is restricted by API policy, so ignore error
-    }
-    return lot;
+    // Strictly read-only on view (BUG-129): never triggers PUT /api/data/lots from buyer/guest visits
+    return this.getByCode(lotCode);
   }
 
   static async adjustFavoritesCount(lotCode: string, delta: number): Promise<Lot | null> {

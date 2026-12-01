@@ -10,8 +10,19 @@ import { appCache, generateETag } from '../lib/cache.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
 import { recordJournalEvent } from '../lib/journal.js';
 import { telegramNotifier } from '../lib/telegramNotifier.js';
-import { validateCollectionPayload } from '../lib/validationAndGuards.js';
+import { validateCollectionPayload, validateRussianInn, validateRussianPhone } from '../lib/validationAndGuards.js';
 import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js';
+import {
+  CLIENT_ID_IGNORED_COLLECTIONS,
+  OPERATIONAL_NO_UPSERT_COLLECTIONS,
+  APPEND_ONLY_COLLECTIONS,
+  FORBIDDEN_CLIENT_PARTNER_FIELDS,
+  generateServerRecordId,
+  prepareWhitelistedUpdate,
+  saveRecordRevisionNonBlocking,
+  lookupIdempotencyResponse,
+  storeIdempotencyResponse,
+} from '../lib/writeGuards.js';
 import {
   isEmployeeAssignedToRecord,
   getVisibleChatMessages,
@@ -558,6 +569,13 @@ export async function handleData(
 
   if (!collection) {
     return json(event, 400, { error: 'Не указана коллекция' });
+  }
+
+  if (collection === 'curators' && method !== 'GET') {
+    return json(event, 405, {
+      error: 'Коллекция curators является проекцией только для чтения',
+      code: 'READ_ONLY_PROJECTION',
+    });
   }
 
   const isPaginated = event.queryStringParameters?.paginated === '1';
@@ -1897,16 +1915,31 @@ export async function handleData(
     return json(event, 404, { error: `Коллекция ${collection} не поддерживается` });
   }
 
-  // --- POST Create or PUT Update ---
-  if (method === 'POST' || method === 'PUT') {
-    // Unauthenticated PUT requests should be rejected immediately before privilege tampering checks
-    if (method === 'PUT' && !authUser) {
+  // --- POST Create or PUT/PATCH Update ---
+  const isUpdate = method === 'PUT' || method === 'PATCH';
+  if (method === 'POST' || isUpdate) {
+    // Unauthenticated PUT/PATCH requests should be rejected immediately before privilege tampering checks
+    if (isUpdate && !authUser) {
       return json(event, 401, { error: 'Требуется авторизация для изменения данных' });
     }
 
     if (collection === 'pep_signatures') {
       return json(event, 403, {
         error: 'Прямая модификация pep_signatures запрещена. Используйте /api/pep/verify-and-sign',
+      });
+    }
+
+    if (collection === 'user_consents' && isUpdate) {
+      return json(event, 405, {
+        error: 'Записи согласий user_consents неизменяемы (Append-Only, 152-ФЗ)',
+        code: 'USER_CONSENTS_APPEND_ONLY',
+      });
+    }
+
+    if ((collection === 'partners' || collection === 'partner_applications') && isUpdate && authUser?.role !== 'owner') {
+      return json(event, 403, {
+        error: 'Модификация партнёров и заявок доступна только владельцу платформы',
+        code: 'OWNER_ONLY_WRITE',
       });
     }
 
@@ -1927,11 +1960,50 @@ export async function handleData(
     }
 
     const body = parseBody<Record<string, any>>(event);
-    if (!body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return json(event, 400, { error: 'Тело запроса отсутствует или не в формате JSON' });
     }
 
+    if (isUpdate && Object.keys(body).length === 0) {
+      return json(event, 400, {
+        error: 'Пустое тело запроса недопустимо при обновлении записи',
+        code: 'EMPTY_OR_INVALID_PAYLOAD',
+      });
+    }
+
     const clientIp = getClientIp(event);
+    const isOwner = authUser?.role === 'owner';
+    const isStaff = isOwner || authUser?.role === 'employee';
+    const isStaging = cfg.APP_ENV === 'staging';
+    const actorKey = authUser ? authUser.id : clientIp || 'anonymous';
+
+    const idemState =
+      method === 'POST'
+        ? await lookupIdempotencyResponse({
+            event,
+            actorId: actorKey,
+            routeKey: `data_post_${collection}`,
+            ydb,
+          })
+        : { key: null, cached: null };
+
+    if (idemState.cached) {
+      return json(event, idemState.cached.statusCode, idemState.cached.body);
+    }
+
+    const sendPostOrUpdateJson = async (statusCode: number, respBody: any): Promise<YcHttpResponse> => {
+      if (method === 'POST' && idemState.key) {
+        await storeIdempotencyResponse({
+          cacheKey: idemState.key,
+          statusCode,
+          body: respBody,
+          ydb,
+          actorId: actorKey,
+          routeKey: `data_post_${collection}`,
+        });
+      }
+      return json(event, statusCode, respBody);
+    };
 
     // Rate Limiting on public submission endpoints (15 submissions / 15 min per IP)
     if (
@@ -1965,11 +2037,6 @@ export async function handleData(
       }
     }
 
-    const isOwner = authUser?.role === 'owner';
-    const isStaff = isOwner || authUser?.role === 'employee';
-    const isStaging = cfg.APP_ENV === 'staging';
-    const actorKey = authUser ? authUser.id : clientIp || 'anonymous';
-
     // 1. Central Schema Validation, Size Cap & Privilege Tampering Check
     const valResult = await validateCollectionPayload({
       collection,
@@ -1994,8 +2061,9 @@ export async function handleData(
           category: 'waf_security_event',
           type: valResult.incidentType,
           severity: sev,
-          actorUserId: authUser?.id,
-          actorRole: authUser?.role,
+          actorUserId: authUser?.id || 'anonymous',
+          actorRole: authUser?.role || 'guest',
+          actorEmail: authUser?.email,
           clientIp,
           endpoint: subPath,
           collection,
@@ -2189,8 +2257,155 @@ export async function handleData(
     }
 
     const payloadToSave = valResult.sanitizedPayload || body;
-    const docId = id || payloadToSave.id || `doc-${crypto.randomUUID()}`;
-    const itemToSave: Record<string, any> = { ...payloadToSave, id: docId };
+    let docId = '';
+    let existingRecord: Record<string, any> | null = null;
+    let itemToSave: Record<string, any> = {};
+
+    if (method === 'POST') {
+      const requestedId =
+        id ||
+        (typeof payloadToSave.id === 'string' && payloadToSave.id.trim()
+          ? payloadToSave.id.trim()
+          : '');
+
+      if (CLIENT_ID_IGNORED_COLLECTIONS.has(collection)) {
+        docId = generateServerRecordId(collection);
+        if (collection === 'lots') {
+          const requestedCode = String(payloadToSave.lotCode || '').trim().toUpperCase();
+          if (requestedCode) {
+            const dupById = await ydb.getItem<any>('lots', requestedCode).catch(() => null);
+            const dupByCode = dupById
+              ? dupById
+              : ydb.isV2TablesEnabled()
+              ? (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: requestedCode, limit: 2 }).catch(() => []))[0] || null
+              : null;
+            if (dupByCode) {
+              return json(event, 409, {
+                error: `Лот с кодом #${requestedCode} уже существует`,
+                code: 'RECORD_ALREADY_EXISTS',
+              });
+            }
+          } else {
+            payloadToSave.lotCode = docId;
+          }
+        }
+      } else {
+        if (requestedId) {
+          const alreadyExists = await ydb.getItem<any>(collection, requestedId).catch(() => null);
+          if (alreadyExists) {
+            return json(event, 409, {
+              error: 'Запись с таким идентификатором уже существует. Используйте PUT/PATCH для обновления.',
+              code: 'RECORD_ALREADY_EXISTS',
+            });
+          }
+        }
+        docId = requestedId || generateServerRecordId(collection);
+      }
+
+      itemToSave = {
+        ...payloadToSave,
+        id: docId,
+        createdAt: payloadToSave.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      // Bind ownership strictly from authenticated actor on POST (BUG-500)
+      if (authUser) {
+        itemToSave.ownerId = authUser.id;
+        if (!isStaff) {
+          itemToSave.userId = authUser.id;
+          if (collection === 'lots' || collection === 'seller_requests') {
+            itemToSave.sellerUserId = authUser.id;
+            itemToSave.sellerId = authUser.id;
+          }
+        }
+      }
+    } else {
+      // PUT or PATCH update: strict lookup + allowlisted merge + no empty wipes (BUG-104, BUG-508, BUG-509)
+      docId =
+        id ||
+        (typeof payloadToSave.id === 'string' && payloadToSave.id.trim()
+          ? payloadToSave.id.trim()
+          : '');
+      if (!docId) {
+        return json(event, 400, {
+          error: 'Не указан ID записи для обновления',
+          code: 'MISSING_RECORD_ID',
+        });
+      }
+
+      existingRecord = await ydb.getItem<any>(collection, docId).catch(() => null);
+      if (!existingRecord && OPERATIONAL_NO_UPSERT_COLLECTIONS.has(collection)) {
+        return json(event, 404, {
+          error: `Запись #${docId} в коллекции ${collection} не найдена`,
+          code: 'RECORD_NOT_FOUND',
+        });
+      }
+
+      // Ownership check before merging updates for non-staff callers
+      if (!isStaff && existingRecord && authUser) {
+        if (collection === 'lots' || collection === 'seller_requests') {
+          const isOwnLot =
+            existingRecord.sellerUserId === authUser.id ||
+            existingRecord.sellerId === authUser.id ||
+            existingRecord.ownerId === authUser.id ||
+            existingRecord.userId === authUser.id;
+          if (!isOwnLot) {
+            return json(event, 403, {
+              error: 'Редактирование чужого объекта или заявки запрещено',
+              code: 'FORBIDDEN_OWNER_CHECK',
+            });
+          }
+        } else if (collection === 'buyer_applications' || collection === 'buy_boxes') {
+          const isOwnApp =
+            existingRecord.userId === authUser.id ||
+            existingRecord.uid === authUser.id ||
+            existingRecord.ownerId === authUser.id;
+          if (!isOwnApp) {
+            return json(event, 403, {
+              error: 'Редактирование чужой заявки запрещено',
+              code: 'FORBIDDEN_OWNER_CHECK',
+            });
+          }
+        } else if (collection === 'deals') {
+          const isDealParticipant =
+            existingRecord.sellerUserId === authUser.id ||
+            existingRecord.sellerId === authUser.id ||
+            existingRecord.buyerUserId === authUser.id ||
+            existingRecord.buyerId === authUser.id;
+          if (!isDealParticipant) {
+            return json(event, 403, {
+              error: 'Редактирование чужой сделки запрещено',
+              code: 'FORBIDDEN_OWNER_CHECK',
+            });
+          }
+        }
+      }
+
+      const mergeRes = prepareWhitelistedUpdate({
+        collection,
+        payload: payloadToSave,
+        existing: existingRecord,
+        authUser,
+      });
+      if (!mergeRes.ok) {
+        return json(event, mergeRes.statusCode || 400, {
+          error: mergeRes.error,
+          code: mergeRes.code,
+        });
+      }
+
+      itemToSave = { ...mergeRes.merged!, id: docId };
+
+      if (existingRecord) {
+        await saveRecordRevisionNonBlocking({
+          collection,
+          id: docId,
+          existing: existingRecord,
+          actorId: authUser?.id || 'system',
+        });
+      }
+    }
 
     // Invalidate cache for this collection
     memoryCache.invalidate(collection);
@@ -2224,7 +2439,7 @@ export async function handleData(
           timestamp: new Date().toISOString(),
         };
         await ydb.putItem('audit_logs', safeLog);
-        return json(event, 201, { success: true, item: safeLog });
+        return sendPostOrUpdateJson(201, { success: true, item: safeLog });
       }
 
       if (!authUser || authUser.role !== 'owner') {
@@ -2269,7 +2484,7 @@ export async function handleData(
       if (collection === 'users') {
         delete safeItem.passwordHash;
       }
-      return json(event, 200, { success: true, item: safeItem });
+      return sendPostOrUpdateJson(200, { success: true, item: safeItem });
     }
 
     // 2. Staff-only collections write (with partner applications & reservations allowed for clients/partners)
@@ -2283,19 +2498,21 @@ export async function handleData(
       );
 
       // Check non-staff submissions:
-      // a) partner_applications / partners: allow non-staff (including public visitors) to submit pending applications
+      // a) partner_applications / partners: allow non-staff (including public visitors) to submit pending applications on POST
       if (!isStaff && (collection === 'partner_applications' || collection === 'partners')) {
+        for (const forbiddenField of FORBIDDEN_CLIENT_PARTNER_FIELDS) {
+          delete itemToSave[forbiddenField];
+        }
         itemToSave.status = 'pending';
         itemToSave.isApproved = false;
+        itemToSave.paidBonusesRub = 0;
+        itemToSave.pendingBonusesRub = 0;
+        itemToSave.fixedRewardPerDealRub = 30000;
         delete itemToSave.approvedAt;
-        delete itemToSave.approvedBy;
-        delete itemToSave.fixedRewardPerDealRub;
-        itemToSave.userId = authUser ? authUser.id : (itemToSave.userId || `guest-${crypto.randomUUID().substring(0, 8)}`);
+        itemToSave.userId = authUser ? authUser.id : `guest-${crypto.randomUUID().substring(0, 8)}`;
         itemToSave.uid = itemToSave.userId;
-        if (!itemToSave.email && authUser?.email) itemToSave.email = authUser.email;
-        if (!itemToSave.referralCode) {
-          itemToSave.referralCode = `PART-${Math.floor(1000 + Math.random() * 9000)}`;
-        }
+        if (authUser?.email) itemToSave.email = authUser.email;
+        itemToSave.referralCode = `PART-${Math.floor(1000 + Math.random() * 9000)}`;
       }
       // b) partner_preliminary_requests: allow accredited partner to submit 7-day preliminary request
       else if (!isStaff && collection === 'partner_preliminary_requests') {
@@ -2339,9 +2556,19 @@ export async function handleData(
         }
       }
 
-      // If staff is approving a partner in partners or partner_applications:
-      if (isStaff && (collection === 'partners' || collection === 'partner_applications')) {
+      // If owner is approving a partner in partners or partner_applications:
+      if (isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         if (itemToSave.status === 'approved' || itemToSave.isApproved === true) {
+          const cleanName = String(itemToSave.name || '').trim();
+          const phoneRes = validateRussianPhone(String(itemToSave.phone || ''));
+          const innRes = itemToSave.inn ? validateRussianInn(itemToSave.inn) : { valid: false };
+          if (!cleanName || !phoneRes.valid || !innRes.valid) {
+            return json(event, 400, {
+              error: 'Для одобрения партнёра требуются корректные ФИО (name), телефон РФ (phone) и ИНН с валидной контрольной суммой',
+              code: 'PARTNER_APPROVAL_VALIDATION_FAILED',
+            });
+          }
+
           itemToSave.isApproved = true;
           itemToSave.status = 'approved';
           itemToSave.fixedRewardPerDealRub = 30000;
@@ -2414,7 +2641,7 @@ export async function handleData(
         }
       }
 
-      return json(event, 200, { success: true, item: itemToSave });
+      return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
     }
 
     // 3. Client isolated collections write
@@ -2490,17 +2717,21 @@ export async function handleData(
         }
       }
 
-      // Stamp real client IP, User-Agent, and user identity for 152-FZ compliance
+      // Stamp real client IP, User-Agent, and user identity for 152-FZ compliance (BUG-318)
       if (collection === 'user_consents') {
-        const clientIp = getClientIp(event);
+        const consentClientIp = getClientIp(event);
         const normHeaders = normalizeHeaders(event.headers, event.multiValueHeaders);
         const userAgent = normHeaders['user-agent'] || itemToSave.userAgent || 'Unknown Browser';
-        itemToSave.ipAddress = clientIp;
+        itemToSave.ipAddress = consentClientIp;
         itemToSave.userAgent = userAgent;
-        itemToSave.timestamp = itemToSave.timestamp || new Date().toISOString();
+        itemToSave.timestamp = new Date().toISOString();
         if (authUser) {
           itemToSave.userId = authUser.id;
+          itemToSave.userEmail = authUser.email || '';
           if (authUser.clientCode) itemToSave.clientCode = authUser.clientCode;
+        } else {
+          itemToSave.userId = `guest-${crypto.randomUUID().substring(0, 8)}`;
+          delete itemToSave.userEmail;
         }
       }
 
@@ -2541,7 +2772,7 @@ export async function handleData(
 
       // RBAC Assignment Guard for employees modifying documents_vault or deals
       if (authUser?.role === 'employee') {
-        if (collection === 'deals' && method === 'PUT') {
+        if (collection === 'deals' && isUpdate) {
           if (!hasEmployeeModuleAccess(authUser, 'closing')) {
             return json(event, 403, {
               error: 'Доступ к модулю «Сделки в банках (Эскроу)» не выдан вашему профилю',
@@ -2575,8 +2806,8 @@ export async function handleData(
             });
           }
         }
-        if (collection === 'documents_vault' && method === 'PUT') {
-          const existingDoc = await ydb.getItem<any>('documents_vault', docId).catch(() => null);
+        if (collection === 'documents_vault' && isUpdate) {
+          const existingDoc = existingRecord || (await ydb.getItem<any>('documents_vault', docId).catch(() => null));
           const targetEntityId = String(itemToSave.entityId || existingDoc?.entityId || '').trim().toUpperCase();
           if (targetEntityId) {
             let linkedLot: any = null;
@@ -2630,8 +2861,8 @@ export async function handleData(
             });
           }
 
-          if (method === 'PUT') {
-            const existingDeal = await ydb.getItem<any>('deals', docId).catch(() => null);
+          if (isUpdate) {
+            const existingDeal = existingRecord || (await ydb.getItem<any>('deals', docId).catch(() => null));
             const stepOrder = (s?: string) => {
               if (s === 'pep_reservation' || s === 'curator_review') return 1;
               if (s === 'developer_consent') return 2;
@@ -2769,7 +3000,7 @@ export async function handleData(
         }
       }
 
-      return json(event, 200, { success: true, item: itemToSave });
+      return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
     }
 
     // 4. Public collections write
@@ -2795,8 +3026,9 @@ export async function handleData(
       if (collection === 'lots') {
         if (!authUser) return json(event, 401, { error: 'Требуется авторизация' });
 
-        if (!isStaff) {
+        if (!isStaff && method === 'POST') {
           // Regular seller submitting a lot: force moderation status and link sellerId
+          itemToSave.sellerUserId = authUser.id;
           itemToSave.sellerId = authUser.id;
           itemToSave.isApproved = false;
           itemToSave.status = 'intake_moderation';
@@ -2806,29 +3038,10 @@ export async function handleData(
         }
 
         // Backend State Guards for Lots:
-        let existingLotRecord: Record<string, any> | null = null;
-        if (method === 'PUT' && docId) {
-          existingLotRecord = await ydb.getItem<any>('lots', docId);
-          if (!existingLotRecord && itemToSave.lotCode) {
-            const targetCode = String(itemToSave.lotCode).trim().toUpperCase();
-            if (ydb.isV2TablesEnabled()) {
-              const byCode = await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: String(itemToSave.lotCode).trim(), limit: 5 });
-              existingLotRecord =
-                byCode[0] ||
-                (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: targetCode, limit: 5 }))[0] ||
-                null;
-            } else {
-              const allLotsScan = await ydb.scanAll<any>('lots', 500);
-              existingLotRecord =
-                (allLotsScan || []).find(
-                  (l: any) => String(l.lotCode || l.id || '').trim().toUpperCase() === targetCode
-                ) || null;
-            }
-          }
-        }
+        const existingLotRecord: Record<string, any> | null = isUpdate ? existingRecord : null;
 
       // RBAC Assignment & Module Guards for employees updating existing lots (BUG-321)
-      if (method === 'PUT' && authUser.role === 'employee') {
+      if (isUpdate && authUser.role === 'employee') {
         if (existingLotRecord && !isEmployeeAssignedToRecord(authUser, existingLotRecord)) {
           return json(event, 403, {
             error: 'Доступ ограничен: вы не назначены куратором этого объекта',
@@ -2878,7 +3091,7 @@ export async function handleData(
         );
 
         // Stage 0 Mandatory Curator Assignment Gate
-        if (method === 'PUT' && !wasAlreadyVerified && !hasAssignedCurator && attemptsLegalVerificationOrStage2) {
+        if (isUpdate && !wasAlreadyVerified && !hasAssignedCurator && attemptsLegalVerificationOrStage2) {
           return json(event, 400, {
             error: 'Сначала назначьте персонального куратора (можно назначить себя) на этапе 0.',
             code: 'CURATOR_ASSIGNMENT_REQUIRED',
@@ -2886,7 +3099,7 @@ export async function handleData(
         }
 
         // Strict Verification Gate for unverified lots advancing to Stage 2+ or isVerified=true
-        if (method === 'PUT' && !wasAlreadyVerified && attemptsLegalVerificationOrStage2) {
+        if (isUpdate && !wasAlreadyVerified && attemptsLegalVerificationOrStage2) {
           const missingRequirements: string[] = [];
           const axesArr: any[] = Array.isArray(itemToSave.legalAuditAxes)
             ? itemToSave.legalAuditAxes
@@ -3193,7 +3406,7 @@ export async function handleData(
         appCache.invalidatePrefix('lots:');
         appCache.invalidatePrefix('lot:');
 
-        return json(event, 200, { success: true, item: itemToSave });
+        return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
       }
 
       await ydb.putItem(collection, itemToSave);
@@ -3202,7 +3415,7 @@ export async function handleData(
       } else if (collection === 'employees') {
         appCache.invalidatePrefix('auth:user:');
       }
-      return json(event, 200, { success: true, item: itemToSave });
+      return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
     }
 
     return json(event, 404, { error: `Коллекция ${collection} не найдена` });
@@ -3210,12 +3423,18 @@ export async function handleData(
 
   // --- DELETE Document ---
   if (method === 'DELETE') {
-    if (collection === 'pep_signatures') {
-      return json(event, 403, {
-        error: 'Удаление записей электронных подписей ПЭП строго запрещено (63-ФЗ)',
-      });
-    }
-    if (collection === 'audit_logs') {
+    if (APPEND_ONLY_COLLECTIONS.has(collection)) {
+      if (collection === 'user_consents') {
+        return json(event, 405, {
+          error: 'Удаление записей согласий пользователей запрещено (Append-Only, 152-ФЗ)',
+          code: 'USER_CONSENTS_APPEND_ONLY',
+        });
+      }
+      if (collection === 'pep_signatures') {
+        return json(event, 403, {
+          error: 'Удаление записей электронных подписей ПЭП строго запрещено (63-ФЗ)',
+        });
+      }
       return json(event, 403, {
         error: 'Удаление записей журнала аудита строго запрещено (Append-Only)',
       });
@@ -3226,6 +3445,15 @@ export async function handleData(
 
     const isOwner = authUser.role === 'owner';
     const isStaff = isOwner || authUser.role === 'employee';
+
+    if (collection === 'partners' || collection === 'partner_applications') {
+      if (!isOwner) {
+        return json(event, 403, {
+          error: 'Удаление партнёров и заявок разрешено только владельцу платформы',
+          code: 'OWNER_ONLY_WRITE',
+        });
+      }
+    }
 
     // Settings, audit_logs, users, employees require owner for deletion
     if (OWNER_ONLY_COLLECTIONS.has(collection) || collection === 'employees' || collection.includes('settings')) {

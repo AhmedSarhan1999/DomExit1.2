@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Users,
@@ -40,11 +40,15 @@ export const PartnersPublicPage: React.FC = () => {
   >('mortgage_broker');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef<boolean>(false);
   const [submitted, setSubmitted] = useState(false);
   const [assignedCode, setAssignedCode] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) {
+      return;
+    }
     setErrorMsg(null);
 
     const nameCheck = validateTextEntityName(fullName, 'ФИО партнера');
@@ -71,6 +75,7 @@ export const PartnersPublicPage: React.FC = () => {
       }
     }
 
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
       let activeUser = user;
@@ -82,27 +87,31 @@ export const PartnersPublicPage: React.FC = () => {
         });
       }
 
-      const partner = await PartnersRepository.add({
-        uid: activeUser.id,
-        userId: activeUser.id,
-        clientCode: activeUser.clientCode,
-        name: fullName.trim(),
-        email: (email || activeUser.email || '').trim().toLowerCase() || undefined,
-        organization: organization.trim() || 'Независимый партнер DomExit',
-        inn: inn.trim() || undefined,
-        city,
-        role:
-          category === 'developer_cancellation'
-            ? 'Отдел расторжений застройщика'
-            : category === 'mortgage_broker'
-            ? 'Ипотечный брокер'
-            : category === 'lawyer'
-            ? 'Юрист по недвижимости'
-            : 'Менеджер Trade-in',
-        category,
-        phone,
-        status: 'pending',
-      });
+      const idempotencyKey = `partner-${activeUser.id}-${Date.now()}`;
+      const partner = await PartnersRepository.add(
+        {
+          uid: activeUser.id,
+          userId: activeUser.id,
+          clientCode: activeUser.clientCode,
+          name: fullName.trim(),
+          email: (email || activeUser.email || '').trim().toLowerCase() || undefined,
+          organization: organization.trim() || 'Независимый партнер DomExit',
+          inn: inn.trim() || undefined,
+          city,
+          role:
+            category === 'developer_cancellation'
+              ? 'Отдел расторжений застройщика'
+              : category === 'mortgage_broker'
+              ? 'Ипотечный брокер'
+              : category === 'lawyer'
+              ? 'Юрист по недвижимости'
+              : 'Менеджер Trade-in',
+          category,
+          phone,
+          status: 'pending',
+        },
+        { idempotencyKey }
+      );
 
       setAssignedCode(partner.referralCode);
       setSubmitted(true);
@@ -114,6 +123,7 @@ export const PartnersPublicPage: React.FC = () => {
       );
       setErrorMsg(msg);
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };

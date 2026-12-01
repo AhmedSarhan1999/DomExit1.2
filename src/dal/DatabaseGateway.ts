@@ -39,6 +39,25 @@ class DatabaseGatewayController {
     return saved;
   }
 
+  async create<T extends { id?: string }>(
+    collectionName: string,
+    entity: T,
+    options?: { idempotencyKey?: string }
+  ): Promise<T> {
+    const resolvedName = resolveCollectionName(collectionName);
+    swrCache.invalidatePrefix(`getAll:${resolvedName}`);
+    swrCache.invalidatePrefix(`getAll:${collectionName}`);
+    const created = await this.activeAdapter.createEntity(resolvedName, entity, options);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:dal_updated', {
+          detail: { collectionName: resolvedName, baseCollection: collectionName, id: (created as any)?.id || entity.id },
+        })
+      );
+    }
+    return created;
+  }
+
   getAll<T extends { id: string }>(collectionName: string, seedFallback: T[] = []): Promise<T[]> {
     const resolvedName = resolveCollectionName(collectionName);
     const cacheKey = `getAll:${resolvedName}`;

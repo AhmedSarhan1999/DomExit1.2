@@ -12,6 +12,12 @@ export interface IDatabaseAdapter {
     entity: T
   ): Promise<T>;
 
+  createEntity<T extends { id?: string }>(
+    collectionName: string,
+    entity: T,
+    options?: { idempotencyKey?: string }
+  ): Promise<T>;
+
   getAllEntities<T extends { id: string }>(
     collectionName: string,
     seedFallback?: T[]

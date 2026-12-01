@@ -26,6 +26,24 @@ export class BackendApiAdapter implements IDatabaseAdapter {
     }
   }
 
+  async createEntity<T extends { id?: string }>(
+    collectionName: string,
+    entity: T,
+    options?: { idempotencyKey?: string }
+  ): Promise<T> {
+    try {
+      const res = await apiClient.post<{ success: boolean; item?: T }>(
+        `/api/data/${collectionName}`,
+        entity,
+        options?.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : undefined
+      );
+      return (res.item || entity) as T;
+    } catch (err: any) {
+      console.error(`[BackendApiAdapter] createEntity error on ${collectionName}:`, err);
+      throw err;
+    }
+  }
+
   async getAllEntities<T extends { id: string }>(
     collectionName: string,
     seedFallback?: T[]

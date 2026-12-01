@@ -595,7 +595,7 @@ class DevelopersRepositoryController {
       decisions: [],
     };
 
-    const saved = await DatabaseGateway.save<DeveloperAccreditationRequest>(
+    const saved = await DatabaseGateway.create<DeveloperAccreditationRequest>(
       ACCREDITATION_REQUESTS_COLLECTION,
       request
     );

@@ -34,6 +34,7 @@ interface DocumentVaultModalProps {
   canUpload?: boolean;
   canReview?: boolean;
   reviewerName?: string;
+  isDraft?: boolean;
   onDocumentsChanged?: (docs: DocumentMetadata[]) => void;
 }
 
@@ -57,6 +58,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
   canUpload = true,
   canReview = false,
   reviewerName = 'Куратор юридической службы',
+  isDraft = false,
   onDocumentsChanged,
 }) => {
   const { language } = useLanguage();
@@ -125,6 +127,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
         clientCode: clientCode || '',
         entityType,
         entityId,
+        isDraft,
         category,
         categoryLabelRu,
       });

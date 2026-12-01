@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   FileCheck,
   Shield,
@@ -44,6 +44,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [signLoading, setSignLoading] = useState(false);
+  const submitLockRef = useRef<boolean>(false);
   const [timerSec, setTimerSec] = useState(300);
   const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [rateLimitSec, setRateLimitSec] = useState(0);
@@ -186,15 +187,20 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
 
   const handleVerifyAndSign = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || signLoading) {
+      return;
+    }
     if (!otpCode || otpCode.length !== 6) {
       setError('Введите 6-значный проверочный код');
       return;
     }
 
+    submitLockRef.current = true;
     try {
       setSignLoading(true);
       setError(null);
-      const res = await apiClient.pep.verifyAndSign(documentType, lotCode, otpCode.trim());
+      const idempotencyKey = `pep-${documentType}-${lotCode}-${Date.now()}`;
+      const res = await apiClient.pep.verifyAndSign(documentType, lotCode, otpCode.trim(), idempotencyKey);
       const sigRec = res.signature || res.certificate || {};
       setSignedCertificate({
         id: sigRec.id,
@@ -218,6 +224,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
       const msg = showErrorToast(err, 'Ошибка проверки кода подтверждения');
       setError(msg);
     } finally {
+      submitLockRef.current = false;
       setSignLoading(false);
     }
   };

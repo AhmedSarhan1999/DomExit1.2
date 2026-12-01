@@ -49,7 +49,7 @@ export class UserConsentsRepository {
       consentItems: items,
     };
 
-    await DatabaseGateway.save<UserConsentRecord>(COLLECTION, record);
+    const createdRecord = await DatabaseGateway.create<UserConsentRecord>(COLLECTION, record);
 
     // Synchronize to Enterprise Legal Audit Logs with SHA-256 snapshot hashes
     try {
@@ -80,7 +80,7 @@ export class UserConsentsRepository {
       console.warn('[UserConsentsRepository] LegalRepository logUserConsent audit sync notice:', auditErr);
     }
 
-    return record;
+    return createdRecord || record;
   }
 
   static async getAll(): Promise<UserConsentRecord[]> {

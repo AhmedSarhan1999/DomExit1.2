@@ -233,6 +233,12 @@ export function checkPrivilegeTampering(
       if (payload.isApproved === true || payload.status === 'approved') {
         return { tampered: true, field: 'partner_approval_tampering' };
       }
+      const forbiddenPartnerFields = ['approvedBy', 'referralCode', 'fixedRewardPerDealRub', 'paidBonusesRub', 'pendingBonusesRub'];
+      for (const f of forbiddenPartnerFields) {
+        if (payload[f] !== undefined) {
+          return { tampered: true, field: f };
+        }
+      }
     }
 
     if (collection === 'buy_boxes') {
@@ -247,6 +253,61 @@ export function checkPrivilegeTampering(
 
   return { tampered: false };
 }
+
+export function requireStrictFiniteNumber(
+  val: unknown,
+  fieldName: string,
+  min: number,
+  max: number
+): string | null {
+  if (typeof val !== 'number' || !Number.isFinite(val)) {
+    return `Поле ${fieldName} должно быть конечным числом`;
+  }
+  if (val < min || val > max) {
+    return `Поле ${fieldName} должно быть в диапазоне от ${min} до ${max}`;
+  }
+  return null;
+}
+
+export function requireStrictString(
+  val: unknown,
+  fieldName: string,
+  maxLen: number,
+  required = false
+): string | null {
+  if (typeof val !== 'string') {
+    return `Поле ${fieldName} должно быть строкой`;
+  }
+  const trimmed = val.trim();
+  if (required && trimmed.length === 0) {
+    return `Поле ${fieldName} обязательно и не может быть пустым`;
+  }
+  if (trimmed.length > maxLen) {
+    return `Поле ${fieldName} превышает максимальную длину ${maxLen} символов`;
+  }
+  return null;
+}
+
+const VALID_LOT_ROOM_STRINGS = new Set<string>([
+  'studio',
+  '1-room',
+  '2-room',
+  '3-room',
+  '4-room',
+  '4+-room',
+  'euro',
+  '0',
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  '10',
+]);
 
 export interface ValidationResult {
   valid: boolean;
@@ -307,72 +368,163 @@ export async function validateCollectionPayload(params: {
 
   // 4. Per-Collection Validation Rules
   if (collection === 'lots') {
-    if (sanitized.dealTrack) {
+    if (Object.prototype.hasOwnProperty.call(sanitized, 'views')) {
+      return { valid: false, statusCode: 400, code: 'FIELD_READ_ONLY', error: 'Поле views доступно только для чтения' };
+    }
+
+    if (method === 'POST') {
+      const cityErr = requireStrictString(sanitized.city, 'city', 80, true);
+      if (cityErr) return { valid: false, statusCode: 400, error: cityErr };
+
+      const locSource = sanitized.complexName ?? sanitized.address ?? sanitized.streetAddress;
+      const locErr = requireStrictString(locSource, 'complexName', 160, true);
+      if (locErr) return { valid: false, statusCode: 400, error: 'Укажите название ЖК (complexName) или адрес (address)' };
+
+      const rawPostPrice = sanitized.dduContractPrice ?? sanitized.contractPriceRub ?? sanitized.contractPrice ?? sanitized.price;
+      const postPriceErr = requireStrictFiniteNumber(rawPostPrice, 'dduContractPrice', 1000000, 500000000);
+      if (postPriceErr) return { valid: false, statusCode: 400, error: postPriceErr };
+
+      const rawPostArea = sanitized.areaM2 ?? sanitized.area;
+      const postAreaErr = requireStrictFiniteNumber(rawPostArea, 'areaM2', 15, 600);
+      if (postAreaErr) return { valid: false, statusCode: 400, error: postAreaErr };
+    }
+
+    if (sanitized.dealTrack !== undefined) {
       if (sanitized.dealTrack !== 'ddu_cession' && sanitized.dealTrack !== 'secondary_dkp') {
+        if (typeof sanitized.dealTrack !== 'string') {
+          return { valid: false, statusCode: 400, error: 'Поле dealTrack должно быть строкой' };
+        }
         sanitized.dealTrack = 'ddu_cession';
       }
-    } else {
+    } else if (method === 'POST') {
       sanitized.dealTrack = 'ddu_cession';
     }
 
     const isSecondary = sanitized.dealTrack === 'secondary_dkp';
-    const contractPrice = Number(
+    const rawContractPrice =
       sanitized.dduContractPrice ??
       sanitized.contractPriceRub ??
       sanitized.contractPrice ??
-      sanitized.price
-    );
-    if (!isNaN(contractPrice)) {
-      if (contractPrice < 1000000 || contractPrice > 500000000) {
+      sanitized.price;
+    if (rawContractPrice !== undefined) {
+      const priceFieldName =
+        sanitized.dduContractPrice !== undefined
+          ? 'dduContractPrice'
+          : sanitized.contractPriceRub !== undefined
+          ? 'contractPriceRub'
+          : sanitized.contractPrice !== undefined
+          ? 'contractPrice'
+          : 'price';
+      const err = requireStrictFiniteNumber(rawContractPrice, priceFieldName, 1000000, 500000000);
+      if (err) {
         return {
           valid: false,
           statusCode: 400,
           error: isSecondary
-            ? 'Стоимость недвижимости (ДКП) должна быть в диапазоне от 1 000 000 до 500 000 000 ₽'
-            : 'Стоимость ДДУ должна быть в диапазоне от 1 000 000 до 500 000 000 ₽',
+            ? `${err} (стоимость недвижимости по ДКП от 1 000 000 до 500 000 000 ₽)`
+            : `${err} (стоимость ДДУ от 1 000 000 до 500 000 000 ₽)`,
         };
       }
     }
 
-    const paidAmount = Number(
+    const rawPaidAmount =
       sanitized.cashPaidBySeller ??
       sanitized.paidAmountRub ??
-      sanitized.paidAmount
-    );
-    if (!isNaN(paidAmount)) {
-      if (paidAmount <= 0) {
-        return { valid: false, statusCode: 400, error: 'Внесенная сумма должна быть больше 0 ₽' };
+      sanitized.paidAmount;
+    if (rawPaidAmount !== undefined) {
+      const paidErr = requireStrictFiniteNumber(rawPaidAmount, 'cashPaidBySeller', 1, 500000000);
+      if (paidErr) {
+        return { valid: false, statusCode: 400, error: paidErr };
       }
-      if (!isNaN(contractPrice) && contractPrice > 0 && paidAmount > contractPrice) {
+      if (typeof rawContractPrice === 'number' && Number.isFinite(rawContractPrice) && rawPaidAmount > rawContractPrice) {
         return {
           valid: false,
           statusCode: 400,
           error: isSecondary
-            ? 'Внесенная продавцом сумма не может превышать стоимость недвижимости по ДКП'
-            : 'Внесенная продавцом сумма не может превышать стоимость договора ДДУ',
+            ? 'Внесенная продавцом сумма (cashPaidBySeller) не может превышать стоимость недвижимости по ДКП'
+            : 'Внесенная продавцом сумма (cashPaidBySeller) не может превышать стоимость договора ДДУ',
         };
       }
     }
 
     if (sanitized.todayDeveloperPrice !== undefined) {
-      const devPrice = Number(sanitized.todayDeveloperPrice);
-      if (devPrice < 1000000 || devPrice > 700000000) {
-        return { valid: false, statusCode: 400, error: 'Текущая цена застройщика должна быть в диапазоне от 1 000 000 до 700 000 000 ₽' };
+      const err = requireStrictFiniteNumber(sanitized.todayDeveloperPrice, 'todayDeveloperPrice', 1000000, 700000000);
+      if (err) return { valid: false, statusCode: 400, error: err };
+    }
+
+    const rawArea = sanitized.areaM2 ?? sanitized.area;
+    if (rawArea !== undefined) {
+      const areaField = sanitized.areaM2 !== undefined ? 'areaM2' : 'area';
+      const err = requireStrictFiniteNumber(rawArea, areaField, 15, 600);
+      if (err) return { valid: false, statusCode: 400, error: err };
+    }
+
+    if (sanitized.rooms !== undefined) {
+      if (typeof sanitized.rooms === 'number') {
+        if (!Number.isFinite(sanitized.rooms) || !Number.isInteger(sanitized.rooms) || sanitized.rooms < 0 || sanitized.rooms > 10) {
+          return { valid: false, statusCode: 400, error: 'Поле rooms должно быть целым числом от 0 до 10' };
+        }
+      } else if (typeof sanitized.rooms === 'string') {
+        if (!VALID_LOT_ROOM_STRINGS.has(sanitized.rooms.trim())) {
+          return { valid: false, statusCode: 400, error: 'Поле rooms содержит недопустимое значение комнатности' };
+        }
+      } else {
+        return { valid: false, statusCode: 400, error: 'Поле rooms должно быть целым числом (0..10) или допустимым кодом комнатности' };
       }
     }
 
-    if (sanitized.areaM2 !== undefined || sanitized.area !== undefined) {
-      const area = Number(sanitized.areaM2 ?? sanitized.area);
-      if (area < 15 || area > 600) {
-        return { valid: false, statusCode: 400, error: 'Площадь квартиры должна быть в диапазоне от 15 до 600 м²' };
+    if (sanitized.constructionReadinessPercent !== undefined) {
+      const err = requireStrictFiniteNumber(sanitized.constructionReadinessPercent, 'constructionReadinessPercent', 0, 100);
+      if (err) return { valid: false, statusCode: 400, error: err };
+    }
+
+    if (sanitized.serviceCommissionRate !== undefined) {
+      const err = requireStrictFiniteNumber(sanitized.serviceCommissionRate, 'serviceCommissionRate', 0, 10);
+      if (err) return { valid: false, statusCode: 400, error: err };
+    }
+
+    if (sanitized.floor !== undefined) {
+      const flErr = requireStrictFiniteNumber(sanitized.floor, 'floor', 1, 120);
+      if (flErr) return { valid: false, statusCode: 400, error: flErr };
+      if (!Number.isInteger(sanitized.floor)) {
+        return { valid: false, statusCode: 400, error: 'Поле floor должно быть целым числом' };
       }
     }
 
-    if (sanitized.floor !== undefined && sanitized.totalFloors !== undefined) {
-      const fl = Number(sanitized.floor);
-      const tf = Number(sanitized.totalFloors);
-      if (fl < 1 || tf < 1 || tf > 120 || fl > tf) {
-        return { valid: false, statusCode: 400, error: `Недопустимый этаж (${fl}) для здания в ${tf} этажей` };
+    if (sanitized.totalFloors !== undefined) {
+      const tfErr = requireStrictFiniteNumber(sanitized.totalFloors, 'totalFloors', 1, 120);
+      if (tfErr) return { valid: false, statusCode: 400, error: tfErr };
+      if (!Number.isInteger(sanitized.totalFloors)) {
+        return { valid: false, statusCode: 400, error: 'Поле totalFloors должно быть целым числом' };
+      }
+    }
+
+    if (sanitized.floor !== undefined && sanitized.totalFloors !== undefined && sanitized.floor > sanitized.totalFloors) {
+      return { valid: false, statusCode: 400, error: `Недопустимый этаж (${sanitized.floor}) для здания в ${sanitized.totalFloors} этажей` };
+    }
+
+    const stringBounds: Array<[string, number]> = [
+      ['headline', 200],
+      ['complexName', 160],
+      ['address', 300],
+      ['streetAddress', 300],
+      ['description', 5000],
+      ['notes', 2000],
+    ];
+    for (const [field, maxLen] of stringBounds) {
+      if (sanitized[field] !== undefined && sanitized[field] !== null) {
+        const sErr = requireStrictString(sanitized[field], field, maxLen);
+        if (sErr) return { valid: false, statusCode: 400, error: sErr };
+      }
+    }
+
+    if (sanitized.tags !== undefined) {
+      if (!Array.isArray(sanitized.tags) || sanitized.tags.length > 15) {
+        return { valid: false, statusCode: 400, error: 'Поле tags должно быть массивом (не более 15 элементов)' };
+      }
+      for (const tag of sanitized.tags) {
+        const tErr = requireStrictString(tag, 'tags', 40, true);
+        if (tErr) return { valid: false, statusCode: 400, error: tErr };
       }
     }
 
@@ -403,6 +555,39 @@ export async function validateCollectionPayload(params: {
       sanitized.isApproved = false;
       delete sanitized.curatorApprovedImages;
       delete sanitized.legalVerification;
+    }
+  }
+
+  if (collection === 'market_settings') {
+    const percentFields = [
+      'familyMortgageRatePercent',
+      'cbrKeyRatePercent',
+      'buyerCommissionPercent',
+      'developerPenaltyPercent',
+    ];
+    for (const key of Object.keys(sanitized)) {
+      if (percentFields.includes(key) || key.endsWith('Percent')) {
+        if (sanitized[key] !== undefined) {
+          const pErr = requireStrictFiniteNumber(sanitized[key], key, 0, 100);
+          if (pErr) return { valid: false, statusCode: 400, error: pErr };
+        }
+      }
+    }
+    if (sanitized.districtYieldConfigs !== undefined) {
+      if (typeof sanitized.districtYieldConfigs !== 'object' || sanitized.districtYieldConfigs === null || Array.isArray(sanitized.districtYieldConfigs)) {
+        return { valid: false, statusCode: 400, error: 'Поле districtYieldConfigs должно быть объектом' };
+      }
+      for (const [dKey, cfgItem] of Object.entries(sanitized.districtYieldConfigs as Record<string, any>)) {
+        if (!cfgItem || typeof cfgItem !== 'object') {
+          return { valid: false, statusCode: 400, error: `Некорректная конфигурация districtYieldConfigs.${dKey}` };
+        }
+        for (const subField of ['dailyRentPercentOfMarket', 'monthlyRentPercentOfMarket', 'annualGrowthPercent']) {
+          if (cfgItem[subField] !== undefined) {
+            const subErr = requireStrictFiniteNumber(cfgItem[subField], `districtYieldConfigs.${dKey}.${subField}`, 0, 100);
+            if (subErr) return { valid: false, statusCode: 400, error: subErr };
+          }
+        }
+      }
     }
   }
 

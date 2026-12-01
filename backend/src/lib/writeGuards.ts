@@ -1,0 +1,782 @@
+import crypto from 'node:crypto';
+import { YcHttpEvent, UserProfile } from '../types.js';
+import { getConfig } from './config.js';
+import { putS3JsonObject } from './s3Client.js';
+import { normalizeHeaders } from './http.js';
+import { appCache } from './cache.js';
+import { logger } from './logger.js';
+
+/**
+ * Collections where POST MUST ignore any client-supplied ID and generate a unique server-side ID (BUG-500).
+ */
+export const CLIENT_ID_IGNORED_COLLECTIONS = new Set<string>([
+  'lots',
+  'seller_requests',
+  'buyer_applications',
+  'partner_applications',
+  'tier_verification_requests',
+  'user_consents',
+]);
+
+/**
+ * Operational collections where PUT/PATCH MUST require an existing record (no blind upsert -> 404).
+ * Singleton settings collections (e.g. market_settings, platform_settings) allow owner upsert.
+ */
+export const OPERATIONAL_NO_UPSERT_COLLECTIONS = new Set<string>([
+  'lots',
+  'deals',
+  'partners',
+  'partner_applications',
+  'buyer_applications',
+  'seller_requests',
+  'users',
+  'user_consents',
+]);
+
+/**
+ * Collections that are strictly Append-Only (PUT/PATCH/DELETE forbidden).
+ */
+export const APPEND_ONLY_COLLECTIONS = new Set<string>([
+  'user_consents',
+  'pep_signatures',
+  'audit_logs',
+]);
+
+/**
+ * Collections whose prior state is snapshotted append-only into S3_PRIVATE_BUCKET/_revisions on every update.
+ */
+export const REVISIONED_COLLECTIONS = new Set<string>([
+  'lots',
+  'deals',
+  'users',
+  'partners',
+  'market_settings',
+]);
+
+/**
+ * Financial/system fields on partner records that non-owner clients MUST NOT supply (BUG-339).
+ */
+export const FORBIDDEN_CLIENT_PARTNER_FIELDS = [
+  'approvedBy',
+  'referralCode',
+  'fixedRewardPerDealRub',
+  'paidBonusesRub',
+  'pendingBonusesRub',
+] as const;
+
+const SYSTEM_READONLY_KEYS = new Set<string>([
+  'id',
+  'createdAt',
+  'updatedAt',
+  'publishedAt',
+  'viewsCount',
+  'favoritesCount',
+  'timestamp',
+]);
+
+const LOT_STAFF_MUTABLE_FIELDS = new Set<string>([
+  'complexName',
+  'developer',
+  'developerInn',
+  'developerAccreditationStatus',
+  'city',
+  'district',
+  'streetAddress',
+  'areaM2',
+  'area',
+  'rooms',
+  'floor',
+  'totalFloors',
+  'ceilingHeightM',
+  'districtAvgPricePerM2',
+  'coordinates',
+  'metroStations',
+  'rentalPotential',
+  'deliveryDate',
+  'deliveryYear',
+  'finishing',
+  'imageUrl',
+  'images',
+  'galleryImages',
+  'constructionReadinessPercent',
+  'dduContractPrice',
+  'contractPriceRub',
+  'contractPrice',
+  'price',
+  'developerConsentFeeRub',
+  'developerConsentPolicy',
+  'contractTemplateRequirement',
+  'cashPaidBySeller',
+  'paidAmountRub',
+  'paidAmount',
+  'sellerReturnRub',
+  'remainingInstallmentDebt',
+  'todayDeveloperPrice',
+  'discountPercent',
+  'discountRub',
+  'installmentQuarterlyPayment',
+  'serviceCommissionRate',
+  'serviceCommissionRub',
+  'isVerified',
+  'isUrgentExit',
+  'isNegotiable',
+  'is_negotiable',
+  'sellerBanks',
+  'seller_banks',
+  'isFeatured',
+  'isPublished',
+  'isApproved',
+  'approvedAt',
+  'dealTrack',
+  'dropConfig',
+  'cadastralNumber',
+  'headline',
+  'description',
+  'investmentDescription',
+  'notes',
+  'secondaryRiskChecklist',
+  'legalRadarChecks',
+  'transactionType',
+  'escrowBank',
+  'tags',
+  'status',
+  'currentStage',
+  'approvalStatus',
+  'rejectionReason',
+  'blockedReason',
+  'moderationReason',
+  'assignedEmployeeId',
+  'assignedCuratorId',
+  'assignedEmployeeName',
+  'assignedCuratorName',
+  'closedAt',
+  'buyerUserId',
+  'buyerName',
+  'buyerPhone',
+  'buyerEmail',
+  'referredByPartnerCode',
+  'documentIds',
+  'sellerUploadedPhotos',
+  'sellerSubmittedImages',
+  'approvedGalleryImages',
+  'curatorApprovedImages',
+  'approvedPhotos',
+  'photos',
+  'floorRange',
+  'legalReviewedByName',
+  'legalReviewedById',
+  'legalVerifiedAt',
+  'publishedById',
+  'publishedByName',
+  'additionalDocsRequested',
+  'curatorOperationsLog',
+  'specialApprovalStatus',
+  'specialApprovalBank',
+  'approvedBankFinancing',
+  'approvedFinancingBanks',
+  'legalPassport',
+  'legalAuditCheckpoints',
+  'legalAuditAxes',
+  'ownerDossier',
+  'curator',
+  'sellerRequestId',
+  'exitRoute',
+  'eiszhStatus',
+  'eiszhCheckedAt',
+  'eiszhData',
+  'eiszhError',
+  'eiszhSyncedAt',
+]);
+
+const LOT_SELLER_MUTABLE_FIELDS = new Set<string>([
+  'headline',
+  'description',
+  'notes',
+  'isNegotiable',
+  'is_negotiable',
+  'sellerBanks',
+  'seller_banks',
+  'photos',
+  'sellerUploadedPhotos',
+  'sellerSubmittedImages',
+  'documentIds',
+  'additionalDocsRequested',
+  'streetAddress',
+  'todayDeveloperPrice',
+]);
+
+const LOT_KNOWN_READONLY_FIELDS = new Set<string>([
+  ...SYSTEM_READONLY_KEYS,
+  'lotCode',
+  'sellerUserId',
+  'sellerId',
+  'ownerId',
+  'sellerClientCode',
+  'sellerInn',
+  'sellerName',
+  'sellerPhone',
+  'sellerEmail',
+  'legalVerification',
+]);
+
+const DEAL_STAFF_MUTABLE_FIELDS = new Set<string>([
+  'lotTitle',
+  'complexName',
+  'developer',
+  'city',
+  'district',
+  'sellerName',
+  'buyerName',
+  'buyerUserId',
+  'buyerId',
+  'buyerClientCode',
+  'buyerPhone',
+  'buyerEmail',
+  'status',
+  'closedAt',
+  'route',
+  'dealTrack',
+  'stage',
+  'daysLeft',
+  'sellerReturnRub',
+  'settlementAmountRub',
+  'commissionBaseRub',
+  'commissionPercent',
+  'developerConsentFeeRub',
+  'discountRub',
+  'fsspClear',
+  'efrsbClear',
+  'matchingCandidatesCount',
+  'clientName',
+  'curatorName',
+  'assignedEmployeeId',
+  'assignedEmployeeName',
+  'assignedCuratorId',
+  'assignedCuratorName',
+  'updatedDate',
+  'rosreestrPackageNumber',
+  'escrowNumber',
+  'escrowWorkflow',
+  'actionItems',
+  'partnerPayoutStatus',
+  'partnerRewardRub',
+  'notes',
+]);
+
+const DEAL_PARTICIPANT_MUTABLE_FIELDS = new Set<string>([
+  'actionItems',
+]);
+
+const DEAL_KNOWN_READONLY_FIELDS = new Set<string>([
+  ...SYSTEM_READONLY_KEYS,
+  'dealId',
+  'lotId',
+  'lotCode',
+  'sellerUserId',
+  'sellerId',
+  'ownerId',
+  'sellerClientCode',
+  'partnerId',
+  'partnerRefCode',
+  'createdDate',
+  'commissionPaid',
+  'payoutStatus',
+]);
+
+const PARTNER_OWNER_MUTABLE_FIELDS = new Set<string>([
+  'name',
+  'role',
+  'organization',
+  'inn',
+  'email',
+  'city',
+  'category',
+  'phone',
+  'documentIds',
+  'status',
+  'isApproved',
+  'approvedAt',
+  'approvedBy',
+  'rejectionReason',
+  'requestedDocsNotes',
+  'referralCode',
+  'fixedRewardPerDealRub',
+  'paidBonusesRub',
+  'pendingBonusesRub',
+  'leadsCountMonthly',
+  'lastPayoutAmountRub',
+  'lastPayoutDate',
+  'lastPayoutTransactionNumber',
+  'lastPayoutBankName',
+  'notes',
+]);
+
+const PARTNER_KNOWN_READONLY_FIELDS = new Set<string>([
+  ...SYSTEM_READONLY_KEYS,
+  'userId',
+  'uid',
+  'clientCode',
+]);
+
+const BUYER_APP_STAFF_MUTABLE_FIELDS = new Set<string>([
+  'status',
+  'closingScore',
+  'matchScore',
+  'scoreBreakdown',
+  'queuePosition',
+  'queueStatus',
+  'activeDealLotCode',
+  'withdrawnAt',
+  'completedAt',
+  'withdrawalReason',
+  'curatorVerificationStatus',
+  'curatorVerificationNote',
+  'curatorVerifiedAt',
+  'curatorVerifiedBy',
+  'rejectionReason',
+  'rejectedAt',
+  'rejectedBy',
+  'dealStage',
+  'curatorName',
+  'viewingDeadlineAt',
+  'depositDeadlineAt',
+  'deadlineAlertedAt',
+  'promotedFromReserveAt',
+  'notes',
+]);
+
+const BUYER_APP_OWNER_CLIENT_MUTABLE_FIELDS = new Set<string>([
+  'buyerComment',
+  'paymentMethod',
+  'confirmedCashRub',
+  'availableLiquidity',
+  'availableLiquidityRub',
+  'proofDocuments',
+  'readiness24h',
+  'deposit48h',
+  'priceAcceptance',
+  'offeredPriceRub',
+  'status',
+  'withdrawalReason',
+]);
+
+const BUYER_APP_KNOWN_READONLY_FIELDS = new Set<string>([
+  ...SYSTEM_READONLY_KEYS,
+  'lotCode',
+  'lotId',
+  'userId',
+  'uid',
+  'userEmail',
+  'userName',
+  'userPhone',
+  'buyerPhone',
+  'buyerEmail',
+  'buyerTelegram',
+  'telegramUsername',
+  'telegramChatId',
+  'buyBoxId',
+  'tier',
+  'reliabilityScore',
+  'lotTitle',
+  'lotDistrict',
+  'lotPriceRub',
+  'lotDduPriceRub',
+  'lotStatus',
+  'ndaSigned',
+  'source',
+  'assignedEmployeeId',
+  'curatorId',
+]);
+
+const SELLER_REQ_STAFF_MUTABLE_FIELDS = new Set<string>([
+  'status',
+  'rejectionReason',
+  'requestedDocsList',
+  'requestedDocsNotes',
+  'assignedEmployeeId',
+  'assignedEmployeeName',
+  'assignedCuratorId',
+  'assignedCuratorName',
+  'notes',
+  'headline',
+  'description',
+  'dealTrack',
+  'exitRoute',
+  'contractPriceRub',
+  'dduContractPrice',
+  'paidAmountRub',
+  'cashPaidBySeller',
+  'todayDeveloperPrice',
+  'developer',
+  'developerInn',
+  'complexName',
+  'streetAddress',
+  'district',
+  'areaM2',
+  'floor',
+  'totalFloors',
+  'rooms',
+  'photos',
+  'sellerUploadedPhotos',
+  'documentIds',
+]);
+
+const SELLER_REQ_CLIENT_MUTABLE_FIELDS = new Set<string>([
+  'notes',
+  'headline',
+  'description',
+  'streetAddress',
+  'isNegotiable',
+  'is_negotiable',
+  'sellerBanks',
+  'seller_banks',
+  'photos',
+  'sellerUploadedPhotos',
+  'documentIds',
+]);
+
+const SELLER_REQ_KNOWN_READONLY_FIELDS = new Set<string>([
+  ...SYSTEM_READONLY_KEYS,
+  'uid',
+  'userId',
+  'sellerId',
+  'clientCode',
+  'lotId',
+  'lotCode',
+  'dealId',
+  'sellerName',
+  'sellerPhone',
+  'sellerInn',
+  'city',
+  'metroName',
+  'metroTime',
+  'metroTransport',
+  'coordinates',
+  'ceilingHeightM',
+  'finishing',
+  'deliveryDate',
+  'remainingDebtRub',
+  'matCapitalUsed',
+  'referredByPartnerCode',
+  'dduNumber',
+  'secondaryRiskChecklist',
+  'dropConfig',
+  'cadastralNumber',
+  'investmentDescription',
+]);
+
+const USER_OWNER_MUTABLE_FIELDS = new Set<string>([
+  'name',
+  'email',
+  'phone',
+  'inn',
+  'role',
+  'roles',
+  'activeRole',
+  'isPartnerApproved',
+  'partnerId',
+  'partnerRefCode',
+  'referralCode',
+  'assignedEmployeeId',
+  'permissions',
+  'modules',
+  'agreedPolicyVersion',
+  'tier',
+  'reliabilityScore',
+  'favorites',
+  'blocked',
+  'isBlocked',
+  'notes',
+  'telegramUsername',
+  'telegramChatId',
+  'avatarUrl',
+  'photoUrl',
+]);
+
+const USER_KNOWN_READONLY_FIELDS = new Set<string>([
+  ...SYSTEM_READONLY_KEYS,
+  'clientCode',
+  'passwordHash',
+  'registeredAt',
+  'authProvider',
+  'lastLoginAt',
+]);
+
+const MARKET_SETTINGS_OWNER_MUTABLE_FIELDS = new Set<string>([
+  'cbrKeyRatePercent',
+  'familyMortgageRatePercent',
+  'developerPenaltyPercent',
+  'buyerCommissionPercent',
+  'districtYieldConfigs',
+  'updatedBy',
+]);
+
+export function generateServerRecordId(collection: string): string {
+  const shortUuid = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  switch (collection) {
+    case 'lots':
+      return `U-${crypto.randomInt(100000, 999999)}`;
+    case 'seller_requests':
+      return `sreq-${shortUuid}`;
+    case 'buyer_applications':
+      return `bapp-${shortUuid}`;
+    case 'partner_applications':
+      return `papp-${shortUuid}`;
+    case 'tier_verification_requests':
+      return `tvr-${shortUuid}`;
+    case 'user_consents':
+      return `consent-${shortUuid}`;
+    case 'deals':
+      return `DEAL-${shortUuid.toUpperCase()}`;
+    default:
+      return `doc-${shortUuid}`;
+  }
+}
+
+export interface MergePrepResult {
+  ok: boolean;
+  statusCode?: number;
+  code?: string;
+  error?: string;
+  merged?: Record<string, any>;
+}
+
+/**
+ * Prepares a strictly allowlisted merge for PUT/PATCH operations (BUG-104, BUG-508, BUG-509).
+ * Rejects empty bodies, rejects invented/unknown fields, blocks read-only fields like `views`,
+ * and preserves all existing fields on `existing`.
+ */
+export function prepareWhitelistedUpdate(params: {
+  collection: string;
+  payload: Record<string, any>;
+  existing: Record<string, any> | null;
+  authUser: UserProfile | null;
+}): MergePrepResult {
+  const { collection, payload, existing, authUser } = params;
+
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'EMPTY_OR_INVALID_PAYLOAD',
+      error: 'Тело запроса должно быть непустым JSON-объектом',
+    };
+  }
+
+  const keys = Object.keys(payload);
+  if (keys.length === 0) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'EMPTY_OR_INVALID_PAYLOAD',
+      error: 'Пустое тело запроса недопустимо при обновлении записи',
+    };
+  }
+
+  if (collection === 'lots' && Object.prototype.hasOwnProperty.call(payload, 'views')) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'FIELD_READ_ONLY',
+      error: 'Поле views доступно только для чтения',
+    };
+  }
+
+  const isOwner = authUser?.role === 'owner' || authUser?.role === 'admin';
+  const isStaff = isOwner || authUser?.role === 'employee';
+
+  let mutableSet: Set<string> | null = null;
+  let knownReadonlySet: Set<string> = SYSTEM_READONLY_KEYS;
+
+  if (collection === 'lots') {
+    mutableSet = isStaff ? LOT_STAFF_MUTABLE_FIELDS : LOT_SELLER_MUTABLE_FIELDS;
+    knownReadonlySet = LOT_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'deals') {
+    mutableSet = isStaff ? DEAL_STAFF_MUTABLE_FIELDS : DEAL_PARTICIPANT_MUTABLE_FIELDS;
+    knownReadonlySet = DEAL_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'partners' || collection === 'partner_applications') {
+    mutableSet = PARTNER_OWNER_MUTABLE_FIELDS;
+    knownReadonlySet = PARTNER_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'buyer_applications') {
+    mutableSet = isStaff ? BUYER_APP_STAFF_MUTABLE_FIELDS : BUYER_APP_OWNER_CLIENT_MUTABLE_FIELDS;
+    knownReadonlySet = BUYER_APP_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'seller_requests') {
+    mutableSet = isStaff ? SELLER_REQ_STAFF_MUTABLE_FIELDS : SELLER_REQ_CLIENT_MUTABLE_FIELDS;
+    knownReadonlySet = SELLER_REQ_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'users') {
+    mutableSet = USER_OWNER_MUTABLE_FIELDS;
+    knownReadonlySet = USER_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'market_settings') {
+    mutableSet = MARKET_SETTINGS_OWNER_MUTABLE_FIELDS;
+    knownReadonlySet = new Set<string>([...SYSTEM_READONLY_KEYS, 'id']);
+  }
+
+  if (!mutableSet) {
+    // Non-strict legacy/auxiliary collections: preserve existing and reject blank `{ id }` only updates
+    const nonMetaKeys = keys.filter((k) => k !== 'id' && k !== 'updatedAt' && payload[k] !== undefined);
+    if (nonMetaKeys.length === 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'EMPTY_OR_INVALID_PAYLOAD',
+        error: 'Не передано ни одного изменяемого поля для обновления записи',
+      };
+    }
+    return {
+      ok: true,
+      merged: {
+        ...(existing || {}),
+        ...payload,
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  // Reject invented/unknown fields explicitly (BUG-508)
+  const unknownFields = keys.filter(
+    (k) => !mutableSet!.has(k) && !knownReadonlySet.has(k)
+  );
+  if (unknownFields.length > 0) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'UNKNOWN_FIELD',
+      error: `Недопустимые или несуществующие поля для ${collection}: ${unknownFields.join(', ')}`,
+    };
+  }
+
+  // Extract only mutable fields explicitly allowed for caller role
+  const merged: Record<string, any> = { ...(existing || {}) };
+  let appliedMutableCount = 0;
+
+  for (const key of mutableSet) {
+    if (Object.prototype.hasOwnProperty.call(payload, key) && payload[key] !== undefined) {
+      merged[key] = payload[key];
+      if (!SYSTEM_READONLY_KEYS.has(key)) {
+        appliedMutableCount++;
+      }
+    }
+  }
+
+  if (appliedMutableCount === 0) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'EMPTY_OR_INVALID_PAYLOAD',
+      error: 'Запрос не содержит ни одного разрешённого изменяемого поля',
+    };
+  }
+
+  merged.updatedAt = new Date().toISOString();
+  return { ok: true, merged };
+}
+
+/**
+ * Append-only snapshot of record prior state into S3_PRIVATE_BUCKET/_revisions (BUG-104).
+ * Fail-safe: logs warning on S3 error without blocking legitimate DB writes.
+ */
+export async function saveRecordRevisionNonBlocking(params: {
+  collection: string;
+  id: string;
+  existing: Record<string, any> | null;
+  actorId: string;
+}): Promise<void> {
+  const { collection, id, existing, actorId } = params;
+  if (!existing || !REVISIONED_COLLECTIONS.has(collection)) return;
+
+  try {
+    const cfg = getConfig();
+    const safeCollection = collection.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeId = String(id).replace(/[^a-zA-Z0-9._:-]/g, '_');
+    const safeActor = String(actorId || 'system').replace(/[^a-zA-Z0-9._:-]/g, '_');
+    const revKey = `_revisions/${safeCollection}/${safeId}/${Date.now()}-${safeActor}.json`;
+
+    await putS3JsonObject(cfg.S3_PRIVATE_BUCKET, revKey, {
+      collection,
+      recordId: id,
+      actorId: safeActor,
+      archivedAt: new Date().toISOString(),
+      snapshot: existing,
+    });
+  } catch (err: any) {
+    logger.warn('Non-blocking S3 revision snapshot failed', {
+      meta: { collection, id, error: err?.message || String(err) },
+    });
+  }
+}
+
+export interface IdempotencyRecord {
+  cacheKey: string;
+  statusCode: number;
+  body: any;
+}
+
+function getIdempotencyHeader(event: YcHttpEvent): string | null {
+  const headers = normalizeHeaders(event.headers, event.multiValueHeaders);
+  const raw = (headers['idempotency-key'] || headers['x-idempotency-key'] || '').trim();
+  if (!raw) return null;
+  return raw.slice(0, 128);
+}
+
+export async function lookupIdempotencyResponse(params: {
+  event: YcHttpEvent;
+  actorId: string;
+  routeKey: string;
+  ydb: any;
+}): Promise<{ key: string | null; cached: { statusCode: number; body: any } | null }> {
+  const rawKey = getIdempotencyHeader(params.event);
+  if (!rawKey) return { key: null, cached: null };
+
+  const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex').slice(0, 32);
+  const cacheKey = `idem:${params.actorId}:${params.routeKey}:${keyHash}`;
+
+  const memCached = appCache.get<{ statusCode: number; body: any }>(cacheKey);
+  if (memCached) {
+    return { key: cacheKey, cached: memCached };
+  }
+
+  try {
+    const stored = await params.ydb.getItem('rate_limits', cacheKey);
+    if (stored && Number(stored.expiresAt || 0) > Date.now() && stored.responseJson) {
+      const parsed = JSON.parse(stored.responseJson);
+      appCache.set(cacheKey, parsed, 600_000);
+      return { key: cacheKey, cached: parsed };
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+
+  return { key: cacheKey, cached: null };
+}
+
+export async function storeIdempotencyResponse(params: {
+  cacheKey: string | null;
+  statusCode: number;
+  body: any;
+  ydb: any;
+  actorId: string;
+  routeKey: string;
+}): Promise<void> {
+  if (!params.cacheKey) return;
+  if (params.statusCode >= 500) return;
+
+  const entry = { statusCode: params.statusCode, body: params.body };
+  appCache.set(params.cacheKey, entry, 600_000);
+
+  try {
+    const responseJson = JSON.stringify(entry);
+    if (responseJson.length <= 250_000) {
+      await params.ydb.putItem('rate_limits', {
+        id: params.cacheKey,
+        scope: `idempotency_${params.routeKey}`,
+        actorKey: params.actorId,
+        count: 1,
+        expiresAt: Date.now() + 600_000,
+        responseJson,
+        createdAt: new Date().toISOString(),
+      });
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+}

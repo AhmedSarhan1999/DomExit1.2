@@ -65,6 +65,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
   const [withdrawing, setWithdrawing] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const submitLockRef = useRef<boolean>(false);
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [appliedApp, setAppliedApp] = useState<any | null>(null);
@@ -329,6 +330,9 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || submitting) {
+      return;
+    }
     if (!user) {
       onOpenAuth();
       return;
@@ -339,20 +343,26 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
       return;
     }
 
+    submitLockRef.current = true;
     setSubmitting(true);
     setErrorMessage(null);
 
     try {
-      const res = await apiClient.matching.applyToLotDrop(lot.lotCode, {
-        paymentMethod,
-        confirmedCashRub: Math.round(Number(confirmedCashRub)),
-        priceAcceptance,
-        readiness24h,
-        deposit48h,
-        buyerComment: buyerComment.trim() || undefined,
-        proofDocuments,
-        ndaSigned: true,
-      });
+      const idempotencyKey = `drop-${lot.lotCode}-${user.id}-${Date.now()}`;
+      const res = await apiClient.matching.applyToLotDrop(
+        lot.lotCode,
+        {
+          paymentMethod,
+          confirmedCashRub: Math.round(Number(confirmedCashRub)),
+          priceAcceptance,
+          readiness24h,
+          deposit48h,
+          buyerComment: buyerComment.trim() || undefined,
+          proofDocuments,
+          ndaSigned: true,
+        },
+        idempotencyKey
+      );
 
       if (res.ok) {
         setAppliedApp(res.application);
@@ -371,6 +381,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
       const msg = showErrorToast(err, 'Не удалось отправить заявку в тактовый дроп');
       setErrorMessage(msg);
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };

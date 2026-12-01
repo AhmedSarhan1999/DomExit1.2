@@ -17,7 +17,7 @@ import { getUnifiedBuyBox, syncBuyBoxAndUser } from '../lib/buyBoxSync.js';
 import { recordJournalEvent } from '../lib/journal.js';
 import { callTelegramApi, escapeHtml } from '../lib/telegramClient.js';
 import { findTelegramBindingByUser } from '../lib/telegramWorkflow.js';
-import { createPresignedDownloadUrl } from '../lib/s3Client.js';
+import { createPresignedDownloadUrl, headS3Object } from '../lib/s3Client.js';
 import { logger } from '../lib/logger.js';
 
 const ALLOWED_PROOF_TYPES = new Set<TierVerificationProofType>([
@@ -144,8 +144,21 @@ export async function handleTierVerification(
       return json(event, 400, { error: 'Укажите корректный заявленный бюджет (больше 0 ₽)' });
     }
 
-    if (!body.documentKey || typeof body.documentKey !== 'string') {
+    if (!body.documentKey || typeof body.documentKey !== 'string' || !body.documentKey.trim()) {
       return json(event, 400, { error: 'Не указан ключ подтверждающего документа (documentKey)' });
+    }
+
+    const docKeyTrimmed = body.documentKey.trim();
+    if (docKeyTrimmed.includes('..') || docKeyTrimmed.startsWith('/') || docKeyTrimmed.includes('\\')) {
+      return json(event, 400, { error: 'Некорректный ключ документа (documentKey)', code: 'INVALID_DOCUMENT_KEY' });
+    }
+
+    const s3DocExists = await headS3Object(cfg.S3_PRIVATE_BUCKET, docKeyTrimmed);
+    if (!s3DocExists) {
+      return json(event, 400, {
+        error: 'Подтверждающий документ не найден в защищённом хранилище S3. Загрузите файл повторно.',
+        code: 'PROOF_DOCUMENT_NOT_FOUND',
+      });
     }
 
     if (!body.documentName || typeof body.documentName !== 'string') {

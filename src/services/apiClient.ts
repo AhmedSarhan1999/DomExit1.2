@@ -57,6 +57,7 @@ export interface RequestOptions extends RequestInit {
   timeoutMs?: number;
   skipCache?: boolean;
   ttlMs?: number;
+  idempotencyKey?: string;
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -67,6 +68,7 @@ async function executeFetch<T = any>(endpoint: string, options: RequestOptions =
     headers = {},
     skipCache: _skipCache,
     ttlMs: _ttlMs,
+    idempotencyKey,
     ...customOptions
   } = options;
 
@@ -82,6 +84,9 @@ async function executeFetch<T = any>(endpoint: string, options: RequestOptions =
 
   if (!(customOptions.body instanceof FormData)) {
     defaultHeaders['Content-Type'] = 'application/json';
+  }
+  if (idempotencyKey) {
+    defaultHeaders['Idempotency-Key'] = idempotencyKey;
   }
 
   try {
@@ -445,7 +450,7 @@ export const apiClient = {
         body: JSON.stringify({ documentType, lotCode, deliveryChannel }),
       }),
 
-    verifyAndSign: (documentType: string, lotCode: string, otpCode: string) =>
+    verifyAndSign: (documentType: string, lotCode: string, otpCode: string, idempotencyKey?: string) =>
       request<{
         ok?: boolean;
         success: boolean;
@@ -464,6 +469,7 @@ export const apiClient = {
         };
       }>('/api/pep/verify-and-sign', {
         method: 'POST',
+        idempotencyKey,
         body: JSON.stringify({ documentType, lotCode, otpCode }),
       }),
 
@@ -577,7 +583,8 @@ export const apiClient = {
         deposit48h: boolean;
         ndaSigned?: boolean;
         offeredPriceRub?: number;
-      }
+      },
+      idempotencyKey?: string
     ) =>
       request<{
         ok: boolean;
@@ -588,6 +595,7 @@ export const apiClient = {
         `/api/matching/lots/${encodeURIComponent(lotCode)}/apply`,
         {
           method: 'POST',
+          idempotencyKey,
           body: JSON.stringify(params),
         }
       ),

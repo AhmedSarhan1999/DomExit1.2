@@ -424,6 +424,7 @@ export const SellersPage: React.FC = () => {
           file: optimized,
           fileName: optimized.name,
           lotCode: draftLotCode,
+          isDraft: true,
           contentType: optimized.type || 'image/webp',
           purpose: 'lot_photo',
         });
@@ -530,6 +531,7 @@ export const SellersPage: React.FC = () => {
             sellerUploadedPhotos: uploadedPhotos,
             matCapitalUsed: !isSecondary ? false : secondaryMatkapOrKids === 'yes',
             referredByPartnerCode: partnerRefCode.trim() || undefined,
+            idempotencyKey: `seller-${draftLotCode}-${activeUser.id}-${Date.now()}`,
           });
 
           if (!isSecondary && isAddingNewDeveloper) {
@@ -550,25 +552,6 @@ export const SellersPage: React.FC = () => {
             } catch (devErr) {
               console.warn('[SellersPage] Non-fatal developer accreditation submit:', devErr);
             }
-          }
-
-          if (uploadedPhotos.length > 0) {
-            result.lot.sellerUploadedPhotos = uploadedPhotos;
-            result.lot.sellerSubmittedImages = uploadedPhotos;
-            result.lot.imageUrl = '';
-            result.lot.images = [];
-            result.lot.galleryImages = [];
-            result.lot.approvedGalleryImages = [];
-            if (todayMarketPrice > contractPrice) {
-              result.lot.todayDeveloperPrice = todayMarketPrice;
-            }
-            await LotsRepository.update(result.lot);
-          }
-
-          // Strict Persistence Verification
-          const verifiedLot = await LotsRepository.getByCode(result.lot.lotCode);
-          if (!verifiedLot) {
-            await LotsRepository.add(result.lot);
           }
 
           await login({
@@ -982,6 +965,7 @@ export const SellersPage: React.FC = () => {
         onClose={() => setIsVaultOpen(false)}
         entityType="lot"
         entityId={draftLotCode}
+        isDraft={true}
         entityTitle={`${complexName} (${developerName})`}
         uploadedByUid={currentUid}
         clientCode={clientCode}

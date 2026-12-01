@@ -79,6 +79,7 @@ class YandexS3CompatibleStorageService implements IStorageService {
       category,
       categoryLabelRu,
       bucket = DEFAULT_S3_BUCKET,
+      isDraft,
     } = params;
 
     // Strict Binary Magic Bytes & Size Limits Verification (DomExit Shield 3)
@@ -91,6 +92,7 @@ class YandexS3CompatibleStorageService implements IStorageService {
     const contentType = file.type || 'application/pdf';
 
     // 1. Request Presigned Upload URL from backend
+    const presignLotCode = entityType === 'buyer_application' ? 'general' : entityId;
     const presignRes = await apiClient.post<{
       success: boolean;
       uploadUrl: string;
@@ -99,7 +101,8 @@ class YandexS3CompatibleStorageService implements IStorageService {
       publicUrl: string | null;
     }>('/api/storage/presign-upload', {
       scope: 'document',
-      lotCode: entityId,
+      lotCode: presignLotCode,
+      isDraft: Boolean(isDraft),
       fileName: file.name,
       contentType,
       fileSize: file.size,
@@ -147,7 +150,7 @@ class YandexS3CompatibleStorageService implements IStorageService {
     };
 
     // 3. Save metadata record in documents_vault
-    await DatabaseGateway.save(METADATA_COLLECTION, metadata);
+    await DatabaseGateway.create(METADATA_COLLECTION, metadata);
 
     // 4. Log audit event
     try {
@@ -175,8 +178,9 @@ class YandexS3CompatibleStorageService implements IStorageService {
     lotCode: string;
     contentType?: string;
     purpose?: 'avatar' | 'lot_photo';
+    isDraft?: boolean;
   }): Promise<{ publicUrl: string; storageKey: string }> {
-    const { file, fileName, lotCode, contentType = 'image/webp', purpose = 'lot_photo' } = options;
+    const { file, fileName, lotCode, contentType = 'image/webp', purpose = 'lot_photo', isDraft } = options;
 
     const presignRes = await apiClient.post<{
       success: boolean;
@@ -189,6 +193,7 @@ class YandexS3CompatibleStorageService implements IStorageService {
       scope: 'photo',
       purpose,
       lotCode,
+      isDraft: Boolean(isDraft),
       fileName,
       contentType,
       fileSize: file.size,

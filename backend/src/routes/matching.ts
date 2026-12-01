@@ -20,6 +20,7 @@ import { recordJournalEvent } from '../lib/journal.js';
 import { callTelegramApi, escapeHtml } from '../lib/telegramClient.js';
 import { findTelegramBindingByUser } from '../lib/telegramWorkflow.js';
 import { consumeQuota, recordSecurityIncident, maskEmail } from '../lib/anomalyDetector.js';
+import { lookupIdempotencyResponse, storeIdempotencyResponse } from '../lib/writeGuards.js';
 import { sanitizeLotForPublic } from './data.js';
 import {
   computeMatchScore,
@@ -876,6 +877,16 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   if (applyMatch && method === 'POST') {
     const lotCode = applyMatch[1];
 
+    const applyIdem = await lookupIdempotencyResponse({
+      event,
+      actorId: authUser.id,
+      routeKey: `matching_apply_${lotCode.toUpperCase()}`,
+      ydb,
+    });
+    if (applyIdem.cached) {
+      return json(event, applyIdem.cached.statusCode, applyIdem.cached.body);
+    }
+
     // Quota: 5 applications / day per buyer
     const quotaRes = await consumeQuota({
       scope: 'buyer_app_day',
@@ -1160,12 +1171,22 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       logger.warn('Failed to notify staff about queue application', { meta: { error: err.message } })
     );
 
-    return json(event, 200, {
+    const applyRespBody = {
       ok: true,
       application: newApp,
       waveStatus: updatedLot?.dropConfig?.waveStatus || dropConfig?.waveStatus || 'open',
       currentValidApplications: updatedLot?.dropConfig?.currentValidApplications ?? dropConfig?.currentValidApplications ?? 1,
+    };
+    await storeIdempotencyResponse({
+      cacheKey: applyIdem.key,
+      statusCode: 200,
+      body: applyRespBody,
+      ydb,
+      actorId: authUser.id,
+      routeKey: `matching_apply_${lotCode.toUpperCase()}`,
     });
+
+    return json(event, 200, applyRespBody);
   }
 
   // =========================================================================

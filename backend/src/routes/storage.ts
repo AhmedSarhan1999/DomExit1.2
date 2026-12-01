@@ -63,6 +63,8 @@ export async function handleStorage(
       scope?: 'photo' | 'document';
       purpose?: 'avatar' | 'lot_photo' | 'document';
       lotCode?: string;
+      entityId?: string;
+      isDraft?: boolean;
       fileName?: string;
       contentType?: string;
       fileSize?: number;
@@ -71,8 +73,25 @@ export async function handleStorage(
 
     const purpose = body?.purpose;
     const scope = body?.scope || (purpose === 'avatar' ? 'photo' : undefined);
-    const lotCode = body?.lotCode?.trim() || 'general';
-    const fileName = body?.fileName?.trim();
+    const rawFileName = typeof body?.fileName === 'string' ? body.fileName : '';
+    const rawLotCode = typeof body?.lotCode === 'string' ? body.lotCode : (typeof body?.entityId === 'string' ? body.entityId : '');
+
+    if (!rawFileName || !rawFileName.trim()) {
+      return json(event, 400, { error: 'Укажите fileName и contentType' });
+    }
+
+    const hasDangerousChars = (val: string) =>
+      val.includes('..') || val.includes('/') || val.includes('\\') || /[\x00-\x1f\x7f]/.test(val);
+
+    if (hasDangerousChars(rawFileName) || (rawLotCode && hasDangerousChars(rawLotCode))) {
+      return json(event, 400, {
+        error: 'Недопустимые символы (.., /, \\ или управляющие символы) в имени файла или lotCode',
+        code: 'INVALID_FILENAME',
+      });
+    }
+
+    const lotCode = rawLotCode.trim() || 'general';
+    const fileName = rawFileName.trim();
     const contentType = body?.contentType?.trim().toLowerCase();
     const fileSize = body?.fileSize;
 
@@ -83,7 +102,69 @@ export async function handleStorage(
       return json(event, 400, { error: 'Укажите fileName и contentType' });
     }
 
-    const uuid = crypto.randomUUID().substring(0, 8);
+    // Lot/entity upload authorization check (BUG-516)
+    const isOwner = authUser.role === 'owner';
+    const requiresLotAuth =
+      purpose !== 'avatar' &&
+      lotCode !== 'general' &&
+      lotCode !== 'tier-verification';
+
+    if (requiresLotAuth && !isOwner) {
+      const ydb = getYdbClient();
+      const targetUpper = lotCode.toUpperCase();
+      let lotRecord = await ydb.getItem<any>('lots', lotCode).catch(() => null);
+      if (!lotRecord) {
+        if (ydb.isV2TablesEnabled()) {
+          lotRecord =
+            (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: lotCode, limit: 5 }))[0] ||
+            (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: targetUpper, limit: 5 }))[0] ||
+            null;
+        } else {
+          const allLots = await ydb.scanAll<any>('lots', 500);
+          lotRecord = (allLots || []).find((l: any) => String(l.lotCode || l.id || '').toUpperCase() === targetUpper) || null;
+        }
+      }
+
+      if (isStaff) {
+        if (!lotRecord || !isEmployeeAssignedToRecord(authUser, lotRecord)) {
+          return json(event, 403, {
+            error: 'У вас нет прав на загрузку файлов для данного объекта',
+            code: 'FORBIDDEN_LOT_UPLOAD',
+          });
+        }
+      } else if (lotRecord) {
+        const isLotSeller =
+          lotRecord.sellerUserId === authUser.id ||
+          lotRecord.sellerId === authUser.id ||
+          lotRecord.ownerId === authUser.id;
+        let isVerifiedDealBuyer =
+          lotRecord.buyerUserId === authUser.id || lotRecord.buyerId === authUser.id;
+        if (!isVerifiedDealBuyer) {
+          const buyerDeals = ydb.isV2TablesEnabled()
+            ? await ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'buyerId-createdAt-index', hashKey: 'buyerId', hashValue: authUser.id })
+            : await ydb.scanAll<any>('deals', 300);
+          isVerifiedDealBuyer = (buyerDeals || []).some(
+            (d: any) =>
+              (String(d.lotCode || d.lotId || '').toUpperCase() === targetUpper ||
+                String(d.id || d.dealId || '').toUpperCase() === targetUpper) &&
+              (d.buyerId === authUser.id || d.buyerUserId === authUser.id)
+          );
+        }
+        if (!isLotSeller && !isVerifiedDealBuyer) {
+          return json(event, 403, {
+            error: 'Загрузка документов и фото разрешена только владельцу лота или покупателю по сделке',
+            code: 'FORBIDDEN_LOT_UPLOAD',
+          });
+        }
+      } else if (!body?.isDraft) {
+        return json(event, 403, {
+          error: 'Объект не найден или загрузка файлов для него запрещена',
+          code: 'FORBIDDEN_LOT_UPLOAD',
+        });
+      }
+    }
+
+    const uuid = crypto.randomUUID();
     const safeName = sanitizeFileName(fileName);
 
     if (scope === 'photo') {
@@ -99,6 +180,8 @@ export async function handleStorage(
       const key =
         purpose === 'avatar'
           ? `avatars/${authUser.id}/${uuid}-${safeName || 'avatar.webp'}`
+          : body?.isDraft
+          ? `photos/drafts/${authUser.id}/${uuid}-${safeName || 'photo.webp'}`
           : `photos/${lotCode}/${uuid}-${safeName || 'photo.webp'}`;
       const cacheControl = body?.includeCacheControl ? 'public, max-age=86400' : undefined;
       const uploadUrl = await createPresignedUploadUrl({
@@ -138,7 +221,9 @@ export async function handleStorage(
       return json(event, 400, { error: 'Размер документа превышает 25 МБ' });
     }
 
-    const key = `documents/${lotCode}/${uuid}-${safeName}`;
+    const key = body?.isDraft
+      ? `documents/drafts/${authUser.id}/${uuid}-${safeName}`
+      : `documents/${lotCode}/${uuid}-${safeName}`;
     const uploadUrl = await createPresignedUploadUrl({
       bucket: cfg.S3_PRIVATE_BUCKET,
       key,

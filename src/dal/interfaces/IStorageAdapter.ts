@@ -9,6 +9,7 @@ export interface UploadDocumentParams {
   category: DocumentCategory;
   categoryLabelRu?: string;
   bucket?: string;
+  isDraft?: boolean;
 }
 
 /**

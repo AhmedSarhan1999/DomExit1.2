@@ -66,7 +66,7 @@ export class AuditLogsRepository {
       metadata: entry.metadata || {},
     };
 
-    await DatabaseGateway.save<AuditLogEntry>(COLLECTION, newLog);
+    await DatabaseGateway.create<AuditLogEntry>(COLLECTION, newLog);
     return newLog;
   }
 }

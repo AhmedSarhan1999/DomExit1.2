@@ -66,6 +66,7 @@ export interface SubmitSellerExitParams {
   dealTrack?: 'ddu_cession' | 'secondary_dkp';
   referredByPartnerCode?: string;
   preliminaryReferralId?: string;
+  idempotencyKey?: string;
 }
 
 export class SellerRequestsRepository {

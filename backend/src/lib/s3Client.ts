@@ -2,6 +2,7 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   DeleteObjectCommand,
   ListObjectsV2Command,
   DeleteObjectsCommand,
@@ -65,6 +66,33 @@ export async function createPresignedDownloadUrl(options: {
   return await getSignedUrl(client, command, {
     expiresIn: options.expiresInSeconds || 900,
   });
+}
+
+export async function headS3Object(bucket: string, key: string): Promise<boolean> {
+  const client = getS3Client();
+  try {
+    await client.send(
+      new HeadObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function putS3JsonObject(bucket: string, key: string, payload: unknown): Promise<void> {
+  const client = getS3Client();
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: JSON.stringify(payload),
+      ContentType: 'application/json; charset=utf-8',
+    })
+  );
 }
 
 export async function deleteS3Object(bucket: string, key: string): Promise<void> {

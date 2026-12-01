@@ -112,19 +112,8 @@ export const LotDetailsPage: React.FC = () => {
         setActiveImageIndex(0);
       }
       try {
-        let data: Lot | null = null;
-        if (shouldIncrementViews && !alreadyViewed) {
-          try {
-            data = await LotsRepository.incrementViews(code);
-            const updated = [...viewedLots, code];
-            localStorage.setItem(viewedKey, JSON.stringify(updated));
-          } catch (e) {
-            console.warn('[LotDetailsPage] Failed to increment views, falling back to getByCode:', e);
-            data = await LotsRepository.getByCode(code);
-          }
-        } else {
-          data = await LotsRepository.getByCode(code);
-        }
+        // Strictly read-only on mount (BUG-129): never trigger PUT /api/data/lots from buyer/guest views
+        const data = await LotsRepository.getByCode(code);
         setLot(data);
 
         if (data) {

@@ -118,6 +118,7 @@ export interface SecurityIncidentParams {
   severity: 'low' | 'medium' | 'high' | 'critical';
   actorUserId?: string;
   actorRole?: string;
+  actorEmail?: string;
   clientIp?: string;
   endpoint?: string;
   collection?: string;
@@ -136,6 +137,7 @@ export async function recordSecurityIncident(params: SecurityIncidentParams): Pr
     severity,
     actorUserId = 'anonymous',
     actorRole = 'guest',
+    actorEmail,
     clientIp = '',
     endpoint = '',
     collection = '',
@@ -143,6 +145,7 @@ export async function recordSecurityIncident(params: SecurityIncidentParams): Pr
     details = {},
     affectedRecordsCount = 0,
   } = params;
+  const maskedActorEmail = maskEmail(actorEmail);
 
   const now = new Date();
   const iso = now.toISOString();
@@ -168,9 +171,13 @@ export async function recordSecurityIncident(params: SecurityIncidentParams): Pr
     title: summary,
     summary,
     description: typeof details === 'string' ? details : JSON.stringify(details || {}),
-    details: details || {},
+    details: {
+      ...(typeof details === 'object' && details !== null ? details : { rawDetails: details }),
+      ...(actorEmail ? { actorEmailMasked: maskedActorEmail } : {}),
+    },
     actorUserId,
     actorRole,
+    actorEmailMasked: maskedActorEmail,
     ipHash,
     endpoint,
     collection,
@@ -249,7 +256,7 @@ async function notifyOwnerSecurityIncident(incident: Record<string, any>): Promi
       `Тип: <code>${escapeHtml(incident.type)}</code>`,
       `Описание: <b>${escapeHtml(incident.summary)}</b>`,
       ``,
-      `• Субъект: <code>${escapeHtml(incident.actorRole)} (${escapeHtml(incident.actorUserId)})</code>`,
+      `• Субъект: <code>${escapeHtml(incident.actorRole)} (${escapeHtml(incident.actorUserId)}${incident.actorEmailMasked && incident.actorEmailMasked !== 'unknown_user' ? `, ${escapeHtml(incident.actorEmailMasked)}` : ''})</code>`,
       `• Эндпоинт: <code>${escapeHtml(incident.endpoint || 'N/A')}</code>`,
       `• Время: <code>${new Date(incident.createdAt).toLocaleTimeString('ru-RU')} (MSK)</code>`,
       ``,
