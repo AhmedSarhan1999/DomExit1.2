@@ -93,12 +93,18 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       windowSec: 3600,
     });
     if (!quota.allowed) {
+      const mins = Math.floor(quota.retryAfterSec / 60);
+      const secs = quota.retryAfterSec % 60;
+      const waitStr = mins > 0 ? `${mins} мин. ${secs} сек.` : `${secs} сек.`;
       return json(
         event,
         429,
         {
-          error: 'Превышен лимит запросов кодов ПЭП (максимум 5 в час). Пожалуйста, подождите.',
+          ok: false,
+          code: 'OTP_RATE_LIMITED',
+          retryAfterSec: quota.retryAfterSec,
           retryAfter: quota.retryAfterSec,
+          error: `Превышен лимит отправки кодов (5 в час). Повторите через ${waitStr}`,
         },
         { extraHeaders: { 'Retry-After': String(quota.retryAfterSec) } }
       );

@@ -199,11 +199,13 @@ export async function handlePublicJournal(
           limit,
           exclusiveStartKey: cursorObj,
         });
-        articles = queryRes.items;
+        articles = queryRes.items.filter((a) => a.status === 'published');
         lastEvaluatedKey = queryRes.lastEvaluatedKey;
       } else {
         const all = await ydb.findByField<JournalArticleRecord>('journal_articles', 'status', 'published', 50);
-        articles = (category ? all.filter((a) => a.category === category) : all).slice(0, limit);
+        articles = (category ? all.filter((a) => a.category === category) : all)
+          .filter((a) => a.status === 'published')
+          .slice(0, limit);
       }
 
       // Return lightweight card projection (omit heavy markdownBodyRu)

@@ -10,6 +10,7 @@ import { StorageService } from '../dal/StorageService';
 import { Lot, RussianCityCode, MetroStationInfo } from '../types';
 import { RUSSIAN_BANKS, DEFAULT_SETTLEMENT_BANKS } from '../data/russianBanks';
 import { showDownloadToast } from '../utils/downloadManager';
+import { showErrorToast, showSuccessToast } from '../utils/globalToast';
 import {
   Lock,
   QrCode,
@@ -276,7 +277,8 @@ export const AdminPackagingPage: React.FC = () => {
       setTimeout(() => setNotificationMsg(null), 5000);
     } catch (err: any) {
       console.error('Failed to create AI agent task:', err);
-      setNotificationMsg(`Ошибка создания задачи AI: ${err.message || 'Сбой'}`);
+      const msg = showErrorToast(err, 'Ошибка создания задачи AI');
+      setNotificationMsg(`Ошибка создания задачи AI: ${msg}`);
       setTimeout(() => setNotificationMsg(null), 5000);
     } finally {
       setAiRequestLoading(false);
@@ -385,9 +387,9 @@ export const AdminPackagingPage: React.FC = () => {
           setNotificationMsg(`Загружено ${newAddedUrls.length} фото в Yandex S3 и включено в каталог!`);
         }
         setTimeout(() => setNotificationMsg(null), 4000);
-      } catch (err) {
+      } catch (err: any) {
         console.error('Packaging media upload error:', err);
-        showDownloadToast('Ошибка загрузки файла в хранилище. Пожалуйста, повторите попытку.', 'error');
+        showErrorToast(err, 'Ошибка загрузки файла в хранилище. Пожалуйста, повторите попытку.');
       }
     }
   };
@@ -490,7 +492,8 @@ export const AdminPackagingPage: React.FC = () => {
       setTimeout(() => setNotificationMsg(null), 4000);
     } catch (err: any) {
       console.error('Draft save error:', err);
-      setPublishError(`Ошибка сохранения: ${err?.data?.error || err?.message || 'Сбой'}`);
+      const msg = showErrorToast(err, 'Ошибка сохранения черновика');
+      setPublishError(msg);
       setTimeout(() => setPublishError(null), 8000);
     }
   };
@@ -502,7 +505,9 @@ export const AdminPackagingPage: React.FC = () => {
     setPublishError(null);
     setNotificationMsg(null);
     if (!hasAssignedCurator) {
-      setPublishError('Этап 0: Сначала назначьте персонального куратора перед публикацией лота.');
+      const msg = 'Этап 0: Сначала назначьте персонального куратора перед публикацией лота.';
+      setPublishError(msg);
+      showErrorToast(msg);
       return;
     }
     const updatedLot = buildUpdatedLotData();
@@ -516,14 +521,14 @@ export const AdminPackagingPage: React.FC = () => {
         setLot(result);
         clientCache.invalidatePrefix('/api/data/lots');
         clientCache.invalidatePrefix('/api/matching/');
-        setNotificationMsg(
-          `✓ Лот #${lot.lotCode} успешно опубликован в ОТКРЫТОМ каталоге DomExit!`
-        );
+        const okMsg = `✓ Лот #${lot.lotCode} успешно опубликован в ОТКРЫТОМ каталоге DomExit!`;
+        setNotificationMsg(okMsg);
+        showSuccessToast(okMsg);
         setTimeout(() => setNotificationMsg(null), 6000);
       }
     } catch (err: any) {
       console.error('Packaging publication error:', err);
-      const errMsg = err?.data?.error || err?.message || 'Сбой публикации лота';
+      const errMsg = showErrorToast(err, 'Сбой публикации лота');
       setPublishError(errMsg);
       setTimeout(() => setPublishError(null), 10000);
     }
@@ -540,7 +545,7 @@ export const AdminPackagingPage: React.FC = () => {
         setTimeout(() => setNotificationMsg(null), 5000);
       }
     } catch (e: any) {
-      alert(`Ошибка: ${e?.message || 'Сбой'}`);
+      showErrorToast(e, 'Ошибка снятия с публикации');
     }
   };
 
@@ -559,7 +564,7 @@ export const AdminPackagingPage: React.FC = () => {
         setTimeout(() => setNotificationMsg(null), 5000);
       }
     } catch (e: any) {
-      alert(`Ошибка: ${e?.message || 'Сбой'}`);
+      showErrorToast(e, 'Ошибка блокировки лота');
     }
   };
 
@@ -575,7 +580,7 @@ export const AdminPackagingPage: React.FC = () => {
       await LotsRepository.deleteLotAndDeal(lot.lotCode, operatorName);
       navigate('/admin/dashboard', { replace: true });
     } catch (e: any) {
-      alert(`Ошибка при удалении: ${e?.message || 'Сбой'}`);
+      showErrorToast(e, 'Ошибка при удалении лота');
     }
   };
 

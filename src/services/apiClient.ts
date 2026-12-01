@@ -22,13 +22,34 @@ import { clientCache } from './clientCache';
 
 export class ApiError extends Error {
   readonly status: number;
+  readonly code?: string;
+  readonly retryAfterSec?: number;
+  readonly details?: any;
   readonly data?: any;
 
-  constructor(status: number, message: string, data?: any) {
+  constructor(
+    status: number,
+    message: string,
+    data?: any,
+    extra?: { code?: string; retryAfterSec?: number; details?: any }
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
+    this.code = extra?.code ?? (data?.code || data?.errorCode);
+    this.retryAfterSec =
+      extra?.retryAfterSec ??
+      (data?.retryAfterSec !== undefined
+        ? Number(data.retryAfterSec)
+        : data?.retryAfter !== undefined
+        ? Number(data.retryAfter)
+        : undefined);
+    this.details =
+      extra?.details ??
+      data?.details ??
+      data?.missingRequirements ??
+      data?.blockers;
   }
 }
 
@@ -94,11 +115,43 @@ async function executeFetch<T = any>(endpoint: string, options: RequestOptions =
     }
 
     if (!res.ok) {
+      const retryHeader = res.headers.get('Retry-After');
+      let retryAfterSec: number | undefined;
+      if (retryHeader) {
+        const parsedNum = Number(retryHeader);
+        if (Number.isFinite(parsedNum) && parsedNum > 0) {
+          retryAfterSec = Math.ceil(parsedNum);
+        } else {
+          const parsedDate = Date.parse(retryHeader);
+          if (!Number.isNaN(parsedDate)) {
+            retryAfterSec = Math.max(1, Math.ceil((parsedDate - Date.now()) / 1000));
+          }
+        }
+      }
+      if (retryAfterSec === undefined) {
+        const bodyRetry = data?.retryAfterSec ?? data?.retryAfter;
+        if (bodyRetry !== undefined && Number.isFinite(Number(bodyRetry)) && Number(bodyRetry) > 0) {
+          retryAfterSec = Math.ceil(Number(bodyRetry));
+        }
+      }
+
+      const code =
+        typeof data?.code === 'string'
+          ? data.code
+          : typeof data?.errorCode === 'string'
+          ? data.errorCode
+          : undefined;
+      const details =
+        data?.details ??
+        data?.missingRequirements ??
+        data?.blockers ??
+        undefined;
+
       const errMsg =
-        data?.error ||
         data?.message ||
+        data?.error ||
         `HTTP ${res.status}: ${res.statusText || 'Request failed'}`;
-      throw new ApiError(res.status, errMsg, data);
+      throw new ApiError(res.status, errMsg, data, { code, retryAfterSec, details });
     }
 
     return data as T;

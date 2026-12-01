@@ -13,6 +13,7 @@ import { telegramNotifier } from '../lib/telegramNotifier.js';
 import { validateCollectionPayload } from '../lib/validationAndGuards.js';
 import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js';
 import { isEmployeeAssignedToRecord, getVisibleChatMessages } from '../lib/rbac.js';
+import { validateArticleForPublish } from '../modules/proptech-ai/journalSeoService.js';
 
 const PUBLIC_COLLECTIONS = new Set([
   'lots',
@@ -1787,6 +1788,22 @@ export async function handleData(
       return json(event, 403, {
         error: 'Прямая модификация pep_signatures запрещена. Используйте /api/pep/verify-and-sign',
       });
+    }
+
+    if (collection === 'journal_articles') {
+      const payload = parseBody<Record<string, any>>(event);
+      if (payload && payload.status === 'published') {
+        const validation = validateArticleForPublish(payload as any);
+        if (!validation.ready) {
+          const isHumanEditMissing = payload.humanEdited !== true;
+          return json(event, 400, {
+            ok: false,
+            code: isHumanEditMissing ? 'ARTICLE_YMYL_NOT_HUMAN_EDITED' : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED',
+            error: validation.blockers.join(' | '),
+            blockers: validation.blockers,
+          });
+        }
+      }
     }
 
     const body = parseBody<Record<string, any>>(event);

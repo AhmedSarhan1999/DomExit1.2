@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
 import { StorageService } from '../../dal/StorageService';
+import { showErrorToast, showSuccessToast } from '../../utils/globalToast';
 import {
   Lot,
   PriceAcceptance,
@@ -362,9 +363,13 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         } else {
           setLocalCurrentCount((c) => c + 1);
         }
+        showSuccessToast(`✓ Заявка по лоту #${lot.lotCode} успешно отправлена!`);
+      } else {
+        throw new Error((res as any)?.error || 'Не удалось отправить заявку в тактовый дроп');
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Не удалось отправить заявку в тактовый дроп');
+      const msg = showErrorToast(err, 'Не удалось отправить заявку в тактовый дроп');
+      setErrorMessage(msg);
     } finally {
       setSubmitting(false);
     }

@@ -16,6 +16,7 @@ import { SELLER_MANDATORY_DOC_SLOTS, StorageService } from '../../../dal/Storage
 import { useAiFeatureFlags } from '../../../hooks/useAiFeatureFlags';
 import { apiClient } from '../../../services/apiClient';
 import { AiOcrPreAuditCard, AiOcrJobData } from './AiOcrPreAuditCard';
+import { showErrorToast } from '../../../utils/globalToast';
 
 interface InlineSellerDocumentsPanelProps {
   lot: Lot;
@@ -86,7 +87,8 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
       await fetchOcrJobs();
       setExpandedOcrDocId(docId);
     } catch (err: any) {
-      onNotice(`Ошибка OCR: ${err?.message || 'Не удалось запустить распознавание'}`);
+      const msg = showErrorToast(err, 'Не удалось запустить распознавание OCR');
+      onNotice(`Ошибка OCR: ${msg}`);
     } finally {
       setOcrLoadingDocId(null);
     }
@@ -115,7 +117,8 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
       }
     } catch (err: any) {
       if (win) win.close();
-      onNotice(`Ошибка открытия файла: ${err?.message || 'Сбой S3'}`);
+      const msg = showErrorToast(err, 'Сбой открытия файла S3');
+      onNotice(`Ошибка открытия файла: ${msg}`);
     }
   };
 
@@ -125,6 +128,9 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
       await StorageService.updateDocumentStatus(doc.id, 'approved', curatorName);
       await onRefreshDocuments();
       onNotice(`✓ Документ «${doc.name}» проверен и одобрен.`);
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Не удалось одобрить документ');
+      onNotice(`Ошибка одобрения: ${msg}`);
     } finally {
       setBusyDocId(null);
     }
@@ -142,6 +148,9 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
       setRejectingDocId(null);
       await onRefreshDocuments();
       onNotice('Документ отклонён с указанием причины.');
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Не удалось отклонить документ');
+      onNotice(`Ошибка отклонения: ${msg}`);
     } finally {
       setBusyDocId(null);
     }

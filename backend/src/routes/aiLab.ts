@@ -26,6 +26,7 @@ import { getYdbClient } from '../lib/ydbClient.js';
 import { getConfig } from '../lib/config.js';
 import { consumeQuota } from '../lib/anomalyDetector.js';
 import { logger } from '../lib/logger.js';
+import { memoryCache, appCache } from '../lib/memoryCache.js';
 
 import {
   getAiLabConfig,
@@ -327,7 +328,14 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
           eiszhAvm: {
             configured: true,
             eiszhProjectsCount: eiszhStats.projectsCount,
-            eiszhLastSyncAt: eiszhStats.lastSyncAt,
+            eiszhLastSyncAt: eiszhStats.meta?.lastSuccessAt || eiszhStats.lastSyncAt,
+            lastAttemptAt: eiszhStats.meta?.lastAttemptAt || null,
+            lastSuccessAt: eiszhStats.meta?.lastSuccessAt || null,
+            lastStatus: eiszhStats.meta?.lastStatus || null,
+            lastErrorRu: eiszhStats.meta?.lastErrorRu || null,
+            syncedCount: eiszhStats.meta?.syncedCount ?? 0,
+            developersChecked: eiszhStats.meta?.developersChecked ?? 0,
+            failedCount: eiszhStats.meta?.failedCount ?? 0,
             totalAvmEstimates: avmStats.totalEstimates,
           },
           packagingStudio: {
@@ -1083,10 +1091,27 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
         limitPerDeveloper: body.limitPerDeveloper ? Number(body.limitPerDeveloper) : undefined,
       });
 
+      if (result.syncedCount === 0 && result.failedDevelopers.length > 0) {
+        return json(event, 502, {
+          ok: false,
+          code: 'EISZH_UPSTREAM_FAILED',
+          error:
+            result.lastErrorRu ||
+            `Портал наш.дом.рф отклонил запрос для ${result.failedDevelopers.length} застройщиков (${result.errors[0] || 'HTTP 403/5xx'}).`,
+          failedDevelopers: result.failedDevelopers,
+          errors: result.errors,
+          result,
+        });
+      }
+
       return json(event, 200, { ok: true, result });
     } catch (err: any) {
       logger.error('EISZH sync failed', { meta: { error: err.message } });
-      return json(event, 500, { error: err.message || 'Ошибка синхронизации ЕИСЖС' });
+      return json(event, 502, {
+        ok: false,
+        code: 'EISZH_UPSTREAM_FAILED',
+        error: err.message || 'Ошибка синхронизации ЕИСЖС',
+      });
     }
   }
 
@@ -1693,20 +1718,55 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       const body = getEventBody<any>(event) || {};
       const nowIso = new Date().toISOString();
 
+      const nextTitleRu = body.titleRu !== undefined ? String(body.titleRu).trim() : existing.titleRu;
+      const nextMarkdownBodyRu = body.markdownBodyRu !== undefined ? String(body.markdownBodyRu) : existing.markdownBodyRu;
+
+      const titleChanged =
+        body.titleRu !== undefined &&
+        nextTitleRu.length > 0 &&
+        nextTitleRu !== String(existing.titleRu || '').trim();
+      const bodyChanged =
+        body.markdownBodyRu !== undefined &&
+        nextMarkdownBodyRu.trim().length > 0 &&
+        nextMarkdownBodyRu.trim() !== String(existing.markdownBodyRu || '').trim();
+
+      const nextHumanEdited = existing.humanEdited === true || titleChanged || bodyChanged;
+
       const updated: JournalArticleRecord = {
         ...existing,
-        titleRu: body.titleRu !== undefined ? String(body.titleRu).trim() : existing.titleRu,
+        titleRu: nextTitleRu || existing.titleRu,
         subtitleRu: body.subtitleRu !== undefined ? String(body.subtitleRu).trim() : existing.subtitleRu,
-        markdownBodyRu: body.markdownBodyRu !== undefined ? String(body.markdownBodyRu) : existing.markdownBodyRu,
+        markdownBodyRu: nextMarkdownBodyRu,
         telegramPostDraftRu: body.telegramPostDraftRu !== undefined ? String(body.telegramPostDraftRu) : existing.telegramPostDraftRu,
         newsletterSnippetRu: body.newsletterSnippetRu !== undefined ? String(body.newsletterSnippetRu) : existing.newsletterSnippetRu,
-        status: body.status || (existing.status === 'ai_draft' ? 'in_review' : existing.status),
+        status: body.status || (existing.status === 'ai_draft' && nextHumanEdited ? 'in_review' : existing.status),
         tagsRu: Array.isArray(body.tagsRu) ? body.tagsRu : existing.tagsRu,
-        humanEdited: true, // Mark human-edited when updated by owner
+        humanEdited: nextHumanEdited,
         updatedAt: nowIso,
       };
 
+      // Strictly enforce YMYL Gate if direct status='published' is attempted via PATCH
+      if (updated.status === 'published') {
+        const validation = validateArticleForPublish(updated);
+        if (!validation.ready) {
+          const isHumanEditMissing = updated.humanEdited !== true;
+          return json(event, 400, {
+            ok: false,
+            code: isHumanEditMissing ? 'ARTICLE_YMYL_NOT_HUMAN_EDITED' : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED',
+            errorCode: isHumanEditMissing ? 'ARTICLE_YMYL_NOT_HUMAN_EDITED' : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED',
+            error: validation.blockers.join(' | '),
+            blockers: validation.blockers,
+          });
+        }
+        updated.publishedAt = existing.publishedAt || nowIso;
+      }
+
       await ydb.putItem('journal_articles', updated);
+      appCache.invalidatePrefix('journal:public:');
+      memoryCache.invalidatePrefix('journal:');
+      memoryCache.delete('seo:sitemap:true');
+      memoryCache.delete('seo:sitemap:false');
+      memoryCache.delete('seo:journal:rss');
       return json(event, 200, { ok: true, article: updated });
     } catch (err: any) {
       logger.error('Failed updating journal draft', { meta: { draftId, error: err.message } });
@@ -1791,9 +1851,12 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     } catch (err: any) {
       logger.error('Failed publishing article', { meta: { articleId, error: err.message } });
       const statusCode = err.statusCode || 400;
+      const errCode = err.errorCode || 'PUBLISH_FAILED';
       return json(event, statusCode, {
+        ok: false,
+        code: errCode,
         error: err.message || 'Ошибка публикации статьи',
-        errorCode: err.errorCode || 'PUBLISH_FAILED',
+        errorCode: errCode,
         blockers: err.blockers || [],
       });
     }
@@ -1837,6 +1900,11 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       }
 
       await ydb.deleteItem('journal_articles', articleId);
+      appCache.invalidatePrefix('journal:public:');
+      memoryCache.invalidatePrefix('journal:');
+      memoryCache.delete('seo:sitemap:true');
+      memoryCache.delete('seo:sitemap:false');
+      memoryCache.delete('seo:journal:rss');
       return json(event, 200, { ok: true, deleted: articleId });
     } catch (err: any) {
       logger.error('Failed deleting article', { meta: { articleId, error: err.message } });

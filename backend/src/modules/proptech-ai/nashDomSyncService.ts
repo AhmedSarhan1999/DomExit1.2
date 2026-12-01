@@ -33,13 +33,27 @@ export interface EiszhProjectRecord {
   rawPayload?: any;
 }
 
+export interface EiszhSyncMeta {
+  id: 'eiszh_sync_meta';
+  lastAttemptAt: string;
+  lastSuccessAt: string | null;
+  lastStatus: 'success' | 'partial' | 'failed';
+  lastErrorRu: string | null;
+  syncedCount: number;
+  developersChecked: number;
+  failedCount: number;
+  updatedAt: string;
+}
+
 export interface EiszhSyncResult {
   ok: boolean;
   syncedCount: number;
   developersChecked: number;
   failedDevelopers: string[];
   errors: string[];
-  sourceMode: 'live_api' | 'partial';
+  lastErrorRu?: string | null;
+  sourceMode: 'live_api' | 'partial' | 'failed';
+  meta?: EiszhSyncMeta;
 }
 
 const EISZH_TIMEOUT_MS = 10000;
@@ -102,15 +116,28 @@ async function fetchEiszhObjectsForInn(
       method: 'GET',
       headers: {
         Accept: 'application/json, text/plain, */*',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) DomExit-PropTech-Sync/1.0',
-        'Accept-Language': 'ru-RU,ru;q=0.9',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
       },
       signal: controller.signal,
     });
     clearTimeout(tid);
 
     if (!res.ok) {
-      return { ok: false, items: [], error: `HTTP ${res.status}: ${res.statusText}` };
+      const reason =
+        res.status === 403
+          ? 'HTTP 403 (портал наш.дом.рф заблокировал запрос WAF-защитой)'
+          : `HTTP ${res.status}: ${res.statusText || 'Upstream Error'}`;
+      return { ok: false, items: [], error: reason };
+    }
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return {
+        ok: false,
+        items: [],
+        error: `Некорректный формат ответа наш.дом.рф (${contentType || 'unknown'}) — вероятно WAF/CAPTCHA`,
+      };
     }
 
     const data = await res.json();
@@ -270,13 +297,54 @@ export async function syncDeveloperProjectsFromEiszh(options?: {
 
   memoryCache.invalidate('eiszh_stats');
 
+  const isTotalFailure = syncedCount === 0 && failedDevelopers.length > 0;
+  const lastStatus: EiszhSyncMeta['lastStatus'] = isTotalFailure
+    ? 'failed'
+    : failedDevelopers.length > 0
+    ? 'partial'
+    : 'success';
+
+  const lastErrorRu =
+    errors.length > 0
+      ? isTotalFailure
+        ? `Все ${failedDevelopers.length} из ${targetInns.length} застройщиков не ответили (${errors[0]}). Используйте ручное добавление ЖК.`
+        : `Частичная синхронизация: ошибки у ${failedDevelopers.length} из ${targetInns.length} (${errors[0]}).`
+      : null;
+
+  let prevMeta: EiszhSyncMeta | null = null;
+  try {
+    prevMeta = await ydb.getItem<EiszhSyncMeta>('platform_settings', 'eiszh_sync_meta');
+  } catch {
+    // ignore
+  }
+
+  const syncMeta: EiszhSyncMeta = {
+    id: 'eiszh_sync_meta',
+    lastAttemptAt: nowIso,
+    lastSuccessAt: syncedCount > 0 || !isTotalFailure ? nowIso : (prevMeta?.lastSuccessAt || null),
+    lastStatus,
+    lastErrorRu,
+    syncedCount,
+    developersChecked: targetInns.length,
+    failedCount: failedDevelopers.length,
+    updatedAt: nowIso,
+  };
+
+  try {
+    await ydb.putItem('platform_settings', syncMeta);
+  } catch (metaErr: any) {
+    logger.warn('[EiszhSync] Failed saving eiszh_sync_meta', { meta: { error: metaErr.message } });
+  }
+
   return {
-    ok: syncedCount > 0 || failedDevelopers.length === 0,
+    ok: !isTotalFailure,
     syncedCount,
     developersChecked: targetInns.length,
     failedDevelopers,
     errors,
-    sourceMode: failedDevelopers.length === targetInns.length ? 'partial' : 'live_api',
+    lastErrorRu,
+    sourceMode: isTotalFailure ? 'failed' : failedDevelopers.length > 0 ? 'partial' : 'live_api',
+    meta: syncMeta,
   };
 }
 
@@ -386,23 +454,27 @@ export async function findMatchingEiszhProject(params: {
 export async function getEiszhStats(): Promise<{
   projectsCount: number;
   lastSyncAt: string | null;
+  meta: EiszhSyncMeta | null;
 }> {
-  const cached = memoryCache.get<{ projectsCount: number; lastSyncAt: string | null }>('eiszh_stats');
+  const cached = memoryCache.get<{ projectsCount: number; lastSyncAt: string | null; meta: EiszhSyncMeta | null }>('eiszh_stats');
   if (cached) return cached;
 
   const ydb = getYdbClient();
   try {
-    const projects = await ydb.scanAll<EiszhProjectRecord>('eiszh_projects', 200);
-    let lastSyncAt: string | null = null;
+    const [projects, syncMeta] = await Promise.all([
+      ydb.scanAll<EiszhProjectRecord>('eiszh_projects', 200).catch(() => [] as EiszhProjectRecord[]),
+      ydb.getItem<EiszhSyncMeta>('platform_settings', 'eiszh_sync_meta').catch(() => null),
+    ]);
+    let lastSyncAt: string | null = syncMeta?.lastSuccessAt || null;
     for (const p of projects) {
       if (!lastSyncAt || (p.syncedAt && p.syncedAt > lastSyncAt)) {
         lastSyncAt = p.syncedAt;
       }
     }
-    const result = { projectsCount: projects.length, lastSyncAt };
+    const result = { projectsCount: projects.length, lastSyncAt, meta: syncMeta };
     memoryCache.set('eiszh_stats', result, 60);
     return result;
   } catch {
-    return { projectsCount: 0, lastSyncAt: null };
+    return { projectsCount: 0, lastSyncAt: null, meta: null };
   }
 }

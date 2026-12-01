@@ -23,6 +23,7 @@ import {
   validateTextEntityName,
 } from '../utils/validators';
 import { RussianCityCode } from '../types';
+import { showErrorToast } from '../utils/globalToast';
 
 export const PartnersPublicPage: React.FC = () => {
   const { language } = useLanguage();
@@ -107,12 +108,11 @@ export const PartnersPublicPage: React.FC = () => {
       setSubmitted(true);
     } catch (err: any) {
       console.error('Failed to submit partner application:', err);
-      setErrorMsg(
-        err?.data?.error ||
-        err?.response?.data?.error ||
-        err?.message ||
+      const msg = showErrorToast(
+        err,
         'Ошибка отправки заявки на партнерство. Пожалуйста, проверьте правильность введенных данных.'
       );
+      setErrorMsg(msg);
     } finally {
       setIsSubmitting(false);
     }

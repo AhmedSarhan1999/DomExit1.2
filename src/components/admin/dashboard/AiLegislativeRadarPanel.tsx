@@ -33,6 +33,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { apiClient } from '../../../services/apiClient';
+import { showErrorToast } from '../../../utils/globalToast';
 
 interface AiLegislativeRadarPanelProps {
   connectors?: any;
@@ -265,13 +266,8 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
         loadJournalDrafts();
       }
     } catch (err: any) {
-      if (err.message?.includes('ARTICLE_YMYL_PLACEHOLDER_UNEDITED')) {
-        showError(
-          'Защита YMYL: В статье обнаружены неисправленные плейсхолдеры ([Добавьте..., TODO:). Отредактируйте текст перед публикацией!'
-        );
-      } else {
-        showError('Ошибка публикации статьи: ' + err.message);
-      }
+      const msg = showErrorToast(err, 'Ошибка публикации статьи');
+      showError(msg);
     } finally {
       setPublishingArticleId(null);
     }

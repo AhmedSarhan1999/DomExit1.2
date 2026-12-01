@@ -12,7 +12,7 @@
 import crypto from 'node:crypto';
 import { logger } from '../../lib/logger.js';
 import { getYdbClient } from '../../lib/ydbClient.js';
-import { memoryCache } from '../../lib/memoryCache.js';
+import { memoryCache, appCache } from '../../lib/memoryCache.js';
 import { callTelegramApi, escapeHtml } from '../../lib/telegramClient.js';
 import { JournalArticleRecord, transliterateToSlug } from './contentDraftService.js';
 
@@ -66,11 +66,14 @@ export function validateArticleForPublish(article: JournalArticleRecord): YmylVa
     );
   }
 
-  // 3. SEO Metadata Warnings
-  if (!article.humanEdited) {
-    warnings.push('Статья не помечена как отредактированная экспертом (humanEdited: false).');
+  // 3. Mandatory Expert Human-Edit Gate (YMYL E-E-A-T Requirement)
+  if (article.humanEdited !== true) {
+    blockers.push(
+      'Публикация заблокирована (YMYL): AI-черновик должен быть отредактирован экспертом (humanEdited: true).'
+    );
   }
 
+  // 4. SEO Metadata Warnings
   if (article.seoTitleRu && article.seoTitleRu.length > 65) {
     warnings.push(`SEO Title (${article.seoTitleRu.length} симв.) превышает рекомендуемые 65 символов.`);
   }
@@ -129,9 +132,12 @@ export async function publishJournalArticle(
   // YMYL Quality Gate check
   const validation = validateArticleForPublish(article);
   if (!validation.ready) {
+    const isHumanEditMissing = article.humanEdited !== true;
     const err = new Error(validation.blockers.join(' | '));
     (err as any).statusCode = 400;
-    (err as any).errorCode = 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED';
+    (err as any).errorCode = isHumanEditMissing
+      ? 'ARTICLE_YMYL_NOT_HUMAN_EDITED'
+      : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED';
     (err as any).blockers = validation.blockers;
     throw err;
   }
@@ -188,6 +194,8 @@ export async function publishJournalArticle(
   await ydb.putItem('journal_articles', updatedArticle);
 
   // Invalidate memory caches
+  appCache.invalidatePrefix('journal:public:');
+  memoryCache.invalidatePrefix('journal:');
   memoryCache.delete('seo:sitemap:true');
   memoryCache.delete('seo:sitemap:false');
   memoryCache.delete('seo:journal:rss');
@@ -246,6 +254,8 @@ export async function unpublishJournalArticle(
 
   await ydb.putItem('journal_articles', updated);
 
+  appCache.invalidatePrefix('journal:public:');
+  memoryCache.invalidatePrefix('journal:');
   memoryCache.delete('seo:sitemap:true');
   memoryCache.delete('seo:sitemap:false');
   memoryCache.delete('seo:journal:rss');

@@ -7,6 +7,7 @@ import { DocumentVaultModal } from '../components/documents/DocumentVaultModal';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { StorageService } from '../dal/StorageService';
 import { apiClient } from '../services/apiClient';
+import { showErrorToast } from '../utils/globalToast';
 import {
   DocumentMetadata,
   Lot,
@@ -173,7 +174,8 @@ export const AdminLegalAuditPage: React.FC = () => {
         throw new Error('Не удалось сформировать анализ договора ДДУ');
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Ошибка запуска YandexGPT Legal Copilot');
+      const msg = showErrorToast(err, 'Ошибка запуска YandexGPT Legal Copilot');
+      setErrorMsg(msg);
     } finally {
       setCopilotLoading(false);
     }
@@ -279,7 +281,8 @@ export const AdminLegalAuditPage: React.FC = () => {
           return;
         }
       } catch (err: any) {
-        setErrorMsg(`Ошибка получения защищённой ссылки S3: ${err?.message || 'Сбой'}`);
+        const msg = showErrorToast(err, 'Ошибка получения защищённой ссылки S3');
+        setErrorMsg(`Ошибка получения защищённой ссылки S3: ${msg}`);
         return;
       }
     }
@@ -333,7 +336,8 @@ export const AdminLegalAuditPage: React.FC = () => {
         showToast(`✓ Скан «${meta.name}» прикреплён к разделу «${axis.shortLabel}».`);
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Не удалось загрузить файл подтверждения');
+      const msg = showErrorToast(err, 'Не удалось загрузить файл подтверждения');
+      setErrorMsg(msg);
     } finally {
       setUploadingAxisId(null);
     }
@@ -472,7 +476,8 @@ export const AdminLegalAuditPage: React.FC = () => {
       showToast('✓ Штамп «Документы проверены» выдан! Переходим на этап упаковки лота...');
       navigate(`/admin/packaging/${lot.lotCode}`);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Ошибка при утверждении правового аудита (Gate Blocked)');
+      const msg = showErrorToast(err, 'Ошибка при утверждении правового аудита');
+      setErrorMsg(msg);
     } finally {
       setIsApproving(false);
     }
@@ -481,23 +486,33 @@ export const AdminLegalAuditPage: React.FC = () => {
   const handleRejectLegal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lot) return;
-    await LotsRepository.rejectLotLegal(
-      lot.lotCode,
-      rejectionReason || 'Высокий риск судебного оспаривания',
-      curatorName
-    );
-    setIsRejectModalOpen(false);
-    showToast('Объект отклонён по комплаенс-рискам.');
-    await loadLotData();
+    try {
+      await LotsRepository.rejectLotLegal(
+        lot.lotCode,
+        rejectionReason || 'Высокий риск судебного оспаривания',
+        curatorName
+      );
+      setIsRejectModalOpen(false);
+      showToast('Объект отклонён по комплаенс-рискам.');
+      await loadLotData();
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Ошибка отклонения объекта');
+      setErrorMsg(msg);
+    }
   };
 
   const handleRequestDocsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lot) return;
-    await LotsRepository.requestAdditionalDocs(lot.lotCode, selectedDocsList, docsNotes, curatorName);
-    setIsRequestDocsModalOpen(false);
-    showToast('Запрос дополнительных документов отправлен продавцу.');
-    await loadLotData();
+    try {
+      await LotsRepository.requestAdditionalDocs(lot.lotCode, selectedDocsList, docsNotes, curatorName);
+      setIsRequestDocsModalOpen(false);
+      showToast('Запрос дополнительных документов отправлен продавцу.');
+      await loadLotData();
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Ошибка отправки запроса документов');
+      setErrorMsg(msg);
+    }
   };
 
   const isAuditCompleted = Boolean(

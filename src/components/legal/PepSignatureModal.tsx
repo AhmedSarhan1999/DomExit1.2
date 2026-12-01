@@ -17,6 +17,7 @@ import {
 import { apiClient, ApiError } from '../../services/apiClient';
 import { TelegramConnectCard } from '../telegram/TelegramConnectCard';
 import { downloadPepCertificate, formatPepChannelRu } from '../../utils/pepCertificate';
+import { showErrorToast, showSuccessToast } from '../../utils/globalToast';
 
 interface PepSignatureModalProps {
   isOpen: boolean;
@@ -44,16 +45,25 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
   const [otpCode, setOtpCode] = useState('');
   const [signLoading, setSignLoading] = useState(false);
   const [timerSec, setTimerSec] = useState(300);
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
+  const [rateLimitSec, setRateLimitSec] = useState(0);
   const [deliveryTargetText, setDeliveryTargetText] = useState('');
   const [needsTelegramLink, setNeedsTelegramLink] = useState(false);
   const [signedCertificate, setSignedCertificate] = useState<any | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    // Reset OTP state cleanly on open (never auto-send OTP or show fake "Код отправлен")
+    setOtpRequested(false);
+    setOtpCode('');
+    setTimerSec(300);
+    setResendCooldownSec(0);
+    setRateLimitSec(0);
+    setDeliveryTargetText('');
     loadPreview();
   }, [isOpen, documentType, lotCode]);
 
-  // Countdown timer for OTP
+  // Countdown timer for OTP expiry (only runs after server confirms 200 OK)
   useEffect(() => {
     if (!otpRequested || timerSec <= 0 || signedCertificate) return;
     const interval = setInterval(() => {
@@ -61,6 +71,24 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
     }, 1000);
     return () => clearInterval(interval);
   }, [otpRequested, timerSec, signedCertificate]);
+
+  // Countdown timer for resend button cooldown (60s)
+  useEffect(() => {
+    if (!otpRequested || resendCooldownSec <= 0 || signedCertificate) return;
+    const interval = setInterval(() => {
+      setResendCooldownSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [otpRequested, resendCooldownSec, signedCertificate]);
+
+  // Countdown timer for HTTP 429 rate-limit wait time
+  useEffect(() => {
+    if (rateLimitSec <= 0) return;
+    const interval = setInterval(() => {
+      setRateLimitSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [rateLimitSec]);
 
   const loadPreview = async () => {
     try {
@@ -99,13 +127,15 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
         setSignedCertificate(null);
       }
     } catch (err: any) {
-      setError(err?.message || 'Не удалось загрузить проект документа');
+      const msg = showErrorToast(err, 'Не удалось загрузить проект документа');
+      setError(msg);
     } finally {
       setLoading(false);
     }
   };
 
   const handleRequestOtp = async (channelToUse?: 'email' | 'telegram') => {
+    if (otpLoading || rateLimitSec > 0) return;
     const ch = channelToUse || deliveryChannel;
     try {
       setOtpLoading(true);
@@ -113,20 +143,41 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
       setNeedsTelegramLink(false);
 
       const res = await apiClient.pep.requestOtp(documentType, lotCode, ch);
+      if (!res || res.ok === false) {
+        throw new ApiError(400, (res as any)?.error || 'Не удалось отправить проверочный код', res);
+      }
+
+      // Transition to OTP entry state ONLY after actual 200 OK { ok: true }
       setOtpRequested(true);
+      setOtpCode('');
+      setRateLimitSec(0);
       setTimerSec(res.expiresInSec || 300);
+      setResendCooldownSec(60);
 
       if (res.deliveryChannel === 'telegram') {
-        setDeliveryTargetText(res.telegramUsername ? `@${res.telegramUsername}` : 'Telegram');
+        const target = res.telegramUsername ? `@${res.telegramUsername}` : 'Telegram';
+        setDeliveryTargetText(target);
+        showSuccessToast(`✓ Код ПЭП отправлен в Telegram (${target})`);
       } else {
-        setDeliveryTargetText(res.targetEmailMasked || 'ваш адрес эл. почты');
+        const target = res.targetEmailMasked || 'ваш адрес эл. почты';
+        setDeliveryTargetText(target);
+        showSuccessToast(`✓ Код ПЭП отправлен на ${target}`);
       }
     } catch (err: any) {
-      if (err instanceof ApiError && err.status === 412) {
+      const status = err instanceof ApiError ? err.status : err?.status;
+      if (status === 412) {
         setNeedsTelegramLink(true);
-        setError('Для получения кода в Telegram необходимо привязать аккаунт. Вы также можете получить код прямо на ваш Email.');
+        const msg = 'Для получения кода в Telegram необходимо привязать аккаунт. Вы также можете получить код прямо на ваш Email.';
+        setError(msg);
+        showErrorToast(msg);
+      } else if (status === 429) {
+        const waitSec = Number(err?.retryAfterSec || err?.data?.retryAfterSec || err?.data?.retryAfter || 60);
+        setRateLimitSec(Math.max(1, Math.ceil(waitSec)));
+        const msg = showErrorToast(err, 'Превышен лимит отправки кодов ПЭП');
+        setError(msg);
       } else {
-        setError(err?.message || 'Не удалось отправить проверочный код');
+        const msg = showErrorToast(err, 'Не удалось отправить проверочный код');
+        setError(msg);
       }
     } finally {
       setOtpLoading(false);
@@ -164,7 +215,8 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
         onSigned(sigRec);
       }
     } catch (err: any) {
-      setError(err?.message || 'Ошибка проверки кода подтверждения');
+      const msg = showErrorToast(err, 'Ошибка проверки кода подтверждения');
+      setError(msg);
     } finally {
       setSignLoading(false);
     }
@@ -201,10 +253,17 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
           </button>
         </div>
 
-        {error && (
-          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs flex items-center space-x-2 animate-fade-in">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>{error}</span>
+        {(error || rateLimitSec > 0) && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start space-x-2.5 animate-fade-in">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              {error && <span className="font-bold block">{error}</span>}
+              {rateLimitSec > 0 && (
+                <span className="font-mono font-bold text-rose-700 block">
+                  Повторная отправка доступна через {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
+                </span>
+              )}
+            </div>
           </div>
         )}
 
@@ -371,14 +430,21 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                 <div className="flex justify-end pt-1">
                   <button
                     type="button"
-                    disabled={otpLoading}
+                    disabled={otpLoading || rateLimitSec > 0}
                     onClick={() => handleRequestOtp()}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-400 text-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 disabled:text-slate-600 text-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
                   >
                     {otpLoading ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         <span>Отправка...</span>
+                      </>
+                    ) : rateLimitSec > 0 ? (
+                      <>
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>
+                          Ожидайте {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -439,15 +505,25 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                   </button>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
                   <span>Осталось попыток: 3 (после 3 неверных попыток код аннулируется)</span>
-                  {timerSec <= 0 && (
+                  {rateLimitSec > 0 ? (
+                    <span className="font-mono font-bold text-rose-700">
+                      Лимит исчерпан • Повтор через {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
+                    </span>
+                  ) : resendCooldownSec > 0 && timerSec > 0 ? (
+                    <span className="font-mono text-slate-500">
+                      Запросить новый код через {resendCooldownSec} сек.
+                    </span>
+                  ) : (
                     <button
                       type="button"
+                      disabled={otpLoading}
                       onClick={() => handleRequestOtp()}
-                      className="text-emerald-700 hover:underline font-bold cursor-pointer"
+                      className="text-emerald-700 hover:text-emerald-800 hover:underline font-bold cursor-pointer inline-flex items-center space-x-1 disabled:opacity-50"
                     >
-                      Запросить новый код
+                      {otpLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                      <span>{otpLoading ? 'Отправка...' : 'Запросить новый код'}</span>
                     </button>
                   )}
                 </div>

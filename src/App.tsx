@@ -55,6 +55,7 @@ import { AdminRouteGuard } from './components/auth/AdminRouteGuard';
 import { CookieConsentBanner } from './components/compliance/CookieConsentBanner';
 import { ConsentGateModal } from './components/compliance/ConsentGateModal';
 import { AppErrorBoundary } from './components/common/AppErrorBoundary';
+import { GlobalToastViewport } from './components/common/GlobalToastViewport';
 
 const OpportunityRedirect: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -177,6 +178,7 @@ export const App: React.FC = () => {
             {/* AI Concierge Floating Widget */}
             <DomExitConciergeWidget />
           </Suspense>
+          <GlobalToastViewport />
         </BrowserRouter>
       </AuthProvider>
       </LanguageProvider>
