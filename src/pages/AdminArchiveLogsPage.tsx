@@ -145,8 +145,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
         user.role === 'admin' ||
         user.activeRole === 'owner' ||
         user.activeRole === 'admin' ||
-        user.roles?.includes('owner') ||
-        user.email === 'amaas9499@gmail.com')
+        user.roles?.includes('owner'))
   );
 
   const [logs, setLogs] = useState<AuditLogEntry[]>([]);

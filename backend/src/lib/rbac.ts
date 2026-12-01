@@ -20,7 +20,7 @@ export function isEmployeeAssignedToRecord(
   );
 
   // Canonical employee mapping: usr-staff-002 is emp-1 and vice versa
-  if (staffIds.has('usr-staff-002') || staffIds.has('emp-1') || (authUser.email && authUser.email.toLowerCase() === 'amaas9494@gmail.com')) {
+  if (staffIds.has('usr-staff-002') || staffIds.has('emp-1')) {
     staffIds.add('usr-staff-002');
     staffIds.add('emp-1');
   }
@@ -87,7 +87,7 @@ export async function getEmployeeAssignedScope(
 
   if (useV2 && ydb.queryAllByIndex) {
     const staffIds = Array.from(new Set([authUser.id, authUser.userId, authUser.assignedEmployeeId].filter(Boolean) as string[]));
-    if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1') || authUser.email?.toLowerCase() === 'amaas9494@gmail.com') {
+    if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1')) {
       if (!staffIds.includes('usr-staff-002')) staffIds.push('usr-staff-002');
       if (!staffIds.includes('emp-1')) staffIds.push('emp-1');
     }
@@ -212,7 +212,7 @@ export async function getVisibleChatMessages(
     let deals: any[] = [];
     if (useV2 && ydb.queryAllByIndex) {
       const staffIds = Array.from(new Set([authUser.id, authUser.assignedEmployeeId].filter(Boolean) as string[]));
-      if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1') || (authUser as any).email === 'amaas9494@gmail.com') {
+      if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1')) {
         if (!staffIds.includes('usr-staff-002')) staffIds.push('usr-staff-002');
         if (!staffIds.includes('emp-1')) staffIds.push('emp-1');
       }

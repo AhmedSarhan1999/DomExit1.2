@@ -452,29 +452,111 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       const existing = await getUnifiedBuyBox(ydb, authUser.id);
       const now = new Date().toISOString();
 
-      const paymentMethod = body.paymentMethod || existing?.paymentMethod || 'cash_100';
+      const validateStringArrayField = (val: any, fieldName: string): { ok: true; value?: string[] } | { ok: false; error: string } => {
+        if (val === undefined) return { ok: true, value: undefined };
+        if (!Array.isArray(val) || val.length > 20) {
+          return { ok: false, error: `Поле ${fieldName} должно быть массивом (не более 20 элементов)` };
+        }
+        const cleaned: string[] = [];
+        for (const item of val) {
+          if (typeof item !== 'string') {
+            return { ok: false, error: `Все элементы ${fieldName} должны быть строками` };
+          }
+          const trimmed = item.trim();
+          if (trimmed.length > 60 || /[<>]/.test(trimmed)) {
+            return { ok: false, error: `Некорректное значение в ${fieldName} (макс. 60 символов, без HTML)` };
+          }
+          if (trimmed) cleaned.push(trimmed);
+        }
+        return { ok: true, value: cleaned };
+      };
+
+      for (const [fieldVal, fieldLabel] of [
+        [body.cities, 'cities'],
+        [body.districts, 'districts'],
+        [body.complexNames, 'complexNames'],
+        [body.rooms, 'rooms'],
+        [body.dealTracks, 'dealTracks'],
+        [body.preferredBanks, 'preferredBanks'],
+      ] as const) {
+        const res = validateStringArrayField(fieldVal, fieldLabel);
+        if (!res.ok) {
+          return json(event, 400, { error: res.error, code: 'INVALID_BUY_BOX_INPUT' });
+        }
+      }
+
+      if (body.maxBudgetRub !== undefined) {
+        const maxBudget = Number(body.maxBudgetRub);
+        if (!Number.isFinite(maxBudget) || maxBudget < 1_000_000 || maxBudget > 500_000_000) {
+          return json(event, 400, {
+            error: 'Максимальный бюджет (maxBudgetRub) должен быть в диапазоне от 1 000 000 до 500 000 000 ₽',
+            code: 'INVALID_BUY_BOX_INPUT',
+          });
+        }
+      }
+
+      if (body.minDiscountPercent !== undefined) {
+        const minDisc = Number(body.minDiscountPercent);
+        if (!Number.isFinite(minDisc) || minDisc < 0 || minDisc > 60) {
+          return json(event, 400, {
+            error: 'Минимальный дисконт (minDiscountPercent) должен быть от 0 до 60%',
+            code: 'INVALID_BUY_BOX_INPUT',
+          });
+        }
+      }
+
+      if (body.minAreaM2 !== undefined) {
+        const minA = Number(body.minAreaM2);
+        if (!Number.isFinite(minA) || minA < 10 || minA > 1000) {
+          return json(event, 400, { error: 'Некорректная минимальная площадь (minAreaM2: 10–1000 м²)', code: 'INVALID_BUY_BOX_INPUT' });
+        }
+      }
+      if (body.maxAreaM2 !== undefined) {
+        const maxA = Number(body.maxAreaM2);
+        if (!Number.isFinite(maxA) || maxA < 10 || maxA > 1000) {
+          return json(event, 400, { error: 'Некорректная максимальная площадь (maxAreaM2: 10–1000 м²)', code: 'INVALID_BUY_BOX_INPUT' });
+        }
+      }
+      if (body.minAreaM2 !== undefined && body.maxAreaM2 !== undefined && Number(body.minAreaM2) > Number(body.maxAreaM2)) {
+        return json(event, 400, { error: 'minAreaM2 не может превышать maxAreaM2', code: 'INVALID_BUY_BOX_INPUT' });
+      }
+
+      const paymentMethod = (
+        typeof body.paymentMethod === 'string' && body.paymentMethod.trim()
+          ? body.paymentMethod.trim()
+          : existing?.paymentMethod || 'cash_100'
+      ) as BuyBoxPaymentMethod;
       const defaultTier = determineDefaultTier(paymentMethod);
       const preservedTier = isStaff && body.tier ? body.tier : existing?.tier || defaultTier;
+
+      const safeCities = validateStringArrayField(body.cities, 'cities');
+      const safeDistricts = validateStringArrayField(body.districts, 'districts');
+      const safeComplexNames = validateStringArrayField(body.complexNames, 'complexNames');
+      const safeDealTracks = validateStringArrayField(body.dealTracks, 'dealTracks');
+      const safeRooms = validateStringArrayField(body.rooms, 'rooms');
+      const safeBanks = validateStringArrayField(body.preferredBanks, 'preferredBanks');
 
       const buyBoxToSave: BuyerBuyBox = {
         id: `bb:${authUser.id}`,
         userId: authUser.id,
         active: body.active !== undefined ? Boolean(body.active) : existing?.active ?? true,
-        cities: Array.isArray(body.cities) ? body.cities : existing?.cities || ['spb'],
-        districts: Array.isArray(body.districts) ? body.districts : existing?.districts || [],
-        complexNames: Array.isArray(body.complexNames) ? body.complexNames : existing?.complexNames || [],
-        dealTracks: Array.isArray(body.dealTracks) ? body.dealTracks : existing?.dealTracks || ['ddu_cession'],
-        rooms: Array.isArray(body.rooms) ? body.rooms : existing?.rooms || [],
+        cities: (safeCities.ok && safeCities.value) ? safeCities.value : existing?.cities || ['spb'],
+        districts: (safeDistricts.ok && safeDistricts.value) ? safeDistricts.value : existing?.districts || [],
+        complexNames: (safeComplexNames.ok && safeComplexNames.value) ? safeComplexNames.value : existing?.complexNames || [],
+        dealTracks: ((safeDealTracks.ok && safeDealTracks.value) ? safeDealTracks.value : existing?.dealTracks || ['ddu_cession']) as any,
+        rooms: (safeRooms.ok && safeRooms.value) ? safeRooms.value : existing?.rooms || [],
         minAreaM2: body.minAreaM2 !== undefined ? Number(body.minAreaM2) : existing?.minAreaM2,
         maxAreaM2: body.maxAreaM2 !== undefined ? Number(body.maxAreaM2) : existing?.maxAreaM2,
         maxBudgetRub: Number(body.maxBudgetRub ?? existing?.maxBudgetRub ?? 15000000),
         minDiscountPercent: Number(body.minDiscountPercent ?? existing?.minDiscountPercent ?? 10),
         paymentMethod,
-        preferredBanks: Array.isArray(body.preferredBanks) ? body.preferredBanks : existing?.preferredBanks || [],
-        goal: body.goal || existing?.goal || 'living',
+        preferredBanks: (safeBanks.ok && safeBanks.value) ? safeBanks.value : existing?.preferredBanks || [],
+        goal: (typeof body.goal === 'string' ? body.goal.trim() : existing?.goal || 'living') as any,
         readinessHours: Number(body.readinessHours ?? existing?.readinessHours ?? 24),
         availableLiquidityRub:
-          body.availableLiquidityRub !== undefined ? Number(body.availableLiquidityRub) : existing?.availableLiquidityRub,
+          body.availableLiquidityRub !== undefined && Number.isFinite(Number(body.availableLiquidityRub))
+            ? Number(body.availableLiquidityRub)
+            : existing?.availableLiquidityRub,
         tier: preservedTier,
         tierVerifiedAt: isStaff && body.tier ? now : existing?.tierVerifiedAt,
         tierVerifiedBy: isStaff && body.tier ? authUser.email : existing?.tierVerifiedBy,

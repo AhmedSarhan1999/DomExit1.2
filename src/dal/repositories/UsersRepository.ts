@@ -4,81 +4,21 @@ import { AuditLogsRepository } from './AuditLogsRepository';
 
 const COLLECTION = 'users';
 
-export const PROD_SYSTEM_USERS: UserProfile[] = [
-  {
-    id: 'usr-owner-001',
-    clientCode: 'DEX-104662',
-    name: 'Ahmed Abdallah (Владелец / CEO)',
-    email: 'amaas9499@gmail.com',
-    phone: '+7 (812) 900-00-01',
-    telegram: '@domexit_owner',
-    role: 'admin',
-    roles: ['owner', 'employee', 'partner', 'investor', 'seller', 'buyer'],
-    activeRole: 'owner',
-    isPartnerApproved: true,
-    isInvestorApproved: true,
-    partnerRefCode: 'PARTNER-MASTER-OWNER',
-    favorites: [],
-    registeredAt: '2026-01-01T00:00:00Z',
-  },
-  {
-    id: 'usr-staff-002',
-    clientCode: 'DEX-000002',
-    name: 'Куратор DomExit',
-    email: 'amaas9494@gmail.com',
-    phone: '',
-    telegram: '',
-    role: 'employee',
-    roles: ['employee', 'buyer', 'seller'],
-    activeRole: 'employee',
-    assignedEmployeeId: '',
-    isPartnerApproved: false,
-    isInvestorApproved: false,
-    favorites: [],
-    registeredAt: '2026-02-01T00:00:00Z',
-  },
-];
+export const PROD_SYSTEM_USERS: UserProfile[] = [];
 
 export class UsersRepository {
   static async getAll(): Promise<UserProfile[]> {
     const raw = await DatabaseGateway.getAll<UserProfile>(COLLECTION, PROD_SYSTEM_USERS);
 
-    // Strictly filter out any demo/dummy accounts
-    const DEMO_EMAILS_TO_EXCLUDE = new Set([
-      'seller@domexit.ru',
-      'client@domexit.ru',
-      'investor@domexit.ru',
-      'google.user@gmail.com',
-      'aa@domexit.com',
-      'bank@domexit.ru',
-      'alexander@domexit.ru',
-      'morozov@domexit.ru',
-      'romanova@domexit.ru',
-      'voronov@domexit.ru',
-    ]);
-
-    const filtered = raw.filter((u) => {
-      const email = (u.email || '').toLowerCase().trim();
-      return !DEMO_EMAILS_TO_EXCLUDE.has(email);
-    });
-
-    // Deduplicate by email
+    // Deduplicate by email / id
     const seen = new Set<string>();
     const deduped: UserProfile[] = [];
-    for (const u of filtered) {
+    for (const u of raw) {
       const email = (u.email || '').toLowerCase().trim();
-      if (email && seen.has(email)) continue;
-      if (email) seen.add(email);
+      const key = email || u.id;
+      if (key && seen.has(key)) continue;
+      if (key) seen.add(key);
       deduped.push(u);
-    }
-
-    // Ensure the 2 production accounts are present
-    for (const p of PROD_SYSTEM_USERS) {
-      const pEmail = (p.email || '').toLowerCase();
-      if (pEmail && !seen.has(pEmail)) {
-        deduped.unshift(p);
-        seen.add(pEmail);
-      }
     }
 
     return deduped;
@@ -140,7 +80,7 @@ export class UsersRepository {
   static async updateRole(
     userId: string,
     newRole: string,
-    operatorName: string = 'Ahmed Abdallah (Владелец)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<UserProfile | null> {
     const user = await this.getById(userId);
     if (!user) return null;

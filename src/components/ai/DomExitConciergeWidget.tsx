@@ -72,6 +72,19 @@ export const DomExitConciergeWidget: React.FC = () => {
   const [handoffDone, setHandoffDone] = useState(false);
   const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isHiddenByModal, setIsHiddenByModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleModalToggle = (e: any) => {
+      setIsHiddenByModal(Boolean(e.detail?.open));
+    };
+    window.addEventListener('domexit:blocking_modal_toggle', handleModalToggle);
+    window.addEventListener('domexit:legal_wall_toggle', handleModalToggle);
+    return () => {
+      window.removeEventListener('domexit:blocking_modal_toggle', handleModalToggle);
+      window.removeEventListener('domexit:legal_wall_toggle', handleModalToggle);
+    };
+  }, []);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -192,7 +205,7 @@ export const DomExitConciergeWidget: React.FC = () => {
     }
   };
 
-  if (flagsLoading || !isEnabled) {
+  if (flagsLoading || !isEnabled || isHiddenByModal) {
     return null;
   }
 

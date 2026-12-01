@@ -56,22 +56,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
 
   const [activeTab, setActiveTab] = useState<ProfileModalTab>('general');
 
-  // Fallback demo/officer profile if session not yet established in localStorage
+  // Fallback profile only when unauthenticated
   const currentUser: UserProfile = user || {
-    id: 'usr-default-officer',
-    clientCode: 'DEX-104662',
-    name: 'Ahmed Abdallah (Владелец / CEO)',
-    email: 'amaas9499@gmail.com',
+    id: 'usr-guest',
+    clientCode: 'DEX-GUEST',
+    name: 'Гость',
+    email: '',
     phone: '',
     telegram: '',
-    role: 'owner',
-    roles: ['owner', 'employee', 'partner', 'investor', 'seller', 'buyer'],
-    activeRole: 'owner',
-    isPartnerApproved: true,
-    isInvestorApproved: true,
-    partnerRefCode: 'PARTNER-MASTER-OWNER',
+    role: 'buyer',
+    roles: ['buyer'],
+    activeRole: 'buyer',
+    isPartnerApproved: false,
+    isInvestorApproved: false,
     favorites: [],
-    registeredAt: '2026-01-01T00:00:00.000Z',
+    registeredAt: '',
   };
 
   // Form states

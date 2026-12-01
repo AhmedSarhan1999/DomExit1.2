@@ -12,6 +12,7 @@ export const CookieConsentBanner: React.FC = () => {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [isLegalWallOpen, setIsLegalWallOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isBlockingModalOpen, setIsBlockingModalOpen] = useState(false);
   const [preferences, setPreferences] = useState<CookieConsentPreferences>({
     essential: true,
     analytics: false,
@@ -26,13 +27,18 @@ export const CookieConsentBanner: React.FC = () => {
     const handleAuthModalToggle = (e: any) => {
       setIsAuthModalOpen(Boolean(e.detail?.open));
     };
+    const handleBlockingModalToggle = (e: any) => {
+      setIsBlockingModalOpen(Boolean(e.detail?.open));
+    };
 
     window.addEventListener('domexit:legal_wall_toggle', handleLegalWallToggle);
     window.addEventListener('domexit:auth_modal_toggle', handleAuthModalToggle);
+    window.addEventListener('domexit:blocking_modal_toggle', handleBlockingModalToggle);
 
     return () => {
       window.removeEventListener('domexit:legal_wall_toggle', handleLegalWallToggle);
       window.removeEventListener('domexit:auth_modal_toggle', handleAuthModalToggle);
+      window.removeEventListener('domexit:blocking_modal_toggle', handleBlockingModalToggle);
     };
   }, []);
 
@@ -111,7 +117,7 @@ export const CookieConsentBanner: React.FC = () => {
     });
   };
 
-  if (isLegalWallOpen || isAuthModalOpen || (!isVisible && !showSettingsModal)) return null;
+  if (isLegalWallOpen || isAuthModalOpen || isBlockingModalOpen || (!isVisible && !showSettingsModal)) return null;
 
   return (
     <>

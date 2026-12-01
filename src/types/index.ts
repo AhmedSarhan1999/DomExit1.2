@@ -669,6 +669,10 @@ export interface UserProfile {
   isPartnerApproved: boolean;
   isInvestorApproved: boolean;
   agreedPolicyVersion?: string;
+  acceptedLegalVersion?: string;
+  acceptedLegalAt?: string;
+  emailVerified?: boolean;
+  isBlocked?: boolean;
   partnerRefCode?: string;
   partnerId?: string;
   referralCode?: string;

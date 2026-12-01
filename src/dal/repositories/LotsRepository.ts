@@ -282,7 +282,7 @@ export class LotsRepository {
     lotCode: string,
     employeeId: string,
     employeeName: string,
-    operatorName: string = 'Ahmed Abdallah (Владелец / CEO)',
+    operatorName: string = 'Владелец платформы',
     curatorProfile?: Partial<{ name: string; role: string; phone: string; telegram: string; photoUrl?: string; whatsapp?: string; bio?: string }>
   ): Promise<Lot | null> {
     const lot = await this.getByCode(lotCode);
@@ -758,7 +758,7 @@ export class LotsRepository {
 
   static async unpublishLot(
     lotCode: string,
-    operatorName: string = 'Ahmed Abdallah (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<Lot | null> {
     const lot = await this.getByCode(lotCode);
     if (!lot) return null;
@@ -783,7 +783,7 @@ export class LotsRepository {
   static async blockLot(
     lotCode: string,
     reason: string,
-    operatorName: string = 'Ahmed Abdallah (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<Lot | null> {
     const lot = await this.getByCode(lotCode);
     if (!lot) return null;
@@ -821,7 +821,7 @@ export class LotsRepository {
 
   static async deleteLotAndDeal(
     lotCode: string,
-    operatorName: string = 'Ahmed Abdallah (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<boolean> {
     const lot = await this.getByCode(lotCode);
     const targetLotCode = lot?.lotCode || lotCode;

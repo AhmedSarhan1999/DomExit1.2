@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
@@ -28,6 +28,19 @@ export const AdminSidebar: React.FC = () => {
   const { user, switchRole } = useAuth();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
+  const [isBlockingModalOpen, setIsBlockingModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleModalToggle = (e: any) => {
+      setIsBlockingModalOpen(Boolean(e.detail?.open));
+    };
+    window.addEventListener('domexit:blocking_modal_toggle', handleModalToggle);
+    window.addEventListener('domexit:legal_wall_toggle', handleModalToggle);
+    return () => {
+      window.removeEventListener('domexit:blocking_modal_toggle', handleModalToggle);
+      window.removeEventListener('domexit:legal_wall_toggle', handleModalToggle);
+    };
+  }, []);
 
   const isEmployee = Boolean(user && user.activeRole === 'employee');
   const isOwner = Boolean(
@@ -36,7 +49,7 @@ export const AdminSidebar: React.FC = () => {
         user.activeRole === 'admin' ||
         user.role === 'owner' ||
         user.role === 'admin' ||
-        user.email === 'amaas9499@gmail.com')
+        user.roles?.includes('owner'))
   );
 
   const allNavItems: Array<{
@@ -148,7 +161,7 @@ export const AdminSidebar: React.FC = () => {
   };
 
   const displayName =
-    user?.name || (isOwner ? 'Ahmed Abdallah (Владелец / CEO)' : 'Куратор DomExit');
+    user?.name || (isOwner ? 'Владелец платформы' : 'Куратор DomExit');
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -280,17 +293,19 @@ export const AdminSidebar: React.FC = () => {
         {sidebarContent}
       </aside>
 
-      <div className="md:hidden fixed top-3 left-3 z-50">
-        <button
-          type="button"
-          onClick={() => setMobileDrawerOpen(true)}
-          className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-md hover:bg-slate-50 flex items-center space-x-1.5 cursor-pointer"
-          aria-label="Open Admin Menu"
-        >
-          <Menu className="w-5 h-5 text-emerald-600" />
-          <span className="text-xs font-bold">Меню CRM</span>
-        </button>
-      </div>
+      {!isBlockingModalOpen && (
+        <div className="md:hidden fixed top-3 left-3 z-40">
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-md hover:bg-slate-50 flex items-center space-x-1.5 cursor-pointer"
+            aria-label="Open Admin Menu"
+          >
+            <Menu className="w-5 h-5 text-emerald-600" />
+            <span className="text-xs font-bold">Меню CRM</span>
+          </button>
+        </div>
+      )}
 
       {mobileDrawerOpen && (
         <div className="md:hidden fixed inset-0 z-50 flex">

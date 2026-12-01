@@ -25,7 +25,12 @@ import {
   resetFailedLogin,
 } from '../lib/cryptoAuth.js';
 import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js';
-import { sendEmail, renderPasswordResetEmail, maskEmail } from '../lib/emailService.js';
+import {
+  sendEmail,
+  renderPasswordResetEmail,
+  renderPasswordChangedSecurityEmail,
+  maskEmail,
+} from '../lib/emailService.js';
 import { logger } from '../lib/logger.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
 import { memoryCache, appCache } from '../lib/memoryCache.js';
@@ -104,30 +109,57 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     }
 
     const body = parseBody<{
-      email?: string;
-      password?: string;
-      name?: string;
-      phone?: string;
-      role?: string;
+      email?: unknown;
+      password?: unknown;
+      name?: unknown;
+      phone?: unknown;
+      role?: unknown;
     }>(event);
 
-    const email = body?.email?.trim().toLowerCase();
-    const password = body?.password;
-    const name = body?.name?.trim();
-    const phone = normalizeRussianPhone(body?.phone);
+    if (
+      typeof body?.email !== 'string' ||
+      typeof body?.password !== 'string' ||
+      typeof body?.name !== 'string' ||
+      (body?.phone !== undefined && typeof body.phone !== 'string') ||
+      (body?.role !== undefined && typeof body.role !== 'string')
+    ) {
+      return json(event, 400, { error: 'Некорректный тип параметров регистрации (ожидаются строки)' });
+    }
 
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const email = body.email.trim().toLowerCase();
+    const password = body.password;
+    const rawName = body.name.trim();
+    const cleanName = rawName.replace(/<[^>]*>/g, '').trim();
+    const rawPhone = typeof body.phone === 'string' ? body.phone.trim() : '';
+
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json(event, 400, { error: 'Некорректный адрес электронной почты' });
     }
-    if (!password || password.length < 8) {
-      return json(event, 400, { error: 'Пароль должен содержать не менее 8 символов' });
+    if (/[<>]/.test(rawName) || cleanName.length < 2 || cleanName.length > 120) {
+      return json(event, 400, { error: 'Имя должно содержать от 2 до 120 символов без HTML-тегов' });
     }
-    if (!name) {
-      return json(event, 400, { error: 'Имя обязательно для заполнения' });
+    if (password.length < 8 || password.length > 128) {
+      return json(event, 400, { error: 'Пароль должен содержать от 8 до 128 символов' });
+    }
+    if (!/[A-Za-zА-Яа-яЁё]/.test(password) || !/\d/.test(password)) {
+      return json(event, 400, { error: 'Пароль должен содержать как буквы, так и цифры' });
+    }
+    if (rawPhone) {
+      const phoneDigits = rawPhone.replace(/\D/g, '');
+      if (
+        phoneDigits.length !== 10 &&
+        !(phoneDigits.length === 11 && (phoneDigits.startsWith('7') || phoneDigits.startsWith('8')))
+      ) {
+        return json(event, 400, { error: 'Укажите корректный российский номер телефона (+7 XXX XXX-XX-XX)' });
+      }
     }
 
-    // Role security check: public registration always creates a unified client (buyer + seller)
-    const assignedRole: UserRole = 'buyer';
+    const name = cleanName;
+    const phone = normalizeRussianPhone(rawPhone || undefined);
+
+    // Role security check: public registration creates unified client (buyer + seller), allowing activeRole choice between buyer/seller only
+    const requestedActiveRole = body.role === 'seller' ? 'seller' : 'buyer';
+    const assignedRole: UserRole = requestedActiveRole;
     const clientRoles: UserRole[] = ['buyer', 'seller'];
 
     // Check if user already exists
@@ -140,7 +172,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
 
     const passwordHash = await hashPassword(password);
     const now = new Date().toISOString();
-    const phoneNormalized = normalizeE164Phone(body?.phone);
+    const phoneNormalized = normalizeE164Phone(rawPhone || undefined);
 
     let userToSave: UserProfile;
     if (existingList.length > 0) {
@@ -156,6 +188,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         phone: phone || existing.phone,
         phoneNormalized: phoneNormalized || existing.phoneNormalized,
         passwordHash,
+        emailVerified: existing.emailVerified ?? false,
+        favorites: Array.isArray(existing.favorites) ? existing.favorites : [],
         authProviders: Array.from(providers) as Array<'password' | 'yandex' | 'phone'>,
         tokenVersion: (existing.tokenVersion ?? 1) + 1,
         authProvider: existing.authProvider || 'local',
@@ -168,12 +202,13 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         name,
         phone,
         phoneNormalized,
-        role: assignedRole,
+        role: 'buyer',
         activeRole: assignedRole,
         roles: clientRoles,
         registeredAt: now,
         authProvider: 'local',
         authProviders: ['password'],
+        emailVerified: false,
         tokenVersion: 1,
         favorites: [],
         passwordHash,
@@ -259,9 +294,12 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     if (!rateCheck.allowed) return rateCheck.response!;
 
     const clientIp = getClientIp(event);
-    const body = parseBody<{ email?: string; password?: string }>(event);
-    const email = body?.email?.trim().toLowerCase();
-    const password = body?.password;
+    const body = parseBody<{ email?: unknown; password?: unknown }>(event);
+    if (typeof body?.email !== 'string' || typeof body?.password !== 'string') {
+      return json(event, 400, { error: 'Укажите email и пароль в строковом формате' }, { extraHeaders: rateCheck.headers });
+    }
+    const email = body.email.trim().toLowerCase();
+    const password = body.password;
 
     if (!email || !password) {
       return json(event, 400, { error: 'Укажите email и пароль' }, { extraHeaders: rateCheck.headers });
@@ -337,6 +375,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     const cleanUser: UserProfile = {
       ...user,
       hasPassword: true,
+      favorites: Array.isArray(user.favorites) ? user.favorites : [],
       authProviders: user.authProviders || ['password'],
       tokenVersion,
     };
@@ -366,17 +405,25 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     }
 
     const body = parseBody<{
-      newPassword?: string;
-      confirmPassword?: string;
+      newPassword?: unknown;
+      confirmPassword?: unknown;
     }>(event);
 
-    const newPassword = body?.newPassword?.trim();
-    const confirmPassword = body?.confirmPassword?.trim();
-
-    if (!newPassword || newPassword.length < 8) {
-      return json(event, 400, { error: 'Новый пароль должен содержать не менее 8 символов' });
+    if (
+      typeof body?.newPassword !== 'string' ||
+      (body?.confirmPassword !== undefined && typeof body.confirmPassword !== 'string')
+    ) {
+      return json(event, 400, { error: 'Некорректный формат пароля' });
     }
-    if (!/[A-Za-zА-Яа-я]/.test(newPassword) || !/\d/.test(newPassword)) {
+
+    const newPassword = body.newPassword.trim();
+    const confirmPassword =
+      typeof body.confirmPassword === 'string' ? body.confirmPassword.trim() : newPassword;
+
+    if (!newPassword || newPassword.length < 8 || newPassword.length > 128) {
+      return json(event, 400, { error: 'Новый пароль должен содержать от 8 до 128 символов' });
+    }
+    if (!/[A-Za-zА-Яа-яЁё]/.test(newPassword) || !/\d/.test(newPassword)) {
       return json(event, 400, { error: 'Пароль должен содержать как буквы, так и цифры' });
     }
     if (newPassword !== confirmPassword) {
@@ -386,6 +433,12 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     const dbUser = await ydb.getItem<UserProfile>('users', user.id);
     if (!dbUser) {
       return json(event, 404, { error: 'Пользователь не найден' });
+    }
+    if (dbUser.passwordHash && dbUser.passwordHash.length > 0) {
+      return json(event, 400, {
+        error: 'Пароль уже установлен. Для его смены укажите текущий пароль через change-password.',
+        code: 'CURRENT_PASSWORD_REQUIRED',
+      });
     }
 
     const passwordHash = await hashPassword(newPassword);
@@ -405,12 +458,27 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
 
     await writeServerAuditLog({
       actionType: 'password_changed',
-      title: `Смена пароля учётной записи: ${dbUser.name || maskEmail(dbUser.email)}`,
-      description: 'Пользователь изменил пароль входа (токен-версия увеличена).',
+      title: `Установка пароля учётной записи: ${dbUser.name || maskEmail(dbUser.email)}`,
+      description: 'Пользователь впервые установил пароль входа (токен-версия увеличена).',
       authUser: dbUser,
       entityType: 'user',
       entityId: dbUser.id,
     });
+
+    if (dbUser.email) {
+      const alertEmail = renderPasswordChangedSecurityEmail({
+        name: dbUser.name,
+        email: dbUser.email,
+        method: 'set',
+        ip: getClientIp(event),
+      });
+      void sendEmail({
+        to: dbUser.email,
+        subject: alertEmail.subject,
+        html: alertEmail.html,
+        text: alertEmail.text,
+      }).catch(() => {});
+    }
 
     const sessionToken = createJwt(
       {
@@ -456,14 +524,23 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     }
 
     const body = parseBody<{
-      currentPassword?: string;
-      newPassword?: string;
-      confirmPassword?: string;
+      currentPassword?: unknown;
+      newPassword?: unknown;
+      confirmPassword?: unknown;
     }>(event);
 
-    const currentPassword = body?.currentPassword;
-    const newPassword = body?.newPassword?.trim();
-    const confirmPassword = body?.confirmPassword?.trim();
+    if (
+      (body?.currentPassword !== undefined && typeof body.currentPassword !== 'string') ||
+      typeof body?.newPassword !== 'string' ||
+      (body?.confirmPassword !== undefined && typeof body.confirmPassword !== 'string')
+    ) {
+      return json(event, 400, { error: 'Некорректный формат пароля' });
+    }
+
+    const currentPassword = body.currentPassword;
+    const newPassword = body.newPassword.trim();
+    const confirmPassword =
+      typeof body.confirmPassword === 'string' ? body.confirmPassword.trim() : newPassword;
 
     const dbUser = await ydb.getItem<UserProfile>('users', user.id);
     if (!dbUser) {
@@ -481,10 +558,10 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       }
     }
 
-    if (!newPassword || newPassword.length < 8) {
-      return json(event, 400, { error: 'Новый пароль должен содержать не менее 8 символов' });
+    if (!newPassword || newPassword.length < 8 || newPassword.length > 128) {
+      return json(event, 400, { error: 'Новый пароль должен содержать от 8 до 128 символов' });
     }
-    if (!/[A-Za-zА-Яа-я]/.test(newPassword) || !/\d/.test(newPassword)) {
+    if (!/[A-Za-zА-Яа-яЁё]/.test(newPassword) || !/\d/.test(newPassword)) {
       return json(event, 400, { error: 'Пароль должен содержать как буквы, так и цифры' });
     }
     if (newPassword !== confirmPassword) {
@@ -514,6 +591,21 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       entityType: 'user',
       entityId: dbUser.id,
     });
+
+    if (dbUser.email) {
+      const alertEmail = renderPasswordChangedSecurityEmail({
+        name: dbUser.name,
+        email: dbUser.email,
+        method: 'change',
+        ip: getClientIp(event),
+      });
+      void sendEmail({
+        to: dbUser.email,
+        subject: alertEmail.subject,
+        html: alertEmail.html,
+        text: alertEmail.text,
+      }).catch(() => {});
+    }
 
     const sessionToken = createJwt(
       {
@@ -572,6 +664,16 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     if (token) {
       const payload = verifyJwt<{ userId?: string }>(token, cfg.JWT_SIGNING_SECRET);
       if (payload?.userId) {
+        try {
+          const dbUser = await ydb.getItem<UserProfile>('users', payload.userId);
+          if (dbUser) {
+            dbUser.tokenVersion = (dbUser.tokenVersion ?? 1) + 1;
+            dbUser.updatedAt = new Date().toISOString();
+            await ydb.putItem('users', dbUser);
+          }
+        } catch (err: any) {
+          logger.warn('[auth:logout] Non-fatal tokenVersion bump error:', { meta: { error: err?.message } });
+        }
         invalidateAuthUserCache(payload.userId);
       }
     }
@@ -581,11 +683,34 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
   // POST /api/auth/forgot-password
   if (subPath === '/forgot-password' && method === 'POST') {
     const clientIp = getClientIp(event);
-    const body = parseBody<{ email?: string }>(event);
-    const email = body?.email?.trim().toLowerCase();
+    const body = parseBody<{ email?: unknown }>(event);
+    if (typeof body?.email !== 'string') {
+      return json(event, 400, { error: 'Укажите корректный адрес электронной почты' });
+    }
+    const email = body.email.trim().toLowerCase();
 
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return json(event, 400, { error: 'Укажите корректный адрес электронной почты' });
+    }
+
+    // Strict 60-second cooldown per email (BUG-617)
+    const emailCooldown = await consumeQuota({
+      scope: 'auth_forgot_cooldown',
+      actorKey: email,
+      limit: 1,
+      windowSec: 60,
+    });
+    if (!emailCooldown.allowed) {
+      return json(
+        event,
+        429,
+        {
+          error: `Повторный запрос кода для этого адреса возможен через ${emailCooldown.retryAfterSec} сек.`,
+          code: 'FORGOT_PASSWORD_COOLDOWN',
+          retryAfter: emailCooldown.retryAfterSec,
+        },
+        { extraHeaders: { 'Retry-After': String(emailCooldown.retryAfterSec) } }
+      );
     }
 
     // Rate Limiting: max 5 requests per 15 minutes per IP
@@ -688,21 +813,32 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
   if (subPath === '/reset-password' && method === 'POST') {
     const clientIp = getClientIp(event);
     const body = parseBody<{
-      email?: string;
-      code?: string;
-      newPassword?: string;
+      email?: unknown;
+      code?: unknown;
+      newPassword?: unknown;
     }>(event);
 
-    const email = body?.email?.trim().toLowerCase();
-    const code = String(body?.code || '').trim();
-    const newPassword = body?.newPassword;
+    if (
+      typeof body?.email !== 'string' ||
+      (typeof body?.code !== 'string' && typeof body?.code !== 'number') ||
+      typeof body?.newPassword !== 'string'
+    ) {
+      return json(event, 400, { error: 'Некорректный тип данных для сброса пароля' });
+    }
+
+    const email = body.email.trim().toLowerCase();
+    const code = String(body.code).trim();
+    const newPassword = body.newPassword.trim();
 
     if (!email || !code || !newPassword) {
       return json(event, 400, { error: 'Укажите email, код подтверждения и новый пароль' });
     }
 
-    if (newPassword.length < 8) {
-      return json(event, 400, { error: 'Новый пароль должен содержать не менее 8 символов' });
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return json(event, 400, { error: 'Новый пароль должен содержать от 8 до 128 символов' });
+    }
+    if (!/[A-Za-zА-Яа-яЁё]/.test(newPassword) || !/\d/.test(newPassword)) {
+      return json(event, 400, { error: 'Пароль должен содержать как буквы, так и цифры' });
     }
 
     if (!/^\d{6}$/.test(code)) {
@@ -805,6 +941,21 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       payload: { targetEmailMasked: maskEmail(email) },
     });
 
+    if (user.email) {
+      const alertEmail = renderPasswordChangedSecurityEmail({
+        name: user.name,
+        email: user.email,
+        method: 'reset',
+        ip: clientIp,
+      });
+      void sendEmail({
+        to: user.email,
+        subject: alertEmail.subject,
+        html: alertEmail.html,
+        text: alertEmail.text,
+      }).catch(() => {});
+    }
+
     return json(event, 200, {
       ok: true,
       message: 'Пароль успешно обновлен. Теперь вы можете войти в систему с новым паролем.',
@@ -851,7 +1002,16 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       // Non-fatal
     }
 
-    return json(event, 200, { user });
+    const cleanMe: UserProfile = {
+      ...user,
+      favorites: Array.isArray(user.favorites) ? user.favorites : [],
+      emailVerified: Boolean(user.emailVerified),
+      acceptedLegalVersion: user.acceptedLegalVersion || user.agreedPolicyVersion,
+      agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion,
+      acceptedLegalAt: user.acceptedLegalAt,
+    };
+
+    return json(event, 200, { user: cleanMe });
   }
 
   // PATCH /api/auth/profile
@@ -870,6 +1030,9 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     const allowedKeys = ['name', 'phone', 'phoneNormalized', 'inn', 'favorites', 'photoURL', 'telegram', 'telegramUsername'];
     const updates: Record<string, any> = {};
 
+    if (body.photoURL !== undefined && typeof body.photoURL !== 'string') {
+      return json(event, 400, { error: 'Поле photoURL должно быть строкой' });
+    }
     if (typeof body.photoURL === 'string' && body.photoURL.trim().startsWith('data:')) {
       return json(event, 400, {
         error: 'Хранение Base64 в профиле запрещено. Загружайте фото аватара в облако S3.',
@@ -877,16 +1040,67 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       });
     }
 
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string') {
+        return json(event, 400, { error: 'Имя должно быть строкой', code: 'INVALID_TYPE' });
+      }
+      const rawName = body.name.trim();
+      const cleanName = rawName.replace(/<[^>]*>/g, '').trim();
+      if (/[<>]/.test(rawName) || cleanName.length < 2 || cleanName.length > 120) {
+        return json(event, 400, {
+          error: 'Имя должно содержать от 2 до 120 символов без HTML-тегов',
+          code: 'INVALID_NAME',
+        });
+      }
+      updates.name = cleanName;
+    }
+
+    if (body.favorites !== undefined) {
+      if (!Array.isArray(body.favorites) || body.favorites.length > 100) {
+        return json(event, 400, {
+          error: 'Избранное (favorites) должно быть массивом (не более 100 лотов)',
+          code: 'INVALID_FAVORITES',
+        });
+      }
+      const cleanFavs: string[] = [];
+      const seenFavs = new Set<string>();
+      for (const fav of body.favorites) {
+        if (typeof fav !== 'string') {
+          return json(event, 400, { error: 'Коды избранных лотов должны быть строками', code: 'INVALID_FAVORITES' });
+        }
+        const trimmedFav = fav.trim();
+        if (!trimmedFav || trimmedFav.length > 64 || /[<>]/.test(trimmedFav)) {
+          return json(event, 400, { error: 'Некорректный код лота в избранном', code: 'INVALID_FAVORITES' });
+        }
+        if (!seenFavs.has(trimmedFav)) {
+          seenFavs.add(trimmedFav);
+          cleanFavs.push(trimmedFav);
+        }
+      }
+      updates.favorites = cleanFavs;
+    }
+
     for (const key of allowedKeys) {
+      if (key === 'name' || key === 'favorites') continue;
       if (body[key] !== undefined) {
-        updates[key] = body[key];
+        if (typeof body[key] !== 'string') {
+          return json(event, 400, { error: `Поле ${key} должно быть строкой`, code: 'INVALID_TYPE' });
+        }
+        updates[key] = body[key].trim();
       }
     }
 
     // Auto-normalize Russian phone if provided
     if (body.phone !== undefined) {
-      updates.phone = normalizeRussianPhone(String(body.phone)) || '';
-      updates.phoneNormalized = normalizeE164Phone(String(body.phone)) || '';
+      const rawPhone = String(body.phone).trim();
+      if (rawPhone) {
+        const digits = rawPhone.replace(/\D/g, '');
+        if (digits.length > 0 && digits.length !== 10 && !(digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8')))) {
+          return json(event, 400, { error: 'Некорректный российский номер телефона', code: 'INVALID_PHONE' });
+        }
+      }
+      updates.phone = normalizeRussianPhone(rawPhone) || '';
+      updates.phoneNormalized = normalizeE164Phone(rawPhone) || '';
     }
 
     // Auto-sanitize and harmonize Telegram account (@username and username)
@@ -1106,18 +1320,18 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     // Prioritize user with passwordHash if multiple duplicate records exist
     let user = existingList.find((u) => Boolean(u.passwordHash)) || existingList[0];
 
-    const isMasterOwnerEmail =
-      yandexEmail === 'amaas9499@gmail.com' ||
-      yandexEmail === (process.env.BOOTSTRAP_OWNER_EMAIL || '').trim().toLowerCase();
+    const bootstrapOwnerEmail = (process.env.BOOTSTRAP_OWNER_EMAIL || '').trim().toLowerCase();
+    const isMasterOwnerEmail = Boolean(bootstrapOwnerEmail) && yandexEmail === bootstrapOwnerEmail;
 
     if (user) {
-      // Existing user: preserve existing passwordHash & roles, ensure master owner role if email matches
+      // Existing user: preserve existing passwordHash & roles, ensure master owner role if env matches
       if (isMasterOwnerEmail && user.role !== 'owner') {
         user.role = 'owner';
         user.roles = ['owner', 'employee', 'seller', 'buyer'];
         user.activeRole = 'owner';
       }
       user.yandexId = yandexProfile.id;
+      user.emailVerified = true;
       if (!user.photoURL && yandexAvatar) user.photoURL = yandexAvatar;
       if (!user.phone && yandexPhone) user.phone = yandexPhone;
       if (!user.phoneNormalized && yandexPhoneNormalized) user.phoneNormalized = yandexPhoneNormalized;
@@ -1129,7 +1343,6 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       // Do NOT erase passwordHash!
       await ydb.putItem('users', user);
       invalidateAuthUserCache(user.id);
-    invalidateAuthUserCache(user.id);
     } else {
       // New user: unified client by default
       const assignedRole: UserRole = isMasterOwnerEmail ? 'owner' : 'buyer';
@@ -1148,6 +1361,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         roles: assignedRoles,
         yandexId: yandexProfile.id,
         photoURL: yandexAvatar,
+        emailVerified: true,
         favorites: [],
         registeredAt: new Date().toISOString(),
         authProvider: 'yandex',
@@ -1155,7 +1369,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         tokenVersion: 1,
       };
       await ydb.putItem('users', user);
-    invalidateAuthUserCache(user.id);
+      invalidateAuthUserCache(user.id);
     }
 
     // Auto-link accredited partner if approved in partners

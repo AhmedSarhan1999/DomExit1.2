@@ -342,3 +342,52 @@ ${actionUrl ? `${actionLabel || 'Перейти'}: ${actionUrl}` : ''}
 
   return { subject, html, text };
 }
+
+/**
+ * 4. Template: Security Alert on Password Set / Change / Reset
+ */
+export function renderPasswordChangedSecurityEmail(params: {
+  name?: string;
+  email: string;
+  method: 'change' | 'set' | 'reset';
+  changedAt?: string;
+  ip?: string;
+}): { subject: string; html: string; text: string } {
+  const methodLabel =
+    params.method === 'set'
+      ? 'Установлен пароль учётной записи'
+      : params.method === 'reset'
+      ? 'Пароль сброшен и обновлён через одноразовый код'
+      : 'Пароль учётной записи изменён';
+
+  const timestamp = params.changedAt || new Date().toISOString();
+  const safeName = (params.name || 'Пользователь').replace(/[<>]/g, '');
+  const subject = `Уведомление безопасности: ${methodLabel} — DomExit.ru`;
+
+  const html = `
+    ${EMAIL_STYLE_HEADER}
+      <h2 style="margin: 0 0 12px; font-size: 18px; font-weight: 800; color: #0f172a;">
+        ${methodLabel}
+      </h2>
+      <p style="margin: 0 0 14px; font-size: 14px; color: #475569; line-height: 1.6;">
+        Здравствуйте, ${safeName}. Сообщаем, что для вашей учётной записи DomExit был успешно изменён пароль входа. Все предыдущие активные сессии были аннулированы.
+      </p>
+      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin: 16px 0; font-size: 12px; color: #334155;">
+        <div><strong>Время (UTC):</strong> ${timestamp}</div>
+        ${params.ip ? `<div><strong>IP-адрес:</strong> ${params.ip}</div>` : ''}
+      </div>
+      <p style="margin: 14px 0 0; font-size: 12px; color: #b91c1c; line-height: 1.5;">
+        Если это были не вы, немедленно обратитесь в службу безопасности DomExit (security@domexit.ru) или воспользуйтесь восстановлением пароля.
+      </p>
+    ${EMAIL_STYLE_FOOTER}
+  `;
+
+  const text = `
+DomExit.ru — Уведомление безопасности
+
+${methodLabel} для вашей учётной записи (${timestamp}${params.ip ? `, IP: ${params.ip}` : ''}).
+Предыдущие сессии завершены. Если это были не вы, обратитесь в службу безопасности security@domexit.ru.
+  `.trim();
+
+  return { subject, html, text };
+}

@@ -71,6 +71,11 @@ export interface UserProfile {
   passwordSetupDismissedAt?: string;
   phoneNormalized?: string;
   phoneVerified?: boolean;
+  emailVerified?: boolean;
+  acceptedLegalVersion?: string;
+  acceptedLegalAt?: string;
+  agreedPolicyVersion?: string;
+  isBlocked?: boolean;
   tokenVersion?: number;
 }
 

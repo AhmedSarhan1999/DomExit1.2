@@ -59,14 +59,6 @@ export class EmployeesRepository {
   static async isEmployeeEmail(email?: string): Promise<boolean> {
     if (!email) return false;
     const clean = email.trim().toLowerCase();
-    if (
-      clean === 'amaas9499@gmail.com' ||
-      clean === 'amaas9494@gmail.com' ||
-      clean === 'ceo@domexit.ru' ||
-      clean.includes('domexit.ru')
-    ) {
-      return true;
-    }
     const emp = await this.getByEmail(clean);
     return !!(emp && emp.status !== 'suspended');
   }
@@ -75,7 +67,7 @@ export class EmployeesRepository {
     const newEmp: Employee = {
       id: employee.id || `emp-${Date.now()}`,
       name: employee.name || 'Специалист DomExit',
-      email: employee.email || `curator${Math.floor(100 + Math.random() * 900)}@domexit.ru`,
+      email: employee.email || '',
       role: employee.role || 'Ведущий куратор отдела выходов',
       phone: employee.phone || '',
       telegram: employee.telegram || '',

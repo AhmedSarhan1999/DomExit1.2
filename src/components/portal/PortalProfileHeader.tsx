@@ -76,9 +76,19 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
                 <h1 className="text-xl sm:text-2xl font-black text-slate-950">
                   {displayName}
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider">
-                  Верифицированный профиль
-                </span>
+                {Boolean(
+                  (user as any)?.emailVerified === true ||
+                    (user as any)?.buyerTier === 'gold' ||
+                    (user as any)?.tier === 'gold'
+                ) ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider">
+                    Верифицированный профиль
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold uppercase tracking-wider">
+                    Базовый профиль
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2 mt-1.5">
                 <span className="text-xs text-slate-500">

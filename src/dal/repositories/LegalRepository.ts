@@ -11,7 +11,7 @@ import { computeSha256 } from '../../utils/crypto';
 const SETTINGS_COLLECTION = 'legal_settings';
 const DOCUMENTS_COLLECTION = 'legal_documents';
 const REVISIONS_COLLECTION = 'legal_revisions';
-const CONSENT_LOGS_COLLECTION = 'user_consent_logs';
+const CONSENT_LOGS_COLLECTION = 'user_consents';
 
 const SETTINGS_SINGLETON_ID = 'legal_settings_singleton';
 
@@ -1390,7 +1390,7 @@ export class LegalRepository {
       created_at: new Date().toISOString(),
     };
 
-    await DatabaseGateway.save<UserConsentLog>(CONSENT_LOGS_COLLECTION, log);
+    await DatabaseGateway.create<UserConsentLog>(CONSENT_LOGS_COLLECTION, log);
     return log;
   }
 

@@ -116,7 +116,7 @@ export const AdminDashboardPage: React.FC = () => {
     mode: 'seller',
   });
 
-  const operatorName = user?.name || user?.email || 'Ahmed Abdallah (CEO)';
+  const operatorName = user?.name || user?.email || 'Владелец платформы';
   const isOwner = user?.role === 'owner' || user?.activeRole === 'owner';
   const isEmployee = user?.role === 'employee' || user?.activeRole === 'employee';
   const currentEmployeeId = user?.assignedEmployeeId || user?.id || '';

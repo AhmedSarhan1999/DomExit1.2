@@ -79,12 +79,23 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       lotCode?: string;
       deliveryChannel?: 'email' | 'telegram' | 'both';
     }>(event);
-    const documentType = body?.documentType || 'nda_viewing_act';
-    const lotCode = (body?.lotCode || '').trim();
-    const requestedChannel = body?.deliveryChannel || 'email';
 
-    if (!lotCode) {
-      return json(event, 400, { error: 'Укажите lotCode' });
+    if (body?.lotCode !== undefined && typeof body.lotCode !== 'string') {
+      return json(event, 400, { error: 'Параметр lotCode должен быть строкой', code: 'INVALID_TYPE' });
+    }
+    if (body?.documentType !== undefined && typeof body.documentType !== 'string') {
+      return json(event, 400, { error: 'Параметр documentType должен быть строкой', code: 'INVALID_TYPE' });
+    }
+    if (body?.deliveryChannel !== undefined && typeof body.deliveryChannel !== 'string') {
+      return json(event, 400, { error: 'Параметр deliveryChannel должен быть строкой', code: 'INVALID_TYPE' });
+    }
+
+    const documentType = (body?.documentType || 'nda_viewing_act') as PepDocumentType;
+    const lotCode = (typeof body?.lotCode === 'string' ? body.lotCode : '').trim();
+    const requestedChannel = (body?.deliveryChannel || 'email') as 'email' | 'telegram' | 'both';
+
+    if (!lotCode || lotCode.length > 64) {
+      return json(event, 400, { error: 'Укажите корректный lotCode' });
     }
 
     // Rate Limit: 5 OTP requests / hour per user

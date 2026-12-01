@@ -111,7 +111,7 @@ export const AdminPackagingPage: React.FC = () => {
   const isEmployee = user?.activeRole === 'employee';
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
   const operatorName =
-    user?.name || (isEmployee ? 'Куратор DomExit' : 'Ahmed Abdallah (Владелец / CEO)');
+    user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
 
   const hydrateLotState = (data: Lot) => {
     setLot(data);

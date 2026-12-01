@@ -67,15 +67,19 @@ export const UnifiedNavbar: React.FC = () => {
     },
   ];
 
-  const canSwitchRole = Boolean(user && user.roles && user.roles.length > 1);
-  const userRolesSet = new Set(user?.roles || []);
-  const visibleRoleOptions = roleOptions.filter((o) => userRolesSet.has(o.id as any));
-  const currentRoleOption =
-    visibleRoleOptions.find((o) => o.id === user?.activeRole) ||
-    visibleRoleOptions[0] ||
-    roleOptions[0];
+  const formatRoleCountRu = (n: number) => {
+    if (n % 10 === 1 && n % 100 !== 11) return `${n} роль`;
+    if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return `${n} роли`;
+    return `${n} ролей`;
+  };
 
-  // Verify staff / owner access
+  const userRolesSet = new Set(user?.roles || (user?.role ? [user.role] : []));
+  const visibleRoleOptions = roleOptions.filter((o) => userRolesSet.has(o.id as any));
+  const canSwitchRole = Boolean(user && visibleRoleOptions.length > 1);
+  const currentRoleOption =
+    visibleRoleOptions.find((o) => o.id === user?.activeRole) || visibleRoleOptions[0];
+
+  // Verify staff / owner access strictly from session roles (no hardcoded emails)
   useEffect(() => {
     async function checkAccess() {
       if (!isAuthenticated || !user) {
@@ -83,11 +87,13 @@ export const UnifiedNavbar: React.FC = () => {
         return;
       }
       if (
-        user.role === 'admin' || 
-        user.activeRole === 'owner' || 
-        user.email === 'amaas9499@gmail.com' || 
-        user.email === 'ceo@domexit.ru' ||
-        user.email === 'amaas9494@gmail.com'
+        user.role === 'owner' ||
+        user.role === 'admin' ||
+        user.role === 'employee' ||
+        user.activeRole === 'owner' ||
+        user.activeRole === 'employee' ||
+        user.roles?.includes('owner') ||
+        user.roles?.includes('employee')
       ) {
         setHasStaffAccess(true);
         return;
@@ -96,7 +102,7 @@ export const UnifiedNavbar: React.FC = () => {
       setHasStaffAccess(isEmp);
     }
     checkAccess();
-  }, [isAuthenticated, user?.email, user?.role, user?.activeRole]);
+  }, [isAuthenticated, user?.email, user?.role, user?.activeRole, user?.roles]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -284,7 +290,7 @@ export const UnifiedNavbar: React.FC = () => {
           <div className="hidden sm:flex items-center space-x-2.5">
             
             {/* MISSION 2.1: Instant Account & Role Switcher */}
-            {canSwitchRole && (
+            {canSwitchRole && currentRoleOption && (
               <div className="relative" ref={roleSwitcherRef}>
                 <button
                   type="button"
@@ -296,7 +302,7 @@ export const UnifiedNavbar: React.FC = () => {
                   <span className="hidden xl:inline text-slate-400 text-[11px]">{language === 'ru' ? 'Роль:' : 'Role:'}</span>
                   <span className="text-white font-extrabold flex items-center space-x-1 truncate max-w-[120px]">
                     <span>{currentRoleOption.icon}</span>
-                    <span className="truncate">{currentRoleOption.badge.replace(/^[^\w\sа-яА-ЯёЁ]+/, '') || 'Владелец'}</span>
+                    <span className="truncate">{currentRoleOption.badge.replace(/^[^\w\sа-яА-ЯёЁ]+/, '') || currentRoleOption.title}</span>
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                 </button>
@@ -305,7 +311,7 @@ export const UnifiedNavbar: React.FC = () => {
                   <div className="absolute right-0 top-full mt-2 w-80 bg-slate-900/98 border border-slate-700/80 rounded-2xl shadow-2xl p-2.5 z-50 animate-fade-in space-y-1 text-slate-100 backdrop-blur-xl">
                     <div className="px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
                       <span>{language === 'ru' ? 'Сменить аккаунт / Роль:' : 'Switch Account / Role:'}</span>
-                      <span className="text-[10px] text-emerald-400 font-mono">{visibleRoleOptions.length} роли</span>
+                      <span className="text-[10px] text-emerald-400 font-mono">{formatRoleCountRu(visibleRoleOptions.length)}</span>
                     </div>
 
                     <div className="max-h-[380px] overflow-y-auto space-y-1 pt-1">
@@ -518,11 +524,11 @@ export const UnifiedNavbar: React.FC = () => {
           </button>
 
           {/* Mobile Role Switcher */}
-          {canSwitchRole && (
+          {canSwitchRole && currentRoleOption && (
             <div className="pt-2 border-t border-slate-800 space-y-1">
               <div className="text-[10px] font-bold text-slate-400 uppercase px-3 py-1 flex items-center justify-between">
                 <span>{language === 'ru' ? 'Быстрая смена роли:' : 'Quick Role Switch:'}</span>
-                <span className="text-emerald-400 font-mono">{visibleRoleOptions.length} роли</span>
+                <span className="text-emerald-400 font-mono">{formatRoleCountRu(visibleRoleOptions.length)}</span>
               </div>
               <div className="grid grid-cols-2 gap-1.5 pt-1">
                 {visibleRoleOptions.map((opt) => (

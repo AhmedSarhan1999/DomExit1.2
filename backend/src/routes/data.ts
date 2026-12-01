@@ -1097,18 +1097,42 @@ export async function handleData(
         return json(event, 200, { items, total: items.length });
       }
 
-      // Employee server-side scoping across ALL client-isolated operational collections (BUG-314)
+      // Employee server-side scoping across ALL client-isolated operational collections (BUG-314 & BUG-105 self-seller)
       if (authUser.role === 'employee') {
         const scope = await getEmployeeAssignedScope(authUser, ydb);
-        if (scope.assignedLotCodes.size === 0 && scope.assignedDealIds.size === 0) {
-          return isPaginated
-            ? json(event, 200, applyPaginationAndFilters([], event.queryStringParameters))
-            : json(event, 200, { items: [] });
-        }
+        const isOwnClientRecord = (item: any): boolean =>
+          Boolean(
+            item &&
+              (item.sellerUserId === authUser.id ||
+                item.sellerId === authUser.id ||
+                item.buyerUserId === authUser.id ||
+                item.buyerId === authUser.id ||
+                item.userId === authUser.id ||
+                item.uid === authUser.id ||
+                item.ownerId === authUser.id)
+          );
 
         let empItems: any[] = [];
         if (collection === 'deals') {
-          empItems = scope.assignedDeals;
+          const allDealsCol = ydb.isV2TablesEnabled()
+            ? await ydb
+                .queryAllByIndex<any>({
+                  tableName: 'deals',
+                  indexName: 'sellerId-createdAt-index',
+                  hashKey: 'sellerId',
+                  hashValue: authUser.id,
+                  limit: 100,
+                })
+                .catch(() => [])
+            : await ydb.scanAll<any>('deals', 300).catch(() => []);
+          const byId = new Map<string, any>();
+          for (const d of scope.assignedDeals) {
+            if (d?.id) byId.set(d.id, d);
+          }
+          for (const d of allDealsCol || []) {
+            if (d?.id && isOwnClientRecord(d)) byId.set(d.id, d);
+          }
+          empItems = Array.from(byId.values());
         } else {
           const allCol = await ydb.scanAll<any>(collection, 500);
           if (collection === 'buy_boxes') {
@@ -1122,10 +1146,12 @@ export async function handleData(
                 .map((a: any) => String(a.userId || ''))
                 .filter(Boolean)
             );
-            empItems = (allCol || []).filter((bb: any) => bb.userId && allowedBuyerIds.has(String(bb.userId)));
+            empItems = (allCol || []).filter(
+              (bb: any) => isOwnClientRecord(bb) || (bb.userId && allowedBuyerIds.has(String(bb.userId)))
+            );
           } else {
             empItems = (allCol || []).filter((item: any) => {
-              if (isEmployeeAssignedToRecord(authUser, item)) return true;
+              if (isOwnClientRecord(item) || isEmployeeAssignedToRecord(authUser, item)) return true;
               const lc = String(item.lotCode || item.lotId || (item.entityType === 'lot' ? item.entityId : '') || '').trim().toUpperCase();
               const did = String(item.dealId || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
               const eid = String(item.entityId || '').trim().toUpperCase();
@@ -1545,9 +1571,29 @@ export async function handleData(
 
         let all: any[] = [];
         if (isEmployee) {
-          // Strict employee scoping (BUG-314): an employee with 0 assigned lots ALWAYS receives []
+          // Strict employee scoping (BUG-314) + self-submitted seller lots (BUG-105)
           const scope = await getEmployeeAssignedScope(authUser!, ydb);
-          all = scope.assignedLots;
+          const ownSubmittedLots = ydb.isV2TablesEnabled()
+            ? await ydb
+                .queryAllByIndex<any>({
+                  tableName: 'lots',
+                  indexName: 'ownerId-createdAt-index',
+                  hashKey: 'ownerId',
+                  hashValue: authUser!.id,
+                  limit: 100,
+                })
+                .catch(() => [])
+            : [];
+          const byId = new Map<string, any>();
+          for (const l of scope.assignedLots) {
+            if (l?.id) byId.set(l.id, l);
+          }
+          for (const l of ownSubmittedLots || []) {
+            if (l?.id && (l.sellerUserId === authUser!.id || l.sellerId === authUser!.id || l.ownerId === authUser!.id)) {
+              byId.set(l.id, l);
+            }
+          }
+          all = Array.from(byId.values());
         } else if (ydb.isV2TablesEnabled()) {
           if (lotCodeFilter) {
             const rawCode = q['lotCode']!.trim();
@@ -2278,14 +2324,14 @@ export async function handleData(
         updatedAt: new Date().toISOString(),
       };
 
-      // Bind ownership strictly from authenticated actor on POST (BUG-500)
+      // Bind ownership strictly from authenticated actor on POST (BUG-500, BUG-105)
       if (authUser) {
         itemToSave.ownerId = authUser.id;
-        if (!isStaff) {
-          itemToSave.userId = authUser.id;
+        if (!isStaff || authUser.role === 'employee') {
+          itemToSave.userId = itemToSave.userId || authUser.id;
           if (collection === 'lots' || collection === 'seller_requests') {
-            itemToSave.sellerUserId = authUser.id;
-            itemToSave.sellerId = authUser.id;
+            itemToSave.sellerUserId = itemToSave.sellerUserId || authUser.id;
+            itemToSave.sellerId = itemToSave.sellerId || authUser.id;
           }
         }
       }
@@ -2654,6 +2700,61 @@ export async function handleData(
       await ydb.putItem(collection, itemToSave);
       if (collection === 'employees') {
         appCache.invalidatePrefix('auth:user:');
+        memoryCache.invalidate('curators');
+        appCache.invalidatePrefix('curators');
+
+        // Synchronize employee name / contact / suspend revocation to linked user account (BUG-311, BUG-333)
+        try {
+          const empEmail = String(itemToSave.email || '').trim().toLowerCase();
+          const allUsersForSync = empEmail
+            ? await ydb.findByField<UserProfile>('users', 'email', empEmail).catch(() => [])
+            : [];
+          const directUser =
+            (await ydb.getItem<UserProfile>('users', docId).catch(() => null)) ||
+            allUsersForSync[0] ||
+            null;
+          let linkedUser: UserProfile | null = directUser;
+          if (!linkedUser) {
+            const scannedUsers = await ydb.scanAll<UserProfile>('users', 300).catch(() => []);
+            linkedUser =
+              (scannedUsers || []).find(
+                (u) =>
+                  u.assignedEmployeeId === docId ||
+                  (empEmail && String(u.email || '').trim().toLowerCase() === empEmail)
+              ) || null;
+          }
+          if (linkedUser) {
+            let dirty = false;
+            if (itemToSave.name && linkedUser.name !== itemToSave.name) {
+              linkedUser.name = itemToSave.name;
+              dirty = true;
+            }
+            if (itemToSave.phone !== undefined && linkedUser.phone !== itemToSave.phone) {
+              linkedUser.phone = itemToSave.phone;
+              dirty = true;
+            }
+            if (itemToSave.telegram !== undefined && linkedUser.telegram !== itemToSave.telegram) {
+              linkedUser.telegram = itemToSave.telegram;
+              dirty = true;
+            }
+            if (isOwner && itemToSave.status === 'suspended' && !(linkedUser as any).isBlocked) {
+              (linkedUser as any).isBlocked = true;
+              linkedUser.tokenVersion = (linkedUser.tokenVersion ?? 1) + 1;
+              dirty = true;
+            } else if (isOwner && itemToSave.status === 'active' && (linkedUser as any).isBlocked) {
+              (linkedUser as any).isBlocked = false;
+              dirty = true;
+            }
+            if (dirty) {
+              linkedUser.updatedAt = new Date().toISOString();
+              await ydb.putItem('users', linkedUser);
+            }
+            invalidateAuthUserCache(linkedUser.id);
+          }
+        } catch (syncErr) {
+          console.warn('[data] Non-fatal employee -> user sync notice:', syncErr);
+        }
+
         await writeServerAuditLog({
           actionType: method === 'POST' ? 'employee_created' : 'employee_updated',
           title:
@@ -3024,6 +3125,22 @@ export async function handleData(
       }
 
       await ydb.putItem(collection, itemToSave);
+      if (collection === 'user_consents' && method === 'POST' && authUser) {
+        try {
+          const dbUser = await ydb.getItem<UserProfile>('users', authUser.id);
+          if (dbUser) {
+            const legalVer = String(itemToSave.policyVersion || '2026.1').trim();
+            dbUser.agreedPolicyVersion = legalVer;
+            dbUser.acceptedLegalVersion = legalVer;
+            dbUser.acceptedLegalAt = itemToSave.timestamp || new Date().toISOString();
+            dbUser.updatedAt = new Date().toISOString();
+            await ydb.putItem('users', dbUser);
+            invalidateAuthUserCache(dbUser.id);
+          }
+        } catch (consentSyncErr) {
+          console.warn('[data] Non-fatal user_consents -> user legal version sync notice:', consentSyncErr);
+        }
+      }
       if (collection === 'documents_vault' && method === 'POST') {
         await writeServerAuditLog({
           actionType: 'document_uploaded',

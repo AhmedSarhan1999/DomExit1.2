@@ -188,25 +188,14 @@ export const ClientPortalPage: React.FC = () => {
     user?.role === 'owner' ||
     user?.role === 'admin' ||
     user?.activeRole === 'owner' ||
-    user?.roles?.includes('owner') ||
-    user?.email?.toLowerCase() === 'amaas9499@gmail.com' ||
-    user?.email?.toLowerCase() === 'ceo@domexit.ru';
+    user?.roles?.includes('owner');
 
   const displayName =
-    isOwner || user?.name?.includes('Виктор')
-      ? 'Ahmed Abdallah (Владелец / CEO)'
-      : user?.name || (language === 'ru' ? 'Личный кабинет' : 'Client Portal');
+    user?.name || (language === 'ru' ? 'Личный кабинет' : 'Client Portal');
 
-  const displayClientCode = isOwner
-    ? user?.clientCode && user.clientCode !== 'DEX-000001'
-      ? user.clientCode
-      : 'DEX-104662'
-    : user?.clientCode || 'DEX-784105';
+  const displayClientCode = user?.clientCode || 'DEX-784105';
 
-  const displayInitial =
-    isOwner || user?.name?.includes('Виктор')
-      ? 'A'
-      : user?.name?.charAt(0) || 'К';
+  const displayInitial = user?.name?.charAt(0)?.toUpperCase() || 'К';
 
   const formatRemainingTime = (expiresAt: string): { text: string; isExpired: boolean } => {
     const diff = new Date(expiresAt).getTime() - Date.now();

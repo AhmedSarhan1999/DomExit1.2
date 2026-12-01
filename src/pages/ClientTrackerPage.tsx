@@ -198,9 +198,7 @@ export const ClientTrackerPage: React.FC = () => {
         user.activeRole === 'employee' ||
         user.role === 'owner' ||
         user.role === 'admin' ||
-        user.role === 'employee' ||
-        user.email === 'amaas9499@gmail.com' ||
-        user.email === 'amaas9494@gmail.com')
+        user.role === 'employee')
   );
 
   const handleApproveOffer = async (candidate: BuyerCandidate) => {

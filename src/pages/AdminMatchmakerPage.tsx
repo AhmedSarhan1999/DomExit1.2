@@ -41,7 +41,7 @@ export const AdminMatchmakerPage: React.FC = () => {
   const isEmployee = user?.activeRole === 'employee';
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
   const curatorName =
-    user?.name || (isEmployee ? 'Куратор DomExit' : 'Ahmed Abdallah (Владелец / CEO)');
+    user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
 
   const loadData = async () => {
     const lotsData = await (isEmployee

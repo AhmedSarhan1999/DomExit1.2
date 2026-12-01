@@ -125,12 +125,25 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
     }
   };
 
-  // Toggle employee status
+  // Toggle employee status with explicit confirmation when suspending
   const handleToggleEmp = async (empId: string) => {
+    const emp = employees.find((e) => e.id === empId);
+    if (
+      emp?.status === 'active' &&
+      !window.confirm(
+        `Приостановить доступ сотрудника «${emp.name}» (${emp.email})? Все его активные сессии будут немедленно отозваны.`
+      )
+    ) {
+      return;
+    }
     try {
       setIsSubmittingEmp(true);
       await withAsyncTimeout(EmployeesRepository.toggleStatus(empId), 15000);
-      showToast('Статус доступа сотрудника обновлен.');
+      showToast(
+        emp?.status === 'active'
+          ? 'Доступ сотрудника приостановлен, сессии отозваны.'
+          : 'Доступ сотрудника активирован.'
+      );
       await loadAllData();
     } catch (err) {
       console.error('Toggle employee status error:', err);
@@ -430,8 +443,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                 ) : (
                   paginatedUsers.map((u) => {
                   const isMasterOwner =
-                    u.email?.toLowerCase() === 'amaas9499@gmail.com' ||
-                    u.email?.toLowerCase() === 'ceo@domexit.ru';
+                    u.role === 'owner' || u.role === 'admin' || u.roles?.includes('owner');
                   const currentRole = u.activeRole || u.role || 'buyer';
 
                   return (
@@ -441,7 +453,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                           <span>{u.name}</span>
                           {isMasterOwner && (
                             <span className="px-1.5 py-0.5 rounded-sm bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
-                              CEO
+                              Владелец
                             </span>
                           )}
                         </div>

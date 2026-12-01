@@ -38,7 +38,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [name, setName] = useState<string>(String(user?.name || (isOwner ? 'Владелец платформы' : 'Куратор DomExit')));
   const [role, setRole] = useState<string>(
-    isOwner ? 'Владелец / CEO платформы DomExit' : 'Куратор сопровождения сделок DomExit'
+    isOwner ? 'Владелец платформы DomExit' : 'Куратор сопровождения сделок DomExit'
   );
   const [phone, setPhone] = useState<string>(user?.phone ? formatRussianPhoneInput(String(user.phone)) : '');
   const [telegram, setTelegram] = useState<string>(String(user?.telegram || ''));
@@ -80,7 +80,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
       if (emp) {
         setEmployee(emp);
         setName(String(emp.name || user?.name || ''));
-        setRole(String(emp.role || (isOwner ? 'Владелец / CEO' : 'Куратор сделок')));
+        setRole(String(emp.role || (isOwner ? 'Владелец платформы' : 'Куратор сделок')));
         setPhone(emp.phone ? formatRussianPhoneInput(String(emp.phone)) : user?.phone ? formatRussianPhoneInput(String(user.phone)) : '');
         setTelegram(String(emp.telegram || user?.telegram || ''));
         setMaxProfile(String(emp.maxProfile || ''));
@@ -88,7 +88,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
         setBio(String(emp.bio || ''));
       } else if (user) {
         setName(String(user.name || ''));
-        setRole(isOwner ? 'Владелец / CEO платформы DomExit' : 'Куратор сопровождения сделок');
+        setRole(isOwner ? 'Владелец платформы DomExit' : 'Куратор сопровождения сделок');
         setPhone(user.phone ? formatRussianPhoneInput(String(user.phone)) : '');
         setTelegram(String(user.telegram || ''));
         setPhotoUrl(String(user.photoURL || ''));
@@ -392,10 +392,10 @@ export const AdminCuratorProfilePage: React.FC = () => {
               {/* Direct Contacts */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Прямой телефон РФ *:</label>
+                  <label className="block font-bold text-slate-700 mb-1">Прямой телефон РФ:</label>
                   <input
                     type="tel"
-                    required
+                    placeholder="+7 (XXX) XXX-XX-XX"
                     value={phone}
                     onChange={(e) => setPhone(formatRussianPhoneInput(e.target.value))}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono font-semibold"
@@ -412,7 +412,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">
-                    Профиль MAX (Messenger / App) *:
+                    Профиль MAX (Messenger / App):
                   </label>
                   <input
                     type="text"

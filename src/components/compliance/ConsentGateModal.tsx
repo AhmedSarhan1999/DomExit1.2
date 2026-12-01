@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, Loader2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { LegalPoliciesRepository } from '../../dal/repositories/LegalPoliciesRepository';
-import { UsersRepository } from '../../dal/repositories/UsersRepository';
 import { UserConsentsRepository } from '../../dal/repositories/UserConsentsRepository';
 import { clientCache } from '../../services/clientCache';
 import { LegalPolicyVersion } from '../../types';
@@ -12,26 +11,36 @@ import { withAsyncTimeout, ASYNC_NETWORK_TIMEOUT_MESSAGE } from '../../utils/asy
 const CURRENT_POLICY_VERSION = '2026.1';
 
 export const ConsentGateModal: React.FC = () => {
-  const { user } = useAuth();
+  const { user, refreshUserProfile } = useAuth();
   const [unconsentedPolicies, setUnconsentedPolicies] = useState<LegalPolicyVersion[]>([]);
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [acceptedCheck, setAcceptedCheck] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isScrolledToBottom, setIsScrolledToBottom] = useState<boolean>(false);
   const contentRef = React.useRef<HTMLDivElement>(null);
+
+  const checkScrollBottom = useCallback(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+    if (atBottom) setIsScrolledToBottom(true);
+  }, []);
 
   const scrollToConsent = () => {
     if (contentRef.current) {
       contentRef.current.scrollTo({ top: contentRef.current.scrollHeight, behavior: 'smooth' });
+      setIsScrolledToBottom(true);
     }
   };
 
-  // Immediate synchronous guard scoped per user (152-FZ compliance: no leakage across user accounts)
+  // Synchronous guard scoped per user (checks server acceptedLegalVersion / agreedPolicyVersion + local cache)
   const userKey = user?.id || user?.clientCode || 'guest';
   const userAgreedKey = `last_agreed_version_${userKey}`;
   const localAgreedVersion = typeof window !== 'undefined' ? localStorage.getItem(userAgreedKey) : null;
   const isAlreadyAgreed =
     (localAgreedVersion === CURRENT_POLICY_VERSION && Boolean(user?.id)) ||
+    user?.acceptedLegalVersion === CURRENT_POLICY_VERSION ||
     user?.agreedPolicyVersion === CURRENT_POLICY_VERSION;
 
   useEffect(() => {
@@ -58,21 +67,39 @@ export const ConsentGateModal: React.FC = () => {
     checkConsents();
   }, [user, isAlreadyAgreed]);
 
-  // Notify system and CookieConsentBanner about Legal Wall status
+  // Broadcast modal visibility so floating pills/drawers/cookie banner hide & lock body scroll on mobile/desktop
   useEffect(() => {
+    const isBlockingOpen = Boolean(!isAlreadyAgreed && isOpen && unconsentedPolicies.length > 0);
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
-        new CustomEvent('domexit:legal_wall_toggle', { detail: { open: isOpen && unconsentedPolicies.length > 0 } })
+        new CustomEvent('domexit:legal_wall_toggle', { detail: { open: isBlockingOpen } })
+      );
+      window.dispatchEvent(
+        new CustomEvent('domexit:blocking_modal_toggle', { detail: { open: isBlockingOpen } })
       );
     }
+
+    let prevOverflow: string | null = null;
+    if (typeof document !== 'undefined' && isBlockingOpen) {
+      prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      requestAnimationFrame(checkScrollBottom);
+    }
+
     return () => {
+      if (typeof document !== 'undefined' && prevOverflow !== null) {
+        document.body.style.overflow = prevOverflow;
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('domexit:legal_wall_toggle', { detail: { open: false } })
         );
+        window.dispatchEvent(
+          new CustomEvent('domexit:blocking_modal_toggle', { detail: { open: false } })
+        );
       }
     };
-  }, [isOpen, unconsentedPolicies.length]);
+  }, [isAlreadyAgreed, isOpen, unconsentedPolicies.length, checkScrollBottom]);
 
   if (isAlreadyAgreed || !isOpen || unconsentedPolicies.length === 0) {
     return null;
@@ -88,12 +115,13 @@ export const ConsentGateModal: React.FC = () => {
         (async () => {
           const userId = user.id || user.email || user.clientCode || 'anon-client';
 
-          // 1. Persist user consent record to server-side user_consents collection via DatabaseGateway
+          // 1. Append-only server persistence (server atomically stamps acceptedLegalVersion & agreedPolicyVersion on user)
           await UserConsentsRepository.recordConsent({
             userId: user.id,
             clientCode: user.clientCode,
             email: user.email,
             phone: user.phone,
+            policyVersion: CURRENT_POLICY_VERSION,
             formSource: 'consent_gate_modal_v2.1',
             consents: {
               pdProcessing: true,
@@ -101,14 +129,14 @@ export const ConsentGateModal: React.FC = () => {
               ads: false,
               distribution: false,
             },
-          }).catch((err) => console.warn('Failed to persist user_consent record to server:', err));
+          });
 
-          // 2. Record proof of consent for each policy in vault
+          // 2. Record client proof-of-consent records in vault
           for (const pol of unconsentedPolicies) {
             await LegalPoliciesRepository.recordProofOfConsent({
               userId,
               clientCode: user.clientCode,
-              userFullName: user.name || user.email,
+              userFullName: user.name || user.email || 'Пользователь DomExit',
               policyType: pol.policyType,
               policyVersion: pol.versionNumber,
               policySha256: pol.sha256Hash,
@@ -116,14 +144,10 @@ export const ConsentGateModal: React.FC = () => {
             });
           }
 
-          // 3. Persist consent in user profile in DB and in localStorage
-          await UsersRepository.updateAgreedPolicyVersion(userId, CURRENT_POLICY_VERSION);
-          if (user.id) {
-            user.agreedPolicyVersion = CURRENT_POLICY_VERSION;
-          }
           localStorage.setItem(userAgreedKey, CURRENT_POLICY_VERSION);
           clientCache.invalidatePrefix('/api/data/user_consents');
           clientCache.invalidatePrefix('/api/data/users');
+          await refreshUserProfile();
         })(),
         15000,
         ASYNC_NETWORK_TIMEOUT_MESSAGE
@@ -138,19 +162,24 @@ export const ConsentGateModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div
+      className="fixed inset-0 z-[95] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="consent-gate-title"
+    >
+      <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-6 sm:p-8 space-y-3">
+        <div className="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-5 sm:p-7 space-y-2.5 shrink-0">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/10 text-emerald-300 flex items-center justify-center font-bold">
+            <div className="w-10 h-10 rounded-2xl bg-white/10 text-emerald-300 flex items-center justify-center font-bold shrink-0">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
               <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-300">
                 152-ФЗ «О персональных данных» • Роскомнадзор
               </span>
-              <h2 className="text-xl font-black text-white">
+              <h2 id="consent-gate-title" className="text-lg sm:text-xl font-black text-white">
                 Обновление юридических документов
               </h2>
             </div>
@@ -160,17 +189,21 @@ export const ConsentGateModal: React.FC = () => {
           </p>
         </div>
 
-        {/* Updated Policies List */}
-        <div ref={contentRef} className="p-6 sm:p-8 space-y-4 max-h-[50vh] overflow-y-auto">
+        {/* Scrollable Updated Policies & Consent Body */}
+        <div
+          ref={contentRef}
+          onScroll={checkScrollBottom}
+          className="p-4 sm:p-6 space-y-4 min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
           <div className="space-y-3">
             {unconsentedPolicies.map((pol) => (
               <div
                 key={pol.id}
                 className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2 text-xs"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-900">{pol.policyNameRu}</span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px]">
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px] shrink-0">
                     v{pol.versionNumber}
                   </span>
                 </div>
@@ -182,21 +215,21 @@ export const ConsentGateModal: React.FC = () => {
             ))}
           </div>
 
-          {errorMsg && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
-              {errorMsg}
-            </div>
-          )}
-
-          {/* Consent Checkbox */}
-          <div className="pt-2">
-            <label className="flex items-start space-x-3 cursor-pointer group">
+          {/* Accessible 44px+ Mobile Tap-Target Checkbox */}
+          <div className="pt-1">
+            <label
+              className={`flex items-start gap-3 p-3.5 rounded-2xl border transition-colors min-h-[44px] cursor-pointer group ${
+                acceptedCheck
+                  ? 'bg-emerald-50/70 border-emerald-300'
+                  : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={acceptedCheck}
                 onChange={(e) => setAcceptedCheck(e.target.checked)}
                 disabled={isSubmitting}
-                className="mt-1 w-4 h-4 rounded text-emerald-600 border-slate-300 focus:ring-emerald-500 cursor-pointer"
+                className="mt-0.5 w-5 h-5 shrink-0 rounded text-emerald-600 border-slate-300 focus:ring-emerald-500 cursor-pointer"
               />
               <span className="text-xs text-slate-700 leading-relaxed group-hover:text-slate-900 select-none">
                 Я подтверждаю ознакомление с обновленными редакциями документов, согласен с условиями обработки данных в защищенном контуре Yandex Cloud и даю согласие на продолжение работы.
@@ -205,46 +238,54 @@ export const ConsentGateModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="p-4 sm:p-6 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/legal/archive"
-              target="_blank"
-              className="text-xs font-bold text-slate-600 hover:text-emerald-700 underline transition-colors"
-            >
-              Архив и журнал версий
-            </Link>
-            {!acceptedCheck && (
-              <button
-                type="button"
-                onClick={scrollToConsent}
-                className="text-[11px] font-bold text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition-colors cursor-pointer"
-              >
-                Прокрутите вниз и отметьте согласие ↓
-              </button>
-            )}
-          </div>
+        {/* Sticky Footer Actions + Always-Visible Error Banner */}
+        <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 shrink-0 space-y-3">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+              {errorMsg}
+            </div>
+          )}
 
-          <button
-            type="button"
-            onClick={handleAcceptAll}
-            disabled={!acceptedCheck || isSubmitting}
-            className={`w-full sm:w-auto px-6 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all flex items-center justify-center space-x-2 ${
-              acceptedCheck && !isSubmitting
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
-                : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-            }`}
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Фиксация согласия...</span>
-              </>
-            ) : (
-              <span>Принять и продолжить</span>
-            )}
-          </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/legal/archive"
+                target="_blank"
+                className="text-xs font-bold text-slate-600 hover:text-emerald-700 underline transition-colors"
+              >
+                Архив и журнал версий
+              </Link>
+              {!acceptedCheck && !isScrolledToBottom && (
+                <button
+                  type="button"
+                  onClick={scrollToConsent}
+                  className="text-[11px] font-bold text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition-colors cursor-pointer"
+                >
+                  Прокрутите вниз и отметьте согласие ↓
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAcceptAll}
+              disabled={!acceptedCheck || isSubmitting}
+              className={`w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all flex items-center justify-center space-x-2 ${
+                acceptedCheck && !isSubmitting
+                  ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              }`}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Фиксация согласия...</span>
+                </>
+              ) : (
+                <span>Принять и продолжить</span>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </div>

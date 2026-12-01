@@ -72,7 +72,7 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
           annualGrowthPercent: districtAnnualGrowthPct,
           updatedAt: new Date().toISOString(),
         },
-        operatorName || 'Ahmed Abdallah (CEO)'
+        operatorName || 'Владелец платформы'
       );
       showToast(
         `Коэффициенты доходности для локации «${savedCfg.districtNameRu}» (${(savedCfg.city || selectedYieldCity).toUpperCase()}) обновлены!`

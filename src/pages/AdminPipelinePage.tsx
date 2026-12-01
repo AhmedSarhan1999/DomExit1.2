@@ -71,7 +71,7 @@ export const AdminPipelinePage: React.FC = () => {
 
   const operatorName =
 
-    user?.name || (isEmployee ? 'Куратор DomExit' : 'Ahmed Abdallah (Владелец / CEO)');
+    user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
 
 
 

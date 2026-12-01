@@ -115,7 +115,7 @@ export class PartnersRepository {
 
   static async approve(
     partnerId: string,
-    operatorName: string = 'Виктор Сергеевич (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
     const partner = list.find((p) => p.id === partnerId);
@@ -176,7 +176,7 @@ export class PartnersRepository {
   static async reject(
     partnerId: string,
     reason: string,
-    operatorName: string = 'Виктор Сергеевич (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
     const partner = list.find((p) => p.id === partnerId);
@@ -205,7 +205,7 @@ export class PartnersRepository {
   static async requestDocs(
     partnerId: string,
     notes: string,
-    operatorName: string = 'Виктор Сергеевич (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
     const partner = list.find((p) => p.id === partnerId);
@@ -254,7 +254,7 @@ export class PartnersRepository {
     payoutAmountRub: number,
     transactionNumber: string,
     bankName: string,
-    operatorName: string = 'Виктор Сергеевич (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
     const partner = list.find((p) => p.id === partnerId);

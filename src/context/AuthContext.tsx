@@ -10,14 +10,6 @@ import { swrCache } from '../dal/cache/SWRCache';
 
 type UserRole = 'buyer' | 'seller' | 'partner' | 'investor' | 'employee' | 'owner';
 
-export const MASTER_OWNER_EMAILS = ['amaas9499@gmail.com', 'ceo@domexit.ru'];
-
-export const TEST_STAFF_EMAILS = [
-  'amaas9494@gmail.com',
-  'employee@domexit.ru',
-  'morozov@domexit.ru',
-];
-
 interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
@@ -276,18 +268,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = async (data: Partial<UserProfile>): Promise<UserProfile> => {
-    if (data.email) {
-      const existing = await UsersRepository.getByEmail(data.email);
-      if (existing) {
-        setUser(existing);
-        return existing;
+    if (user) {
+      const mergedRoles = Array.from(
+        new Set([...(user.roles || []), ...((data.roles as any) || [])])
+      ) as UserProfile['roles'];
+      const updated: UserProfile = {
+        ...user,
+        ...data,
+        id: user.id,
+        role: user.role,
+        roles: mergedRoles,
+      };
+      setUser(updated);
+      if (
+        data.activeRole &&
+        data.activeRole !== user.activeRole &&
+        mergedRoles.includes(data.activeRole as any)
+      ) {
+        try {
+          await apiClient.post('/api/auth/switch-role', { targetRole: data.activeRole });
+        } catch {
+          // Non-fatal UI mode sync fallback
+        }
       }
+      return updated;
     }
-    const current: UserProfile = user || {
+
+    const current: UserProfile = {
       id: `usr-${Date.now()}`,
       clientCode: data.clientCode || 'DEX-GUEST',
-      phone: data.phone || '+7 (999) 000-00-00',
-      email: data.email || 'guest@domexit.ru',
+      phone: data.phone || '',
+      email: data.email || '',
       name: data.name || 'Гость',
       role: (data.role as any) || 'buyer',
       activeRole: (data.activeRole as any) || data.role || 'buyer',

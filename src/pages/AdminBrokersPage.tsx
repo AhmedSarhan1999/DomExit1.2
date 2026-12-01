@@ -110,7 +110,7 @@ export const AdminBrokersPage: React.FC = () => {
         payoutAmountRub,
         payoutTxNumber.trim(),
         payoutBankName,
-        user?.name || 'Ahmed Abdallah (Владелец / CEO)'
+        user?.name || 'Владелец платформы'
       );
 
       setShowPayoutModal(false);

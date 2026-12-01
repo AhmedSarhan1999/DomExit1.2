@@ -126,7 +126,7 @@ export class SellerRequestsRepository {
     requestIdOrLotCode: string,
     employeeId: string,
     employeeName: string,
-    operatorName: string = 'Ahmed Abdallah (Владелец / CEO)',
+    operatorName: string = 'Владелец платформы',
     curatorProfile?: Partial<{ name: string; role: string; phone: string; telegram: string; photoUrl?: string; whatsapp?: string; bio?: string }>
   ): Promise<SellerExitRequest | null> {
     const req = await this.getByLotCode(requestIdOrLotCode);
@@ -172,7 +172,7 @@ export class SellerRequestsRepository {
   static async rejectRequest(
     requestIdOrLotCode: string,
     reason: string,
-    operatorName: string = 'Виктор Сергеевич (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<SellerExitRequest | null> {
     const req = await this.getByLotCode(requestIdOrLotCode);
     const targetLotCode = req ? req.lotCode : requestIdOrLotCode;
@@ -202,7 +202,7 @@ export class SellerRequestsRepository {
     requestIdOrLotCode: string,
     requestedList: string[],
     notes: string,
-    operatorName: string = 'Виктор Сергеевич (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<SellerExitRequest | null> {
     const req = await this.getByLotCode(requestIdOrLotCode);
     const targetLotCode = req ? req.lotCode : requestIdOrLotCode;

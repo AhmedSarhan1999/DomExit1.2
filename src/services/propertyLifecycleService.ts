@@ -381,7 +381,14 @@ export class PropertyLifecycleService {
         payload.idempotencyKey ? { idempotencyKey: `${payload.idempotencyKey}-sreq` } : undefined
       );
     } catch (reqErr: any) {
-      console.warn('[PropertyLifecycleService] Non-fatal seller_requests save warning:', reqErr);
+      console.error('[PropertyLifecycleService] Failed to save seller_requests, rolling back deal and lot:', reqErr);
+      try {
+        await DatabaseGateway.remove('deals', syncedDeal.dealId);
+      } catch {}
+      try {
+        await DatabaseGateway.remove('lots', persistedLotId);
+      } catch {}
+      throw new Error(`Ошибка регистрации заявки продавца: ${reqErr?.message || 'Сбой базы данных'}`);
     }
 
     if (payload.referredByPartnerCode) {
@@ -431,7 +438,7 @@ export class PropertyLifecycleService {
    */
   static async deletePropertyCascade(
     lotIdOrCode: string,
-    operatorName: string = 'Ahmed Abdallah (Владелец / CEO)'
+    operatorName: string = 'Владелец платформы'
   ): Promise<boolean> {
     if (!lotIdOrCode) return false;
     const cleanCode = lotIdOrCode.trim().toUpperCase();
