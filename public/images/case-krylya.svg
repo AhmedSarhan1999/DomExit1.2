@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#0F172A"/>
+  <path d="M140 420V145L310 100V420H140Z" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M335 420V115L505 145V420H335Z" fill="#0F172A" stroke="#10B981" stroke-opacity="0.55" stroke-width="2"/>
+  <path d="M530 420V190L660 210V420H530Z" fill="#1E293B" stroke="#475569" stroke-width="2"/>
+  <text x="400" y="62" text-anchor="middle" fill="#7DD3FC" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700">MOSCOW ESCROW CASE</text>
+</svg>

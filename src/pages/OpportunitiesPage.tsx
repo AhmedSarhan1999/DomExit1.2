@@ -14,6 +14,7 @@ import { AdvancedFilterDrawer } from '../components/catalog/AdvancedFilterDrawer
 import { QuickMatchModal } from '../components/catalog/QuickMatchModal';
 import { LotCardSkeleton } from '../components/shared/Skeletons';
 import { useDebounce } from '../hooks/useDebounce';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -40,6 +41,24 @@ export const OpportunitiesPage: React.FC = () => {
   const { language } = useLanguage();
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'Каталог переуступок ДДУ без наценки | DomExit'
+        : 'Verified DDU Assignments Catalog (0% Markup) | DomExit',
+    description:
+      language === 'ru'
+        ? 'Проверенные квартиры по переуступке ДДУ и рассрочек от застройщиков с дисконтом до 30% и 5-ступенчатым юридическим аудитом 214-ФЗ.'
+        : 'Verified developer installment & DDU assignment apartments with 0% seller markup and 5-axis 214-FZ legal audit.',
+    canonicalPath: '/opportunities',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: language === 'ru' ? 'Каталог переуступок DomExit' : 'DomExit Assignments Catalog',
+      url: 'https://domexit.ru/opportunities',
+    },
+  });
 
   const initialCity = searchParams.get('city') || 'all';
   const initialDistrict = searchParams.get('district') || 'all';

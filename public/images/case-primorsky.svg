@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#0F172A"/>
+  <rect y="330" width="800" height="170" fill="#064E3B" fill-opacity="0.45"/>
+  <path d="M160 410V130L340 95V410H160Z" fill="#1E293B" stroke="#10B981" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M365 410V160L620 190V410H365Z" fill="#0F172A" stroke="#38BDF8" stroke-opacity="0.4" stroke-width="2"/>
+  <text x="400" y="62" text-anchor="middle" fill="#6EE7B7" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700">PRIMORSKY DISTRICT • SPB</text>
+</svg>

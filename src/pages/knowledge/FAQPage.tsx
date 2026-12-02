@@ -17,9 +17,22 @@ import { FAQRepository } from '../../dal/repositories/FAQRepository';
 import { FaqItem, FaqCategory } from '../../types';
 import { JsonLdStructuredData } from '../../components/seo/JsonLdStructuredData';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { useSeoMeta } from '../../hooks/useSeoMeta';
 
 export const FAQPage: React.FC = () => {
   const { language } = useLanguage();
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'Частые вопросы (FAQ) о переуступке ДДУ и эскроу | DomExit'
+        : 'Frequently Asked Questions (FAQ) — DDU & Escrow | DomExit',
+    description:
+      language === 'ru'
+        ? 'Ответы юристов на вопросы по 214-ФЗ, выходу из рассрочки, 140-ФЗ, материнскому капиталу, семейной ипотеке и эскроу-счетам.'
+        : 'Legal answers on 214-FZ assignments, installments, maternity capital, family mortgages, and bank escrow settlements.',
+    canonicalPath: '/faq',
+  });
   const [faqItems, setFaqItems] = useState<FaqItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');

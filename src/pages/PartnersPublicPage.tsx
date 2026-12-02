@@ -25,10 +25,29 @@ import {
 import { RussianCityCode } from '../types';
 import { showErrorToast } from '../utils/globalToast';
 import { useMarketSettings } from '../utils/useMarketSettings';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 
 export const PartnersPublicPage: React.FC = () => {
   const { language } = useLanguage();
   const { user, login } = useAuth();
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'Партнёрам B2B — Вознаграждение 30 000 ₽ за закрытый лот | DomExit'
+        : 'B2B Partners — Fixed 30,000 RUB Reward per Closed Exit | DomExit',
+    description:
+      language === 'ru'
+        ? 'Партнерская программа DomExit для ипотечных брокеров, юристов и агентств недвижимости: передавайте сложные кейсы ДДУ и получайте 30 000 ₽ за закрытую сделку.'
+        : 'DomExit B2B partner program for brokers and real estate lawyers: refer DDU exit cases and earn a fixed 30,000 RUB bonus.',
+    canonicalPath: '/partners',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      name: language === 'ru' ? 'Партнёрская программа DomExit B2B' : 'DomExit B2B Partner Program',
+      url: 'https://domexit.ru/partners',
+    },
+  });
   const marketSettings = useMarketSettings();
   const cbrRateLabel = Number.isFinite(Number(marketSettings?.cbrKeyRatePercent))
     ? `${Number(marketSettings.cbrKeyRatePercent)}%`

@@ -56,6 +56,20 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
   const method = (event.httpMethod || 'GET').toUpperCase();
   const requestId = event.requestContext?.requestId || event.headers?.['x-request-id'] || `req-${Date.now()}`;
 
+  // Hard 404 block for sensitive dotfiles and common scanner paths (BUG-401)
+  if (/^\/\.env(\.|$)|^\/\.git(\/|$)|^\/\.htaccess$|^\/wp-login\.php$/i.test(path)) {
+    return {
+      statusCode: 404,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
+      },
+      body: '404 Not Found',
+      isBase64Encoded: false,
+    };
+  }
+
   // Immediate CORS Preflight handling
   if (method === 'OPTIONS') {
     return handleOptions(event, cfg.PUBLIC_BASE_URL, cfg.APP_ENV, cfg.PROD_CUSTOM_DOMAIN);

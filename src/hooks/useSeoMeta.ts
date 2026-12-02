@@ -1,7 +1,6 @@
 /**
  * useSeoMeta.ts
- * Dynamic SEO, OpenGraph and Schema.org JSON-LD manager for SPA pages.
- * Ensures clean injection and restores tags on component unmount.
+ * Dynamic SEO, OpenGraph, robots noindex, canonical & Schema.org JSON-LD manager for SPA pages.
  */
 
 import { useEffect } from 'react';
@@ -9,26 +8,33 @@ import { useEffect } from 'react';
 export interface SeoMetaProps {
   title: string;
   description?: string;
+  canonicalPath?: string;
   canonicalUrl?: string;
+  noindex?: boolean;
   ogType?: 'website' | 'article';
   jsonLd?: Record<string, any>;
 }
 
+const DEFAULT_BASE_URL = 'https://domexit.ru';
+
 export function useSeoMeta({
   title,
   description,
+  canonicalPath,
   canonicalUrl,
+  noindex = false,
   ogType = 'website',
   jsonLd,
 }: SeoMetaProps) {
+  const jsonLdSerialized = jsonLd ? JSON.stringify(jsonLd) : '';
+
   useEffect(() => {
     const originalTitle = document.title;
     document.title = title;
 
-    // Helper for meta tags
     const setMeta = (nameOrProperty: string, value: string, isProperty = false) => {
       const attr = isProperty ? 'property' : 'name';
-      let el = document.querySelector(`meta[${attr}="${nameOrProperty}"]`) as HTMLMetaElement;
+      let el = document.querySelector(`meta[${attr}="${nameOrProperty}"]`) as HTMLMetaElement | null;
       if (!el) {
         el = document.createElement('meta');
         el.setAttribute(attr, nameOrProperty);
@@ -47,27 +53,39 @@ export function useSeoMeta({
     setMeta('twitter:title', title);
     setMeta('og:type', ogType, true);
 
-    if (canonicalUrl) {
-      setMeta('og:url', canonicalUrl, true);
-      let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
+    const robotsEl = document.querySelector('meta[name="robots"]') as HTMLMetaElement | null;
+    if (noindex) {
+      setMeta('robots', 'noindex, nofollow');
+    } else if (robotsEl) {
+      robotsEl.remove();
+    }
+
+    const resolvedCanonical =
+      canonicalUrl ||
+      (canonicalPath
+        ? `${DEFAULT_BASE_URL}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`
+        : undefined);
+
+    if (resolvedCanonical) {
+      setMeta('og:url', resolvedCanonical, true);
+      let canonicalEl = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
       if (!canonicalEl) {
         canonicalEl = document.createElement('link');
         canonicalEl.rel = 'canonical';
         document.head.appendChild(canonicalEl);
       }
-      canonicalEl.href = canonicalUrl;
+      canonicalEl.href = resolvedCanonical;
     }
 
-    // JSON-LD injection
-    let jsonLdScript = document.getElementById('domexit-jsonld') as HTMLScriptElement;
-    if (jsonLd) {
+    let jsonLdScript = document.getElementById('domexit-jsonld') as HTMLScriptElement | null;
+    if (jsonLdSerialized) {
       if (!jsonLdScript) {
         jsonLdScript = document.createElement('script');
         jsonLdScript.id = 'domexit-jsonld';
         jsonLdScript.type = 'application/ld+json';
         document.head.appendChild(jsonLdScript);
       }
-      jsonLdScript.text = JSON.stringify(jsonLd);
+      jsonLdScript.textContent = jsonLdSerialized;
     } else if (jsonLdScript) {
       jsonLdScript.remove();
     }
@@ -76,6 +94,10 @@ export function useSeoMeta({
       document.title = originalTitle;
       const script = document.getElementById('domexit-jsonld');
       if (script) script.remove();
+      if (noindex) {
+        const robots = document.querySelector('meta[name="robots"]');
+        if (robots) robots.remove();
+      }
     };
-  }, [title, description, canonicalUrl, ogType, jsonLd]);
+  }, [title, description, canonicalPath, canonicalUrl, noindex, ogType, jsonLdSerialized]);
 }

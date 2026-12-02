@@ -29,6 +29,7 @@ import {
 } from '../utils/curatorContacts';
 import { PepSignatureModal } from '../components/legal/PepSignatureModal';
 import { LotDropApplicationCard } from '../components/lot/LotDropApplicationCard';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -57,8 +58,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
-const FALLBACK_LOT_IMAGE =
-  'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_LOT_IMAGE = '/images/lot-placeholder.svg';
 
 export const LotDetailsPage: React.FC = () => {
   const { lotCode } = useParams<{ lotCode: string }>();
@@ -84,6 +84,40 @@ export const LotDetailsPage: React.FC = () => {
   const [ndaSignedToast, setNdaSignedToast] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
   const [isDevAccredited, setIsDevAccredited] = useState<boolean>(true);
+
+  useSeoMeta({
+    title: lot
+      ? language === 'ru'
+        ? `${stripComplexPrefix(lot.complexName)} (${lot.areaM2} м²) — Переуступка #${lot.lotCode} | DomExit`
+        : `${stripComplexPrefix(lot.complexName)} (${lot.areaM2} m²) — Lot #${lot.lotCode} | DomExit`
+      : language === 'ru'
+      ? 'Карточка объекта ДДУ | DomExit'
+      : 'DDU Property Details | DomExit',
+    description: lot
+      ? language === 'ru'
+        ? `${stripComplexPrefix(lot.complexName)}, ${lot.district}, ${lot.developer}. Взнос продавцу ${formatRubles(lot.cashPaidBySeller)}, полная цена ДДУ ${formatRubles(lot.dduContractPrice)}.`
+        : `${stripComplexPrefix(lot.complexName)}, ${lot.district}, ${lot.developer}. Cash to seller ${formatRubles(lot.cashPaidBySeller)}, DDU price ${formatRubles(lot.dduContractPrice)}.`
+      : undefined,
+    canonicalPath: lot?.lotCode ? `/opportunities/${lot.lotCode}` : `/opportunities/${lotCode || ''}`,
+    jsonLd: lot
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'RealEstateListing',
+          name: `${stripComplexPrefix(lot.complexName)} — #${lot.lotCode}`,
+          url: `https://domexit.ru/opportunities/${lot.lotCode}`,
+          offers: {
+            '@type': 'Offer',
+            price: Number(lot.dduContractPrice || 0),
+            priceCurrency: 'RUB',
+          },
+          floorSize: {
+            '@type': 'QuantitativeValue',
+            value: Number(lot.areaM2 || 0),
+            unitCode: 'MTK',
+          },
+        }
+      : undefined,
+  });
 
   useEffect(() => {
     const code = lotCode || '';

@@ -8,6 +8,8 @@ import { DealsRepository } from '../dal/repositories/DealsRepository';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { Lot } from '../types';
 import { useMarketSettings } from '../utils/useMarketSettings';
+import { useSeoMeta } from '../hooks/useSeoMeta';
+import { COMPANY_PROFILE } from '../config/companyProfile';
 import {
   ShieldCheck,
   ArrowRight,
@@ -25,6 +27,28 @@ import {
 export const HomePage: React.FC = () => {
   const { language, t } = useLanguage();
   const marketSettings = useMarketSettings();
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'DomExit — Безопасный выход из ДДУ и рассрочек без наценки'
+        : 'DomExit — Clean Exit from DDU & Installments with 0% Markup',
+    description:
+      language === 'ru'
+        ? 'Институциональная платформа безопасного выхода из договоров ДДУ и рассрочек по 214-ФЗ. Возврат 100% вложенных средств продавцу (0% комиссии) и покупка лотов без наценки.'
+        : 'Institutional platform for safe DDU & developer installment assignments under 214-FZ. 100% capital return to sellers (0% fee) and verified apartments with 0% markup.',
+    canonicalPath: '/',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: COMPANY_PROFILE.shortName,
+      legalName: COMPANY_PROFILE.name,
+      url: COMPANY_PROFILE.websiteUrl,
+      logo: `${COMPANY_PROFILE.websiteUrl}/logo-mark.svg`,
+      telephone: COMPANY_PROFILE.supportPhone,
+      email: COMPANY_PROFILE.supportEmail,
+    },
+  });
 
   // Bottom 2-minute calculator states (Mission 1: 2,000,000 ₽ to 20,000,000 ₽)
   const [calcTab, setCalcTab] = useState<'seller' | 'buyer'>('seller');

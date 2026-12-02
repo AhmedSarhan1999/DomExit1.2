@@ -2,7 +2,7 @@
 <html lang="ru" dir="ltr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/logo-mark.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DomExit — Чистый Выход | Платформа выхода из ДДУ и рассрочек без наценки</title>
     <meta name="description" content="Безопасный выход из договоров ДДУ и рассрочек по 214-ФЗ. Возврат 100% денег продавцу наличными (0% комиссии). Покупка квартир по старой цене договора без наценки." />
@@ -11,39 +11,21 @@
       @supports (font-variation-settings: normal) {
         :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"; }
       }
+      @keyframes domexitPulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
     </style>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased font-sans">
     <div id="root">
-      <!-- High-Performance Instant Static Shell (Criterion 8: FCP < 300ms) -->
-      <div style="min-height: 100vh; display: flex; flex-direction: column; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-        <header style="height: 64px; background: #ffffff; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; justify-content: space-between; padding: 0 24px;">
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <img src="/logo-mark.svg" alt="DomExit" width="32" height="32" style="display: block;" />
-            <span style="font-weight: 800; font-size: 18px; color: #0f172a; letter-spacing: -0.02em;">DOM<span style="color: #10b981;">EXIT</span></span>
-          </div>
-          <div style="display: flex; gap: 16px; align-items: center;">
-            <span style="font-size: 13px; font-weight: 600; color: #64748b;">Каталог 214-ФЗ</span>
-            <span style="font-size: 13px; font-weight: 600; color: #64748b;">Продавцам</span>
-            <span style="font-size: 13px; font-weight: 600; color: #059669;">Войти</span>
-          </div>
-        </header>
-        <main style="max-width: 1200px; margin: 40px auto; padding: 0 16px; width: 100%;">
-          <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 24px; padding: 48px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-            <div style="display: inline-block; padding: 6px 16px; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 9999px; color: #065f46; font-size: 12px; font-weight: 700; margin-bottom: 16px;">
-              🛡️ Федеральный стандарт безопасного выхода из ДДУ
-            </div>
-            <h1 style="font-size: 32px; font-weight: 900; color: #0f172a; margin: 0 0 16px 0; line-height: 1.2;">
-              Платформа чистого выхода из ДДУ и рассрочек
-            </h1>
-            <p style="color: #64748b; font-size: 16px; max-width: 600px; margin: 0 auto 24px auto;">
-              Возврат 100% денег продавцу без комиссии. Покупка проверенных квартир в новостройках по цене старого договора.
-            </p>
-            <div style="display: inline-flex; height: 16px; width: 16px; border: 2px solid #10b981; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
-          </div>
-        </main>
+      <!-- Minimal zero-JS pre-hydration shell replaced immediately on React mount -->
+      <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#f8fafc;padding:24px;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <img src="/logo-mark.svg" alt="DomExit" width="38" height="38" style="display:block;border-radius:10px;" />
+          <span style="font-weight:900;font-size:22px;color:#0f172a;letter-spacing:-0.02em;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">DOM<span style="color:#10b981;">EXIT</span></span>
+        </div>
+        <div style="width:min(260px,72vw);height:6px;border-radius:9999px;background:#e2e8f0;overflow:hidden;">
+          <div style="width:45%;height:100%;border-radius:9999px;background:#10b981;animation:domexitPulse 1.1s ease-in-out infinite;"></div>
+        </div>
       </div>
-      <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" fill="none">
+  <rect width="800" height="500" fill="#0F172A"/>
+  <rect y="360" width="800" height="140" fill="#0C4A6E" fill-opacity="0.45"/>
+  <path d="M190 390V135L390 105V390H190Z" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.5" stroke-width="2"/>
+  <path d="M415 390V165L610 190V390H415Z" fill="#0F172A" stroke="#10B981" stroke-opacity="0.5" stroke-width="2"/>
+  <text x="400" y="62" text-anchor="middle" fill="#A7F3D0" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700">WATERFRONT RESIDENCE • SPB</text>
+</svg>

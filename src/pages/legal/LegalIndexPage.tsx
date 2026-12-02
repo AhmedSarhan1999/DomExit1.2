@@ -18,8 +18,15 @@ import {
 import { LegalDocument, LegalSettings } from '../../types/legal';
 import { LegalRepository, substituteLegalVariables } from '../../dal/repositories/LegalRepository';
 import { interpolateCompanyTemplates } from '../../config/companyProfile';
+import { useSeoMeta } from '../../hooks/useSeoMeta';
 
 export const LegalIndexPage: React.FC = () => {
+  useSeoMeta({
+    title: 'Правовая документация 152-ФЗ, 149-ФЗ и 63-ФЗ | DomExit',
+    description:
+      'Официальные регламенты платформы DomExit: пользовательское соглашение, политика конфиденциальности, согласия ПДн и реквизиты оператора.',
+    canonicalPath: '/legal',
+  });
   const [documents, setDocuments] = useState<LegalDocument[]>([]);
   const [settings, setSettings] = useState<LegalSettings | null>(null);
   const [searchQuery, setSearchQuery] = useState('');

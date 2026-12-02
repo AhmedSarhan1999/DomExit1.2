@@ -14,8 +14,7 @@ interface LotCardProps {
   lot: Lot;
 }
 
-const FALLBACK_LOT_IMAGE =
-  'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_LOT_IMAGE = '/images/lot-placeholder.svg';
 
 export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
   const { language, t } = useLanguage();

@@ -14,7 +14,7 @@ export const INITIAL_KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [
     updatedAt: '2026-03-01T12:00:00Z',
     authorName: 'Виктор Сергеевич Савельев',
     authorRole: 'Старший юрист по девелопменту и эскроу-счетам',
-    authorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80',
+    authorAvatar: '/images/avatar-expert.svg',
     metaTitle: 'Выход из рассрочки ДДУ по 214-ФЗ без штрафов и судов | DomExit Экспертиза',
     metaDescription:
       'Как законно выйти из тяжелой рассрочки застройщика по 214-ФЗ. Сравнение расторжения ДДУ и уступки прав требования (цессии). Разбор статьи 11 и 9 214-ФЗ.',
@@ -136,7 +136,7 @@ export const INITIAL_KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [
     updatedAt: '2026-03-05T14:30:00Z',
     authorName: 'Елена Дмитриевна Ковалева',
     authorRole: 'Руководитель практики урегулирования залоговых обязательств',
-    authorAvatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80',
+    authorAvatar: '/images/avatar-expert.svg',
     metaTitle: 'Самостоятельная продажа залоговой квартиры по 140-ФЗ | DomExit',
     metaDescription:
       'Статья 37.1 закона об ипотеке (140-ФЗ): 4-месячный срок на продажу заложенной квартиры самим собственником. Защита от публичных торгов, банкротства и дисконта.',
@@ -251,7 +251,7 @@ export const INITIAL_KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [
     updatedAt: '2026-03-10T16:00:00Z',
     authorName: 'Анна Михайловна Воронова',
     authorRole: 'Эксперт по семейному и жилищному праву, к.ю.н.',
-    authorAvatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=150&q=80',
+    authorAvatar: '/images/avatar-expert.svg',
     metaTitle: 'Уступка ДДУ с материнским капиталом: возврат в СФР и риски оспаривания',
     metaDescription:
       'Как законно продать по переуступке квартиру в новостройке, если использовался материнский капитал. Протокол возврата субсидии в Социальный фонд России (СФР) без уголовных рисков.',
@@ -359,7 +359,7 @@ export const INITIAL_KNOWLEDGE_ARTICLES: KnowledgeArticle[] = [
     updatedAt: '2026-03-12T11:00:00Z',
     authorName: 'Михаил Юрьевич Громов',
     authorRole: 'Директор департамента банковской интеграции DomExit',
-    authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
+    authorAvatar: '/images/avatar-expert.svg',
     metaTitle: 'Протокол «Тройная замена» Семейной ипотеки 6% | DomExit',
     metaDescription:
       'Как купить квартиру по переуступке в льготную семейную ипотеку под 6%. Регламент трехстороннего согласования с девелопером и банком (Сбербанк, ВТБ, ДОМ.РФ).',

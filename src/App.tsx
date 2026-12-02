@@ -1,10 +1,11 @@
 import React, { useEffect, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, useLocation, Navigate, useParams } from 'react-router-dom';
-import { LanguageProvider } from './i18n/LanguageContext';
-import { AuthProvider } from './context/AuthContext';
+import { BrowserRouter, Routes, Route, useLocation, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { PageSkeletonLoader } from './components/common/Skeletons';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { sanitizeReturnUrl } from './utils/securityGuards';
 
 // Public User-Facing Pages (Lazy Loaded with 1x auto-retry)
 const HomePage = lazyWithRetry(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
@@ -15,6 +16,7 @@ const HowItWorksPage = lazyWithRetry(() => import('./pages/HowItWorksPage').then
 const StoryPage = lazyWithRetry(() => import('./pages/StoryPage').then((m) => ({ default: m.StoryPage })));
 const PartnersPublicPage = lazyWithRetry(() => import('./pages/PartnersPublicPage').then((m) => ({ default: m.PartnersPublicPage })));
 const VerifyCertificatePage = lazyWithRetry(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
+const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 // Unified Client Portal (Interface 11 & User Account)
 const ClientPortalPage = lazyWithRetry(() => import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage })));
@@ -68,6 +70,50 @@ const AdminOpsAuditRedirect: React.FC = () => {
   return <Navigate to={`/admin/legal-audit/${lotId || ''}`} replace />;
 };
 
+const AuthDeepLinkPage: React.FC<{ mode: 'signin' | 'register' }> = ({ mode }) => {
+  const [searchParams] = useSearchParams();
+  const { isAuthenticated, loading, openAuthModal } = useAuth();
+  const { language } = useLanguage();
+  const redirectTarget = sanitizeReturnUrl(searchParams.get('redirect'), '/portal');
+
+  useEffect(() => {
+    if (loading || isAuthenticated) return;
+    openAuthModal(
+      mode === 'register'
+        ? language === 'ru'
+          ? 'Создайте аккаунт DomExit для доступа к каталогу, заявкам и ПЭП 63-ФЗ'
+          : 'Create a DomExit account to access catalog, bids, and 63-FZ e-signatures'
+        : language === 'ru'
+        ? 'Войдите в личный кабинет DomExit'
+        : 'Sign in to your DomExit account',
+      undefined,
+      mode
+    );
+  }, [loading, isAuthenticated, mode, language]);
+
+  if (!loading && isAuthenticated) {
+    return <Navigate to={redirectTarget} replace />;
+  }
+
+  return <HomePage />;
+};
+
+const EnDeepLinkRedirect: React.FC = () => {
+  const { setLanguage } = useLanguage();
+  const location = useLocation();
+
+  useEffect(() => {
+    setLanguage('en');
+  }, [setLanguage]);
+
+  const strippedPath = location.pathname.replace(/^\/en(?=\/|$)/, '') || '/';
+  const params = new URLSearchParams(location.search);
+  params.set('lang', 'en');
+  const nextSearch = params.toString();
+
+  return <Navigate to={`${strippedPath}${nextSearch ? `?${nextSearch}` : ''}`} replace />;
+};
+
 // Helper component to scroll to top on every route change
 const ScrollToTop: React.FC = () => {
   const { pathname } = useLocation();
@@ -79,25 +125,13 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
-// Per-route document.title synchronization (WCAG 2.4.2 Page Titled)
+// Per-route document.title synchronization for internal/CRM routes (public pages manage SEO via useSeoMeta)
 const RouteTitleSync: React.FC = () => {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    // Journal pages manage detailed SEO titles via useSeoMeta
-    if (pathname === '/journal' || pathname.startsWith('/journal/')) return;
-
     const exactTitles: Record<string, string> = {
-      '/': 'DomExit — Безопасный выход из ДДУ без штрафов и потери капитала',
-      '/sellers': 'Продавцам ДДУ — Калькулятор возврата 100% | DomExit',
-      '/opportunities': 'Каталог переуступок ДДУ без наценки | DomExit',
-      '/how-it-works': 'Как работает платформа DomExit',
-      '/story': 'История и миссия DomExit',
-      '/partners': 'Партнёрам B2B — Вознаграждение до 50 000 ₽ | DomExit',
       '/portal': 'Личный кабинет | DomExit',
-      '/knowledge': 'Центр правовых знаний | DomExit',
-      '/faq': 'Частые вопросы (FAQ) | DomExit',
-      '/legal': 'Правовая документация 152-ФЗ и 63-ФЗ | DomExit',
       '/legal/archive': 'Архив версий правовых документов | DomExit',
       '/admin/dashboard': 'Дашборд — DomExit CRM',
       '/admin/pipeline': 'Пайплайн сделок — DomExit CRM',
@@ -125,18 +159,12 @@ const RouteTitleSync: React.FC = () => {
       document.title = 'Закрытие сделки — DomExit CRM';
     } else if (pathname.startsWith('/admin/')) {
       document.title = 'CRM DomExit — Панель управления';
-    } else if (pathname.startsWith('/opportunities/')) {
-      document.title = 'Карточка объекта ДДУ | DomExit';
     } else if (pathname.startsWith('/portal/')) {
       document.title = 'Личный кабинет | DomExit';
     } else if (pathname.startsWith('/track/')) {
       document.title = 'Трекер сделки | DomExit';
     } else if (pathname.startsWith('/verify/')) {
       document.title = 'Проверка сертификата ПЭП | DomExit';
-    } else if (pathname.startsWith('/knowledge/')) {
-      document.title = 'Статья базы знаний | DomExit';
-    } else if (pathname.startsWith('/legal/')) {
-      document.title = 'Правовой документ | DomExit';
     }
   }, [pathname]);
 
@@ -210,11 +238,18 @@ export const App: React.FC = () => {
                 <Route path="/portal/:tab" element={<ClientPortalPage />} />
                 <Route path="/track/:token" element={<ClientTrackerPage />} />
 
-                {/* Legacy / Direct URL Redirects */}
+                {/* Legacy / Direct URL Redirects & Deep Links */}
+                <Route path="/login" element={<AuthDeepLinkPage mode="signin" />} />
+                <Route path="/register" element={<AuthDeepLinkPage mode="register" />} />
+                <Route path="/en" element={<EnDeepLinkRedirect />} />
+                <Route path="/en/*" element={<EnDeepLinkRedirect />} />
                 <Route path="/catalog" element={<Navigate to="/opportunities" replace />} />
                 <Route path="/catalog/:id" element={<OpportunityRedirect />} />
                 <Route path="/invest" element={<Navigate to="/opportunities" replace />} />
                 <Route path="/dossier/:lotId" element={<AdminOpsAuditRedirect />} />
+
+                {/* Real 404 Page for unknown public routes (no Soft-404 redirect) */}
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
 
               {/* Protected Operations & Admin Desk (Guarded by AdminRouteGuard) */}
@@ -248,9 +283,6 @@ export const App: React.FC = () => {
                 {/* 404 for unknown /admin/* routes */}
                 <Route path="/admin/*" element={<AdminNotFoundPage />} />
               </Route>
-
-              {/* Catch-all Fallback */}
-              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
 
             {/* AI Concierge Floating Widget */}

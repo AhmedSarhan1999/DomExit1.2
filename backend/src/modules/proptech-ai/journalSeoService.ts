@@ -19,6 +19,7 @@ import {
   transliterateToSlug,
   computeJournalContentHash,
 } from './contentDraftService.js';
+import { isValidLotRecord, isTestNoiseLot } from '../../routes/data.js';
 
 export function hasYmylPlaceholders(body?: string): boolean {
   const text = String(body || '');
@@ -342,16 +343,23 @@ export async function buildDynamicSitemapXml(
     { loc: `${baseUrl}/`, priority: '1.0', changefreq: 'daily' },
     { loc: `${baseUrl}/opportunities`, priority: '0.9', changefreq: 'hourly' },
     { loc: `${baseUrl}/sellers`, priority: '0.8', changefreq: 'daily' },
+    { loc: `${baseUrl}/partners`, priority: '0.8', changefreq: 'weekly' },
     { loc: `${baseUrl}/how-it-works`, priority: '0.7', changefreq: 'weekly' },
-    { loc: `${baseUrl}/knowledge`, priority: '0.6', changefreq: 'weekly' },
+    { loc: `${baseUrl}/story`, priority: '0.6', changefreq: 'monthly' },
+    { loc: `${baseUrl}/faq`, priority: '0.7', changefreq: 'weekly' },
+    { loc: `${baseUrl}/knowledge`, priority: '0.7', changefreq: 'weekly' },
+    { loc: `${baseUrl}/legal`, priority: '0.5', changefreq: 'monthly' },
+    { loc: `${baseUrl}/legal/privacy`, priority: '0.4', changefreq: 'monthly' },
+    { loc: `${baseUrl}/legal/terms`, priority: '0.4', changefreq: 'monthly' },
   ];
 
   if (includeJournal) {
     staticPages.push({ loc: `${baseUrl}/journal`, priority: '0.9', changefreq: 'daily' });
   }
 
-  // 2. Available Lots via status-publishedAt-index (Zero scanAll!)
+  // 2. Available Published & Approved Lots via status-publishedAt-index (Zero test/canary leaks!)
   let lotUrls: Array<{ loc: string; lastmod: string; priority: string }> = [];
+  const isStagingBase = /staging/i.test(baseUrl);
   try {
     const lots = ydb.isV2TablesEnabled()
       ? await ydb.queryAllByIndex<any>({
@@ -363,11 +371,22 @@ export async function buildDynamicSitemapXml(
         })
       : await ydb.findByField<any>('lots', 'status', 'available', 100);
 
-    lotUrls = (lots || []).map((l) => ({
-      loc: `${baseUrl}/lots/${l.lotCode || l.id}`,
-      lastmod: (l.publishedAt || l.createdAt || now).slice(0, 10),
-      priority: '0.8',
-    }));
+    lotUrls = (lots || [])
+      .filter((l) => {
+        if (!isValidLotRecord(l) || isTestNoiseLot(l)) return false;
+        if ((l.status || 'available') !== 'available') return false;
+        if (l.isPublished !== true) return false;
+        if (l.isApproved !== true && l.approvalStatus !== 'approved') return false;
+        const code = String(l.lotCode || '').trim();
+        if (/^(U-TEMP|TMP-)/i.test(code)) return false;
+        if (isStagingBase && /^U-72226$/i.test(code)) return false;
+        return true;
+      })
+      .map((l) => ({
+        loc: `${baseUrl}/opportunities/${l.lotCode}`,
+        lastmod: (l.publishedAt || l.createdAt || now).slice(0, 10),
+        priority: '0.8',
+      }));
   } catch (err: any) {
     logger.warn('[Sitemap] Failed querying available lots for sitemap', { meta: { error: err.message } });
   }

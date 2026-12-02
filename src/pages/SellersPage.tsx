@@ -58,10 +58,29 @@ import { SellerStepDocuments } from '../components/sellers/SellerStepDocuments';
 import { SellerStepConfirmation } from '../components/sellers/SellerStepConfirmation';
 import { SellerDemandRadarBanner } from '../components/sellers/SellerDemandRadarBanner';
 import { SellerAvmQuickCard } from '../components/sellers/SellerAvmQuickCard';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import { useAiFeatureFlags } from '../hooks/useAiFeatureFlags';
 
 export const SellersPage: React.FC = () => {
   const { language } = useLanguage();
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'Продавцам ДДУ — Калькулятор возврата 100% капитала | DomExit'
+        : 'For DDU Sellers — 100% Capital Return Calculator | DomExit',
+    description:
+      language === 'ru'
+        ? 'Выйдите из рассрочки или договора ДДУ без штрафов застройщика с возвратом 100% вложенных средств (0% комиссии продавцу).'
+        : 'Exit a developer installment or DDU contract with 0% seller commission and 100% return of paid-in funds.',
+    canonicalPath: '/sellers',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      name: language === 'ru' ? 'Безопасный выход из ДДУ DomExit' : 'DomExit Safe DDU Exit',
+      provider: { '@type': 'Organization', name: 'DomExit' },
+    },
+  });
   const { user, login, openAuthModal, updateUserProfile } = useAuth();
   const { channels } = usePublicChannelsStore();
   const navigate = useNavigate();

@@ -16,9 +16,22 @@ import {
 import { KnowledgeRepository } from '../../dal/repositories/KnowledgeRepository';
 import { KnowledgeArticle, KnowledgeArticleCategory } from '../../types';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { useSeoMeta } from '../../hooks/useSeoMeta';
 
 export const KnowledgeHubPage: React.FC = () => {
   const { language } = useLanguage();
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'Центр правовых знаний (214-ФЗ, 140-ФЗ, СФР) | DomExit'
+        : 'Legal Knowledge Center (214-FZ, 140-FZ) | DomExit',
+    description:
+      language === 'ru'
+        ? 'Экспертные руководства и правовые разборы переуступки прав по ДДУ, рассрочек застройщиков, материнского капитала и семейной ипотеки.'
+        : 'Expert legal guides on DDU assignments, developer installments, maternity capital returns, and family mortgages.',
+    canonicalPath: '/knowledge',
+  });
   const [articles, setArticles] = useState<KnowledgeArticle[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -240,6 +253,8 @@ export const KnowledgeHubPage: React.FC = () => {
                       <img
                         src={article.authorAvatar}
                         alt={article.authorName}
+                        loading="lazy"
+                        decoding="async"
                         className="w-8 h-8 rounded-full object-cover border border-slate-200"
                       />
                     )}

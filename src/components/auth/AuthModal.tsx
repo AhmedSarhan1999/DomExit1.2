@@ -27,6 +27,7 @@ export const AuthModal: React.FC = () => {
   const navigate = useNavigate();
   const { 
     isAuthModalOpen, 
+    authModalMode,
     closeAuthModal, 
     loginWithYandex,
     loginWithEmail, 
@@ -38,7 +39,14 @@ export const AuthModal: React.FC = () => {
   
   const { language } = useLanguage();
 
-  const [mode, setMode] = useState<'signin' | 'register' | 'forgot'>('signin');
+  const [mode, setMode] = useState<'signin' | 'register' | 'forgot'>(authModalMode || 'signin');
+
+  useEffect(() => {
+    if (isAuthModalOpen) {
+      setMode(authModalMode || 'signin');
+      setLocalError(null);
+    }
+  }, [isAuthModalOpen, authModalMode]);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -205,7 +213,11 @@ export const AuthModal: React.FC = () => {
           if (isStaffOrOwner) {
             navigate('/admin/dashboard');
           } else {
-            const rawReturnUrl = sessionStorage.getItem('domexit_return_url');
+            const rawReturnUrl =
+              sessionStorage.getItem('domexit_return_url') ||
+              (typeof window !== 'undefined'
+                ? new URLSearchParams(window.location.search).get('redirect')
+                : null);
             sessionStorage.removeItem('domexit_return_url');
             navigate(sanitizeReturnUrl(rawReturnUrl, '/'));
           }
@@ -248,7 +260,11 @@ export const AuthModal: React.FC = () => {
           } catch (logErr) {
             console.warn('[AuthModal] Consent log sync notice:', logErr);
           }
-          const rawReturnUrl = sessionStorage.getItem('domexit_return_url');
+          const rawReturnUrl =
+            sessionStorage.getItem('domexit_return_url') ||
+            (typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('redirect')
+              : null);
           sessionStorage.removeItem('domexit_return_url');
           navigate(sanitizeReturnUrl(rawReturnUrl, '/'));
         }

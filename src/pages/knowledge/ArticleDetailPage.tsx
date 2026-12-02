@@ -20,12 +20,20 @@ import { KnowledgeRepository } from '../../dal/repositories/KnowledgeRepository'
 import { KnowledgeArticle } from '../../types';
 import { JsonLdStructuredData } from '../../components/seo/JsonLdStructuredData';
 import { sanitizeHtml } from '../../utils/sanitizer';
+import { useSeoMeta } from '../../hooks/useSeoMeta';
 
 export const ArticleDetailPage: React.FC = () => {
   const { articleSlug } = useParams<{ articleSlug: string }>();
   const navigate = useNavigate();
 
   const [article, setArticle] = useState<KnowledgeArticle | null>(null);
+
+  useSeoMeta({
+    title: article?.metaTitle || (article?.title ? `${article.title} | DomExit` : 'Статья базы знаний | DomExit'),
+    description: article?.metaDescription || article?.excerpt,
+    canonicalPath: article?.slug ? `/knowledge/${article.slug}` : `/knowledge/${articleSlug || ''}`,
+    ogType: 'article',
+  });
   const [relatedArticles, setRelatedArticles] = useState<KnowledgeArticle[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);

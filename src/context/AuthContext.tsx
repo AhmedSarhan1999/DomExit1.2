@@ -14,10 +14,15 @@ interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
   isAuthModalOpen: boolean;
+  authModalMode: 'signin' | 'register';
   authIntentText?: string;
   loading: boolean;
   authError: string | null;
-  openAuthModal: (intentText?: string, callback?: () => void) => void;
+  openAuthModal: (
+    intentText?: string,
+    callback?: () => void,
+    initialMode?: 'signin' | 'register'
+  ) => void;
   closeAuthModal: () => void;
   loginWithYandex: () => void;
   loginWithGoogle: () => Promise<UserProfile>;
@@ -107,6 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'register'>('signin');
   const [authIntentText, setAuthIntentText] = useState<string | undefined>(undefined);
   const [successCallback, setSuccessCallback] = useState<(() => void) | null>(null);
 
@@ -147,8 +153,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const openAuthModal = (intentText?: string, callback?: () => void) => {
+  const openAuthModal = (
+    intentText?: string,
+    callback?: () => void,
+    initialMode: 'signin' | 'register' = 'signin'
+  ) => {
     setAuthIntentText(intentText);
+    setAuthModalMode(initialMode);
     setAuthError(null);
     if (callback) {
       setSuccessCallback(() => callback);
@@ -160,6 +171,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const closeAuthModal = () => {
     setIsAuthModalOpen(false);
+    setAuthModalMode('signin');
     setAuthIntentText(undefined);
     setAuthError(null);
     setSuccessCallback(null);
@@ -466,6 +478,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         isAuthenticated: Boolean(user),
         isAuthModalOpen,
+        authModalMode,
         authIntentText,
         loading,
         authError,

@@ -4,12 +4,19 @@ import { LegalDocument, LegalRevision, LegalSettings } from '../../types/legal';
 import { LegalRepository } from '../../dal/repositories/LegalRepository';
 import { SmartLegalDocumentView } from '../../components/legal/SmartLegalDocumentView';
 import { FileText, ArrowLeft, Loader2 } from 'lucide-react';
+import { useSeoMeta } from '../../hooks/useSeoMeta';
 
 export const LegalDocumentReaderPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
 
   const [doc, setDoc] = useState<LegalDocument | null>(null);
+
+  useSeoMeta({
+    title: doc?.title ? `${doc.title} | DomExit` : 'Правовой документ | DomExit',
+    description: doc?.legal_basis || doc?.short_title,
+    canonicalPath: slug ? `/legal/${slug}` : '/legal',
+  });
   const [revision, setRevision] = useState<LegalRevision | null>(null);
   const [settings, setSettings] = useState<LegalSettings | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useMarketSettings } from '../utils/useMarketSettings';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import {
   Quote,
   TrendingDown,
@@ -17,6 +18,24 @@ import {
 export const StoryPage: React.FC = () => {
   const { language } = useLanguage();
   const marketSettings = useMarketSettings();
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'История и миссия DomExit — Защита капитала дольщиков'
+        : 'Story & Mission of DomExit — Protecting Buyer Capital',
+    description:
+      language === 'ru'
+        ? 'Почему появилась платформа DomExit, модель тройного выигрыша (Triple Win) и 3 институциональных принципа выхода из рассрочек ДДУ.'
+        : 'Why DomExit was founded, our Triple Win model, and 3 institutional principles of clean DDU assignment.',
+    canonicalPath: '/story',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'AboutPage',
+      name: language === 'ru' ? 'История и миссия DomExit' : 'Story & Mission of DomExit',
+      url: 'https://domexit.ru/story',
+    },
+  });
   const safeCbrKeyRate = Number.isFinite(Number(marketSettings?.cbrKeyRatePercent))
     ? Number(marketSettings.cbrKeyRatePercent)
     : 14;
@@ -70,10 +89,20 @@ export const StoryPage: React.FC = () => {
               
               <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-700">
                 <Quote className="w-3.5 h-3.5" />
-                <span>История началась с простого вопроса...</span>
+                <span>
+                  {language === 'ru'
+                    ? 'История началась с простого вопроса...'
+                    : 'It started with one simple question...'}
+                </span>
               </span>
 
-              <blockquote className="text-2xl sm:text-3xl font-black text-slate-900 leading-snug tracking-tight">
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-950 tracking-tight leading-tight">
+                {language === 'ru'
+                  ? 'История и миссия DomExit'
+                  : 'The Story & Mission of DomExit'}
+              </h1>
+
+              <blockquote className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug tracking-tight">
                 «Почему человек должен терять миллионы рублей своих сбережений только потому, что больше не может продолжать платить рассрочку?»
               </blockquote>
 

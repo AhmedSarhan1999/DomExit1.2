@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import { usePublicChannelsStore } from '../stores/usePublicChannelsStore';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 import {
   ShieldCheck,
   ArrowRight,
@@ -20,6 +21,24 @@ export const HowItWorksPage: React.FC = () => {
   const { language } = useLanguage();
   const { channels } = usePublicChannelsStore();
   const [activeTrack, setActiveTrack] = useState<'seller' | 'buyer'>('seller');
+
+  useSeoMeta({
+    title:
+      language === 'ru'
+        ? 'Как работает платформа DomExit — Механика эскроу и 214-ФЗ'
+        : 'How DomExit Works — Escrow & 214-FZ Assignment Lifecycle',
+    description:
+      language === 'ru'
+        ? 'Пошаговый регламент безопасной переуступки ДДУ через DomExit: от 5-ступенчатого аудита до расчетов через СБР и аккредитив и регистрации в Росреестре.'
+        : 'Step-by-step institutional lifecycle of a safe DDU assignment via DomExit from legal audit to Rosreestr registration.',
+    canonicalPath: '/how-it-works',
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'HowTo',
+      name: language === 'ru' ? 'Как провести переуступку ДДУ через DomExit' : 'How to Execute a DDU Assignment on DomExit',
+      url: 'https://domexit.ru/how-it-works',
+    },
+  });
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
