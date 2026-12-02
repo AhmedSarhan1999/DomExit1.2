@@ -6,13 +6,199 @@ import { getAuthenticatedUser } from '../lib/cryptoAuth.js';
 import { getConfig } from '../lib/config.js';
 import { telegramClient, escapeHtml } from '../lib/telegramClient.js';
 import { findTelegramBindingByUser } from '../lib/telegramWorkflow.js';
-import { generatePepDocument, PepDocumentType } from '../lib/pepTemplates.js';
+import {
+  generatePepDocument,
+  PepDocumentType,
+  VALID_PEP_DOCUMENT_TYPES,
+  normalizePepDocumentType,
+  isSellerPepDocumentType,
+} from '../lib/pepTemplates.js';
+import { memoryCache, appCache } from '../lib/memoryCache.js';
 import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js';
 import { recordJournalEvent } from '../lib/journal.js';
 import { logger } from '../lib/logger.js';
 import { sendEmail, renderPepOtpEmail, maskEmail } from '../lib/emailService.js';
 import { lookupIdempotencyResponse, storeIdempotencyResponse } from '../lib/writeGuards.js';
 import { writeServerAuditLog } from '../lib/auditLogger.js';
+
+async function findLotByCodeStrict(ydb: any, rawLotCode: string): Promise<any | null> {
+  const code = String(rawLotCode || '').trim();
+  const upper = code.toUpperCase();
+  if (!code) return null;
+
+  const direct =
+    (await ydb.getItem('lots', code).catch(() => null)) ||
+    (upper !== code ? await ydb.getItem('lots', upper).catch(() => null) : null);
+  if (direct) return direct;
+
+  if (ydb.isV2TablesEnabled?.()) {
+    const [byUpper, byExact] = await Promise.all([
+      ydb
+        .queryAllByIndex({
+          tableName: 'lots',
+          indexName: 'lotCode-index',
+          hashKey: 'lotCode',
+          hashValue: upper,
+          limit: 5,
+        })
+        .catch(() => []),
+      code !== upper
+        ? ydb
+            .queryAllByIndex({
+              tableName: 'lots',
+              indexName: 'lotCode-index',
+              hashKey: 'lotCode',
+              hashValue: code,
+              limit: 5,
+            })
+            .catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    return byUpper[0] || byExact[0] || null;
+  }
+
+  const allLots = (await ydb.scanAll('lots', 500).catch(() => [])) || [];
+  return (
+    allLots.find(
+      (l: any) =>
+        String(l.lotCode || '').trim().toUpperCase() === upper ||
+        String(l.id || '').trim().toUpperCase() === upper
+    ) || null
+  );
+}
+
+function isUserLotSeller(lot: any, authUser: any): boolean {
+  if (!lot || !authUser) return false;
+  const userEmail = String(authUser.email || '').trim().toLowerCase();
+  const sellerEmail = String(lot.sellerEmail || '').trim().toLowerCase();
+  return Boolean(
+    lot.sellerUserId === authUser.id ||
+      lot.sellerId === authUser.id ||
+      lot.ownerId === authUser.id ||
+      (userEmail && sellerEmail && sellerEmail === userEmail)
+  );
+}
+
+async function authorizePepParty(params: {
+  ydb: any;
+  lot: any;
+  authUser: any;
+  documentType: PepDocumentType;
+}): Promise<{ ok: true } | { ok: false; statusCode: number; code: string; error: string }> {
+  const { ydb, lot, authUser, documentType } = params;
+  const lotCodeUpper = String(lot.lotCode || lot.id || '').trim().toUpperCase();
+  const sellerFlag = isUserLotSeller(lot, authUser);
+
+  if (isSellerPepDocumentType(documentType)) {
+    if (!sellerFlag) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'FORBIDDEN_SIGNER_ROLE',
+        error: 'Подписание документов продавца разрешено только собственнику/продавцу этого лота.',
+      };
+    }
+    return { ok: true };
+  }
+
+  // Buyer side documents (buyer_nda, nda_viewing_act, buyer_offer, application_offer, buyer_reservation_terms, cession_preliminary)
+  if (sellerFlag) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'SELLER_CANNOT_SIGN_BUYER_DOC',
+      error: 'Продавец объекта не может подписывать документы стороны покупателя.',
+    };
+  }
+
+  if (lot.buyerUserId === authUser.id) {
+    return { ok: true };
+  }
+
+  const [userApps, lotDeals] = ydb.isV2TablesEnabled?.()
+    ? await Promise.all([
+        ydb
+          .queryAllByIndex({
+            tableName: 'buyer_applications',
+            indexName: 'userId-createdAt-index',
+            hashKey: 'userId',
+            hashValue: String(authUser.id),
+            limit: 100,
+          })
+          .catch(() => []),
+        ydb
+          .queryAllByIndex({
+            tableName: 'deals',
+            indexName: 'lotId-createdAt-index',
+            hashKey: 'lotId',
+            hashValue: String(lot.id || lotCodeUpper),
+            limit: 20,
+          })
+          .catch(() => []),
+      ])
+    : await Promise.all([
+        ydb.scanAll('buyer_applications', 500).catch(() => []),
+        ydb.scanAll('deals', 300).catch(() => []),
+      ]);
+
+  const inactiveStatuses = new Set(['withdrawn', 'rejected', 'expired', 'lot_closed']);
+  const hasActiveApp = (userApps || []).some((a: any) => {
+    if (!a || a.userId !== authUser.id) return false;
+    const sameLot = String(a.lotCode || '').trim().toUpperCase() === lotCodeUpper;
+    if (!sameLot) return false;
+    return !inactiveStatuses.has(String(a.queueStatus || ''));
+  });
+
+  const isDealBuyer = (lotDeals || []).some((d: any) => {
+    if (!d) return false;
+    const sameLot =
+      String(d.lotCode || '').trim().toUpperCase() === lotCodeUpper ||
+      (lot.id && String(d.lotId || '') === String(lot.id));
+    return sameLot && (d.buyerId === authUser.id || d.buyerUserId === authUser.id);
+  });
+
+  if (!hasActiveApp && !isDealBuyer) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'FORBIDDEN_SIGNER_ROLE',
+      error: 'Подписание доступно только покупателю, подавшему заявку или участвующему в сделке по этому лоту.',
+    };
+  }
+
+  return { ok: true };
+}
+
+async function findExistingSignedPepSignature(
+  ydb: any,
+  userId: string,
+  lotCode: string,
+  canonicalDocType: string
+): Promise<any | null> {
+  const upperLot = String(lotCode || '').trim().toUpperCase();
+  const userSigs = ydb.isV2TablesEnabled?.()
+    ? await ydb
+        .queryAllByIndex({
+          tableName: 'pep_signatures',
+          indexName: 'userId-signedAt-index',
+          hashKey: 'userId',
+          hashValue: String(userId),
+          limit: 200,
+        })
+        .catch(() => [])
+    : ((await ydb.scanAll('pep_signatures', 300).catch(() => [])) || []);
+
+  return (
+    (userSigs || []).find(
+      (s: any) =>
+        s &&
+        s.userId === userId &&
+        String(s.lotCode || '').trim().toUpperCase() === upperLot &&
+        normalizePepDocumentType(s.documentType) === canonicalDocType &&
+        s.status === 'signed'
+    ) || null
+  );
+}
 
 export async function handlePep(event: YcHttpEvent, subPath: string): Promise<YcHttpResponse> {
   const method = (event.httpMethod || 'GET').toUpperCase();
@@ -28,46 +214,63 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 
   // 1. GET /api/pep/preview?documentType=...&lotCode=...
   if (subPath === '/preview' && method === 'GET') {
-    const docType = (event.queryStringParameters?.documentType || 'nda_viewing_act') as PepDocumentType;
-    const lotCode = (event.queryStringParameters?.lotCode || '').trim();
-
-    if (!lotCode) {
-      return json(event, 400, { error: 'Укажите параметр lotCode' });
+    const rawDocType = event.queryStringParameters?.documentType;
+    const requestedDocType = rawDocType !== undefined ? String(rawDocType).trim() : 'nda_viewing_act';
+    if (!requestedDocType || !VALID_PEP_DOCUMENT_TYPES.has(requestedDocType)) {
+      return json(event, 400, {
+        ok: false,
+        code: 'INVALID_DOCUMENT_TYPE',
+        error: `Недопустимый тип документа ПЭП: «${requestedDocType || 'empty'}»`,
+      });
     }
+
+    const docType = requestedDocType as PepDocumentType;
+    const rawLotCode = (event.queryStringParameters?.lotCode || '').trim();
+    if (!rawLotCode || rawLotCode.length > 64) {
+      return json(event, 400, { ok: false, code: 'MISSING_LOT_CODE', error: 'Укажите параметр lotCode' });
+    }
+
+    const lot = await findLotByCodeStrict(ydb, rawLotCode);
+    if (!lot) {
+      return json(event, 404, {
+        ok: false,
+        code: 'LOT_NOT_FOUND',
+        error: `Объект #${rawLotCode} не найден`,
+      });
+    }
+
+    const authz = await authorizePepParty({ ydb, lot, authUser, documentType: docType });
+    if (!authz.ok) {
+      return json(event, authz.statusCode, { ok: false, code: authz.code, error: authz.error });
+    }
+
+    const canonicalLotCode = String(lot.lotCode || rawLotCode).trim();
+    const canonicalDocType = normalizePepDocumentType(docType);
 
     const doc = generatePepDocument({
       documentType: docType,
-      lotCode,
+      lotCode: canonicalLotCode,
       userEmail: authUser.email,
       userName: authUser.name,
       userPhone: authUser.phone,
     });
 
-    // Check if already signed
-    let alreadySigned = false;
     let signatureRecord: any = null;
-
     try {
-      const userSigs = ydb.isV2TablesEnabled()
-        ? await ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'userId-signedAt-index', hashKey: 'userId', hashValue: authUser.id })
-        : await ydb.scanAll('pep_signatures', 300);
-      signatureRecord =
-        userSigs.find(
-          (s: any) =>
-            s.userId === authUser.id &&
-            s.lotCode === lotCode &&
-            s.documentType === docType &&
-            s.status === 'signed'
-        ) || null;
-      alreadySigned = Boolean(signatureRecord);
+      signatureRecord = await findExistingSignedPepSignature(
+        ydb,
+        authUser.id,
+        canonicalLotCode,
+        canonicalDocType
+      );
     } catch (err: any) {
-      logger.warn('Error checking existing pep signature', { meta: { error: err.message, lotCode } });
+      logger.warn('Error checking existing pep signature', { meta: { error: err.message, lotCode: canonicalLotCode } });
     }
 
     return json(event, 200, {
       ok: true,
       preview: doc,
-      alreadySigned,
+      alreadySigned: Boolean(signatureRecord),
       signatureRecord,
     });
   }
@@ -75,30 +278,73 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
   // 2. POST /api/pep/request-otp
   if (subPath === '/request-otp' && method === 'POST') {
     const body = parseBody<{
-      documentType?: PepDocumentType;
+      documentType?: string;
       lotCode?: string;
-      deliveryChannel?: 'email' | 'telegram' | 'both';
+      deliveryChannel?: string;
     }>(event);
 
     if (body?.lotCode !== undefined && typeof body.lotCode !== 'string') {
       return json(event, 400, { error: 'Параметр lotCode должен быть строкой', code: 'INVALID_TYPE' });
     }
     if (body?.documentType !== undefined && typeof body.documentType !== 'string') {
-      return json(event, 400, { error: 'Параметр documentType должен быть строкой', code: 'INVALID_TYPE' });
+      return json(event, 400, { error: 'Параметр documentType должен быть строкой', code: 'INVALID_DOCUMENT_TYPE' });
     }
     if (body?.deliveryChannel !== undefined && typeof body.deliveryChannel !== 'string') {
-      return json(event, 400, { error: 'Параметр deliveryChannel должен быть строкой', code: 'INVALID_TYPE' });
+      return json(event, 400, { error: 'Параметр deliveryChannel должен быть строкой', code: 'INVALID_DELIVERY_CHANNEL' });
     }
 
-    const documentType = (body?.documentType || 'nda_viewing_act') as PepDocumentType;
-    const lotCode = (typeof body?.lotCode === 'string' ? body.lotCode : '').trim();
-    const requestedChannel = (body?.deliveryChannel || 'email') as 'email' | 'telegram' | 'both';
-
-    if (!lotCode || lotCode.length > 64) {
-      return json(event, 400, { error: 'Укажите корректный lotCode' });
+    const rawDocType =
+      body?.documentType !== undefined ? body.documentType.trim() : 'nda_viewing_act';
+    if (!rawDocType || !VALID_PEP_DOCUMENT_TYPES.has(rawDocType)) {
+      return json(event, 400, {
+        ok: false,
+        code: 'INVALID_DOCUMENT_TYPE',
+        error: `Недопустимый тип документа ПЭП: «${rawDocType || 'empty'}»`,
+      });
     }
 
-    // Rate Limit: 5 OTP requests / hour per user
+    const documentType = rawDocType as PepDocumentType;
+    const rawLotCode = (typeof body?.lotCode === 'string' ? body.lotCode : '').trim();
+    const requestedChannel = String(body?.deliveryChannel || 'email').trim().toLowerCase();
+
+    if (!rawLotCode || rawLotCode.length > 64) {
+      return json(event, 400, { ok: false, code: 'MISSING_LOT_CODE', error: 'Укажите корректный lotCode' });
+    }
+
+    // Reject SMS or any unconfigured channel (BUG-235)
+    if (requestedChannel === 'sms') {
+      return json(event, 400, {
+        ok: false,
+        code: 'SMS_CHANNEL_UNAVAILABLE',
+        error: 'Отправка SMS-кодов временно недоступна. Используйте Email (63-ФЗ) или Telegram.',
+      });
+    }
+    if (requestedChannel !== 'email' && requestedChannel !== 'telegram' && requestedChannel !== 'both') {
+      return json(event, 400, {
+        ok: false,
+        code: 'INVALID_DELIVERY_CHANNEL',
+        error: `Неподдерживаемый канал доставки кода: «${requestedChannel}». Допустимы: email, telegram.`,
+      });
+    }
+
+    const lot = await findLotByCodeStrict(ydb, rawLotCode);
+    if (!lot) {
+      return json(event, 404, {
+        ok: false,
+        code: 'LOT_NOT_FOUND',
+        error: `Объект #${rawLotCode} не найден`,
+      });
+    }
+
+    const authz = await authorizePepParty({ ydb, lot, authUser, documentType });
+    if (!authz.ok) {
+      return json(event, authz.statusCode, { ok: false, code: authz.code, error: authz.error });
+    }
+
+    const canonicalLotCode = String(lot.lotCode || rawLotCode).trim().toUpperCase();
+    const canonicalDocType = normalizePepDocumentType(documentType);
+
+    // Rate Limit: 5 OTP requests / hour per user (BUG-040)
     const quota = await consumeQuota({
       scope: 'pep_otp_request',
       actorKey: authUser.id,
@@ -117,7 +363,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
           code: 'OTP_RATE_LIMITED',
           retryAfterSec: quota.retryAfterSec,
           retryAfter: quota.retryAfterSec,
-          error: `Превышен лимит отправки кодов (5 в час). Повторите через ${waitStr}`,
+          error: `Превышен лимит запросов кода (максимум 5 в час). Повторите через ${waitStr}`,
         },
         { extraHeaders: { 'Retry-After': String(quota.retryAfterSec) } }
       );
@@ -129,19 +375,18 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 
     if (requestedChannel === 'telegram' && !hasTelegram) {
       return json(event, 412, {
+        ok: false,
         error: 'Для подтверждения подписи через Telegram необходимо привязать Telegram-аккаунт.',
         code: 'TELEGRAM_NOT_LINKED',
       });
     }
 
-    // Resolve effective delivery channel:
-    // If 'both' was requested but no Telegram is bound, smoothly fall back to 'email'
     const effectiveChannel: 'email' | 'telegram' | 'both' =
-      requestedChannel === 'both' ? (hasTelegram ? 'both' : 'email') : requestedChannel;
+      requestedChannel === 'both' ? (hasTelegram ? 'both' : 'email') : (requestedChannel as 'email' | 'telegram');
 
     const doc = generatePepDocument({
       documentType,
-      lotCode,
+      lotCode: canonicalLotCode,
       userEmail: authUser.email,
       userName: authUser.name,
       userPhone: authUser.phone,
@@ -157,13 +402,15 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 
     const now = Date.now();
     const expiresAt = new Date(now + 5 * 60 * 1000).toISOString(); // 5 minutes
-    const otpRecordKey = `otp:${authUser.id}:${documentType}:${lotCode}`;
+    const otpRecordKey = `otp:${authUser.id}:${documentType}:${canonicalLotCode}`;
 
     await ydb.putItem('pep_otps', {
       id: otpRecordKey,
       userId: authUser.id,
-      documentType,
-      lotCode,
+      documentType: canonicalDocType,
+      requestedDocumentType: documentType,
+      lotCode: canonicalLotCode,
+      documentTextSha256: doc.documentTextHashSha256,
       documentTextHashSha256: doc.documentTextHashSha256,
       deliveryChannel: effectiveChannel,
       otpSalt,
@@ -184,7 +431,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
         const emailContent = renderPepOtpEmail({
           code: rawOtp,
           documentTitle: doc.documentTitle,
-          lotCode,
+          lotCode: canonicalLotCode,
           sha256Fingerprint: doc.documentTextHashSha256,
           expiresInMinutes: 5,
         });
@@ -208,7 +455,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       const tgText = [
         `🔐 <b>КОД ПОДТВЕРЖДЕНИЯ ПЭП (63-ФЗ)</b>`,
         `Документ: <b>${escapeHtml(doc.documentTitle)}</b>`,
-        `Объект: <code>#${escapeHtml(lotCode)}</code>`,
+        `Объект: <code>#${escapeHtml(canonicalLotCode)}</code>`,
         ``,
         `Ваш одноразовый код: <code>${rawOtp}</code>`,
         `Срок действия: <b>5 минут</b>`,
@@ -259,36 +506,108 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
     }
 
     const body = parseBody<{
-      documentType?: PepDocumentType;
+      documentType?: string;
       lotCode?: string;
       otpCode?: string;
     }>(event);
 
-    const documentType = body?.documentType || 'nda_viewing_act';
-    const lotCode = (body?.lotCode || '').trim();
-    const otpCode = String(body?.otpCode || '').trim();
-
-    if (!lotCode || !otpCode) {
-      return json(event, 400, { error: 'Укажите lotCode и otpCode' });
+    const rawDocType =
+      body?.documentType !== undefined ? String(body.documentType).trim() : 'nda_viewing_act';
+    if (!rawDocType || !VALID_PEP_DOCUMENT_TYPES.has(rawDocType)) {
+      return json(event, 400, {
+        ok: false,
+        code: 'INVALID_DOCUMENT_TYPE',
+        error: `Недопустимый тип документа ПЭП: «${rawDocType || 'empty'}»`,
+      });
     }
 
-    const otpRecordKey = `otp:${authUser.id}:${documentType}:${lotCode}`;
+    const documentType = rawDocType as PepDocumentType;
+    const rawLotCode = String(body?.lotCode || '').trim();
+    const otpCode = String(body?.otpCode || '').trim();
+
+    if (!rawLotCode || !otpCode) {
+      return json(event, 400, { ok: false, code: 'MISSING_FIELDS', error: 'Укажите lotCode и otpCode' });
+    }
+
+    const lot = await findLotByCodeStrict(ydb, rawLotCode);
+    if (!lot) {
+      return json(event, 404, {
+        ok: false,
+        code: 'LOT_NOT_FOUND',
+        error: `Объект #${rawLotCode} не найден`,
+      });
+    }
+
+    const authz = await authorizePepParty({ ydb, lot, authUser, documentType });
+    if (!authz.ok) {
+      return json(event, authz.statusCode, { ok: false, code: authz.code, error: authz.error });
+    }
+
+    const canonicalLotCode = String(lot.lotCode || rawLotCode).trim().toUpperCase();
+    const canonicalDocType = normalizePepDocumentType(documentType);
+
+    // Prevent duplicate signatures per (userId, canonicalDocType, lotCode) -> 409 CONFLICT
+    const duplicateSig = await findExistingSignedPepSignature(
+      ydb,
+      authUser.id,
+      canonicalLotCode,
+      canonicalDocType
+    );
+    if (duplicateSig) {
+      return json(event, 409, {
+        ok: false,
+        code: 'DOCUMENT_ALREADY_SIGNED',
+        error: 'Этот документ уже подписан вашей простой электронной подписью по данному лоту.',
+        existingSignatureId: duplicateSig.id,
+      });
+    }
+
+    const otpRecordKey = `otp:${authUser.id}:${documentType}:${canonicalLotCode}`;
     const otpRecord = await ydb.getItem<any>('pep_otps', otpRecordKey);
 
     if (!otpRecord || otpRecord.used) {
       return json(event, 400, {
-        error: 'Одноразовый код не запрашивался или уже был использован. Запросите новый код.',
+        ok: false,
+        code: 'OTP_NOT_FOUND_OR_USED',
+        error: 'Одноразовый код не запрашивался для этого документа или уже был использован. Запросите новый код.',
+      });
+    }
+
+    const doc = generatePepDocument({
+      documentType,
+      lotCode: canonicalLotCode,
+      userEmail: authUser.email,
+      userName: authUser.name,
+      userPhone: authUser.phone,
+      dateStr: otpRecord.createdAt ? String(otpRecord.createdAt).split('T')[0] : undefined,
+    });
+
+    const expectedSha = otpRecord.documentTextSha256 || otpRecord.documentTextHashSha256;
+    if (
+      otpRecord.userId !== authUser.id ||
+      otpRecord.documentType !== canonicalDocType ||
+      (otpRecord.requestedDocumentType && otpRecord.requestedDocumentType !== documentType) ||
+      String(otpRecord.lotCode || '').trim().toUpperCase() !== canonicalLotCode ||
+      (expectedSha && expectedSha !== doc.documentTextHashSha256)
+    ) {
+      return json(event, 400, {
+        ok: false,
+        code: 'OTP_CONTEXT_MISMATCH',
+        error: 'Одноразовый код выдан для другого документа, лота или пользователя.',
       });
     }
 
     if (new Date(otpRecord.expiresAt).getTime() < Date.now()) {
       return json(event, 400, {
+        ok: false,
+        code: 'OTP_EXPIRED',
         error: 'Срок действия одноразового кода истек (5 минут). Запросите новый код.',
       });
     }
 
     if (otpRecord.attempts >= 3) {
       return json(event, 423, {
+        ok: false,
         error: 'Превышено максимальное число попыток ввода (3). Код заблокирован.',
         locked: true,
       });
@@ -300,10 +619,10 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       .update(`${otpCode}:${otpRecord.otpSalt}`)
       .digest('hex');
 
-    const isMatch = crypto.timingSafeEqual(
-      Buffer.from(candidateHash),
-      Buffer.from(otpRecord.otpHash)
-    );
+    const candidateBuf = Buffer.from(candidateHash);
+    const storedBuf = Buffer.from(String(otpRecord.otpHash || ''));
+    const isMatch =
+      candidateBuf.length === storedBuf.length && crypto.timingSafeEqual(candidateBuf, storedBuf);
 
     if (!isMatch) {
       const newAttempts = (otpRecord.attempts || 0) + 1;
@@ -322,8 +641,8 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
           actorRole: authUser.role,
           clientIp,
           endpoint: '/api/pep/verify-and-sign',
-          summary: `Блокировка попыток подбора кода ПЭП для документа ${documentType} лота #${lotCode}`,
-          details: { documentType, lotCode, attempts: newAttempts },
+          summary: `Блокировка попыток подбора кода ПЭП для документа ${documentType} лота #${canonicalLotCode}`,
+          details: { documentType, lotCode: canonicalLotCode, attempts: newAttempts },
         });
 
         return json(event, 423, {
@@ -350,14 +669,6 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       usedAt: new Date().toISOString(),
     });
 
-    const doc = generatePepDocument({
-      documentType,
-      lotCode,
-      userEmail: authUser.email,
-      userName: authUser.name,
-      userPhone: authUser.phone,
-    });
-
     const sigId = `pep-${crypto.randomUUID()}`;
     const nowIso = new Date().toISOString();
     const binding = await findTelegramBindingByUser(authUser.id);
@@ -378,9 +689,10 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 
     const signatureRecord = {
       id: sigId,
-      documentType,
-      documentVersion: '1.0',
-      lotCode,
+      documentType: canonicalDocType,
+      requestedDocumentType: documentType,
+      documentVersion: doc.documentVersion || '1.0',
+      lotCode: canonicalLotCode,
       userId: authUser.id,
       userRole: authUser.role,
       userEmail: authUser.email,
@@ -400,6 +712,39 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
     // Save into YDB 'pep_signatures'
     await ydb.putItem('pep_signatures', signatureRecord);
 
+    // Sync ndaSigned on buyer_applications immediately when buyer NDA is signed (BUG-237)
+    if (canonicalDocType === 'nda_viewing_act') {
+      try {
+        const buyerApps = ydb.isV2TablesEnabled?.()
+          ? await ydb
+              .queryAllByIndex<any>({
+                tableName: 'buyer_applications',
+                indexName: 'userId-createdAt-index',
+                hashKey: 'userId',
+                hashValue: String(authUser.id),
+                limit: 100,
+              })
+              .catch(() => [])
+          : ((await ydb.scanAll<any>('buyer_applications', 500).catch(() => [])) || []);
+
+        for (const app of buyerApps || []) {
+          if (!app || app.userId !== authUser.id) continue;
+          if (String(app.lotCode || '').trim().toUpperCase() !== canonicalLotCode) continue;
+          app.ndaSigned = true;
+          app.ndaSignedAt = nowIso;
+          app.ndaSignatureId = sigId;
+          app.updatedAt = nowIso;
+          await ydb.putItem('buyer_applications', app);
+        }
+        memoryCache.invalidate('buyer_applications');
+        appCache.invalidatePrefix('buyer_applications');
+      } catch (ndaSyncErr: any) {
+        logger.warn('Non-fatal ndaSigned sync notice', {
+          meta: { error: ndaSyncErr.message, lotCode: canonicalLotCode, userId: authUser.id },
+        });
+      }
+    }
+
     // Save into Immutable Journal in S3
     await recordJournalEvent({
       action: 'CREATE',
@@ -412,12 +757,12 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
     await writeServerAuditLog({
       actionType: 'pep_signed',
       title: `Подписан документ ПЭП (63-ФЗ): ${doc.documentTitle}`,
-      description: `Объект #${lotCode}, канал: ${channelUsed}, номер подписи: ${sigId}.`,
+      description: `Объект #${canonicalLotCode}, канал: ${channelUsed}, номер подписи: ${sigId}.`,
       authUser,
       entityType: 'pep_signature',
       entityId: sigId,
-      lotCode,
-      payload: { documentType, deliveryChannel: channelUsed },
+      lotCode: canonicalLotCode,
+      payload: { documentType: canonicalDocType, requestedDocumentType: documentType, deliveryChannel: channelUsed },
     });
 
     // Record user consent in user_consents table
@@ -426,8 +771,8 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
         id: `consent-${sigId}`,
         userId: authUser.id,
         userEmail: authUser.email,
-        consentType: documentType,
-        lotCode,
+        consentType: canonicalDocType,
+        lotCode: canonicalLotCode,
         signatureId: sigId,
         timestamp: nowIso,
       });
@@ -438,7 +783,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       const receiptText = [
         `✍️ <b>ДОКУМЕНТ УСПЕШНО ПОДПИСАН (ПЭП 63-ФЗ)</b>`,
         `Документ: <b>${escapeHtml(doc.documentTitle)}</b>`,
-        `Объект: <code>#${escapeHtml(lotCode)}</code>`,
+        `Объект: <code>#${escapeHtml(canonicalLotCode)}</code>`,
         `Реестровый номер: <code>${sigId}</code>`,
         `Хэш SHA-256: <code>${doc.documentTextHashSha256.substring(0, 16)}...</code>`,
         `Время подписи: <code>${new Date().toLocaleTimeString('ru-RU')} (MSK)</code>`,
@@ -471,7 +816,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
         .filter((u: any) => u.role === 'owner' || u.role === 'employee')
         .map((u: any) => u.id);
       const staffNote =
-        `✍️ <b>ПОДПИСАН ДОКУМЕНТ ПЭП (63-ФЗ): #${escapeHtml(lotCode)}</b>\n` +
+        `✍️ <b>ПОДПИСАН ДОКУМЕНТ ПЭП (63-ФЗ): #${escapeHtml(canonicalLotCode)}</b>\n` +
         `Подписант: <b>${escapeHtml(authUser.name || authUser.email)}</b> (${escapeHtml(authUser.role)})\n` +
         `Документ: <b>${escapeHtml(doc.documentTitle)}</b>\n` +
         `Канал: <code>${escapeHtml(channelUsed)}</code> • SHA-256: <code>${doc.documentTextHashSha256.substring(0, 12)}...</code>`;
@@ -504,13 +849,14 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
   if (subPath === '/my-signatures' && method === 'GET') {
     const isStaff = authUser.role === 'owner' || authUser.role === 'employee';
     const filterLotCode = event.queryStringParameters?.lotCode?.trim();
+    const filterUpper = filterLotCode ? filterLotCode.toUpperCase() : '';
 
     let visible: any[] = [];
     if (ydb.isV2TablesEnabled()) {
       if (!isStaff) {
         visible = await ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'userId-signedAt-index', hashKey: 'userId', hashValue: authUser.id, scanIndexForward: false });
-      } else if (filterLotCode) {
-        visible = await ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'dealId-signedAt-index', hashKey: 'dealId', hashValue: filterLotCode, scanIndexForward: false });
+      } else if (filterUpper) {
+        visible = await ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'dealId-signedAt-index', hashKey: 'dealId', hashValue: filterUpper, scanIndexForward: false });
       } else {
         visible = await ydb.scanAll('pep_signatures', 500);
       }
@@ -521,8 +867,8 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
         : allSigs.filter((s: any) => s.userId === authUser.id);
     }
 
-    if (filterLotCode) {
-      visible = visible.filter((s: any) => s.lotCode === filterLotCode);
+    if (filterUpper) {
+      visible = visible.filter((s: any) => String(s.lotCode || '').trim().toUpperCase() === filterUpper);
     }
 
     return json(event, 200, {

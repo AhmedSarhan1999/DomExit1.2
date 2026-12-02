@@ -359,7 +359,6 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           deposit48h,
           buyerComment: buyerComment.trim() || undefined,
           proofDocuments,
-          ndaSigned: true,
         },
         idempotencyKey
       );

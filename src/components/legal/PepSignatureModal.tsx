@@ -19,10 +19,21 @@ import { TelegramConnectCard } from '../telegram/TelegramConnectCard';
 import { downloadPepCertificate, formatPepChannelRu } from '../../utils/pepCertificate';
 import { showErrorToast, showSuccessToast } from '../../utils/globalToast';
 
+export type PepModalDocumentType =
+  | 'nda_viewing_act'
+  | 'seller_exclusive_consent'
+  | 'buyer_reservation_terms'
+  | 'buyer_nda'
+  | 'buyer_offer'
+  | 'application_offer'
+  | 'seller_consent'
+  | 'agency_agreement'
+  | 'cession_preliminary';
+
 interface PepSignatureModalProps {
   isOpen: boolean;
   onClose: () => void;
-  documentType: 'nda_viewing_act' | 'seller_exclusive_consent' | 'buyer_reservation_terms';
+  documentType: PepModalDocumentType;
   lotCode: string;
   onSigned?: (signatureRecord: any) => void;
 }
@@ -53,14 +64,22 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
   const [signedCertificate, setSignedCertificate] = useState<any | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-    // Reset OTP state cleanly on open (never auto-send OTP or show fake "Код отправлен")
+    // Full state reset on open, close, or document/lot switch (BUG-042, 043, 060, 116)
+    setError(null);
+    setNeedsTelegramLink(false);
+    setDeliveryChannel('email');
     setOtpRequested(false);
+    setOtpLoading(false);
     setOtpCode('');
+    setSignLoading(false);
+    submitLockRef.current = false;
     setTimerSec(300);
     setResendCooldownSec(0);
     setRateLimitSec(0);
     setDeliveryTargetText('');
+    setSignedCertificate(null);
+    if (!isOpen) return;
+    setDocPreview(null);
     loadPreview();
   }, [isOpen, documentType, lotCode]);
 
@@ -190,6 +209,10 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
     if (submitLockRef.current || signLoading) {
       return;
     }
+    if (timerSec <= 0) {
+      setError('Срок действия кода подтверждения истёк. Нажмите «Запросить новый код».');
+      return;
+    }
     if (!otpCode || otpCode.length !== 6) {
       setError('Введите 6-значный проверочный код');
       return;
@@ -264,11 +287,13 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start space-x-2.5 animate-fade-in">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              {error && <span className="font-bold block">{error}</span>}
-              {rateLimitSec > 0 && (
+              {rateLimitSec > 0 ? (
                 <span className="font-mono font-bold text-rose-700 block">
-                  Повторная отправка доступна через {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
+                  Превышен лимит (5 кодов/час). Повторите через {Math.floor(rateLimitSec / 60)}:
+                  {(rateLimitSec % 60).toString().padStart(2, '0')}
                 </span>
+              ) : (
+                error && <span className="font-bold block">{error}</span>
               )}
             </div>
           </div>
@@ -483,13 +508,15 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                     <Key className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                     <input
                       type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
                       maxLength={6}
                       autoFocus
                       required
                       value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                       placeholder="6 цифр из сообщения"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-300 font-mono font-bold text-sm tracking-widest text-slate-900 focus:outline-none focus:border-emerald-600"
+                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-300 font-mono font-bold text-base tracking-widest text-slate-900 focus:outline-none focus:border-emerald-600"
                     />
                   </div>
 
@@ -525,7 +552,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                   ) : (
                     <button
                       type="button"
-                      disabled={otpLoading}
+                      disabled={otpLoading || rateLimitSec > 0}
                       onClick={() => handleRequestOtp()}
                       className="text-emerald-700 hover:text-emerald-800 hover:underline font-bold cursor-pointer inline-flex items-center space-x-1 disabled:opacity-50"
                     >

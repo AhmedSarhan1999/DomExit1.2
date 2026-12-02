@@ -372,8 +372,16 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                   String(s.lotCode || '').toUpperCase() === String(app.lotCode || '').toUpperCase() &&
                   s.status === 'signed'
               );
-              const ndaSigned = lotSigs.some((s) => s.documentType === 'nda_viewing_act');
-              const offerSigned = lotSigs.some((s) => s.documentType === 'buyer_reservation_terms');
+              const ndaSigned =
+                lotSigs.some(
+                  (s) => s.documentType === 'nda_viewing_act' || s.documentType === 'buyer_nda'
+                ) || Boolean(app.ndaSigned);
+              const offerSigned = lotSigs.some(
+                (s) =>
+                  s.documentType === 'buyer_reservation_terms' ||
+                  s.documentType === 'buyer_offer' ||
+                  s.documentType === 'application_offer'
+              );
               const bothPepSigned = ndaSigned && offerSigned;
 
               return (
