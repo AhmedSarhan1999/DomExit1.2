@@ -56,6 +56,7 @@ const DomExitConciergeWidget = lazyWithRetry(() =>
 );
 
 import { AdminRouteGuard } from './components/auth/AdminRouteGuard';
+import { AuthModal } from './components/auth/AuthModal';
 import { CookieConsentBanner } from './components/compliance/CookieConsentBanner';
 import { ConsentGateModal } from './components/compliance/ConsentGateModal';
 import { AppErrorBoundary } from './components/common/AppErrorBoundary';
@@ -193,6 +194,7 @@ export const App: React.FC = () => {
           <RouteTitleSync />
           <CookieConsentBanner />
           <ConsentGateModal />
+          <AuthModal />
           <RouteResetBoundary>
           <Suspense fallback={<PageSkeletonLoader />}>
             <Routes>

@@ -40,9 +40,9 @@ export const UnifiedNavbar: React.FC = () => {
 
   const isActive = (path: string) => location.pathname === path;
 
-  // Core Operational Roles (Owner, Employee)
+  // Core Operational & Client Roles
   const roleOptions: Array<{
-    id: 'owner' | 'employee';
+    id: 'owner' | 'employee' | 'buyer' | 'seller';
     title: string;
     badge: string;
     subtitle: string;
@@ -52,7 +52,7 @@ export const UnifiedNavbar: React.FC = () => {
     {
       id: 'owner',
       title: language === 'ru' ? 'Владелец платформы' : 'Platform Owner',
-      badge: 'CEO',
+      badge: language === 'ru' ? 'Владелец' : 'Owner',
       subtitle: language === 'ru' ? 'Выручка 2.5%, назначения, полный доступ' : 'Revenue, staff & settings',
       icon: '👑',
       targetPath: '/admin/dashboard',
@@ -60,10 +60,26 @@ export const UnifiedNavbar: React.FC = () => {
     {
       id: 'employee',
       title: language === 'ru' ? 'Сотрудник / Куратор' : 'Curator / Lawyer',
-      badge: 'Staff',
+      badge: language === 'ru' ? 'Куратор' : 'Curator',
       subtitle: language === 'ru' ? 'Правовой аудит (5 разделов), упаковка, отбор' : 'Legal audit (5 sections) & matching',
       icon: '👨‍💼',
       targetPath: '/admin/dashboard',
+    },
+    {
+      id: 'buyer',
+      title: language === 'ru' ? 'Покупатель' : 'Buyer',
+      badge: language === 'ru' ? 'Покупатель' : 'Buyer',
+      subtitle: language === 'ru' ? 'Buy-Box, заявки и сделки' : 'Buy-Box, bids & deals',
+      icon: '🔍',
+      targetPath: '/portal?tab=buyer',
+    },
+    {
+      id: 'seller',
+      title: language === 'ru' ? 'Продавец' : 'Seller',
+      badge: language === 'ru' ? 'Продавец' : 'Seller',
+      subtitle: language === 'ru' ? 'Мои объекты и выход из ДДУ' : 'My lots & DDU exit',
+      icon: '🏠',
+      targetPath: '/portal?tab=seller',
     },
   ];
 
@@ -73,11 +89,17 @@ export const UnifiedNavbar: React.FC = () => {
     return `${n} ролей`;
   };
 
-  const userRolesSet = new Set(user?.roles || (user?.role ? [user.role] : []));
+  const userRolesSet = new Set([
+    ...(user?.roles || []),
+    ...(user?.role ? [user.role] : []),
+    ...(user?.activeRole ? [user.activeRole] : []),
+  ]);
   const visibleRoleOptions = roleOptions.filter((o) => userRolesSet.has(o.id as any));
-  const canSwitchRole = Boolean(user && visibleRoleOptions.length > 1);
+  const canSwitchRole = Boolean(user && visibleRoleOptions.length >= 2);
   const currentRoleOption =
-    visibleRoleOptions.find((o) => o.id === user?.activeRole) || visibleRoleOptions[0];
+    visibleRoleOptions.find((o) => o.id === user?.activeRole) ||
+    visibleRoleOptions.find((o) => o.id === user?.role) ||
+    visibleRoleOptions[0];
 
   // Verify staff / owner access strictly from session roles (no hardcoded emails)
   useEffect(() => {

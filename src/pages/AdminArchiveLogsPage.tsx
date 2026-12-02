@@ -116,6 +116,34 @@ function normalizeAuditRow(raw: any, index: number): AuditLogEntry {
       (parsedPayload ? JSON.stringify(parsedPayload) : 'Операция зафиксирована в журнале аудита')
   ).trim();
 
+  const directAttachments: Array<{ name: string; url: string; objectKey?: string }> = Array.isArray(safeRaw.attachments)
+    ? safeRaw.attachments
+    : [];
+  const rawFileKeys: string[] = [
+    ...(Array.isArray(safeRaw.fileKeys) ? safeRaw.fileKeys : []),
+    ...(Array.isArray(safeRaw.documentKeys) ? safeRaw.documentKeys : []),
+    ...(Array.isArray(parsedPayload?.fileKeys) ? parsedPayload.fileKeys : []),
+    ...(Array.isArray(parsedPayload?.documentKeys) ? parsedPayload.documentKeys : []),
+    ...(typeof safeRaw.documentKey === 'string' && safeRaw.documentKey.trim() ? [safeRaw.documentKey.trim()] : []),
+    ...(typeof safeRaw.fileKey === 'string' && safeRaw.fileKey.trim() ? [safeRaw.fileKey.trim()] : []),
+    ...(typeof safeRaw.objectKey === 'string' && safeRaw.objectKey.trim() ? [safeRaw.objectKey.trim()] : []),
+    ...(typeof parsedPayload?.documentKey === 'string' && parsedPayload.documentKey.trim() ? [parsedPayload.documentKey.trim()] : []),
+    ...(typeof parsedPayload?.objectKey === 'string' && parsedPayload.objectKey.trim() ? [parsedPayload.objectKey.trim()] : []),
+  ].filter(Boolean);
+
+  const attachmentMap = new Map<string, { name: string; url: string; objectKey?: string }>();
+  for (const att of directAttachments) {
+    if (!att) continue;
+    const key = att.objectKey || att.url || att.name;
+    if (key) attachmentMap.set(key, att);
+  }
+  for (const fk of rawFileKeys) {
+    if (!attachmentMap.has(fk)) {
+      const fallbackName = String(parsedPayload?.fileName || fk.split('/').pop() || 'Документ.pdf');
+      attachmentMap.set(fk, { name: fallbackName, url: fk, objectKey: fk });
+    }
+  }
+
   return {
     id: String(safeRaw.id || `aud-${index}-${safeRaw.timestamp || '0'}`),
     timestamp: String(safeRaw.timestamp || safeRaw.createdAt || new Date(0).toISOString()),
@@ -131,7 +159,7 @@ function normalizeAuditRow(raw: any, index: number): AuditLogEntry {
     actionType: resolvedActionType as AuditLogEntry['actionType'],
     title: resolvedTitle,
     description: resolvedDescription,
-    attachments: Array.isArray(safeRaw.attachments) ? safeRaw.attachments : [],
+    attachments: Array.from(attachmentMap.values()),
     metadata: {
       ...(parsedPayload || {}),
       ...(safeRaw.category ? { category: safeRaw.category } : {}),
@@ -697,10 +725,31 @@ export const AdminArchiveLogsPage: React.FC = () => {
                         {/* Attachments */}
                         <td className="py-3 px-4 whitespace-nowrap">
                           {log.attachments && log.attachments.length > 0 ? (
-                            <span className="inline-flex items-center space-x-1 text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded text-[11px] border border-emerald-200">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const first: any = log.attachments![0];
+                                if (first?.objectKey) {
+                                  void openSignedDocument({
+                                    objectKey: first.objectKey,
+                                    fileName: first.name,
+                                    lotCode: first.lotCode || log.lotCode || log.dealId,
+                                    fallbackUrl: first.url,
+                                    mode: 'download',
+                                  });
+                                } else if (first?.url) {
+                                  FileManager.downloadFile(first.name, first.url);
+                                } else {
+                                  setSelectedLog(log);
+                                }
+                              }}
+                              className="inline-flex items-center space-x-1 text-emerald-700 hover:bg-emerald-100 font-semibold bg-emerald-50 px-2.5 py-1 rounded text-[11px] border border-emerald-200 cursor-pointer transition-colors"
+                              title={log.attachments[0]?.name || 'Открыть документ'}
+                            >
                               <FileText className="w-3.5 h-3.5" />
                               <span>{log.attachments.length} файл(а)</span>
-                            </span>
+                            </button>
                           ) : (
                             <span className="text-slate-400 text-[11px]">Нет файлов</span>
                           )}

@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { hasEmployeeModuleAccess, StaffModuleKey } from '../../utils/rbacUi';
+import { LotsRepository } from '../../dal/repositories/LotsRepository';
+import { apiClient } from '../../services/apiClient';
 import {
   LayoutDashboard,
   GitPullRequest,
@@ -28,7 +30,13 @@ export const AdminSidebar: React.FC = () => {
   const { user, switchRole } = useAuth();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [quickSearch, setQuickSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchLoaded, setSearchLoaded] = useState(false);
+  const [searchLots, setSearchLots] = useState<any[]>([]);
+  const [searchUsers, setSearchUsers] = useState<any[]>([]);
   const [isBlockingModalOpen, setIsBlockingModalOpen] = useState(false);
+  const searchContainerRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const handleModalToggle = (e: any) => {
@@ -156,14 +164,69 @@ export const AdminSidebar: React.FC = () => {
       isEmployee || (!isOwner && user?.role === 'employee')
         ? item.roles.includes('employee') && hasEmployeeModuleAccess(user, item.moduleKey)
         : true;
-    if (!allowedByRole) return false;
-    const q = quickSearch.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.label.toLowerCase().includes(q) ||
-      item.path.toLowerCase().includes(q)
-    );
+    return allowedByRole;
   });
+
+  const ensureSearchDataLoaded = async () => {
+    if (searchLoaded || searchLoading) return;
+    setSearchLoading(true);
+    try {
+      const [lotsData, usersRes] = await Promise.all([
+        LotsRepository.getAll({ status: 'all', includePendingApproval: true }).catch(() => []),
+        isOwner
+          ? apiClient.get<{ items?: any[] }>('/api/data/users').catch(() => ({ items: [] }))
+          : Promise.resolve({ items: [] }),
+      ]);
+      setSearchLots(Array.isArray(lotsData) ? lotsData : []);
+      setSearchUsers(Array.isArray(usersRes?.items) ? usersRes.items : []);
+      setSearchLoaded(true);
+    } finally {
+      setSearchLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (quickSearch.trim().length >= 2 && !searchLoaded && !searchLoading) {
+      void ensureSearchDataLoaded();
+    }
+  }, [quickSearch, searchLoaded, searchLoading]);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSearchOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
+
+  const liveMatches = useMemo(() => {
+    const raw = quickSearch.trim().toLowerCase().replace(/^#/, '');
+    if (raw.length < 2) return { lots: [] as any[], users: [] as any[] };
+    const matchedLots = searchLots
+      .filter((l) =>
+        [l.lotCode, l.complexName, l.sellerName, l.buyerName, l.developer, l.district]
+          .filter(Boolean)
+          .some((f) => String(f).toLowerCase().includes(raw))
+      )
+      .slice(0, 5);
+    const matchedUsers = searchUsers
+      .filter((u) =>
+        [u.name, u.email, u.clientCode]
+          .filter(Boolean)
+          .some((f) => String(f).toLowerCase().includes(raw))
+      )
+      .slice(0, 5);
+    return { lots: matchedLots, users: matchedUsers };
+  }, [quickSearch, searchLots, searchUsers]);
 
   const isActive = (prefix: string) => location.pathname.startsWith(prefix);
 
@@ -196,7 +259,7 @@ export const AdminSidebar: React.FC = () => {
         <Link to="/" className="flex items-center space-x-2">
           <span className="text-xl font-black text-slate-900 tracking-tight">DomExit</span>
           <span className="bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold px-1.5 py-0.5 rounded uppercase">
-            {isOwner ? 'OWNER / CEO' : 'STAFF / CURATOR'}
+            {isOwner ? 'ВЛАДЕЛЕЦ' : 'КУРАТОР'}
           </span>
         </Link>
         <Link to="/" title="Открыть сайт" className="text-slate-400 hover:text-slate-700">
@@ -224,17 +287,80 @@ export const AdminSidebar: React.FC = () => {
       </div>
 
       {/* Quick Search */}
-      <form onSubmit={handleQuickSearchSubmit} className="p-4">
+      <form ref={searchContainerRef} onSubmit={handleQuickSearchSubmit} className="p-4 relative">
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
             type="text"
             value={quickSearch}
-            onChange={(e) => setQuickSearch(e.target.value)}
+            onFocus={() => {
+              setSearchOpen(true);
+              void ensureSearchDataLoaded();
+            }}
+            onChange={(e) => {
+              setQuickSearch(e.target.value);
+              setSearchOpen(true);
+            }}
             placeholder={language === 'ru' ? 'Поиск лота (#U-...) или ФИО...' : 'Search lot or name...'}
             className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-500"
           />
         </div>
+
+        {searchOpen && quickSearch.trim().length >= 2 && (
+          <div className="absolute left-4 right-4 top-14 z-50 bg-white border border-slate-200 rounded-xl shadow-xl max-h-72 overflow-y-auto p-1.5 space-y-1">
+            {searchLoading && !searchLoaded ? (
+              <div className="px-3 py-2 text-xs text-slate-500">Поиск...</div>
+            ) : liveMatches.lots.length === 0 && liveMatches.users.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-slate-500">Ничего не найдено</div>
+            ) : (
+              <>
+                {liveMatches.lots.map((l) => {
+                  const code = l.lotCode || l.id;
+                  return (
+                    <button
+                      key={`lot-${code}`}
+                      type="button"
+                      onClick={() => {
+                        setSearchOpen(false);
+                        setMobileDrawerOpen(false);
+                        navigate(`/admin/legal-audit/${code}`);
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-emerald-50 transition-colors flex flex-col cursor-pointer"
+                    >
+                      <span className="text-xs font-bold text-slate-900 truncate">
+                        #{code} — {l.complexName || 'Объект'}
+                      </span>
+                      {(l.sellerName || l.buyerName) && (
+                        <span className="text-[11px] text-slate-500 truncate">
+                          {l.sellerName || l.buyerName}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+                {liveMatches.users.map((u) => (
+                  <button
+                    key={`usr-${u.id}`}
+                    type="button"
+                    onClick={() => {
+                      setSearchOpen(false);
+                      setMobileDrawerOpen(false);
+                      navigate(`/admin/pipeline?q=${encodeURIComponent(u.name || u.email || u.clientCode || '')}`);
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-indigo-50 transition-colors flex flex-col cursor-pointer"
+                  >
+                    <span className="text-xs font-bold text-slate-900 truncate">
+                      {u.name || u.email}
+                    </span>
+                    <span className="text-[11px] text-slate-500 truncate">
+                      {u.clientCode ? `${u.clientCode} • ` : ''}{u.email || ''}
+                    </span>
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        )}
       </form>
 
       {/* Nav Links */}

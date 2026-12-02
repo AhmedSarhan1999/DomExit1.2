@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { BuyerCandidate, BuyerApplication, Lot, DealTrack, UserProfile, Employee } from '../../types';
 import { formatRubles } from '../../utils/formatters';
+import { downloadPepCertificate } from '../../utils/pepCertificate';
 import { apiClient } from '../../services/apiClient';
 import { openSignedDocument } from '../../utils/openSignedDocument';
 import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
@@ -617,6 +618,48 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                                 : '2. Подписать оферту 2.5% (ПЭП)'}
                             </span>
                           </button>
+
+                          {(() => {
+                            const lotUpper = String(app.lotCode || '').trim().toUpperCase();
+                            const ndaSig = pepSignatures.find(
+                              (s) =>
+                                String(s.lotCode || '').trim().toUpperCase() === lotUpper &&
+                                s.status === 'signed' &&
+                                (s.documentType === 'nda_viewing_act' || s.documentType === 'buyer_nda')
+                            );
+                            const offerSig = pepSignatures.find(
+                              (s) =>
+                                String(s.lotCode || '').trim().toUpperCase() === lotUpper &&
+                                s.status === 'signed' &&
+                                (s.documentType === 'buyer_reservation_terms' ||
+                                  s.documentType === 'buyer_offer' ||
+                                  s.documentType === 'application_offer')
+                            );
+                            return (
+                              <>
+                                {ndaSig && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void downloadPepCertificate(ndaSig)}
+                                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition-colors"
+                                  >
+                                    <Download className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Скачать сертификат NDA</span>
+                                  </button>
+                                )}
+                                {offerSig && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void downloadPepCertificate(offerSig)}
+                                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition-colors"
+                                  >
+                                    <Download className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Скачать сертификат оферты</span>
+                                  </button>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                       </div>
 

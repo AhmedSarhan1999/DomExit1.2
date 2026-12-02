@@ -162,16 +162,22 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
   const handleEiszhSync = async () => {
     setSyncingEiszh(true);
     try {
-      const res = await apiClient.aiLab.syncEiszh({ limitPerDeveloper: 2 });
-      const synced = res?.result?.syncedCount ?? (res as any)?.syncedCount ?? 0;
-      const failed = res?.result?.failedDevelopers?.length ?? (res as any)?.failedCount ?? 0;
-      if (res.ok && res.result?.ok !== false && !(failed > 0 && synced === 0)) {
-        showToast(`✅ Синхронизация ЕИСЖС: проверено ${res.result?.developersChecked || 0} застройщиков, сохранено ${synced} проектов`);
+      const res: any = await apiClient.aiLab.syncEiszh({ limitPerDeveloper: 2 });
+      const updatedCount = res?.updatedCount ?? res?.result?.updatedCount ?? res?.result?.syncedCount ?? 0;
+      const syncMode = res?.syncMode ?? res?.result?.syncMode ?? 'live_api';
+      if (res?.ok && updatedCount > 0) {
+        const modeLabel =
+          syncMode === 'cached_registry_fallback'
+            ? 'кэш-реестр ЕИСЖС'
+            : syncMode === 'partial'
+            ? 'частичный live + кэш'
+            : 'ЕИСЖС live';
+        showToast(`✅ Синхронизация ЕИСЖС (${modeLabel}): обновлено ${updatedCount} застройщиков`);
       } else {
         const reason =
-          (res as any)?.error ||
+          res?.error ||
           res?.result?.lastErrorRu ||
-          'Источник наш.дом.рф отклонил запросы (HTTP 403/бот-защита)';
+          'Источник наш.дом.рф отклонил запросы';
         const msg = showErrorToast(reason, 'Ошибка синхронизации ЕИСЖС');
         showError(msg);
       }
@@ -270,6 +276,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
       showError(msg);
     } finally {
       setTestingKyc(false);
+      await loadConfig(true);
     }
   };
 
@@ -442,6 +449,8 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               </div>
               {connectors.eiszhAvm?.lastStatus === 'failed' || (connectors.eiszhAvm?.failedCount > 0 && (connectors.eiszhAvm?.syncedCount || 0) === 0) ? (
                 <span className="px-2 py-0.5 bg-rose-600 text-white rounded-full text-[10px] font-bold">Ошибка WAF</span>
+              ) : connectors.eiszhAvm?.syncMode === 'cached_registry_fallback' ? (
+                <span className="px-2 py-0.5 bg-sky-100 text-sky-800 rounded-full text-[10px] font-bold">Кэш-реестр OK</span>
               ) : connectors.eiszhAvm?.lastStatus === 'partial' ? (
                 <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full text-[10px] font-bold">Частично</span>
               ) : (

@@ -2,7 +2,6 @@ import React from 'react';
 import { Outlet } from 'react-router-dom';
 import { UnifiedNavbar } from './UnifiedNavbar';
 import { UnifiedFooter } from './UnifiedFooter';
-import { AuthModal } from '../auth/AuthModal';
 
 export const PublicLayout: React.FC = () => {
   return (
@@ -12,7 +11,6 @@ export const PublicLayout: React.FC = () => {
         <Outlet />
       </main>
       <UnifiedFooter />
-      <AuthModal />
     </div>
   );
 };

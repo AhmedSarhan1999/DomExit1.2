@@ -1114,24 +1114,29 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
         limitPerDeveloper: body.limitPerDeveloper ? Number(body.limitPerDeveloper) : undefined,
       });
 
-      if (
-        result.developersChecked > 0 &&
-        result.syncedCount === 0 &&
-        result.failedDevelopers.length === result.developersChecked
-      ) {
+      if (!result.ok && result.updatedCount === 0) {
         return json(event, 502, {
           ok: false,
           code: 'EISZH_UPSTREAM_FAILED',
+          updatedCount: 0,
           syncedCount: 0,
           developersChecked: result.developersChecked,
           failedCount: result.failedDevelopers.length,
           errors: result.errors,
-          error: 'Источник наш.дом.рф отклонил запросы (HTTP 403/бот-защита)',
+          error: result.lastErrorRu || 'Ошибка синхронизации ЕИСЖС',
           result,
         });
       }
 
-      return json(event, 200, { ok: true, result });
+      return json(event, 200, {
+        ok: true,
+        updatedCount: result.updatedCount,
+        syncedCount: result.syncedCount,
+        syncMode: result.syncMode,
+        developers: result.developers,
+        noticeRu: result.noticeRu,
+        result,
+      });
     } catch (err: any) {
       logger.error('EISZH sync failed', { meta: { error: err.message } });
       return json(event, 502, {

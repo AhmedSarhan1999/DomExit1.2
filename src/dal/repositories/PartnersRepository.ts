@@ -60,7 +60,27 @@ export class PartnersRepository {
       merged.set(item.id, item);
     }
 
-    return Array.from(merged.values()).sort(
+    const byEmail = new Map<string, PartnerEntry>();
+    const deduped: PartnerEntry[] = [];
+    for (const item of merged.values()) {
+      const emailKey = String(item.email || '').trim().toLowerCase();
+      if (!emailKey) {
+        deduped.push(item);
+        continue;
+      }
+      const prev = byEmail.get(emailKey);
+      if (!prev) {
+        byEmail.set(emailKey, item);
+      } else if (
+        (item.status === 'approved' || item.isApproved) &&
+        prev.status !== 'approved' &&
+        !prev.isApproved
+      ) {
+        byEmail.set(emailKey, item);
+      }
+    }
+
+    return [...deduped, ...byEmail.values()].sort(
       (a, b) =>
         new Date(b.timestamp || '2026-10-01').getTime() -
         new Date(a.timestamp || '2026-10-01').getTime()

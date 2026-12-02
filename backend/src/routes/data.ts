@@ -2684,6 +2684,26 @@ export async function handleData(
       if (!existingRecord && isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         const siblingCol = collection === 'partners' ? 'partner_applications' : 'partners';
         existingRecord = await ydb.getItem<any>(siblingCol, docId).catch(() => null);
+        if (!existingRecord) {
+          const bodyEmail = String(payloadToSave.email || '').trim().toLowerCase();
+          const bodyInn = String(payloadToSave.inn || '').trim();
+          const [pApps, pPartners] = await Promise.all([
+            ydb.scanAll<any>('partner_applications', 300).catch(() => []),
+            ydb.scanAll<any>('partners', 300).catch(() => []),
+          ]);
+          const matchCandidate = [...(pApps || []), ...(pPartners || [])].find(
+            (r: any) =>
+              r &&
+              (r.id === docId ||
+                r.applicationId === docId ||
+                (bodyEmail && String(r.email || '').trim().toLowerCase() === bodyEmail) ||
+                (bodyInn && String(r.inn || '').trim() === bodyInn))
+          );
+          if (matchCandidate) {
+            existingRecord = matchCandidate;
+            docId = matchCandidate.id || docId;
+          }
+        }
       }
       if (!existingRecord && OPERATIONAL_NO_UPSERT_COLLECTIONS.has(collection)) {
         return json(event, 404, {
@@ -2830,6 +2850,7 @@ export async function handleData(
       }
 
       if (collection === 'users') {
+        if (itemToSave.name) itemToSave.name = stripHtmlTagsPlain(String(itemToSave.name), 160);
         const cleanUserEmail = String(itemToSave.email || '').trim().toLowerCase();
         if (method === 'POST' && cleanUserEmail) {
           const existingUsersByEmail = await ydb.findByField<any>('users', 'email', cleanUserEmail).catch(() => []);
@@ -2995,8 +3016,23 @@ export async function handleData(
       let partnerJustApproved = false;
       if (isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         if (itemToSave.status === 'approved' || itemToSave.isApproved === true) {
-          const cleanName = String(itemToSave.name || itemToSave.fullName || '').trim();
-          const rawPhone = String(itemToSave.phone || itemToSave.contactTelegramOrPhone || '').trim();
+          const cleanName = stripHtmlTagsPlain(
+            String(
+              itemToSave.name ||
+                itemToSave.fullName ||
+                existingRecord?.name ||
+                existingRecord?.fullName ||
+                ''
+            ),
+            160
+          );
+          const rawPhone = String(
+            itemToSave.phone ||
+              itemToSave.contactTelegramOrPhone ||
+              existingRecord?.phone ||
+              existingRecord?.contactTelegramOrPhone ||
+              ''
+          ).trim();
           const phoneRes = validateRussianPhone(rawPhone);
           const innRes = itemToSave.inn ? validateRussianInn(itemToSave.inn) : { valid: true };
           if (!cleanName || !phoneRes.valid || !innRes.valid) {
@@ -3146,6 +3182,12 @@ export async function handleData(
         const siblingCollection = collection === 'partners' ? 'partner_applications' : 'partners';
         try {
           await ydb.putItem(siblingCollection, itemToSave);
+          if (existingRecord?.applicationId && existingRecord.applicationId !== docId) {
+            await ydb.putItem('partner_applications', {
+              ...itemToSave,
+              id: existingRecord.applicationId,
+            });
+          }
         } catch (sibErr) {
           console.warn(`[data] Non-fatal mirror sync to ${siblingCollection}:`, sibErr);
         }
@@ -3788,6 +3830,11 @@ export async function handleData(
             code: lotStateCheck.code,
           });
         }
+
+        if (itemToSave.complexName) itemToSave.complexName = stripHtmlTagsPlain(String(itemToSave.complexName), 160);
+        if (itemToSave.developer) itemToSave.developer = stripHtmlTagsPlain(String(itemToSave.developer), 160);
+        if (itemToSave.sellerName) itemToSave.sellerName = stripHtmlTagsPlain(String(itemToSave.sellerName), 160);
+        if (itemToSave.buyerName) itemToSave.buyerName = stripHtmlTagsPlain(String(itemToSave.buyerName), 160);
 
         if (!isStaff && method === 'POST') {
           // Regular seller submitting a lot: force moderation status and link sellerId

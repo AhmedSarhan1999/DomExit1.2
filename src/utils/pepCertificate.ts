@@ -1,3 +1,6 @@
+import { apiClient } from '../services/apiClient';
+import { showDownloadToast } from './downloadManager';
+
 export function formatPepChannelRu(channel?: string, verificationMethod?: string): string {
   const ch = String(channel || '').toLowerCase();
   const vm = String(verificationMethod || '').toLowerCase();
@@ -6,7 +9,16 @@ export function formatPepChannelRu(channel?: string, verificationMethod?: string
   return 'Email OTP';
 }
 
-export function downloadPepCertificate(sig: {
+function escapeCertHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export async function downloadPepCertificate(sig: {
   id?: string;
   documentTitle?: string;
   documentType?: string;
@@ -19,7 +31,33 @@ export function downloadPepCertificate(sig: {
   deliveryChannel?: string;
   verificationMethod?: string;
   ipHash?: string;
-}) {
+  certificateFileKey?: string;
+  pdfKey?: string;
+  objectKey?: string;
+}): Promise<void> {
+  const remoteKey = sig.certificateFileKey || sig.pdfKey || sig.objectKey;
+  if (remoteKey) {
+    try {
+      const presign = await apiClient.get<{ url?: string; downloadUrl?: string }>(
+        `/api/storage/presign-download?key=${encodeURIComponent(remoteKey)}`
+      );
+      const targetUrl = presign?.downloadUrl || presign?.url;
+      if (targetUrl) {
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = targetUrl;
+        a.download = `PEP_Certificate_${String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showDownloadToast('Сертификат ПЭП (63-ФЗ) скачан', 'success');
+        return;
+      }
+    } catch {
+      // Fallback cleanly to self-contained 63-FZ HTML certificate below
+    }
+  }
+
   const docTitle =
     sig.documentTitle ||
     (sig.documentType === 'nda_viewing_act'
@@ -36,7 +74,7 @@ export function downloadPepCertificate(sig: {
 <html lang="ru">
 <head>
 <meta charset="utf-8" />
-<title>Сертификат ПЭП 63-ФЗ — ${sigId}</title>
+<title>Сертификат ПЭП 63-ФЗ — ${escapeCertHtml(sigId)}</title>
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8fafc; color: #0f172a; padding: 32px; }
   .card { max-width: 720px; margin: 0 auto; background: #fff; border: 2px solid #10b981; border-radius: 16px; padding: 28px 32px; box-shadow: 0 10px 30px rgba(15,23,42,.08); }
@@ -56,14 +94,14 @@ export function downloadPepCertificate(sig: {
     <h1>Сертификат простой электронной подписи</h1>
     <div class="sub">Платформа безопасных сделок с недвижимостью DomExit</div>
     <table>
-      <tr><td class="label">Реестровый ID подписи</td><td class="val">${sigId}</td></tr>
-      <tr><td class="label">Документ</td><td class="val">${docTitle}</td></tr>
-      <tr><td class="label">Объект / Лот</td><td class="val">#${sig.lotCode || '—'}</td></tr>
-      <tr><td class="label">Подписант</td><td class="val">${sig.userName || 'Пользователь DomExit'}${sig.userEmail ? ` (${sig.userEmail})` : ''}</td></tr>
-      <tr><td class="label">Дата и время (МСК)</td><td class="val">${signedDate}</td></tr>
-      <tr><td class="label">Канал подтверждения OTP</td><td class="val">${channelLabel}</td></tr>
-      <tr><td class="label">SHA-256 хеш текста</td><td class="val">${hash}</td></tr>
-      ${sig.ipHash ? `<tr><td class="label">Хеш IP-адреса</td><td class="val">${sig.ipHash}</td></tr>` : ''}
+      <tr><td class="label">Реестровый ID подписи</td><td class="val">${escapeCertHtml(sigId)}</td></tr>
+      <tr><td class="label">Документ</td><td class="val">${escapeCertHtml(docTitle)}</td></tr>
+      <tr><td class="label">Объект / Лот</td><td class="val">#${escapeCertHtml(sig.lotCode || '—')}</td></tr>
+      <tr><td class="label">Подписант</td><td class="val">${escapeCertHtml(sig.userName || 'Пользователь DomExit')}${sig.userEmail ? ` (${escapeCertHtml(sig.userEmail)})` : ''}</td></tr>
+      <tr><td class="label">Дата и время (МСК)</td><td class="val">${escapeCertHtml(signedDate)}</td></tr>
+      <tr><td class="label">Канал подтверждения OTP</td><td class="val">${escapeCertHtml(channelLabel)}</td></tr>
+      <tr><td class="label">SHA-256 хеш текста</td><td class="val">${escapeCertHtml(hash)}</td></tr>
+      ${sig.ipHash ? `<tr><td class="label">Хеш IP-адреса</td><td class="val">${escapeCertHtml(sig.ipHash)}</td></tr>` : ''}
     </table>
     <div class="note">
       Настоящий сертификат подтверждает факт подписания электронного документа простой электронной подписью (ПЭП) в соответствии со статьями 5, 6 и 9 Федерального закона № 63-ФЗ «Об электронной подписи». Подпись признаётся равнозначной собственноручной подписи на бумажном носителе.
@@ -82,4 +120,5 @@ export function downloadPepCertificate(sig: {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showDownloadToast('Сертификат ПЭП (63-ФЗ) скачан', 'success');
 }
