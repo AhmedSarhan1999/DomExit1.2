@@ -532,5 +532,67 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
     });
   }
 
+  // 5. GET /api/pep/certificate/:id — Download verifiable HTML certificate (BUG-131)
+  if (subPath.startsWith('/certificate/') && method === 'GET') {
+    const certId = decodeURIComponent(subPath.replace('/certificate/', '').trim());
+    if (!certId) {
+      return json(event, 400, { error: 'Укажите ID сертификата ПЭП' });
+    }
+    const sig = await ydb.getItem<any>('pep_signatures', certId).catch(() => null);
+    if (!sig) {
+      return json(event, 404, { error: 'Сертификат ПЭП не найден' });
+    }
+    const isStaff = authUser.role === 'owner' || authUser.role === 'employee';
+    if (!isStaff && sig.userId !== authUser.id) {
+      return json(event, 403, { error: 'Нет доступа к сертификату ПЭП другого пользователя' });
+    }
+
+    const docTitle = escapeHtml(
+      sig.documentTitle ||
+        (sig.documentType === 'nda_viewing_act'
+          ? 'Акт просмотра и NDA (ПЭП 63-ФЗ)'
+          : sig.documentType === 'seller_exclusive_consent'
+          ? 'Согласие продавца на сопровождение (ПЭП 63-ФЗ)'
+          : 'Оферта бронирования 2.5% (ПЭП 63-ФЗ)')
+    );
+    const hash = escapeHtml(sig.documentTextHashSha256 || sig.docHashSha256 || '—');
+    const signedDate = sig.signedAt ? new Date(sig.signedAt).toLocaleString('ru-RU') : '—';
+    const safeId = escapeHtml(sig.id || certId);
+    const safeLot = escapeHtml(sig.lotCode || '—');
+    const safeSigner = escapeHtml(
+      `${sig.userName || 'Пользователь DomExit'}${sig.userEmail ? ` (${sig.userEmail})` : ''}`
+    );
+
+    const html = `<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8" /><title>Сертификат ПЭП 63-ФЗ — ${safeId}</title></head>
+<body style="font-family:sans-serif;background:#f8fafc;color:#0f172a;padding:32px;">
+  <div style="max-width:720px;margin:0 auto;background:#fff;border:2px solid #10b981;border-radius:16px;padding:28px 32px;">
+    <div style="font-size:11px;font-weight:800;color:#065f46;text-transform:uppercase;">ПЭП • Федеральный закон № 63-ФЗ</div>
+    <h1 style="font-size:20px;margin:10px 0 16px;">Сертификат простой электронной подписи</h1>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">ID подписи</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-weight:700;">${safeId}</td></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Документ</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-weight:700;">${docTitle}</td></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Объект / Лот</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-weight:700;">#${safeLot}</td></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Подписант</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-weight:700;">${safeSigner}</td></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Дата (МСК)</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;">${escapeHtml(signedDate)}</td></tr>
+      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">SHA-256 хеш</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;word-break:break-all;">${hash}</td></tr>
+    </table>
+  </div>
+</body>
+</html>`;
+
+    const fileName = `PEP_Certificate_${String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(certId).replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
+    return {
+      statusCode: 200,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Cache-Control': 'private, no-store',
+      },
+      body: html,
+    };
+  }
+
   return json(event, 404, { error: `Endpoint /api/pep${subPath} не найден` });
 }

@@ -18,6 +18,7 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'video/mp4',
   'video/quicktime',
+  'video/webm',
 ]);
 
 const MAX_PHOTO_SIZE = 15 * 1024 * 1024; // 15MB
@@ -263,6 +264,7 @@ export async function handleStorage(
     const key = query['key'];
     const lotCode = query['lotCode'];
     const filename = query['filename'];
+    const disposition = query['disposition'] === 'inline' ? 'inline' : 'attachment';
 
     if (!key) {
       return json(event, 400, { error: 'Укажите параметр key' });
@@ -404,6 +406,7 @@ export async function handleStorage(
       bucket: cfg.S3_PRIVATE_BUCKET,
       key,
       originalFilename: filename,
+      disposition,
       expiresInSeconds: 900,
     });
 

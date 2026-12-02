@@ -8,6 +8,7 @@ import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { DealsRepository } from '../dal/repositories/DealsRepository';
 import { apiClient } from '../services/apiClient';
 import { FileManager } from '../utils/fileManager';
+import { openSignedDocument } from '../utils/openSignedDocument';
 import { AuditLogEntry } from '../types';
 import { PaginationControls } from '../components/admin/PaginationControls';
 import {
@@ -185,12 +186,58 @@ export const AdminArchiveLogsPage: React.FC = () => {
       setLoading(true);
       setLoadError(null);
       try {
-        const res = await apiClient.get<{ items?: any[] }>('/api/data/audit_logs', {
-          skipCache: true,
-        });
+        const [res, vaultRes] = await Promise.all([
+          apiClient.get<{ items?: any[] }>('/api/data/audit_logs', { skipCache: true }),
+          apiClient.get<{ items?: any[] }>('/api/data/documents_vault', { skipCache: true }).catch(() => ({ items: [] })),
+        ]);
+        const vaultDocs = Array.isArray(vaultRes?.items) ? vaultRes.items : [];
+        const docsByEntityKey = new Map<string, Array<{ name: string; url: string; objectKey?: string; lotCode?: string }>>();
+        for (const doc of vaultDocs) {
+          if (!doc) continue;
+          const docAttachment = {
+            name: String(doc.name || 'Документ.pdf'),
+            url: String(doc.cloudUrl || doc.objectKey || ''),
+            objectKey: doc.objectKey || doc.storageKey || doc.key,
+            lotCode: String(doc.lotCode || doc.lotId || doc.entityId || ''),
+          };
+          const keys = [doc.lotCode, doc.lotId, doc.dealId, doc.entityId]
+            .filter(Boolean)
+            .map((k: any) => String(k).trim().toUpperCase());
+          for (const k of keys) {
+            const arr = docsByEntityKey.get(k) || [];
+            if (!arr.some((a) => a.objectKey && a.objectKey === docAttachment.objectKey)) {
+              arr.push(docAttachment);
+              docsByEntityKey.set(k, arr);
+            }
+          }
+        }
+
         const rawItems = Array.isArray(res?.items) ? res.items : [];
         const normalized = rawItems
-          .map((row, idx) => normalizeAuditRow(row, idx))
+          .map((row, idx) => {
+            const entry = normalizeAuditRow(row, idx);
+            if (!entry.attachments || entry.attachments.length === 0) {
+              const lookupKeys = [
+                entry.lotCode,
+                entry.dealId,
+                (row as any)?.lotId,
+                (row as any)?.entityId,
+                (row as any)?.targetId,
+              ]
+                .filter(Boolean)
+                .map((k: any) => String(k).trim().toUpperCase());
+              const matchedDocs = new Map<string, any>();
+              for (const lk of lookupKeys) {
+                for (const d of docsByEntityKey.get(lk) || []) {
+                  matchedDocs.set(d.objectKey || d.name, d);
+                }
+              }
+              if (matchedDocs.size > 0) {
+                entry.attachments = Array.from(matchedDocs.values());
+              }
+            }
+            return entry;
+          })
           .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
 
         if (!active) return;
@@ -797,7 +844,20 @@ export const AdminArchiveLogsPage: React.FC = () => {
                         </div>
                         <button
                           type="button"
-                          onClick={() => FileManager.downloadFile(f.name, f.url)}
+                          onClick={() => {
+                            const att: any = f;
+                            if (att.objectKey) {
+                              openSignedDocument({
+                                objectKey: att.objectKey,
+                                fileName: att.name,
+                                lotCode: att.lotCode || selectedLog.lotCode || selectedLog.dealId,
+                                fallbackUrl: att.url,
+                                mode: 'download',
+                              });
+                            } else {
+                              FileManager.downloadFile(f.name, f.url);
+                            }
+                          }}
                           className="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold hover:bg-emerald-100 transition-colors flex items-center space-x-1 shrink-0 cursor-pointer"
                         >
                           <Download className="w-3 h-3" />

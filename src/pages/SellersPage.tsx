@@ -424,17 +424,37 @@ export const SellersPage: React.FC = () => {
         if (!sig.valid) {
           throw new Error(sig.error || 'Файл поврежден или имеет недопустимую бинарную сигнатуру.');
         }
-        const optimized = await optimizeImageFile(file);
-        const { publicUrl } = await StorageService.uploadPhoto({
-          file: optimized,
-          fileName: optimized.name,
-          lotCode: draftLotCode,
-          isDraft: true,
-          contentType: optimized.type || 'image/webp',
-          purpose: 'lot_photo',
-          category: 'public_photos',
-        });
-        setUploadedPhotos((prev) => [...prev, publicUrl]);
+        const isPdf =
+          sig.detectedType === 'application/pdf' ||
+          file.type === 'application/pdf' ||
+          file.name.toLowerCase().endsWith('.pdf');
+        if (isPdf) {
+          const uploadedDoc = await StorageService.uploadDocument({
+            file,
+            uploadedByUid: user.id || 'usr-seller',
+            clientCode: user.clientCode || '',
+            entityType: 'lot',
+            entityId: draftLotCode,
+            isDraft: true,
+            category: 'additional',
+            categoryLabelRu: 'Планировка / дополнительный документ (PDF)',
+          });
+          setVaultDocs((prev) =>
+            prev.some((d) => d.id === uploadedDoc.id) ? prev : [...prev, uploadedDoc]
+          );
+        } else {
+          const optimized = await optimizeImageFile(file);
+          const { publicUrl } = await StorageService.uploadPhoto({
+            file: optimized,
+            fileName: optimized.name,
+            lotCode: draftLotCode,
+            isDraft: true,
+            contentType: optimized.type || 'image/webp',
+            purpose: 'lot_photo',
+            category: 'public_photos',
+          });
+          setUploadedPhotos((prev) => [...prev, publicUrl]);
+        }
       } catch (err: any) {
         console.error('[SellersPage] Failed to upload photo to S3:', err);
         const status = err?.status || err?.statusCode;
@@ -446,6 +466,7 @@ export const SellersPage: React.FC = () => {
         }
       } finally {
         setIsUploadingPhoto(false);
+        e.target.value = '';
       }
     }
   };

@@ -19,6 +19,7 @@ import { DocumentCategory, DocumentMetadata, DocumentReviewStatus } from '../../
 import { SELLER_MANDATORY_DOC_SLOTS, StorageService } from '../../dal/StorageService';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { showDownloadToast } from '../../utils/downloadManager';
+import { openSignedDocument } from '../../utils/openSignedDocument';
 
 interface DocumentVaultModalProps {
   isOpen: boolean;
@@ -74,6 +75,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
   const [previewDoc, setPreviewDoc] = useState<DocumentMetadata | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewTextContent, setPreviewTextContent] = useState<string | null>(null);
+  const [previewLoadingId, setPreviewLoadingId] = useState<string | null>(null);
 
   // Curator rejection modal state
   const [rejectingDocId, setRejectingDocId] = useState<string | null>(null);
@@ -141,19 +143,32 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
   };
 
   const handlePreview = async (doc: DocumentMetadata) => {
+    if (previewLoadingId === doc.id) return;
+    setPreviewLoadingId(doc.id);
     setPreviewDoc(doc);
     setPreviewTextContent(null);
-    const resolvedUrl = await StorageService.resolveObjectDataUrl(doc);
-    setPreviewUrl(resolvedUrl);
+    try {
+      const resolvedUrl =
+        previewDoc?.id === doc.id && previewUrl
+          ? previewUrl
+          : await StorageService.resolveObjectDataUrl(doc);
+      setPreviewUrl(resolvedUrl);
 
-    if (resolvedUrl.startsWith('blob:') && !doc.mimeType.startsWith('image/')) {
-      try {
-        const resp = await fetch(resolvedUrl);
-        const txt = await resp.text();
-        setPreviewTextContent(txt);
-      } catch {
-        setPreviewTextContent(null);
+      if (resolvedUrl.startsWith('blob:') && !doc.mimeType.startsWith('image/')) {
+        try {
+          const resp = await fetch(resolvedUrl);
+          const txt = await resp.text();
+          setPreviewTextContent(txt);
+        } catch {
+          setPreviewTextContent(null);
+        }
       }
+    } catch (err: any) {
+      setPreviewDoc(null);
+      setPreviewUrl(null);
+      showDownloadToast(err?.message || 'Ошибка получения ссылки для предпросмотра', 'error');
+    } finally {
+      setPreviewLoadingId(null);
     }
   };
 
@@ -440,7 +455,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
                             slotInputRefs.current[slot.category] = el;
                           }}
                           type="file"
-                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                          accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
                           className="hidden"
                           onChange={(e) => {
                             const f = e.target.files?.[0];
@@ -581,7 +596,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
                 <input
                   ref={additionalFileInputRef}
                   type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
@@ -739,7 +754,23 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
                     s3://{previewDoc.bucket}/{previewDoc.objectKey}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openSignedDocument({
+                        objectKey: previewDoc.objectKey,
+                        fileName: previewDoc.name,
+                        lotCode: previewDoc.entityId || entityId,
+                        fallbackUrl: previewUrl,
+                        mode: 'view',
+                      })
+                    }
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center space-x-1 cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Открыть в новой вкладке</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => StorageService.downloadDocument(previewDoc)}
@@ -770,7 +801,9 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
                     className="max-h-88 object-contain rounded-xl"
                   />
                 </div>
-              ) : previewUrl.startsWith('data:application/pdf') ? (
+              ) : previewDoc.mimeType === 'application/pdf' ||
+                previewDoc.name.toLowerCase().endsWith('.pdf') ||
+                previewUrl.startsWith('data:application/pdf') ? (
                 <iframe
                   title={previewDoc.name}
                   src={previewUrl}

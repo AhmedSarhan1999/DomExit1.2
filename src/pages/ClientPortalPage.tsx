@@ -344,8 +344,19 @@ export const ClientPortalPage: React.FC = () => {
 
     if (activeCode) {
       const activeLotObj = deduplicatedSellerLots.find((l) => l.lotCode === activeCode);
-      const docs = await StorageService.getDocumentsByEntity('lot', activeCode);
-      setSellerVaultDocs(docs);
+      const linkedDealObj = mySellerDeals.find(
+        (d) => String(d.lotCode || '').toUpperCase() === activeCode.toUpperCase()
+      );
+      const [lotDocs, dealDocs] = await Promise.all([
+        StorageService.getDocumentsByEntity('lot', activeCode),
+        linkedDealObj?.dealId
+          ? StorageService.getDocumentsByEntity('deal', linkedDealObj.dealId)
+          : Promise.resolve([]),
+      ]);
+      const mergedDocs = Array.from(
+        new Map([...lotDocs, ...dealDocs].map((d) => [d.id, d])).values()
+      );
+      setSellerVaultDocs(mergedDocs);
 
       if (activeLotObj?.assignedEmployeeId || (activeLotObj as any)?.assignedCuratorId) {
         const targetId = activeLotObj?.assignedEmployeeId || (activeLotObj as any)?.assignedCuratorId;
@@ -397,8 +408,21 @@ export const ClientPortalPage: React.FC = () => {
 
   useEffect(() => {
     if (!selectedSellerLotCode) return;
-    StorageService.getDocumentsByEntity('lot', selectedSellerLotCode).then(setSellerVaultDocs);
-  }, [selectedSellerLotCode]);
+    const linkedDealObj = sellerDeals.find(
+      (d) => String(d.lotCode || '').toUpperCase() === selectedSellerLotCode.toUpperCase()
+    );
+    Promise.all([
+      StorageService.getDocumentsByEntity('lot', selectedSellerLotCode),
+      linkedDealObj?.dealId
+        ? StorageService.getDocumentsByEntity('deal', linkedDealObj.dealId)
+        : Promise.resolve([]),
+    ]).then(([lotDocs, dealDocs]) => {
+      const merged = Array.from(
+        new Map([...lotDocs, ...dealDocs].map((d) => [d.id, d])).values()
+      );
+      setSellerVaultDocs(merged);
+    });
+  }, [selectedSellerLotCode, sellerDeals]);
 
   const activeSellerLot =
     sellerLots.find((l) => l.lotCode === selectedSellerLotCode) || sellerLots[0] || null;

@@ -48,19 +48,46 @@ export async function createPresignedUploadUrl(options: {
   });
 }
 
+function inferContentTypeFromName(name?: string): string | undefined {
+  const lower = String(name || '').split('?')[0].trim().toLowerCase();
+  if (lower.endsWith('.pdf')) return 'application/pdf';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.docx')) {
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  }
+  return undefined;
+}
+
 export async function createPresignedDownloadUrl(options: {
   bucket: string;
   key: string;
   originalFilename?: string;
+  disposition?: 'inline' | 'attachment';
+  contentType?: string;
   expiresInSeconds?: number;
 }): Promise<string> {
   const client = getS3Client();
+  const mode = options.disposition === 'inline' ? 'inline' : 'attachment';
+  const resolvedName = (options.originalFilename || options.key.split('/').pop() || 'document.pdf')
+    .replace(/[\r\n"]/g, '_')
+    .trim();
+  const asciiFallback = resolvedName.replace(/[^\x20-\x7E]/g, '_') || 'document';
+  const encodedName = encodeURIComponent(resolvedName);
+  const responseContentType =
+    options.contentType ||
+    inferContentTypeFromName(options.originalFilename) ||
+    inferContentTypeFromName(options.key);
+
   const command = new GetObjectCommand({
     Bucket: options.bucket,
     Key: options.key,
-    ResponseContentDisposition: options.originalFilename
-      ? `attachment; filename="${encodeURIComponent(options.originalFilename)}"`
-      : undefined,
+    ResponseContentDisposition: `${mode}; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`,
+    ...(responseContentType ? { ResponseContentType: responseContentType } : {}),
   });
 
   return await getSignedUrl(client, command, {

@@ -18,6 +18,7 @@ import {
 import { Lot, LegalRadarCheckItem } from '../../../types';
 import { apiClient } from '../../../services/apiClient';
 import { useAiFeatureFlags } from '../../../hooks/useAiFeatureFlags';
+import { openSignedDocument } from '../../../utils/openSignedDocument';
 
 interface LegalRadarPanelProps {
   lot: Lot;
@@ -264,7 +265,11 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
     try {
       const res = await apiClient.aiLab.getKycProtocolUrl(checkId);
       if (res?.ok && res?.downloadUrl) {
-        window.open(res.downloadUrl, '_blank');
+        await openSignedDocument({
+          fallbackUrl: res.downloadUrl,
+          fileName: `KYC_Protocol_${lot.lotCode}_${checkId}.json`,
+          mode: 'download',
+        });
       } else {
         alert('Не удалось сформировать ссылку для скачивания протокола');
       }

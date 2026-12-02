@@ -17,6 +17,7 @@ import { useAiFeatureFlags } from '../../../hooks/useAiFeatureFlags';
 import { apiClient } from '../../../services/apiClient';
 import { AiOcrPreAuditCard, AiOcrJobData } from './AiOcrPreAuditCard';
 import { showErrorToast } from '../../../utils/globalToast';
+import { openSignedDocument } from '../../../utils/openSignedDocument';
 
 interface InlineSellerDocumentsPanelProps {
   lot: Lot;
@@ -102,23 +103,16 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
   );
 
   const handlePreviewDoc = async (doc: DocumentMetadata) => {
-    const win = window.open('about:blank', '_blank');
-    try {
-      const url = await StorageService.resolveObjectDataUrl(doc);
-      if (url) {
-        if (win) {
-          win.location.href = url;
-        } else {
-          window.open(url, '_blank', 'noopener,noreferrer');
-        }
-      } else {
-        if (win) win.close();
-        onNotice('Не удалось получить защищённую ссылку для просмотра файла.');
-      }
-    } catch (err: any) {
-      if (win) win.close();
-      const msg = showErrorToast(err, 'Сбой открытия файла S3');
-      onNotice(`Ошибка открытия файла: ${msg}`);
+    const objKey = doc.objectKey || (doc as any).storageKey || (doc as any).key;
+    const ok = await openSignedDocument({
+      objectKey: objKey,
+      fileName: doc.name,
+      lotCode: doc.entityId || lot.lotCode,
+      fallbackUrl: doc.cloudUrl || (doc as any).downloadUrl || doc.previewDataUrl,
+      mode: 'view',
+    });
+    if (!ok) {
+      onNotice('Не удалось получить защищённую ссылку для просмотра файла.');
     }
   };
 

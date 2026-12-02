@@ -4,6 +4,7 @@ import { IStorageService, UploadDocumentParams } from './interfaces/IStorageAdap
 import { AuditLogsRepository } from './repositories/AuditLogsRepository';
 import { validateFileSignature } from '../utils/fileSignatureValidator';
 import { apiClient } from '../services/apiClient';
+import { fetchPresignedDocumentUrl, openSignedDocument } from '../utils/openSignedDocument';
 
 const METADATA_COLLECTION = 'documents_vault';
 const DEFAULT_S3_BUCKET = 'domexit-private-docs-staging';
@@ -91,6 +92,22 @@ class YandexS3CompatibleStorageService implements IStorageService {
     const sha256Hash = await computeSha256Hex(file);
     const contentType = file.type || signatureCheck.detectedType || 'application/pdf';
 
+    // Deduplicate identical uploads for the same entity + category (BUG-038)
+    try {
+      const existingDocs = await this.getDocumentsByEntity(entityType, entityId);
+      const duplicate = existingDocs.find(
+        (d) =>
+          d.status !== 'rejected' &&
+          d.category === category &&
+          (d.sha256Hash === sha256Hash || (d as any).fileSha256 === sha256Hash)
+      );
+      if (duplicate) {
+        return duplicate;
+      }
+    } catch {
+      // Non-fatal: server will also deduplicate
+    }
+
     // 1. Request Presigned Upload URL from backend
     const presignLotCode = entityType === 'buyer_application' ? 'general' : entityId;
     const presignRes = await apiClient.post<{
@@ -148,10 +165,13 @@ class YandexS3CompatibleStorageService implements IStorageService {
       status: 'uploaded',
       storageDriver: 'yandex_s3',
       sha256Hash,
-    };
+      ...(entityType === 'lot' ? { lotCode: entityId, lotId: entityId } : { lotId: entityId }),
+      fileSha256: sha256Hash,
+    } as DocumentMetadata & { fileSha256?: string; lotCode?: string; lotId?: string };
 
     // 3. Save metadata record in documents_vault
-    await DatabaseGateway.create(METADATA_COLLECTION, metadata);
+    const persisted = await DatabaseGateway.create(METADATA_COLLECTION, metadata);
+    const finalMeta = (persisted as DocumentMetadata) || metadata;
 
     // 4. Log audit event
     try {
@@ -160,14 +180,14 @@ class YandexS3CompatibleStorageService implements IStorageService {
         operatorName: clientCode || uploadedByUid,
         operatorRole: 'client',
         actionType: 'doc_uploaded',
-        title: `Загружен документ: ${metadata.name}`,
-        description: `Категория: ${metadata.categoryLabelRu}. Хранилище: S3 Private (${bucket}). SHA-256: ${sha256Hash}`,
+        title: `Загружен документ: ${finalMeta.name}`,
+        description: `Категория: ${finalMeta.categoryLabelRu}. Хранилище: S3 Private (${bucket}). SHA-256: ${sha256Hash}`,
       });
     } catch {
       // Non-fatal
     }
 
-    return metadata;
+    return finalMeta;
   }
 
   /**
@@ -264,26 +284,16 @@ class YandexS3CompatibleStorageService implements IStorageService {
     const filename = doc.name || 'document.pdf';
 
     try {
-      const res = await apiClient.get<{
-        success: boolean;
-        downloadUrl: string;
-        key: string;
-      }>(
-        `/api/storage/presign-download?key=${encodeURIComponent(
-          objKey
-        )}&lotCode=${encodeURIComponent(lotCode)}&filename=${encodeURIComponent(filename)}`
-      );
-
-      if (res?.downloadUrl) {
-        return res.downloadUrl;
-      }
+      return await fetchPresignedDocumentUrl({
+        objectKey: objKey,
+        lotCode,
+        fileName: filename,
+        mode: 'view',
+      });
     } catch (err: any) {
       console.warn('[StorageService] Error getting presigned download URL:', err?.message || err);
       throw err;
     }
-
-    if (doc.previewDataUrl) return doc.previewDataUrl;
-    return '';
   }
 
   async getDocumentById(docId: string): Promise<DocumentMetadata | null> {
@@ -294,10 +304,18 @@ class YandexS3CompatibleStorageService implements IStorageService {
     entityType: DocumentMetadata['entityType'],
     entityId: string
   ): Promise<DocumentMetadata[]> {
-    return DatabaseGateway.query<DocumentMetadata>(
-      METADATA_COLLECTION,
-      (doc) => doc.entityType === entityType && doc.entityId === entityId
-    );
+    const target = String(entityId || '').trim().toUpperCase();
+    if (!target) return [];
+    return DatabaseGateway.query<DocumentMetadata>(METADATA_COLLECTION, (doc: any) => {
+      const candidates = [doc.entityId, doc.lotCode, doc.lotId, doc.dealId]
+        .filter(Boolean)
+        .map((v: any) => String(v).trim().toUpperCase());
+      if (!candidates.includes(target)) return false;
+      if (entityType === 'lot') {
+        return !doc.entityType || doc.entityType === 'lot' || doc.entityType === 'seller_request';
+      }
+      return doc.entityType === entityType;
+    });
   }
 
   async getDocumentsByClient(clientCode: string): Promise<DocumentMetadata[]> {
@@ -348,17 +366,18 @@ class YandexS3CompatibleStorageService implements IStorageService {
   }
 
   async downloadDocument(doc: DocumentMetadata): Promise<void> {
-    const url = await this.resolveObjectDataUrl(doc);
-    if (!url) {
+    const objKey = doc.objectKey || (doc as any).storageKey || (doc as any).key;
+    const lotCode = doc.entityId || (doc as any).lotId || (doc as any).lotCode || '';
+    const ok = await openSignedDocument({
+      objectKey: objKey,
+      fileName: doc.name,
+      lotCode,
+      fallbackUrl: doc.cloudUrl || (doc as any).downloadUrl || doc.previewDataUrl,
+      mode: 'download',
+    });
+    if (!ok) {
       throw new Error('Не удалось получить защищенную ссылку на документ');
     }
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = doc.name;
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
   }
 
   async rebindDocumentsToEntity(

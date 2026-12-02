@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { formatRubles } from '../utils/formatters';
@@ -77,6 +77,8 @@ export const AdminClosingPage: React.FC = () => {
   const [sellerPayoutConfirmed, setSellerPayoutConfirmed] = useState<boolean>(false);
   const [platformFeeConfirmed, setPlatformFeeConfirmed] = useState<boolean>(false);
   const [advancingStep, setAdvancingStep] = useState<boolean>(false);
+  const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+  const hydratedDealIdRef = useRef<string | null>(null);
 
   const isEmployee = user?.activeRole === 'employee';
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
@@ -110,19 +112,23 @@ export const AdminClosingPage: React.FC = () => {
     setDeal(found || null);
 
     if (found) {
+      const isNewDealSelection = hydratedDealIdRef.current !== found.dealId;
       setProofPhotos(found.escrowWorkflow?.signingProofPhotos || []);
       setProofVideos(found.escrowWorkflow?.signingProofVideos || []);
       setRosreestrStampDoc(
         found.escrowWorkflow?.egrnExtractDocKey || found.escrowWorkflow?.rosreestrStampDocUrl || ''
       );
-      setBankInput(found.escrowWorkflow?.bankName || 'ПАО Сбербанк');
-      setSbrAccountInput(found.escrowWorkflow?.escrowAccountNumber || '');
-      setKuvdInput(found.escrowWorkflow?.rosreestrKuvdNumber || '');
-      setNotaryConfirmed(Boolean(found.escrowWorkflow?.notaryConsentConfirmed));
-      setSellerPayoutConfirmed(Boolean(found.escrowWorkflow?.sellerPayoutConfirmed));
-      setPlatformFeeConfirmed(Boolean(found.escrowWorkflow?.platformFeeConfirmed));
-      setPepOverrideDocKey(found.escrowWorkflow?.pepOverrideDocKey || '');
-      setPepOverrideReason(found.escrowWorkflow?.pepOverrideReason || '');
+      if (isNewDealSelection) {
+        hydratedDealIdRef.current = found.dealId;
+        setBankInput(found.escrowWorkflow?.bankName || 'ПАО Сбербанк');
+        setSbrAccountInput(found.escrowWorkflow?.escrowAccountNumber || '');
+        setKuvdInput(found.escrowWorkflow?.rosreestrKuvdNumber || '');
+        setNotaryConfirmed(Boolean(found.escrowWorkflow?.notaryConsentConfirmed));
+        setSellerPayoutConfirmed(Boolean(found.escrowWorkflow?.sellerPayoutConfirmed));
+        setPlatformFeeConfirmed(Boolean(found.escrowWorkflow?.platformFeeConfirmed));
+        setPepOverrideDocKey(found.escrowWorkflow?.pepOverrideDocKey || '');
+        setPepOverrideReason(found.escrowWorkflow?.pepOverrideReason || '');
+      }
 
       const [linkedLot, pepRes] = await Promise.all([
         LotsRepository.getByCode(found.lotCode),
@@ -131,6 +137,7 @@ export const AdminClosingPage: React.FC = () => {
       setLot(linkedLot);
       setPepSignatures((pepRes as any)?.signatures || []);
     } else {
+      hydratedDealIdRef.current = null;
       setLot(null);
       setPepSignatures([]);
     }
@@ -269,7 +276,7 @@ export const AdminClosingPage: React.FC = () => {
     kind: 'photo' | 'video' | 'rosreestr'
   ) => {
     if (!deal) return;
-    let uploadedKey = '';
+    setUploadingSlot(kind);
     try {
       const uploaded = await StorageService.uploadDocument({
         file,
@@ -285,45 +292,57 @@ export const AdminClosingPage: React.FC = () => {
         uploadedByUid: user?.id || 'closing-curator',
         clientCode: user?.clientCode || 'DEX-STAFF',
       });
-      uploadedKey = uploaded.objectKey;
+      const uploadedKey = uploaded.objectKey;
+
+      const updatedEw: NonNullable<DealTrack['escrowWorkflow']> = {
+        ...(deal.escrowWorkflow || {
+          step: currentStep as ClosingStepId,
+          bankName: bankInput,
+          escrowAccountNumber: sbrAccountInput,
+          depositedAmountRub: totalEscrowDepositRub,
+          signingProofPhotos: [] as string[],
+          signingProofVideos: [] as string[],
+        }),
+        bankName: bankInput.trim() || deal.escrowWorkflow?.bankName || 'ПАО Сбербанк',
+        escrowAccountNumber: sbrAccountInput.trim() || deal.escrowWorkflow?.escrowAccountNumber || '',
+        rosreestrKuvdNumber: kuvdInput.trim() || deal.escrowWorkflow?.rosreestrKuvdNumber,
+        notaryConsentConfirmed: notaryConfirmed || Boolean(deal.escrowWorkflow?.notaryConsentConfirmed),
+        sellerPayoutConfirmed: sellerPayoutConfirmed || Boolean(deal.escrowWorkflow?.sellerPayoutConfirmed),
+        platformFeeConfirmed: platformFeeConfirmed || Boolean(deal.escrowWorkflow?.platformFeeConfirmed),
+        pepOverrideReason: pepOverrideReason.trim() || deal.escrowWorkflow?.pepOverrideReason,
+      };
+
+      if (kind === 'photo') {
+        const nextPhotos = [...proofPhotos, uploadedKey];
+        setProofPhotos(nextPhotos);
+        updatedEw.signingProofPhotos = nextPhotos;
+      } else if (kind === 'video') {
+        const nextVideos = [...proofVideos, uploadedKey];
+        setProofVideos(nextVideos);
+        updatedEw.signingProofVideos = nextVideos;
+      } else {
+        setRosreestrStampDoc(uploadedKey);
+        updatedEw.egrnExtractDocKey = uploadedKey;
+        updatedEw.egrnExtractDocName = file.name;
+        updatedEw.rosreestrStampDocUrl = uploadedKey;
+      }
+
+      const nextDeal: DealTrack = { ...deal, escrowWorkflow: updatedEw };
+      const saved = (await DealsRepository.update(nextDeal)) || nextDeal;
+      setDeal(saved);
+
+      const okMsg = `✓ Файл «${file.name}» загружен в S3 (${uploadedKey})!`;
+      setNotificationMsg(okMsg);
+      showDownloadToast(okMsg, 'success');
+      setTimeout(() => setNotificationMsg(null), 4000);
     } catch (err: any) {
       console.error('[AdminClosingPage] upload error:', err);
-      showDownloadToast('Ошибка загрузки файла в S3-хранилище. Пожалуйста, повторите попытку.', 'error');
-      return;
+      const errMsg = err?.message || 'Ошибка загрузки файла в S3-хранилище. Пожалуйста, повторите попытку.';
+      showDownloadToast(errMsg, 'error');
+      setNotificationMsg(`Ошибка загрузки в S3: ${errMsg}`);
+    } finally {
+      setUploadingSlot(null);
     }
-
-    const updatedEw = {
-      ...(deal.escrowWorkflow || {
-        step: 'pep_reservation' as ClosingStepId,
-        bankName: bankInput,
-        escrowAccountNumber: sbrAccountInput,
-        depositedAmountRub: totalEscrowDepositRub,
-        signingProofPhotos: [] as string[],
-        signingProofVideos: [] as string[],
-      }),
-    };
-
-    if (kind === 'photo') {
-      const nextPhotos = [...proofPhotos, uploadedKey];
-      setProofPhotos(nextPhotos);
-      updatedEw.signingProofPhotos = nextPhotos;
-    } else if (kind === 'video') {
-      const nextVideos = [...proofVideos, uploadedKey];
-      setProofVideos(nextVideos);
-      updatedEw.signingProofVideos = nextVideos;
-    } else {
-      setRosreestrStampDoc(uploadedKey);
-      updatedEw.egrnExtractDocKey = uploadedKey;
-      updatedEw.egrnExtractDocName = file.name;
-      updatedEw.rosreestrStampDocUrl = uploadedKey;
-    }
-
-    const nextDeal: DealTrack = { ...deal, escrowWorkflow: updatedEw };
-    await DealsRepository.update(nextDeal);
-    setDeal(nextDeal);
-
-    setNotificationMsg(`Файл «${file.name}» сохранён в S3 (${uploadedKey}) без Base64!`);
-    setTimeout(() => setNotificationMsg(null), 3500);
   };
 
   const handleUploadClosingFieldDoc = async (
@@ -332,6 +351,7 @@ export const AdminClosingPage: React.FC = () => {
     labelRu: string
   ) => {
     if (!deal) return;
+    setUploadingSlot(fieldKey);
     try {
       const uploaded = await StorageService.uploadDocument({
         file,
@@ -351,6 +371,13 @@ export const AdminClosingPage: React.FC = () => {
           signingProofPhotos: proofPhotos,
           signingProofVideos: proofVideos,
         }),
+        bankName: bankInput.trim() || deal.escrowWorkflow?.bankName || 'ПАО Сбербанк',
+        escrowAccountNumber: sbrAccountInput.trim() || deal.escrowWorkflow?.escrowAccountNumber || '',
+        rosreestrKuvdNumber: kuvdInput.trim() || deal.escrowWorkflow?.rosreestrKuvdNumber,
+        notaryConsentConfirmed: notaryConfirmed || Boolean(deal.escrowWorkflow?.notaryConsentConfirmed),
+        sellerPayoutConfirmed: sellerPayoutConfirmed || Boolean(deal.escrowWorkflow?.sellerPayoutConfirmed),
+        platformFeeConfirmed: platformFeeConfirmed || Boolean(deal.escrowWorkflow?.platformFeeConfirmed),
+        pepOverrideReason: pepOverrideReason.trim() || deal.escrowWorkflow?.pepOverrideReason,
       };
       if (fieldKey === 'cessionDraft') {
         updatedEw.cessionDraftDocKey = uploaded.objectKey;
@@ -372,12 +399,18 @@ export const AdminClosingPage: React.FC = () => {
       }
 
       const nextDeal: DealTrack = { ...deal, escrowWorkflow: updatedEw };
-      await DealsRepository.update(nextDeal);
-      setDeal(nextDeal);
-      setNotificationMsg(`✓ Документ «${file.name}» загружен в S3`);
-      setTimeout(() => setNotificationMsg(null), 3500);
+      const saved = (await DealsRepository.update(nextDeal)) || nextDeal;
+      setDeal(saved);
+      const okMsg = `✓ Документ «${file.name}» загружен в S3`;
+      setNotificationMsg(okMsg);
+      showDownloadToast(okMsg, 'success');
+      setTimeout(() => setNotificationMsg(null), 4000);
     } catch (err: any) {
-      setNotificationMsg(`Ошибка загрузки в S3: ${err?.message || 'Сбой'}`);
+      const errMsg = err?.message || 'Ошибка загрузки файла в S3';
+      showDownloadToast(errMsg, 'error');
+      setNotificationMsg(`Ошибка загрузки в S3: ${errMsg}`);
+    } finally {
+      setUploadingSlot(null);
     }
   };
 
@@ -680,15 +713,27 @@ export const AdminClosingPage: React.FC = () => {
                                   placeholder="Обязательная причина обхода..."
                                   className="flex-1 px-3 py-1.5 rounded-xl border border-amber-300 bg-white text-xs"
                                 />
-                                <label className="px-3 py-1.5 rounded-xl bg-amber-600 text-white font-bold cursor-pointer flex items-center space-x-1">
+                                <label className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer flex items-center space-x-1">
                                   <Upload className="w-3.5 h-3.5" />
-                                  <span>{pepOverrideDocKey ? 'Скан загружен ✓' : 'Загрузить скан в S3'}</span>
+                                  <span>
+                                    {uploadingSlot === 'pepOverride'
+                                      ? 'Загрузка в S3...'
+                                      : pepOverrideDocKey
+                                      ? 'Скан загружен ✓'
+                                      : 'Загрузить скан в S3'}
+                                  </span>
                                   <input
                                     type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                                    disabled={uploadingSlot === 'pepOverride'}
                                     className="hidden"
-                                    onChange={(e) => {
+                                    onChange={async (e) => {
                                       const f = e.target.files?.[0];
-                                      if (f) handleUploadClosingFieldDoc(f, 'pepOverride', 'Бумажный ПЭП (обход владельца)');
+                                      try {
+                                        if (f) await handleUploadClosingFieldDoc(f, 'pepOverride', 'Бумажный ПЭП (обход владельца)');
+                                      } finally {
+                                        e.target.value = '';
+                                      }
                                     }}
                                   />
                                 </label>
@@ -715,32 +760,48 @@ export const AdminClosingPage: React.FC = () => {
                             <label className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer flex items-center space-x-2">
                               <Upload className="w-4 h-4 text-indigo-600" />
                               <span>
-                                {ew?.cessionDraftDocName
+                                {uploadingSlot === 'cessionDraft'
+                                  ? 'Загрузка в S3...'
+                                  : ew?.cessionDraftDocName
                                   ? `✓ Проект цессии: ${ew.cessionDraftDocName}`
                                   : 'Загрузить проект Договора уступки в S3'}
                               </span>
                               <input
                                 type="file"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
+                                disabled={uploadingSlot === 'cessionDraft'}
                                 className="hidden"
-                                onChange={(e) => {
+                                onChange={async (e) => {
                                   const f = e.target.files?.[0];
-                                  if (f) handleUploadClosingFieldDoc(f, 'cessionDraft', 'Проект договора уступки');
+                                  try {
+                                    if (f) await handleUploadClosingFieldDoc(f, 'cessionDraft', 'Проект договора уступки');
+                                  } finally {
+                                    e.target.value = '';
+                                  }
                                 }}
                               />
                             </label>
                             <label className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer flex items-center space-x-2">
                               <Upload className="w-4 h-4 text-emerald-600" />
                               <span>
-                                {ew?.developerConsentDocName
+                                {uploadingSlot === 'developerConsent'
+                                  ? 'Загрузка в S3...'
+                                  : ew?.developerConsentDocName
                                   ? `✓ Согласие застройщика: ${ew.developerConsentDocName}`
                                   : 'Загрузить письмо согласия застройщика в S3'}
                               </span>
                               <input
                                 type="file"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
+                                disabled={uploadingSlot === 'developerConsent'}
                                 className="hidden"
-                                onChange={(e) => {
+                                onChange={async (e) => {
                                   const f = e.target.files?.[0];
-                                  if (f) handleUploadClosingFieldDoc(f, 'developerConsent', 'Согласие застройщика');
+                                  try {
+                                    if (f) await handleUploadClosingFieldDoc(f, 'developerConsent', 'Согласие застройщика');
+                                  } finally {
+                                    e.target.value = '';
+                                  }
                                 }}
                               />
                             </label>
@@ -817,16 +878,24 @@ export const AdminClosingPage: React.FC = () => {
                             <label className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer flex items-center space-x-2">
                               <Upload className="w-4 h-4 text-emerald-600" />
                               <span>
-                                {ew?.sbrReceiptDocName
+                                {uploadingSlot === 'sbrReceipt'
+                                  ? 'Загрузка в S3...'
+                                  : ew?.sbrReceiptDocName
                                   ? `✓ Квитанция СБР: ${ew.sbrReceiptDocName}`
                                   : 'Загрузить квитанцию депонирования СБР в S3 *'}
                               </span>
                               <input
                                 type="file"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
+                                disabled={uploadingSlot === 'sbrReceipt'}
                                 className="hidden"
-                                onChange={(e) => {
+                                onChange={async (e) => {
                                   const f = e.target.files?.[0];
-                                  if (f) handleUploadClosingFieldDoc(f, 'sbrReceipt', 'Квитанция СБР / аккредитива');
+                                  try {
+                                    if (f) await handleUploadClosingFieldDoc(f, 'sbrReceipt', 'Квитанция СБР / аккредитива');
+                                  } finally {
+                                    e.target.value = '';
+                                  }
                                 }}
                               />
                             </label>
@@ -1101,14 +1170,19 @@ export const AdminClosingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Фотографии подписания ({proofPhotos.length}):</span>
                       <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
-                        + Добавить фото
+                        {uploadingSlot === 'photo' ? 'Загрузка...' : '+ Добавить фото'}
                         <input
                           type="file"
                           className="hidden"
-                          accept="image/*"
-                          onChange={(e) => {
+                          accept="image/jpeg,image/png,image/webp,image/*"
+                          disabled={uploadingSlot === 'photo'}
+                          onChange={async (e) => {
                             const file = e.target.files?.[0];
-                            if (file) handleUploadProofFile(file, 'photo');
+                            try {
+                              if (file) await handleUploadProofFile(file, 'photo');
+                            } finally {
+                              e.target.value = '';
+                            }
                           }}
                         />
                       </label>
@@ -1132,14 +1206,19 @@ export const AdminClosingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Видеозапись сессии ({proofVideos.length}):</span>
                       <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
-                        + Прикрепить видео
+                        {uploadingSlot === 'video' ? 'Загрузка...' : '+ Прикрепить видео (до 50 МБ)'}
                         <input
                           type="file"
                           className="hidden"
-                          accept="video/*"
-                          onChange={(e) => {
+                          accept="video/mp4,video/quicktime,video/webm"
+                          disabled={uploadingSlot === 'video'}
+                          onChange={async (e) => {
                             const file = e.target.files?.[0];
-                            if (file) handleUploadProofFile(file, 'video');
+                            try {
+                              if (file) await handleUploadProofFile(file, 'video');
+                            } finally {
+                              e.target.value = '';
+                            }
                           }}
                         />
                       </label>
@@ -1150,7 +1229,7 @@ export const AdminClosingPage: React.FC = () => {
                         <Video className="w-4 h-4 text-purple-600 shrink-0" />
                         <span className="truncate">
                           {proofVideos[proofVideos.length - 1] ||
-                            'Файл не выбран'}
+                            'Файл не выбран (MP4 / MOV / WebM, до 50 МБ)'}
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500">
@@ -1164,14 +1243,19 @@ export const AdminClosingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Штамп и выписка Росреестра:</span>
                       <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
-                        + Загрузить скан ЕГРН
+                        {uploadingSlot === 'rosreestr' ? 'Загрузка...' : '+ Загрузить скан ЕГРН'}
                         <input
                           type="file"
                           className="hidden"
-                          accept=".pdf,.png,.jpg,.jpeg"
-                          onChange={(e) => {
+                          accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
+                          disabled={uploadingSlot === 'rosreestr'}
+                          onChange={async (e) => {
                             const file = e.target.files?.[0];
-                            if (file) handleUploadProofFile(file, 'rosreestr');
+                            try {
+                              if (file) await handleUploadProofFile(file, 'rosreestr');
+                            } finally {
+                              e.target.value = '';
+                            }
                           }}
                         />
                       </label>

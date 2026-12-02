@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Sliders,
   ExternalLink,
@@ -23,7 +23,7 @@ interface LegalAuditAxesSectionProps {
   onAxisStatusChange: (axisId: string, status: LegalAuditAxisStatus) => void;
   onAxisNotesChange: (axisId: string, notes: string) => void;
   onSaveAxis: (axisId: string) => void;
-  onUploadAxisProof?: (axisId: string) => void;
+  onUploadAxisProof?: (axisId: string, file: File) => void;
   onOpenProofDoc?: (info: { proofDocKey?: string; proofDocUrl?: string; proofDocName?: string }) => void;
   onUpdateSecondaryChecklist?: (checklist: SecondaryRiskChecklist) => void;
 }
@@ -43,6 +43,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
   onOpenProofDoc,
   onUpdateSecondaryChecklist,
 }) => {
+  const proofInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const isSecondary = lot.dealTrack === 'secondary_dkp';
 
   const secondaryChecklist: SecondaryRiskChecklist = lot.secondaryRiskChecklist || {
@@ -296,15 +297,38 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs text-slate-500">
                   <div className="flex flex-wrap items-center gap-2">
                     {onUploadAxisProof && (
-                      <button
-                        type="button"
-                        disabled={isUploadingThis}
-                        onClick={() => onUploadAxisProof(axis.id)}
-                        className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[11px] flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <UploadCloud className="w-3.5 h-3.5" />
-                        <span>{isUploadingThis ? 'Загрузка в S3...' : axis.proofDocName ? 'Заменить скан (S3)' : 'Прикрепить скан (S3)'}</span>
-                      </button>
+                      <>
+                        <input
+                          ref={(el) => {
+                            proofInputRefs.current[axis.id] = el;
+                          }}
+                          type="file"
+                          accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) {
+                              onUploadAxisProof(axis.id, f);
+                            }
+                            e.target.value = '';
+                          }}
+                        />
+                        <button
+                          type="button"
+                          disabled={isUploadingThis}
+                          onClick={() => proofInputRefs.current[axis.id]?.click()}
+                          className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[11px] flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <UploadCloud className="w-3.5 h-3.5" />
+                          <span>
+                            {isUploadingThis
+                              ? 'Загрузка в S3...'
+                              : axis.proofDocName
+                              ? 'Заменить скан (опционально)'
+                              : 'Прикрепить скан (опционально)'}
+                          </span>
+                        </button>
+                      </>
                     )}
                     {axis.proofDocName ? (
                       <button

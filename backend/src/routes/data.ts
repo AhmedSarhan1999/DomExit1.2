@@ -3140,6 +3140,40 @@ export async function handleData(
         }
       }
 
+      // Deduplicate documents_vault uploads by (entityId/lotId, category, fileSha256) (BUG-038)
+      if (collection === 'documents_vault' && method === 'POST') {
+        const sha = String(itemToSave.fileSha256 || itemToSave.sha256Hash || '').trim();
+        const entityKey = String(itemToSave.lotCode || itemToSave.lotId || itemToSave.entityId || '').trim();
+        const docCategory = String(itemToSave.category || itemToSave.docCategory || '').trim();
+        if (sha) {
+          itemToSave.fileSha256 = sha;
+          itemToSave.sha256Hash = itemToSave.sha256Hash || sha;
+        }
+        if (entityKey && !itemToSave.lotId) {
+          itemToSave.lotId = entityKey;
+        }
+        if (sha && entityKey) {
+          const candidates = ydb.isV2TablesEnabled()
+            ? await Promise.all([
+                ydb.queryAllByIndex<any>({ tableName: 'documents_vault', indexName: 'lotId-uploadedAt-index', hashKey: 'lotId', hashValue: entityKey, limit: 100 }).catch(() => []),
+                entityKey.toUpperCase() !== entityKey
+                  ? ydb.queryAllByIndex<any>({ tableName: 'documents_vault', indexName: 'lotId-uploadedAt-index', hashKey: 'lotId', hashValue: entityKey.toUpperCase(), limit: 100 }).catch(() => [])
+                  : Promise.resolve([]),
+              ]).then(([a, b]) => [...a, ...b])
+            : await ydb.scanAll<any>('documents_vault', 300).catch(() => []);
+          const existingDup = (candidates || []).find((d: any) => {
+            if (!d || d.status === 'rejected') return false;
+            const dSha = String(d.fileSha256 || d.sha256Hash || '').trim();
+            const dCat = String(d.category || d.docCategory || '').trim();
+            const dEnt = String(d.lotCode || d.lotId || d.entityId || '').trim().toUpperCase();
+            return dSha === sha && dCat === docCategory && dEnt === entityKey.toUpperCase();
+          });
+          if (existingDup) {
+            return sendPostOrUpdateJson(200, { success: true, item: existingDup, deduplicated: true });
+          }
+        }
+      }
+
       await ydb.putItem(collection, itemToSave);
       if (collection === 'user_consents' && method === 'POST' && authUser) {
         try {

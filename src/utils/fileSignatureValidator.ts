@@ -29,7 +29,11 @@ export async function validateFileSignature(file: File): Promise<ValidationResul
   // 1. Strict Size Checks
   const lowerName = (file.name || '').toLowerCase();
   const mimeType = (file.type || '').toLowerCase();
-  const isVideo = mimeType.startsWith('video/') || lowerName.endsWith('.mp4') || lowerName.endsWith('.mov');
+  const isVideo =
+    mimeType.startsWith('video/') ||
+    lowerName.endsWith('.mp4') ||
+    lowerName.endsWith('.mov') ||
+    lowerName.endsWith('.webm');
   const isImage = mimeType.startsWith('image/');
   const maxAllowedBytes = isVideo ? MAX_VIDEO_BYTES : isImage ? MAX_IMAGE_BYTES : MAX_DOC_BYTES;
 
@@ -156,9 +160,23 @@ export async function validateFileSignature(file: File): Promise<ValidationResul
       };
     }
 
+    // WebM / Matroska EBML Magic Bytes: 0x1A 0x45 0xDF 0xA3
+    if (
+      bytes.length >= 4 &&
+      bytes[0] === 0x1a &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0xdf &&
+      bytes[3] === 0xa3
+    ) {
+      return {
+        valid: true,
+        detectedType: 'video/webm',
+      };
+    }
+
     return {
       valid: false,
-      error: 'Файл поврежден или имеет недопустимую бинарную сигнатуру. Разрешены только подлинные PDF, JPG, PNG, WebP, DOCX и MP4/MOV.',
+      error: 'Файл поврежден или имеет недопустимую бинарную сигнатуру. Разрешены только подлинные PDF, JPG, PNG, WebP, DOCX и MP4/MOV/WebM.',
     };
   } catch {
     return {

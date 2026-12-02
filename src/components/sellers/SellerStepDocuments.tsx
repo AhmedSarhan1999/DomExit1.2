@@ -233,12 +233,12 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
           </div>
           <label className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer transition-colors flex items-center space-x-1">
             <Upload className="w-3.5 h-3.5" />
-            <span>Добавить фото</span>
+            <span>Добавить фото / PDF</span>
             <input
               type="file"
               className="hidden"
               onChange={onAddCustomPhoto}
-              accept="image/*"
+              accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
             />
           </label>
         </div>

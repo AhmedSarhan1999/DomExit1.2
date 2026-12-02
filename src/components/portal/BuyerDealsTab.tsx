@@ -19,6 +19,7 @@ import {
 import { BuyerCandidate, BuyerApplication, Lot, DealTrack, UserProfile, Employee } from '../../types';
 import { formatRubles } from '../../utils/formatters';
 import { apiClient } from '../../services/apiClient';
+import { openSignedDocument } from '../../utils/openSignedDocument';
 import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
 import { usePublicChannelsStore } from '../../stores/usePublicChannelsStore';
 import { PepSignatureModal } from '../legal/PepSignatureModal';
@@ -499,19 +500,16 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                               key={`${doc.objectKey}-${idx}`}
                               type="button"
                               onClick={async () => {
-                                try {
-                                  const res = await apiClient.get<{ downloadUrl?: string }>(
-                                    `/api/storage/presign-download?key=${encodeURIComponent(
-                                      doc.objectKey
-                                    )}&lotCode=${encodeURIComponent(app.lotCode)}&filename=${encodeURIComponent(doc.name)}`
-                                  );
-                                  if (res?.downloadUrl) {
-                                    window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
-                                  }
-                                } catch (err: any) {
+                                const ok = await openSignedDocument({
+                                  objectKey: doc.objectKey,
+                                  fileName: doc.name,
+                                  lotCode: app.lotCode,
+                                  mode: 'view',
+                                });
+                                if (!ok) {
                                   setFeedbackMsg({
                                     type: 'err',
-                                    text: err?.message || 'Не удалось открыть документ',
+                                    text: 'Не удалось открыть документ',
                                   });
                                 }
                               }}

@@ -9,6 +9,7 @@ import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { StorageService } from '../dal/StorageService';
 import { apiClient } from '../services/apiClient';
 import { showErrorToast } from '../utils/globalToast';
+import { openSignedDocument } from '../utils/openSignedDocument';
 import {
   DocumentMetadata,
   Lot,
@@ -290,70 +291,58 @@ export const AdminLegalAuditPage: React.FC = () => {
     proofDocName?: string;
   }) => {
     if (!lot) return;
-    if (docInfo.proofDocKey) {
-      try {
-        const res = await apiClient.get<{ success: boolean; downloadUrl: string }>(
-          `/api/storage/presign-download?key=${encodeURIComponent(docInfo.proofDocKey)}&lotCode=${encodeURIComponent(lot.lotCode)}&filename=${encodeURIComponent(docInfo.proofDocName || 'proof.pdf')}`
-        );
-        if (res?.downloadUrl) {
-          window.open(res.downloadUrl, '_blank', 'noopener,noreferrer');
-          return;
-        }
-      } catch (err: any) {
-        const msg = showErrorToast(err, 'Ошибка получения защищённой ссылки S3');
-        setErrorMsg(`Ошибка получения защищённой ссылки S3: ${msg}`);
-        return;
-      }
-    }
-    if (docInfo.proofDocUrl) {
-      window.open(docInfo.proofDocUrl, '_blank', 'noopener,noreferrer');
+    if (!docInfo.proofDocKey && !docInfo.proofDocUrl) {
+      setErrorMsg('Скан подтверждения ещё не загружен в защищённое хранилище S3.');
       return;
     }
-    setErrorMsg('Скан подтверждения ещё не загружен в защищённое хранилище S3.');
+    await openSignedDocument({
+      objectKey: docInfo.proofDocKey,
+      fileName: docInfo.proofDocName || 'proof.pdf',
+      lotCode: lot.lotCode,
+      fallbackUrl: docInfo.proofDocUrl,
+      mode: 'view',
+    });
   };
 
-  const handleUploadAxisProof = async (axisId: string) => {
-    if (!lot) return;
+  const handleUploadAxisProof = async (axisId: string, file: File) => {
+    if (!lot || !file) return;
     const axis = axes.find((a) => a.id === axisId);
     if (!axis) return;
     try {
       setUploadingAxisId(axisId);
-      const selected = await FileManager.selectAndReadFile('other', '.pdf,.png,.jpg,.jpeg');
-      if (selected && selected.file) {
-        const meta = await StorageService.uploadDocument({
-          file: selected.file,
-          category: 'rosreestr_extract',
-          categoryLabelRu: `Подтверждение (${axis.shortLabel}) #${lot.lotCode}`,
-          entityType: 'lot',
-          entityId: lot.lotCode,
-          uploadedByUid: user?.id || 'curator',
-          clientCode: 'DEX-LEGAL',
-        });
-        const objectKey = meta.key || meta.objectKey || '';
-        const updatedAxes = axes.map((a) =>
-          a.id === axisId
-            ? {
-                ...a,
-                proofDocName: meta.name,
-                proofDocKey: objectKey,
-                proofDocUrl: meta.url || '',
-              }
-            : a
-        );
-        setAxes(updatedAxes);
-        const updatedProgress = computeLegalVerificationProgress({
-          lot,
-          axes: updatedAxes,
-          radarChecks,
-          documents: vaultDocs,
-        });
-        lot.legalAuditAxes = updatedAxes;
-        lot.legalAuditCheckpoints = updatedProgress.derivedCheckpoints;
-        lot.legalPassport.antiBankruptcyIndex = updatedProgress.weightedIndex;
-        await LotsRepository.update(lot);
-        await loadDocumentsForLot(lot.lotCode);
-        showToast(`✓ Скан «${meta.name}» прикреплён к разделу «${axis.shortLabel}».`);
-      }
+      const meta = await StorageService.uploadDocument({
+        file,
+        category: 'rosreestr_extract',
+        categoryLabelRu: `Подтверждение (${axis.shortLabel}) #${lot.lotCode}`,
+        entityType: 'lot',
+        entityId: lot.lotCode,
+        uploadedByUid: user?.id || 'curator',
+        clientCode: 'DEX-LEGAL',
+      });
+      const objectKey = meta.key || meta.objectKey || '';
+      const updatedAxes = axes.map((a) =>
+        a.id === axisId
+          ? {
+              ...a,
+              proofDocName: meta.name,
+              proofDocKey: objectKey,
+              proofDocUrl: meta.url || '',
+            }
+          : a
+      );
+      setAxes(updatedAxes);
+      const updatedProgress = computeLegalVerificationProgress({
+        lot,
+        axes: updatedAxes,
+        radarChecks,
+        documents: vaultDocs,
+      });
+      lot.legalAuditAxes = updatedAxes;
+      lot.legalAuditCheckpoints = updatedProgress.derivedCheckpoints;
+      lot.legalPassport.antiBankruptcyIndex = updatedProgress.weightedIndex;
+      await LotsRepository.update(lot);
+      await loadDocumentsForLot(lot.lotCode);
+      showToast(`✓ Скан «${meta.name}» прикреплён к разделу «${axis.shortLabel}».`);
     } catch (err: any) {
       const msg = showErrorToast(err, 'Не удалось загрузить файл подтверждения');
       setErrorMsg(msg);

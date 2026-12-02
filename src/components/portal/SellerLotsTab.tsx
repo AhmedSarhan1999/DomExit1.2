@@ -14,6 +14,7 @@ import {
   Send,
   FolderLock,
   Download,
+  Eye,
   FileSignature,
 } from 'lucide-react';
 import {
@@ -25,6 +26,7 @@ import {
 } from '../../types';
 import { formatRubles } from '../../utils/formatters';
 import { StorageService } from '../../dal/StorageService';
+import { openSignedDocument } from '../../utils/openSignedDocument';
 import { apiClient } from '../../services/apiClient';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { PepSignatureModal } from '../legal/PepSignatureModal';
@@ -667,7 +669,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                         {doc.categoryLabelRu || doc.category} • {(doc.sizeBytes / 1024).toFixed(0)} КБ
                       </span>
                     </div>
-                    <div className="flex items-center space-x-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                           doc.status === 'approved'
@@ -685,8 +687,25 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       </span>
                       <button
                         type="button"
+                        onClick={() =>
+                          openSignedDocument({
+                            objectKey: doc.objectKey || (doc as any).storageKey,
+                            fileName: doc.name,
+                            lotCode: doc.entityId || activeSellerLot?.lotCode,
+                            fallbackUrl: doc.cloudUrl,
+                            mode: 'view',
+                          })
+                        }
+                        className="text-indigo-700 hover:text-indigo-900 font-bold flex items-center space-x-1 shrink-0 cursor-pointer"
+                        title="Предпросмотр"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => StorageService.downloadDocument(doc)}
                         className="text-emerald-700 hover:text-emerald-900 font-bold flex items-center space-x-1 shrink-0 cursor-pointer"
+                        title="Скачать"
                       >
                         <Download className="w-3.5 h-3.5" />
                       </button>
