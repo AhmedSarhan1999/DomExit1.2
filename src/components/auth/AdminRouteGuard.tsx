@@ -70,7 +70,7 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
             <Lock className="w-7 h-7" />
           </div>
           <div className="space-y-2">
-            <span className="px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[11px] font-bold uppercase tracking-widest inline-block">
+            <span className="px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-xs font-bold uppercase tracking-widest inline-block">
               HTTP 403 • Модуль ограничен
             </span>
             <h2 className="text-xl font-black text-white tracking-tight">
@@ -111,7 +111,7 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
         </div>
 
         <div className="space-y-2">
-          <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[11px] font-bold uppercase tracking-widest inline-block">
+          <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 text-xs font-bold uppercase tracking-widest inline-block">
             Контур безопасности
           </span>
           <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">

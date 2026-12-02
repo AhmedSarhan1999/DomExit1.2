@@ -367,13 +367,13 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-5 border-b border-slate-100">
             <div className="space-y-2">
               <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
                   {document.subtitle_badge}
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                <span className="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
                   Код: {document.code}
                 </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">
                   Редакция {revision.version_number}
                 </span>
               </div>
@@ -404,25 +404,25 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 leading-relaxed">
               <div>
-                <span className="text-slate-500 block text-[11px]">Оператор сервиса:</span>
+                <span className="text-slate-500 block text-xs">Оператор сервиса:</span>
                 <strong className="text-slate-900 font-bold">{settings.company_name}</strong>
               </div>
               <div>
-                <span className="text-slate-500 block text-[11px]">Идентификационные коды:</span>
+                <span className="text-slate-500 block text-xs">Идентификационные коды:</span>
                 <span className="font-mono font-semibold text-slate-900">
                   ОГРН: {settings.ogrn} • ИНН: {settings.inn}
                 </span>
               </div>
               <div>
-                <span className="text-slate-500 block text-[11px]">Ответственный за защиту данных (DPO):</span>
+                <span className="text-slate-500 block text-xs">Ответственный за защиту данных (DPO):</span>
                 <span className="font-semibold text-slate-900">{settings.dpo_name}</span>
               </div>
               <div className="sm:col-span-2">
-                <span className="text-slate-500 block text-[11px]">Юридический адрес оператора:</span>
+                <span className="text-slate-500 block text-xs">Юридический адрес оператора:</span>
                 <span className="text-slate-800">{settings.legal_address}</span>
               </div>
               <div>
-                <span className="text-slate-500 block text-[11px]">Правовое основание:</span>
+                <span className="text-slate-500 block text-xs">Правовое основание:</span>
                 <span className="text-emerald-800 font-semibold">{document.legal_basis}</span>
               </div>
             </div>
@@ -437,7 +437,7 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
               </div>
 
               <div className="flex items-center space-x-2 shrink-0">
-                <div className="flex items-center space-x-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-[11px] font-mono">
+                <div className="flex items-center space-x-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1 text-xs font-mono">
                   <Lock className="w-3 h-3 text-emerald-600" />
                   <span className="text-slate-500">SHA-256:</span>
                   <span className="font-bold text-slate-900">
@@ -504,7 +504,7 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
                   })}
                 </nav>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
                   <span>Редакция {revision.version_number}</span>
                   <Link to="/legal/archive" className="text-emerald-700 font-bold hover:underline">
                     История изменений
@@ -520,23 +520,23 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
 
             {/* Official Signature Block at Bottom */}
             <div className="pt-8 border-t border-slate-200 space-y-4 text-xs text-slate-600 leading-relaxed print:page-break-inside-avoid">
-              <div className="font-bold text-slate-900 uppercase tracking-wider text-[11px]">
+              <div className="font-bold text-slate-900 uppercase tracking-wider text-xs">
                 Подпись и заверение оператора:
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-2xl p-4">
                 <div>
                   <div className="font-bold text-slate-900">{settings.company_name}</div>
-                  <div className="text-slate-500 text-[11px] mt-0.5">
+                  <div className="text-slate-500 text-xs mt-0.5">
                     Генеральный директор: {settings.dpo_name}
                   </div>
-                  <div className="text-slate-400 text-[10px] mt-2">
+                  <div className="text-slate-400 text-xs mt-2">
                     Электронный документ подписан усиленной квалифицированной электронной подписью (УКЭП)
                   </div>
                 </div>
-                <div className="flex flex-col items-start sm:items-end justify-center text-[11px] font-mono space-y-1">
+                <div className="flex flex-col items-start sm:items-end justify-center text-xs font-mono space-y-1">
                   <span className="text-emerald-700 font-bold">● УКЭП: ВАЛИДНА (КРИПТОПРО CSP)</span>
                   <span className="text-slate-500">Сертификат: 0285-1A90-0399-88BC</span>
-                  <span className="text-slate-400 text-[10px]">Хеш: {revision.sha256_hash.slice(0, 16)}...</span>
+                  <span className="text-slate-400 text-xs">Хеш: {revision.sha256_hash.slice(0, 16)}...</span>
                 </div>
               </div>
             </div>

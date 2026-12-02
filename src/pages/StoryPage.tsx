@@ -74,11 +74,11 @@ export const StoryPage: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3 pt-6 mt-4 border-t border-slate-200 text-left">
                   <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
                     <span className="text-lg font-black text-slate-900 block">12+ лет</span>
-                    <span className="text-[11px] text-slate-500">в девелопменте и PropTech</span>
+                    <span className="text-xs text-slate-500">в девелопменте и PropTech</span>
                   </div>
                   <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
                     <span className="text-lg font-black text-emerald-600 block">7 регионов РФ</span>
-                    <span className="text-[11px] text-slate-500">эскроу и реестр 214-ФЗ</span>
+                    <span className="text-xs text-slate-500">эскроу и реестр 214-ФЗ</span>
                   </div>
                 </div>
               </div>
@@ -204,7 +204,7 @@ export const StoryPage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 text-xs sm:text-sm">
             <div className="bg-emerald-950/30 backdrop-blur-md rounded-2xl p-5 border border-emerald-400/20 space-y-2">
-              <span className="text-emerald-300 font-bold uppercase text-[11px] block">Выигрыш продавца</span>
+              <span className="text-emerald-300 font-bold uppercase text-xs block">Выигрыш продавца</span>
               <h4 className="font-bold text-white text-base">100% Возврат средств</h4>
               <p className="text-emerald-100 leading-relaxed">
                 Получает ровно ту сумму, которую перечислил застройщику. 0% комиссий, 0% удержаний, деньги на руках через 7–14 дней.
@@ -212,7 +212,7 @@ export const StoryPage: React.FC = () => {
             </div>
 
             <div className="bg-emerald-950/30 backdrop-blur-md rounded-2xl p-5 border border-emerald-400/20 space-y-2">
-              <span className="text-emerald-300 font-bold uppercase text-[11px] block">Выигрыш покупателя</span>
+              <span className="text-emerald-300 font-bold uppercase text-xs block">Выигрыш покупателя</span>
               <h4 className="font-bold text-white text-base">Старая цена 2023–2024 гг.</h4>
               <p className="text-emerald-100 leading-relaxed">
                 Покупает проверенную квартиру на 20%–30% дешевле текущего прайса девелопера с сохранением первоначального графика рассрочки.
@@ -220,7 +220,7 @@ export const StoryPage: React.FC = () => {
             </div>
 
             <div className="bg-emerald-950/30 backdrop-blur-md rounded-2xl p-5 border border-emerald-400/20 space-y-2">
-              <span className="text-emerald-300 font-bold uppercase text-[11px] block">Выигрыш девелопера</span>
+              <span className="text-emerald-300 font-bold uppercase text-xs block">Выигрыш девелопера</span>
               <h4 className="font-bold text-white text-base">Платежеспособный дольщик</h4>
               <p className="text-emerald-100 leading-relaxed">
                 Застройщик избегает дефолта по эскроу-счету, судебных издержек и получает финансово надежного нового участника строительства.

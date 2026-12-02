@@ -708,16 +708,16 @@ export const SellersPage: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 text-xs">
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
               <span className="font-bold text-slate-900 block">100% ВОЗВРАТ</span>
-              <span className="text-[11px] text-slate-500">Без скрытых комиссий</span>
+              <span className="text-xs text-slate-500">Без скрытых комиссий</span>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
               <span className="font-bold text-slate-900 block">
                 {language === 'ru' ? '0 ₽ НДФЛ*' : '0 ₽ Income Tax*'}
               </span>
-              <span className="text-[11px] text-slate-500 block">
+              <span className="text-xs text-slate-500 block">
                 {language === 'ru' ? 'Уступка по цене ДДУ без наценки' : 'Assignment at DDU price (0% markup)'}
               </span>
-              <span className="text-[10px] text-slate-400 leading-tight block mt-1">
+              <span className="text-xs text-slate-400 leading-tight block mt-1">
                 {language === 'ru'
                   ? '* При уступке по цене, не превышающей цену ДДУ (ст. 220 НК РФ); не является индивидуальной налоговой консультацией.'
                   : '* When assigned at or below original DDU price (Art. 220 Tax Code RF); not individual tax advice.'}
@@ -725,11 +725,11 @@ export const SellersPage: React.FC = () => {
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
               <span className="font-bold text-slate-900 block">7–14 ДНЕЙ</span>
-              <span className="text-[11px] text-slate-500">Электронная регистрация Росреестра</span>
+              <span className="text-xs text-slate-500">Электронная регистрация Росреестра</span>
             </div>
             <div className="bg-emerald-50 text-emerald-950 p-3.5 rounded-xl font-bold border border-emerald-300 shadow-xs">
               <span className="font-black text-emerald-800 block">ГАРАНТИЯ 0%:</span>
-              <span className="text-[11px] text-emerald-700 leading-tight block">
+              <span className="text-xs text-emerald-700 leading-tight block">
                 100% бесплатно продавцу — комиссию 2.5% платит покупатель
               </span>
             </div>
@@ -1067,7 +1067,7 @@ export const SellersPage: React.FC = () => {
         <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
             <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block leading-none">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block leading-none">
                 Возврат 100%
               </span>
               <span className="text-sm font-black text-emerald-700 font-mono whitespace-nowrap">
@@ -1077,7 +1077,7 @@ export const SellersPage: React.FC = () => {
               </span>
             </div>
             <div className="text-right min-w-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block leading-none">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block leading-none">
                 {isSecondary ? 'Комиссия' : 'Экономия на штрафе'}
               </span>
               <span className="text-sm font-black text-slate-950 font-mono whitespace-nowrap">

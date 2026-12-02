@@ -66,7 +66,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
                   />
                   <div className="absolute top-3 left-3">
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase shadow-sm ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase shadow-sm ${
                         fav.status === 'available'
                           ? 'bg-emerald-600 text-white'
                           : fav.status === 'processing'
@@ -92,7 +92,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
 
                 <div className="p-4 space-y-3">
                   <div>
-                    <span className="text-[10px] font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
+                    <span className="text-xs font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
                       #{fav.lotCode}
                     </span>
                     <h4 className="font-bold text-sm text-slate-900 mt-1">{fav.complexName}</h4>
@@ -103,7 +103,7 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
 
                   <div className="flex justify-between items-baseline pt-2 border-t border-slate-100 text-xs">
                     <div>
-                      <span className="text-[11px] text-slate-500 block">Кэш продавцу:</span>
+                      <span className="text-xs text-slate-500 block">Кэш продавцу:</span>
                       <span className="font-mono font-bold text-emerald-700 text-sm">
                         {formatRubles(fav.cashPaidBySeller)}
                       </span>

@@ -172,11 +172,11 @@ export const UnifiedNavbar: React.FC = () => {
               <div className="flex flex-col min-w-0">
                 <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
                   <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate">DomExit</span>
-                  <span className="hidden min-[360px]:inline-block bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                  <span className="hidden min-[360px]:inline-block bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                     {t.brandTagline}
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-400 font-medium hidden sm:block truncate">
+                <span className="text-xs text-slate-400 font-medium hidden sm:block truncate">
                   {language === 'ru' ? 'Выход из ДДУ и рассрочек 0% наценки' : 'Clean Exit from DDU & Installments'}
                 </span>
               </div>
@@ -252,7 +252,7 @@ export const UnifiedNavbar: React.FC = () => {
                   }`}
                 >
                   <span>{language === 'ru' ? 'Управление' : 'Management'}</span>
-                  <span className="px-1.5 py-0.2 bg-amber-500/20 text-amber-300 text-[10px] font-bold rounded border border-amber-500/30">
+                  <span className="px-1.5 py-0.2 bg-amber-500/20 text-amber-300 text-xs font-bold rounded border border-amber-500/30">
                     PRO
                   </span>
                   <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -260,7 +260,7 @@ export const UnifiedNavbar: React.FC = () => {
 
                 {servicesDropdownOpen && (
                   <div className="absolute top-full mt-2 w-68 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-2 z-50 animate-fade-in space-y-1 text-slate-100">
-                    <div className="px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800">
+                    <div className="px-3 py-2 text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800">
                       {language === 'ru' ? 'Операционные кабинеты:' : 'Operational Dashboards:'}
                     </div>
                     
@@ -274,7 +274,7 @@ export const UnifiedNavbar: React.FC = () => {
                         <div className="text-xs font-bold text-white">
                           {language === 'ru' ? 'Панель Владельца' : 'Owner Dashboard'}
                         </div>
-                        <div className="text-[10px] text-slate-400 leading-tight">
+                        <div className="text-xs text-slate-400 leading-tight">
                           {language === 'ru' ? 'Выручка 2.5%, назначения и настройки' : 'Platform revenue & staffing'}
                         </div>
                       </div>
@@ -290,7 +290,7 @@ export const UnifiedNavbar: React.FC = () => {
                         <div className="text-xs font-bold text-white">
                           {language === 'ru' ? 'Кабинет Сотрудника' : 'Employee Portal'}
                         </div>
-                        <div className="text-[10px] text-slate-400 leading-tight">
+                        <div className="text-xs text-slate-400 leading-tight">
                           {language === 'ru' ? 'Назначенные лоты, заявки и эскроу' : 'Assigned lots & buyer bids'}
                         </div>
                       </div>
@@ -314,7 +314,7 @@ export const UnifiedNavbar: React.FC = () => {
                   title="Сменить аккаунт / Роль платформы"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 group-hover:rotate-12 transition-transform shrink-0" />
-                  <span className="hidden xl:inline text-slate-400 text-[11px]">{language === 'ru' ? 'Роль:' : 'Role:'}</span>
+                  <span className="hidden xl:inline text-slate-400 text-xs">{language === 'ru' ? 'Роль:' : 'Role:'}</span>
                   <span className="text-white font-extrabold flex items-center space-x-1 truncate max-w-[120px]">
                     <span>{currentRoleOption.icon}</span>
                     <span className="truncate">{currentRoleOption.badge.replace(/^[^\w\sа-яА-ЯёЁ]+/, '') || currentRoleOption.title}</span>
@@ -324,9 +324,9 @@ export const UnifiedNavbar: React.FC = () => {
 
                 {roleSwitcherOpen && (
                   <div className="absolute right-0 top-full mt-2 w-80 bg-slate-900/98 border border-slate-700/80 rounded-2xl shadow-2xl p-2.5 z-50 animate-fade-in space-y-1 text-slate-100 backdrop-blur-xl">
-                    <div className="px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
+                    <div className="px-3 py-2 text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
                       <span>{language === 'ru' ? 'Сменить аккаунт / Роль:' : 'Switch Account / Role:'}</span>
-                      <span className="text-[10px] text-emerald-400 font-mono">{formatRoleCountRu(visibleRoleOptions.length)}</span>
+                      <span className="text-xs text-emerald-400 font-mono">{formatRoleCountRu(visibleRoleOptions.length)}</span>
                     </div>
 
                     <div className="max-h-[380px] overflow-y-auto space-y-1 pt-1">
@@ -345,11 +345,11 @@ export const UnifiedNavbar: React.FC = () => {
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between">
                               <span className="text-xs font-bold text-white">{opt.title}</span>
-                              <span className="text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300">
+                              <span className="text-xs font-mono font-semibold px-1.5 py-0.2 rounded bg-slate-800 text-slate-300">
                                 {opt.badge}
                               </span>
                             </div>
-                            <p className="text-[10px] text-slate-400 leading-tight mt-0.5 truncate">
+                            <p className="text-xs text-slate-400 leading-tight mt-0.5 truncate">
                               {opt.subtitle}
                             </p>
                           </div>
@@ -376,7 +376,7 @@ export const UnifiedNavbar: React.FC = () => {
             {/* Dual Language Switcher: RU only inside Admin CRM (BUG-619), RU / EN on public routes */}
             {location.pathname.startsWith('/admin') ? (
               <span
-                className="px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700 text-[11px] font-bold text-emerald-300 whitespace-nowrap"
+                className="px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700 text-xs font-bold text-emerald-300 whitespace-nowrap"
                 title="Внутренняя CRM работает на русском языке (контур РФ)"
               >
                 RU (Контур РФ)
@@ -459,7 +459,7 @@ export const UnifiedNavbar: React.FC = () => {
                 title={user?.name || 'Личный кабинет'}
                 className="min-w-[44px] min-h-[44px] px-2 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
               >
-                <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center shrink-0">
+                <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center shrink-0">
                   {(user?.name || 'U').trim().charAt(0).toUpperCase()}
                 </span>
                 <span className="hidden sm:inline truncate max-w-[80px]">{user?.name?.split(' ')[0]}</span>
@@ -616,7 +616,7 @@ export const UnifiedNavbar: React.FC = () => {
           {/* Mobile Role Switcher */}
           {canSwitchRole && currentRoleOption && (
             <div className="pt-2 border-t border-slate-800 space-y-1">
-              <div className="text-[10px] font-bold text-slate-400 uppercase px-3 py-1 flex items-center justify-between">
+              <div className="text-xs font-bold text-slate-400 uppercase px-3 py-1 flex items-center justify-between">
                 <span>{language === 'ru' ? 'Быстрая смена роли:' : 'Quick Role Switch:'}</span>
                 <span className="text-emerald-400 font-mono">{formatRoleCountRu(visibleRoleOptions.length)}</span>
               </div>

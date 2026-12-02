@@ -140,20 +140,17 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[85] bg-slate-950/55 backdrop-blur-xs flex items-end md:static md:inset-auto md:z-auto md:bg-transparent md:backdrop-blur-none md:block md:my-6"
+      className="fixed inset-0 z-[85] flex flex-col bg-white md:static md:inset-auto md:z-auto md:bg-transparent md:block md:my-6"
       role={isMobileViewport ? 'dialog' : undefined}
       aria-modal={isMobileViewport ? 'true' : undefined}
       aria-labelledby="catalog-filters-title"
-      onClick={(e) => {
-        if (isMobileViewport && e.target === e.currentTarget) onClose();
-      }}
     >
       <div
         ref={drawerRef}
-        className="w-full h-[92dvh] md:h-auto rounded-t-3xl md:rounded-3xl bg-white text-slate-900 border border-slate-200 shadow-2xl md:shadow-xl flex flex-col overflow-hidden transition-all animate-fadeIn"
+        className="w-full h-full md:h-auto md:rounded-3xl bg-white text-slate-900 md:border md:border-slate-200 md:shadow-xl flex flex-col overflow-hidden transition-all animate-fadeIn"
       >
         {/* Sticky Sheet Header */}
-        <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-4 md:px-8 md:pt-7 md:pb-4 border-b border-slate-200 bg-white">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3.5 md:px-8 md:pt-7 md:pb-4 border-b border-slate-200 bg-white">
           <div className="flex items-center space-x-2 min-w-0">
             <SlidersHorizontal className="w-5 h-5 text-emerald-600 shrink-0" />
             <h3 id="catalog-filters-title" className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
@@ -173,7 +170,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
         </div>
 
         {/* Scrollable Filter Body */}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 md:px-8 md:py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 md:px-8 md:py-5 space-y-5">
           {/* Location Row inside Drawer */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
@@ -266,7 +263,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
 
               {/* Max Cash Slider */}
               <div>
-                <div className="flex justify-between items-center gap-2 text-xs mb-1.5">
+                <div className="flex items-center justify-between gap-3 text-xs mb-1.5">
                   <span className="text-slate-600">
                     {language === 'ru' ? 'Макс. наличными продавцу:' : 'Max cash to seller:'}
                   </span>
@@ -278,17 +275,19 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                       : formatRubles(maxCash)}
                   </span>
                 </div>
-                <input
-                  type="range"
-                  aria-label={language === 'ru' ? 'Максимальная сумма наличными продавцу' : 'Max cash to seller'}
-                  min="1500000"
-                  max="15000000"
-                  step="250000"
-                  value={maxCash}
-                  onChange={(e) => setMaxCash(Number(e.target.value))}
-                  className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
-                />
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+                <div className="min-h-[44px] flex items-center">
+                  <input
+                    type="range"
+                    aria-label={language === 'ru' ? 'Максимальная сумма наличными продавцу' : 'Max cash to seller'}
+                    min="1500000"
+                    max="15000000"
+                    step="250000"
+                    value={maxCash}
+                    onChange={(e) => setMaxCash(Number(e.target.value))}
+                    className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                  />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
                   {[
                     { label: '2.5 млн', val: 2500000 },
                     { label: '4 млн', val: 4000000 },
@@ -313,7 +312,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
 
               {/* Monthly Installment Slider */}
               <div className="pt-2 border-t border-slate-200">
-                <div className="flex justify-between items-center gap-2 text-xs mb-1.5">
+                <div className="flex items-center justify-between gap-3 text-xs mb-1.5">
                   <span className="text-slate-600">
                     {language === 'ru' ? 'Макс. платеж / мес.:' : 'Max monthly equivalent:'}
                   </span>
@@ -325,16 +324,18 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                       : `${formatRubles(maxMonthly)} / мес.`}
                   </span>
                 </div>
-                <input
-                  type="range"
-                  aria-label={language === 'ru' ? 'Максимальный ежемесячный эквивалент' : 'Max monthly equivalent'}
-                  min="30000"
-                  max="250000"
-                  step="5000"
-                  value={maxMonthly}
-                  onChange={(e) => setMaxMonthly(Number(e.target.value))}
-                  className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
-                />
+                <div className="min-h-[44px] flex items-center">
+                  <input
+                    type="range"
+                    aria-label={language === 'ru' ? 'Максимальный ежемесячный эквивалент' : 'Max monthly equivalent'}
+                    min="30000"
+                    max="250000"
+                    step="5000"
+                    value={maxMonthly}
+                    onChange={(e) => setMaxMonthly(Number(e.target.value))}
+                    className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                  />
+                </div>
               </div>
 
               <label className="min-h-[44px] flex items-center space-x-2.5 text-xs text-slate-700 cursor-pointer pt-1">
@@ -467,7 +468,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                     {language === 'ru' ? 'Только срочный выход (максимальный дисконт)' : 'Urgent exits only (max discount)'}
                   </span>
                 </label>
-                <p className="text-[11px] text-slate-500 leading-relaxed bg-white p-2.5 rounded-xl border border-slate-200">
+                <p className="text-xs text-slate-500 leading-relaxed bg-white p-2.5 rounded-xl border border-slate-200">
                   {language === 'ru'
                     ? 'Способ финансирования (100% кэш или банковская ипотека на остаток ДДУ) моделируется в кредитном калькуляторе карточки лота.'
                     : 'Funding method (100% cash or mortgage on remaining DDU debt) is modeled in the unit credit calculator.'}
@@ -479,12 +480,12 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
         </div>
 
         {/* Sticky Bottom Bar */}
-        <div className="shrink-0 px-5 py-3.5 md:px-8 md:py-5 border-t border-slate-200 bg-white/95 backdrop-blur-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3">
+        <div className="shrink-0 border-t border-slate-200 bg-white p-3 md:px-8 md:py-5 flex flex-wrap items-center gap-2 sm:justify-between">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleReset}
-              className="min-h-[44px] px-3 py-2 rounded-xl flex items-center space-x-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 md:border-transparent flex items-center space-x-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{language === 'ru' ? 'Сбросить' : 'Reset'}</span>
@@ -492,7 +493,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
             <button
               type="button"
               onClick={handleSaveSubscription}
-              className="min-h-[44px] px-3 py-2 rounded-xl flex items-center space-x-1.5 text-xs text-sky-600 hover:text-sky-700 hover:bg-sky-50 font-semibold transition-colors cursor-pointer"
+              className="hidden sm:inline-flex min-h-[44px] px-3 py-2 rounded-xl items-center space-x-1.5 text-xs text-sky-600 hover:text-sky-700 hover:bg-sky-50 font-semibold transition-colors cursor-pointer"
             >
               <Bookmark className="w-3.5 h-3.5" />
               <span>
@@ -510,7 +511,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
           <button
             type="button"
             onClick={handleApply}
-            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 cursor-pointer"
+            className="min-h-[44px] flex-1 sm:flex-initial px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 cursor-pointer"
           >
             <Check className="w-4 h-4 stroke-[3]" />
             <span>

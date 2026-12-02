@@ -67,7 +67,7 @@ export const GlobalToastViewport: React.FC = () => {
 
             <div className="flex-1 min-w-0 space-y-1">
               {(toast.status || toast.code || toast.requestId) && isError && (
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-rose-300">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono font-bold uppercase tracking-wider text-rose-300">
                   {toast.status ? <span>HTTP {toast.status}</span> : null}
                   {toast.status && toast.code ? <span>•</span> : null}
                   {toast.code ? <span>{toast.code}</span> : null}

@@ -195,7 +195,7 @@ export const AdminSidebar: React.FC = () => {
       <div className="h-20 flex items-center justify-between px-6 border-b border-slate-200">
         <Link to="/" className="flex items-center space-x-2">
           <span className="text-xl font-black text-slate-900 tracking-tight">DomExit</span>
-          <span className="bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">
+          <span className="bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold px-1.5 py-0.5 rounded uppercase">
             {isOwner ? 'OWNER / CEO' : 'STAFF / CURATOR'}
           </span>
         </Link>
@@ -212,11 +212,11 @@ export const AdminSidebar: React.FC = () => {
           ) : (
             <Briefcase className="w-4 h-4 text-emerald-600 shrink-0" />
           )}
-          <div className="text-[11px] font-bold truncate">
+          <div className="text-xs font-bold truncate">
             {isOwner ? '👑 Владелец платформы' : '👔 Куратор (Сотрудник)'}
           </div>
         </div>
-        <p className="text-[10px] text-slate-400 mt-1">
+        <p className="text-xs text-slate-400 mt-1">
           {isOwner
             ? 'Полный доступ: выручка 2.5%, новые заявки, назначение сотрудников'
             : 'Рабочий контур: только назначенные вам объекты и заявки'}
@@ -260,7 +260,7 @@ export const AdminSidebar: React.FC = () => {
         })}
 
         <div className="pt-4 pb-2 px-3">
-          <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+          <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">
             {language === 'ru' ? 'Журналы и комплаенс' : 'Logs & Compliance'}
           </span>
         </div>
@@ -296,7 +296,7 @@ export const AdminSidebar: React.FC = () => {
 
       {/* Bottom Compliance Indicator */}
       <div className="p-4 border-t border-slate-200 bg-slate-50/80">
-        <div className="flex items-center justify-between text-[11px]">
+        <div className="flex items-center justify-between text-xs">
           <span className="text-slate-600 flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>ЕИСЖС (Наш.дом.рф)</span>
@@ -325,7 +325,7 @@ export const AdminSidebar: React.FC = () => {
             <span className="text-xs font-bold">Меню CRM</span>
           </button>
           <Link to="/" className="text-sm font-black text-slate-900 tracking-tight">
-            DomExit <span className="text-[10px] font-bold text-amber-700 uppercase">CRM</span>
+            DomExit <span className="text-xs font-bold text-amber-700 uppercase">CRM</span>
           </Link>
         </div>
       )}

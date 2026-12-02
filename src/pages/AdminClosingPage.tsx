@@ -461,10 +461,14 @@ export const AdminClosingPage: React.FC = () => {
         });
       }
 
-      setNotificationMsg(`✓ Переход на этап «${CLOSING_STEPS_6[normalizeClosingStepNum(nextStep) - 1]?.title || nextStep}» выполнен!`);
+      const okMsg = `✓ Переход на этап «${CLOSING_STEPS_6[normalizeClosingStepNum(nextStep) - 1]?.title || nextStep}» выполнен!`;
+      setNotificationMsg(okMsg);
+      showDownloadToast(okMsg, 'success');
       setTimeout(() => setNotificationMsg(null), 4000);
     } catch (err: any) {
-      setNotificationMsg(`Блокировка шлюза: ${err?.message || 'Не выполнены обязательные условия шага'}`);
+      const errMsg = `Блокировка шлюза: ${err?.message || 'Не выполнены обязательные условия шага'}`;
+      setNotificationMsg(errMsg);
+      showDownloadToast(errMsg, 'error');
     } finally {
       setAdvancingStep(false);
     }

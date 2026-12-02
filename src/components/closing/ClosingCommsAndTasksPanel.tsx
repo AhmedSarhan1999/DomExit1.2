@@ -184,7 +184,7 @@ export const ClosingCommsAndTasksPanel: React.FC<ClosingCommsAndTasksPanelProps>
                     type="button"
                     disabled={busy}
                     onClick={() => handleCreateTask(p.title, 'seller', p.kind, p.pepDocumentType)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-bold flex items-center space-x-1 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-bold flex items-center space-x-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>{p.title}</span>
@@ -202,7 +202,7 @@ export const ClosingCommsAndTasksPanel: React.FC<ClosingCommsAndTasksPanelProps>
                     type="button"
                     disabled={busy}
                     onClick={() => handleCreateTask(p.title, 'buyer', p.kind, p.pepDocumentType)}
-                    className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-950 text-[11px] font-bold flex items-center space-x-1 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-emerald-950 text-xs font-bold flex items-center space-x-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>{p.title}</span>
@@ -264,7 +264,7 @@ export const ClosingCommsAndTasksPanel: React.FC<ClosingCommsAndTasksPanelProps>
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                        className={`px-2 py-0.5 rounded-full text-xs font-black ${
                           task.assignee === 'seller'
                             ? 'bg-amber-100 text-amber-900'
                             : 'bg-indigo-100 text-indigo-900'
@@ -275,7 +275,7 @@ export const ClosingCommsAndTasksPanel: React.FC<ClosingCommsAndTasksPanelProps>
                       <span className="font-bold text-slate-900">{task.title}</span>
                     </div>
                     {task.uploadedDocName && (
-                      <div className="text-[11px] text-emerald-700 font-mono">
+                      <div className="text-xs text-emerald-700 font-mono">
                         📎 Файл в S3: {task.uploadedDocName} ({task.uploadedDocKey})
                       </div>
                     )}
@@ -283,28 +283,28 @@ export const ClosingCommsAndTasksPanel: React.FC<ClosingCommsAndTasksPanelProps>
 
                   <div className="flex items-center gap-2 shrink-0">
                     {task.status === 'pending' && (
-                      <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px] flex items-center space-x-1">
+                      <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-bold text-xs flex items-center space-x-1">
                         <Clock className="w-3 h-3" />
                         <span>Ожидает клиента</span>
                       </span>
                     )}
                     {task.status === 'submitted' && (
                       <>
-                        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">
+                        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold text-xs">
                           На проверке у куратора
                         </span>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={() => handleApproveTask(task.id)}
-                          className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] cursor-pointer"
+                          className="px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer"
                         >
                           Принять ✓
                         </button>
                       </>
                     )}
                     {task.status === 'approved' && (
-                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-black text-[10px] flex items-center space-x-1">
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-black text-xs flex items-center space-x-1">
                         <CheckCircle2 className="w-3 h-3" />
                         <span>Выполнено ✓</span>
                       </span>

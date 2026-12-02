@@ -141,7 +141,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div className="bg-white rounded-xl p-3 border border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-400">
+                <div className="text-xs font-semibold text-slate-400">
                   {language === 'ru'
                     ? 'Фиксированный возврат продавцу (кэш)'
                     : 'Fixed Seller Cash Return'}
@@ -152,7 +152,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
               </div>
 
               <div className="bg-white rounded-xl p-3 border border-slate-200">
-                <div className="text-[11px] font-semibold text-slate-400">
+                <div className="text-xs font-semibold text-slate-400">
                   {language === 'ru'
                     ? 'Доп. взнос в счёт тела долга'
                     : 'Extra Principal Downpayment'}
@@ -184,7 +184,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                   onChange={(e) => setExtraDownpayment(Number(e.target.value))}
                   className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
                 />
-                <div className="flex justify-between text-[10px] font-semibold text-slate-400 mt-1">
+                <div className="flex justify-between text-xs font-semibold text-slate-400 mt-1">
                   <span>0 ₽ (Только кэш продавцу)</span>
                   <span>Макс: {formatRubles(maxExtraCash)} (Без ипотеки)</span>
                 </div>
@@ -213,7 +213,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                     : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                 }`}
               >
-                <div className="text-[10px] opacity-80">
+                <div className="text-xs opacity-80">
                   {language === 'ru' ? 'Семейная' : 'Family'}
                 </div>
                 <div className="text-sm font-black mt-0.5">6.0%</div>
@@ -228,7 +228,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                     : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                 }`}
               >
-                <div className="text-[10px] opacity-80">IT-ипотека</div>
+                <div className="text-xs opacity-80">IT-ипотека</div>
                 <div className="text-sm font-black mt-0.5">6.0%</div>
               </button>
 
@@ -241,7 +241,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                     : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                 }`}
               >
-                <div className="text-[10px] opacity-80">
+                <div className="text-xs opacity-80">
                   {language === 'ru' ? 'Базовая ставка рынка' : 'Market Standard Rate'}
                 </div>
                 <div className="text-sm font-black mt-0.5">{cbrRate || 21}%</div>
@@ -254,7 +254,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                     : 'border-slate-200'
                 }`}
               >
-                <label className="text-[10px] font-bold text-slate-400 block">
+                <label className="text-xs font-bold text-slate-400 block">
                   {language === 'ru' ? 'Своя ставка, %' : 'Custom rate, %'}
                 </label>
                 <div className="flex items-center">
@@ -294,7 +294,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                 onChange={(e) => setTermYears(Number(e.target.value))}
                 className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
               />
-              <div className="flex justify-between text-[10px] font-bold text-slate-400">
+              <div className="flex justify-between text-xs font-bold text-slate-400">
                 {[5, 10, 15, 20, 25, 30].map((yr) => (
                   <button
                     key={yr}
@@ -334,7 +334,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                   </button>
                 ))}
               </div>
-              <p className="text-[10px] text-slate-500 leading-tight">
+              <p className="text-xs text-slate-500 leading-tight">
                 {language === 'ru'
                   ? 'Доля ежемесячного платежа в официальном подтвержденном доходе заёмщика'
                   : 'Share of monthly payment in official verified household income'}
@@ -348,7 +348,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   {language === 'ru'
                     ? 'Расчётный ежемесячный платёж'
                     : 'Estimated Monthly Payment'}
@@ -421,7 +421,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                       : `Bank Requirement (at ${pdnPercent}% DTI)`}
                   </span>
                 </div>
-                <span className="text-[10px] font-bold text-slate-400">2-НДФЛ / СФР</span>
+                <span className="text-xs font-bold text-slate-400">2-НДФЛ / СФР</span>
               </div>
               <div className="text-xs text-slate-600">
                 {language === 'ru'
@@ -432,14 +432,14 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                 от {formatRubles(calculation.minRequiredIncome)}{' '}
                 <span className="text-xs font-semibold text-slate-500">/ мес.</span>
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-xs text-slate-400">
                 Формула: {formatRubles(calculation.monthlyPayment)} ÷ ({pdnPercent}% / 100)
               </div>
             </div>
           </div>
 
           {/* Institutional Banking Disclaimer Notice */}
-          <div className="mt-4 bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 text-[11px] leading-relaxed text-slate-500">
+          <div className="mt-4 bg-slate-50 border border-slate-200/80 rounded-xl p-3.5 text-xs leading-relaxed text-slate-500">
             {language === 'ru'
               ? 'Расчёт носит предварительный информационный характер. Итоговые условия кредитования зависят от выбранной программы банка, размера первоначального взноса и официального подтверждения дохода (2-НДФЛ / выписка СФР).'
               : 'Calculation is for informational purposes only. Final loan terms depend on the selected bank program, downpayment amount, and verified official income (2-NDFL / SFR statement).'}

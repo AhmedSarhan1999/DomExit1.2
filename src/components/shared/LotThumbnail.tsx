@@ -35,9 +35,16 @@ export const LotThumbnail: React.FC<LotThumbnailProps> = ({
 
   if (!resolved || failed) {
     return (
-      <div className={fallbackClassName} aria-label={alt}>
-        <Building2 className="w-6 h-6 opacity-60" />
-      </div>
+      <img
+        src="/images/lot-placeholder.svg"
+        alt={alt}
+        loading="lazy"
+        decoding="async"
+        className={className}
+        onError={(e) => {
+          (e.currentTarget as HTMLImageElement).style.display = 'none';
+        }}
+      />
     );
   }
 

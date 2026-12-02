@@ -283,7 +283,7 @@ async function main() {
       lotTitle: 'Тест Временный',
       developer: 'Тестовый Застройщик',
       stage: 'closing_escrow',
-      status: 'escrow_closing',
+      status: 'in_closing',
       buyerId: clientAId,
       assignedEmployeeId: empId,
       curatorId: empId,
@@ -296,11 +296,13 @@ async function main() {
     await ydbPut('partners', {
       id: tempPartnerId,
       name: 'Temp Partner',
+      phone: '+79990001122',
       referralCode: `REF-${runTag}`,
       status: 'pending',
       createdAt: nowIso,
     });
     trackCleanup('partners', tempPartnerId);
+    trackCleanup('partner_applications', tempPartnerId);
 
     const tempConsentId = `${runTag}-consent`;
     await ydbPut('user_consents', {
@@ -445,6 +447,44 @@ async function main() {
     // 4. Closing & PEP Gates (BUG-065 / 234 / 526)
     // -------------------------------------------------------------------------
     console.log('\n[4/5] Closing & PEP Gates...');
+    const dealDduRoute = await apiFetch(`/api/data/deals/${tempDealId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: { route: 'ddu_assignment', userId: ownerId, notes: 'ddu_assignment route check' },
+    });
+    check(
+      'ClosingGate',
+      'PUT /api/data/deals/:id with route=ddu_assignment (+userId strip) -> 200',
+      dealDduRoute.status === 200 && dealDduRoute.json?.item?.route === 'ddu_assignment',
+      `status=${dealDduRoute.status}, code=${dealDduRoute.json?.code}`
+    );
+
+    const dealBogusRoute = await apiFetch(`/api/data/deals/${tempDealId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: { route: 'bogus_route_123' },
+    });
+    check('ClosingGate', 'PUT /api/data/deals/:id bogus route -> 400', dealBogusRoute.status === 400, `status=${dealBogusRoute.status}`);
+
+    const partnerApproveOk = await apiFetch(`/api/data/partner_applications/${tempPartnerId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: {
+        status: 'approved',
+        isApproved: true,
+        organization: 'ООО "Тест & Партнёр"',
+      },
+    });
+    const savedPartner = partnerApproveOk.json?.item || {};
+    check(
+      'PartnerApproval',
+      'Owner approve partner cleanly + no double-escaping (&/" verbatim)',
+      partnerApproveOk.status === 200 &&
+        String(savedPartner.referralCode || '').startsWith('PART-') &&
+        savedPartner.organization === 'ООО "Тест & Партнёр"',
+      `status=${partnerApproveOk.status}, code=${partnerApproveOk.json?.code}, org=${savedPartner.organization}`
+    );
+
     const closeNoConsent = await apiFetch(`/api/data/deals/${tempDealId}`, {
       method: 'PUT',
       token: ownerToken,

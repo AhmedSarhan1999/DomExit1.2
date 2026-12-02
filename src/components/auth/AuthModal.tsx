@@ -363,7 +363,7 @@ export const AuthModal: React.FC = () => {
                   <ArrowLeft className="w-4 h-4" />
                   <span>{language === 'ru' ? 'Назад ко входу' : 'Back to Sign In'}</span>
                 </button>
-                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
                   {forgotStep === 1
                     ? (language === 'ru' ? 'Шаг 1 из 2: Запрос кода' : 'Step 1 of 2')
                     : (language === 'ru' ? 'Шаг 2 из 2: Новый пароль' : 'Step 2 of 2')}
@@ -533,7 +533,7 @@ export const AuthModal: React.FC = () => {
               </span>
               <span>{language === 'ru' ? 'Войти через Яндекс ID' : 'Continue with Yandex ID'}</span>
             </button>
-            <p className="text-[10px] text-center text-slate-500">
+            <p className="text-xs text-center text-slate-500">
               {language === 'ru'
                 ? 'Быстрый и защищенный вход через аккаунт Яндекс'
                 : 'Instant secure domestic authorization via Yandex'}
@@ -703,7 +703,7 @@ export const AuthModal: React.FC = () => {
           )}
 
           {/* Privacy Footnote */}
-          <p className="text-[10px] text-slate-400 text-center leading-snug">
+          <p className="text-xs text-slate-400 text-center leading-snug">
             {language === 'ru'
               ? 'Авторизация защищена современными протоколами шифрования. Данные сохраняются в защищенном облачном контуре.'
               : 'Secure authorization. Data is synchronized with a protected cloud perimeter.'}

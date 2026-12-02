@@ -205,11 +205,11 @@ export const JournalArticlePage: React.FC = () => {
 
             {/* Badges & Meta */}
             <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-[11px]">
+              <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-xs">
                 {CATEGORY_NAMES[article.category] || 'Недвижимость'}
               </span>
 
-              <div className="flex items-center space-x-2 text-slate-400 text-[11px]">
+              <div className="flex items-center space-x-2 text-slate-400 text-xs">
                 <span className="flex items-center space-x-1">
                   <Clock className="w-3 h-3" />
                   <span>~{article.readingTimeMin || 5} мин чтения</span>
@@ -226,7 +226,7 @@ export const JournalArticlePage: React.FC = () => {
               </div>
 
               {article.humanEdited && (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px] flex items-center space-x-1 ml-auto">
+                <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs flex items-center space-x-1 ml-auto">
                   <ShieldCheck className="w-3 h-3" />
                   <span>Проверено экспертом</span>
                 </span>
@@ -287,7 +287,7 @@ export const JournalArticlePage: React.FC = () => {
             {article.ctaTarget === 'sellers' ? (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
                 <div className="space-y-1.5 text-center sm:text-left">
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-bold uppercase tracking-wider">
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-xs font-bold uppercase tracking-wider">
                     Для дольщиков и инвесторов
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight">
@@ -307,7 +307,7 @@ export const JournalArticlePage: React.FC = () => {
             ) : article.ctaTarget === 'buybox' ? (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
                 <div className="space-y-1.5 text-center sm:text-left">
-                  <span className="px-2.5 py-0.5 rounded-full bg-sky-400 text-slate-950 text-[10px] font-bold uppercase tracking-wider">
+                  <span className="px-2.5 py-0.5 rounded-full bg-sky-400 text-slate-950 text-xs font-bold uppercase tracking-wider">
                     Для покупателей
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight">
@@ -327,7 +327,7 @@ export const JournalArticlePage: React.FC = () => {
             ) : (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-6">
                 <div className="space-y-1.5 text-center sm:text-left">
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-bold uppercase tracking-wider">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-xs font-bold uppercase tracking-wider">
                     Каталог предложений
                   </span>
                   <h3 className="text-xl font-extrabold tracking-tight">
@@ -382,7 +382,7 @@ export const JournalArticlePage: React.FC = () => {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
                       {lot.discountPercent > 0 && (
-                        <span className="absolute top-2 left-2 px-2 py-0.5 bg-rose-500 text-white font-bold text-[10px] rounded-md shadow-xs">
+                        <span className="absolute top-2 left-2 px-2 py-0.5 bg-rose-500 text-white font-bold text-xs rounded-md shadow-xs">
                           -{lot.discountPercent}% от застройщика
                         </span>
                       )}
@@ -392,7 +392,7 @@ export const JournalArticlePage: React.FC = () => {
                         <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate">
                           {lot.complexName}
                         </h4>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-xs text-slate-500">
                           {lot.rooms === 0 ? 'Студия' : `${lot.rooms}-комн.`} • {lot.areaSqm} м²
                         </p>
                       </div>
@@ -420,14 +420,14 @@ export const JournalArticlePage: React.FC = () => {
                     className="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 p-4 flex flex-col justify-between shadow-xs hover:shadow-md transition-all space-y-2 group"
                   >
                     <div className="space-y-1">
-                      <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">
+                      <span className="text-xs font-bold text-indigo-600 uppercase tracking-wider">
                         {CATEGORY_NAMES[rel.category] || 'Статья'}
                       </span>
                       <h4 className="text-xs font-bold text-slate-900 group-hover:text-indigo-600 transition-colors leading-snug line-clamp-2">
                         {rel.titleRu}
                       </h4>
                     </div>
-                    <span className="text-[11px] text-slate-400 flex items-center space-x-1">
+                    <span className="text-xs text-slate-400 flex items-center space-x-1">
                       <Clock className="w-3 h-3" />
                       <span>{rel.readingTimeMin || 5} мин</span>
                     </span>

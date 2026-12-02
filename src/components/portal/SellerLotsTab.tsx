@@ -202,7 +202,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                     <span className="font-black text-slate-900 text-sm">
                       {closedLot.complexName}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-bold">
                       ✓ Сделка закрыта
                     </span>
                   </div>
@@ -268,7 +268,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
         <div className="p-5 sm:p-6 rounded-3xl bg-amber-50 border-2 border-amber-400 shadow-lg space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-xs font-black uppercase">
                 Требуется действие продавца • Проверка документов
               </span>
               <h3 className="text-base sm:text-lg font-black text-slate-950">
@@ -324,7 +324,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                   ЛОТ #{activeSellerLot.lotCode}
                 </span>
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                     activeSellerLot.approvalStatus === 'pending_curator_assignment' ||
                     activeSellerLot.approvalStatus === 'pending_owner_approval' ||
                     !(activeSellerLot.assignedEmployeeId || (activeSellerLot as any).assignedCuratorId)
@@ -346,7 +346,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onCancelSellerRequest(activeSellerLot.lotCode)}
-                    className="px-2.5 py-0.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold transition-colors cursor-pointer flex items-center space-x-1"
+                    className="px-2.5 py-0.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer flex items-center space-x-1"
                     title="Отозвать заявку и удалить черновик"
                   >
                     <Trash2 className="w-3 h-3" />
@@ -427,7 +427,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       {isCurrent && <Clock className="w-4 h-4 text-slate-950" />}
                       <span>{st.title}</span>
                     </div>
-                    <span className="text-[11px] opacity-85">{st.sub}</span>
+                    <span className="text-xs opacity-85">{st.sub}</span>
                   </div>
                 );
               })}
@@ -451,7 +451,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       )} (100% кэш, 0% комиссии) перечислен вам. Сделка закрыта.`}
                   </span>
                 </div>
-                <span className="font-mono text-[11px] font-bold text-emerald-700 shrink-0">
+                <span className="font-mono text-xs font-bold text-emerald-700 shrink-0">
                   {activeSellerDeal.escrowWorkflow.bankName} •{' '}
                   {activeSellerDeal.escrowWorkflow.escrowAccountNumber}
                 </span>
@@ -469,7 +469,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                 initialsClassName="w-12 h-12 rounded-full bg-emerald-100 text-emerald-800 font-bold flex items-center justify-center shrink-0 text-sm"
               />
               <div>
-                <span className="text-slate-500 block text-[11px]">
+                <span className="text-slate-500 block text-xs">
                   Ответственный сотрудник DomExit:
                 </span>
                 <span className="font-bold text-slate-900 text-sm">
@@ -480,7 +480,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       'Персональный куратор DomExit'
                     : 'Этап 0: Ожидает назначения персонального куратора'}
                 </span>
-                <span className="text-emerald-700 font-semibold block text-[11px]">
+                <span className="text-emerald-700 font-semibold block text-xs">
                   {curator?.role || activeSellerLot.curator?.role || 'Персональный куратор'}
                 </span>
               </div>
@@ -556,7 +556,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                 <div className="font-black text-indigo-950">
                   Согласие продавца на сопровождение (ПЭП 63-ФЗ)
                 </div>
-                <div className="text-[11px] text-indigo-800">
+                <div className="text-xs text-indigo-800">
                   {sellerPepSig
                     ? `✓ Подписано ${new Date(sellerPepSig.signedAt).toLocaleString('ru-RU')} • SHA-256: ${(sellerPepSig.documentTextHashSha256 || '').slice(0, 12)}...`
                     : 'Подпишите электронное согласие ПЭП (63-ФЗ) для ускорения передачи лота на сделку и СБР.'}
@@ -611,10 +611,10 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
 
           {activeSellerDeal?.escrowWorkflow?.step && (
             <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2">
-              <div className="text-[11px] font-black uppercase tracking-wider text-emerald-900">
+              <div className="text-xs font-black uppercase tracking-wider text-emerald-900">
                 Прогресс закрытия сделки (Переуступка ДДУ 214-ФЗ):
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 text-[10px]">
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 text-xs">
                 {CLOSING_STEPS_6.map((st) => {
                   const currentNum = normalizeClosingStepNum(activeSellerDeal.escrowWorkflow!.step);
                   const passed = st.num <= currentNum;
@@ -676,13 +676,13 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       <span className="font-bold text-slate-800 block truncate">
                         {doc.name}
                       </span>
-                      <span className="text-[10px] text-slate-500 block truncate">
+                      <span className="text-xs text-slate-500 block truncate">
                         {doc.categoryLabelRu || doc.category} • {(doc.sizeBytes / 1024).toFixed(0)} КБ
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded text-xs font-bold ${
                           doc.status === 'approved'
                             ? 'bg-emerald-100 text-emerald-800'
                             : doc.status === 'rejected'
@@ -750,7 +750,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono font-bold text-emerald-800">#{closedLot.lotCode}</span>
                     <span className="font-black text-slate-900">{closedLot.complexName}</span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-bold">
                       ✓ Сделка закрыта
                     </span>
                   </div>

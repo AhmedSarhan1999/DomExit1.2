@@ -213,7 +213,7 @@ export const PartnersPublicPage: React.FC = () => {
               {language === 'ru' ? 'Вознаграждение партнера' : 'Partner Reward'}
             </span>
             <div className="text-2xl font-black text-emerald-600 mt-0.5">30 000 ₽</div>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-xs text-slate-500">
               {language === 'ru' ? 'Фиксированно за закрытый лот' : 'Fixed per closed deal'}
             </span>
           </div>
@@ -224,7 +224,7 @@ export const PartnersPublicPage: React.FC = () => {
             <div className="text-2xl font-black text-slate-900 mt-0.5">
               {language === 'ru' ? '7–14 дней' : '7–14 days'}
             </div>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-xs text-slate-500">
               {language === 'ru' ? 'Прямой пул покупателей' : 'Verified buyer pool'}
             </span>
           </div>
@@ -235,7 +235,7 @@ export const PartnersPublicPage: React.FC = () => {
             <div className="text-2xl font-black text-emerald-600 mt-0.5">
               {language === 'ru' ? '0% / 2.5%' : '0% / 2.5%'}
             </div>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-xs text-slate-500">
               {language === 'ru'
                 ? `0% для продавца, ${buyerCommissionLabel} для покупателя при успешном закрытии`
                 : `0% for seller, ${buyerCommissionLabel} for buyer on closing`}
@@ -248,7 +248,7 @@ export const PartnersPublicPage: React.FC = () => {
             <div className="text-2xl font-black text-slate-900 mt-0.5">
               {language === 'ru' ? 'Эскроу' : 'Escrow'}
             </div>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-xs text-slate-500">
               {language === 'ru' ? 'Сбербанк / ВТБ' : 'Sberbank / VTB'}
             </span>
           </div>
@@ -391,7 +391,7 @@ export const PartnersPublicPage: React.FC = () => {
                       }`}
                     />
                     {fieldErrors.fullName && (
-                      <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.fullName}</p>
+                      <p className="text-xs text-rose-600 font-semibold mt-1">{fieldErrors.fullName}</p>
                     )}
                   </div>
 
@@ -418,7 +418,7 @@ export const PartnersPublicPage: React.FC = () => {
                       }`}
                     />
                     {fieldErrors.phone && (
-                      <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.phone}</p>
+                      <p className="text-xs text-rose-600 font-semibold mt-1">{fieldErrors.phone}</p>
                     )}
                   </div>
 
@@ -445,7 +445,7 @@ export const PartnersPublicPage: React.FC = () => {
                       }`}
                     />
                     {fieldErrors.email && (
-                      <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.email}</p>
+                      <p className="text-xs text-rose-600 font-semibold mt-1">{fieldErrors.email}</p>
                     )}
                   </div>
 
@@ -493,7 +493,7 @@ export const PartnersPublicPage: React.FC = () => {
                         }`}
                       />
                       {fieldErrors.inn && (
-                        <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.inn}</p>
+                        <p className="text-xs text-rose-600 font-semibold mt-1">{fieldErrors.inn}</p>
                       )}
                     </div>
                   </div>
@@ -547,7 +547,7 @@ export const PartnersPublicPage: React.FC = () => {
                     </button>
                   </div>
 
-                  <p className="text-[11px] text-slate-400 text-center">
+                  <p className="text-xs text-slate-400 text-center">
                     Нажимая кнопку, вы соглашаетесь с регламентом B2B-выплат и политикой конфиденциальности.
                   </p>
                 </form>

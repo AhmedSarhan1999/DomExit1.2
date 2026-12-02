@@ -1,12 +1,52 @@
 import { PartnerEntry } from '../../types';
 import { DatabaseGateway } from '../DatabaseGateway';
-import { PaginatedResult } from '../../services/apiClient';
+import { apiClient, ApiError, PaginatedResult } from '../../services/apiClient';
 import { clientCache } from '../../services/clientCache';
 import { swrCache } from '../cache/SWRCache';
 import { AuditLogsRepository } from './AuditLogsRepository';
 
 const COLLECTION = 'partner_applications';
 const LEGACY_COLLECTION = 'partners';
+
+async function putPartnerPatch(
+  partnerId: string,
+  patch: Record<string, any>
+): Promise<PartnerEntry | null> {
+  const cleanId = encodeURIComponent(partnerId);
+  let savedItem: PartnerEntry | null = null;
+  try {
+    const res = await apiClient.put<{ success?: boolean; item?: PartnerEntry }>(
+      `/api/data/${COLLECTION}/${cleanId}`,
+      patch
+    );
+    savedItem = res?.item || null;
+  } catch (err: any) {
+    if (err instanceof ApiError && err.status === 404) {
+      const fallbackRes = await apiClient.put<{ success?: boolean; item?: PartnerEntry }>(
+        `/api/data/${LEGACY_COLLECTION}/${cleanId}`,
+        patch
+      );
+      savedItem = fallbackRes?.item || null;
+    } else {
+      throw err;
+    }
+  }
+
+  swrCache.invalidatePrefix('getAll:partners');
+  swrCache.invalidatePrefix('getAll:partner_applications');
+  swrCache.invalidatePrefix(`getById:partners:${partnerId}`);
+  swrCache.invalidatePrefix(`getById:partner_applications:${partnerId}`);
+  clientCache.invalidatePrefix('/api/data/partners');
+  clientCache.invalidatePrefix('/api/data/partner_applications');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('domexit:dal_updated', {
+        detail: { collectionName: COLLECTION, baseCollection: COLLECTION, id: partnerId },
+      })
+    );
+  }
+  return savedItem;
+}
 
 export class PartnersRepository {
   static async getAll(): Promise<PartnerEntry[]> {
@@ -114,38 +154,25 @@ export class PartnersRepository {
 
   static async approve(
     partnerId: string,
-    operatorName: string = 'Владелец платформы'
+    _operatorName: string = 'Владелец платформы'
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
     const existing = list.find((p) => p.id === partnerId);
+
+    // Send strictly allowlisted mutable fields; backend computes approvedBy, referralCode, and rewards
+    const saved = await putPartnerPatch(partnerId, {
+      status: 'approved',
+      isApproved: true,
+      rejectionReason: '',
+    });
+
+    if (saved) return saved;
     if (!existing) return null;
-
-    const nowIso = new Date().toISOString();
-    const cleanRef = existing.referralCode && existing.referralCode.startsWith('PART-') && existing.referralCode !== 'PART-0000'
-      ? existing.referralCode
-      : `PART-${Math.floor(1000 + Math.random() * 9000)}`;
-
-    const updatedPartner: PartnerEntry = {
+    return {
       ...existing,
       status: 'approved',
       isApproved: true,
-      referralCode: cleanRef,
-      fixedRewardPerDealRub: 30000,
-      approvedAt: nowIso,
-      approvedBy: operatorName,
-      rejectionReason: undefined,
     };
-
-    // Persist to primary collection; backend atomically syncs sibling table, user role, audit, email & Telegram
-    const saved = await DatabaseGateway.save<PartnerEntry>(COLLECTION, updatedPartner);
-    DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, updatedPartner).catch(() => null);
-
-    swrCache.invalidatePrefix('getAll:partners');
-    swrCache.invalidatePrefix('getAll:partner_applications');
-    clientCache.invalidatePrefix('/api/data/partners');
-    clientCache.invalidatePrefix('/api/data/partner_applications');
-
-    return saved || updatedPartner;
   }
 
   static async reject(
@@ -155,24 +182,21 @@ export class PartnersRepository {
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
     const existing = list.find((p) => p.id === partnerId);
-    if (!existing) return null;
 
-    const updatedPartner: PartnerEntry = {
+    const saved = await putPartnerPatch(partnerId, {
+      status: 'rejected',
+      isApproved: false,
+      rejectionReason: reason,
+    });
+
+    if (saved) return saved;
+    if (!existing) return null;
+    return {
       ...existing,
       status: 'rejected',
       isApproved: false,
       rejectionReason: reason,
     };
-
-    const saved = await DatabaseGateway.save<PartnerEntry>(COLLECTION, updatedPartner);
-    DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, updatedPartner).catch(() => null);
-
-    swrCache.invalidatePrefix('getAll:partners');
-    swrCache.invalidatePrefix('getAll:partner_applications');
-    clientCache.invalidatePrefix('/api/data/partners');
-    clientCache.invalidatePrefix('/api/data/partner_applications');
-
-    return saved || updatedPartner;
   }
 
   static async requestDocs(
@@ -184,13 +208,10 @@ export class PartnersRepository {
     const partner = list.find((p) => p.id === partnerId);
     if (!partner) return null;
 
-    partner.status = 'docs_requested';
-    partner.requestedDocsNotes = notes;
-
-    await Promise.all([
-      DatabaseGateway.save<PartnerEntry>(COLLECTION, partner),
-      DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, partner),
-    ]);
+    const saved = await putPartnerPatch(partnerId, {
+      status: 'docs_requested',
+      requestedDocsNotes: notes,
+    });
 
     await AuditLogsRepository.addLog({
       operatorName,
@@ -200,7 +221,7 @@ export class PartnersRepository {
       description: `Комментарий комплаенса: ${notes}`,
     });
 
-    return partner;
+    return saved || { ...partner, status: 'docs_requested', requestedDocsNotes: notes };
   }
 
   static async recordReferral(refCode: string, leadReward: number = 30000): Promise<void> {
@@ -208,17 +229,15 @@ export class PartnersRepository {
     const clean = refCode.trim().toUpperCase();
     const partner = list.find(
       (p) =>
-        p.referralCode.toUpperCase() === clean ||
+        String(p.referralCode || '').toUpperCase() === clean ||
         p.id.toUpperCase() === clean ||
         p.clientCode?.toUpperCase() === clean
     );
     if (partner) {
-      partner.leadsCountMonthly = (partner.leadsCountMonthly || 0) + 1;
-      partner.pendingBonusesRub = (partner.pendingBonusesRub || 0) + leadReward;
-      await Promise.all([
-        DatabaseGateway.save<PartnerEntry>(COLLECTION, partner),
-        DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, partner),
-      ]);
+      await putPartnerPatch(partner.id, {
+        leadsCountMonthly: (partner.leadsCountMonthly || 0) + 1,
+        pendingBonusesRub: (partner.pendingBonusesRub || 0) + leadReward,
+      });
     }
   }
 
@@ -234,17 +253,18 @@ export class PartnersRepository {
     if (!partner) return null;
 
     const actualAmount = payoutAmountRub > 0 ? payoutAmountRub : partner.pendingBonusesRub || 30000;
-    partner.pendingBonusesRub = Math.max(0, (partner.pendingBonusesRub || 0) - actualAmount);
-    partner.paidBonusesRub = (partner.paidBonusesRub || 0) + actualAmount;
-    partner.lastPayoutAmountRub = actualAmount;
-    partner.lastPayoutDate = new Date().toISOString();
-    partner.lastPayoutTransactionNumber = transactionNumber;
-    partner.lastPayoutBankName = bankName;
+    const nextPending = Math.max(0, (partner.pendingBonusesRub || 0) - actualAmount);
+    const nextPaid = (partner.paidBonusesRub || 0) + actualAmount;
+    const payoutDate = new Date().toISOString();
 
-    await Promise.all([
-      DatabaseGateway.save<PartnerEntry>(COLLECTION, partner),
-      DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, partner),
-    ]);
+    const saved = await putPartnerPatch(partnerId, {
+      pendingBonusesRub: nextPending,
+      paidBonusesRub: nextPaid,
+      lastPayoutAmountRub: actualAmount,
+      lastPayoutDate: payoutDate,
+      lastPayoutTransactionNumber: transactionNumber,
+      lastPayoutBankName: bankName,
+    });
 
     await AuditLogsRepository.addLog({
       operatorName,
@@ -254,6 +274,16 @@ export class PartnersRepository {
       description: `Сумма: ${actualAmount.toLocaleString('ru-RU')} ₽. ПП № ${transactionNumber} (${bankName}). Выплачено на реквизиты партнера.`,
     });
 
-    return partner;
+    return (
+      saved || {
+        ...partner,
+        pendingBonusesRub: nextPending,
+        paidBonusesRub: nextPaid,
+        lastPayoutAmountRub: actualAmount,
+        lastPayoutDate: payoutDate,
+        lastPayoutTransactionNumber: transactionNumber,
+        lastPayoutBankName: bankName,
+      }
+    );
   }
 }

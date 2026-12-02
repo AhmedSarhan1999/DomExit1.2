@@ -97,7 +97,7 @@ export const HowItWorksPage: React.FC = () => {
               <span className="text-xs font-bold text-slate-900 mt-1 block">
                 {language === 'ru' ? 'Комиссия продавца' : 'Seller Commission'}
               </span>
-              <span className="text-[11px] text-slate-500 mt-0.5 block">
+              <span className="text-xs text-slate-500 mt-0.5 block">
                 {language === 'ru' ? '100% возврат внесенных денег' : '100% refund of deposited cash'}
               </span>
             </div>
@@ -107,7 +107,7 @@ export const HowItWorksPage: React.FC = () => {
               <span className="text-xs font-bold text-slate-900 mt-1 block">
                 {language === 'ru' ? 'Срок подбора покупателя' : 'Matching Timeframe'}
               </span>
-              <span className="text-[11px] text-slate-500 mt-0.5 block">
+              <span className="text-xs text-slate-500 mt-0.5 block">
                 {language === 'ru' ? 'Через закрытую базу покупателей' : 'Via private buyer network'}
               </span>
             </div>
@@ -117,7 +117,7 @@ export const HowItWorksPage: React.FC = () => {
               <span className="text-xs font-bold text-slate-900 mt-1 block">
                 {language === 'ru' ? 'Банки топ-10 РФ' : 'Top 10 Russian Banks'}
               </span>
-              <span className="text-[11px] text-slate-500 mt-0.5 block">
+              <span className="text-xs text-slate-500 mt-0.5 block">
                 {language === 'ru' ? 'Сбербанк, ВТБ, Альфа-Банк' : 'Sberbank, VTB, Alfa-Bank'}
               </span>
             </div>
@@ -127,7 +127,7 @@ export const HowItWorksPage: React.FC = () => {
               <span className="text-xs font-bold text-slate-900 mt-1 block">
                 {language === 'ru' ? 'Полный аудит лота' : 'Full Lot Audit'}
               </span>
-              <span className="text-[11px] text-slate-500 mt-0.5 block">
+              <span className="text-xs text-slate-500 mt-0.5 block">
                 {language === 'ru' ? '5 разделов правового аудита' : '5 legal audit sections'}
               </span>
             </div>
@@ -163,7 +163,7 @@ export const HowItWorksPage: React.FC = () => {
                     {language === 'ru' ? 'Путь продавца квартиры' : 'Seller Path (0% Commission)'}
                   </h3>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                   {language === 'ru' ? '0% комиссии' : '0% fee'}
                 </span>
               </div>
@@ -277,7 +277,7 @@ export const HowItWorksPage: React.FC = () => {
                     {language === 'ru' ? 'Путь покупателя квартиры' : 'Buyer Journey'}
                   </h3>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 text-[11px] font-bold">
+                <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-800 text-xs font-bold">
                   {language === 'ru' ? 'Скидка до 30%' : 'Discount up to 30%'}
                 </span>
               </div>

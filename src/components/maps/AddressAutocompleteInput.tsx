@@ -251,7 +251,7 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
               <div className="flex-1 min-w-0">
                 <div className="font-semibold truncate">{item.title}</div>
                 {item.subtitle && (
-                  <div className="text-[11px] text-slate-500 truncate">{item.subtitle}</div>
+                  <div className="text-xs text-slate-500 truncate">{item.subtitle}</div>
                 )}
               </div>
               {selectedIndex === idx && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />}

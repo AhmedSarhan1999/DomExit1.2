@@ -30,7 +30,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
                 Федеральный закон № 152-ФЗ • Статья 9
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900">
@@ -82,10 +82,10 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <div className="flex items-center space-x-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Юридический документ
                     </span>
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black">
                       Действительно
                     </span>
                   </div>
@@ -101,7 +101,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-100">
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                  <span className="text-slate-400 block text-xs uppercase font-bold">
                     Время фиксации (МСК):
                   </span>
                   <span className="font-semibold text-slate-800">
@@ -109,7 +109,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                  <span className="text-slate-400 block text-xs uppercase font-bold">
                     Узел и сессия:
                   </span>
                   <span className="font-mono text-slate-700 truncate block">
@@ -117,7 +117,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                  <span className="text-slate-400 block text-xs uppercase font-bold">
                     Метод согласия:
                   </span>
                   <span className="font-semibold text-emerald-800">
@@ -133,7 +133,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
               {/* SHA-256 Box */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 text-white p-3 rounded-xl font-mono text-xs">
                 <div className="flex items-center space-x-2 overflow-hidden">
-                  <span className="text-slate-400 font-sans font-bold text-[10px] uppercase shrink-0">
+                  <span className="text-slate-400 font-sans font-bold text-xs uppercase shrink-0">
                     Хэш текста (SHA-256):
                   </span>
                   <span className="text-emerald-400 truncate font-semibold">
@@ -145,7 +145,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
                   <button
                     type="button"
                     onClick={() => handleCopySha(consent.policySha256)}
-                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] flex items-center space-x-1 transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs flex items-center space-x-1 transition-colors cursor-pointer"
                   >
                     {copiedConsentSha === consent.policySha256 ? (
                       <>
@@ -162,7 +162,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
 
                   <Link
                     to="/legal/archive"
-                    className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-[11px] font-sans font-bold transition-colors"
+                    className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-slate-950 text-xs font-sans font-bold transition-colors"
                   >
                     Сверить текст &rarr;
                   </Link>

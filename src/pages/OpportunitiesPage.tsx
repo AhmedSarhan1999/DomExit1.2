@@ -444,7 +444,7 @@ export const OpportunitiesPage: React.FC = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
             
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 {language === 'ru' ? 'ЛОТЫ В РЕЕСТРЕ' : 'LIVE REGISTRY UNITS'}
               </span>
               <span className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 block">
@@ -455,7 +455,7 @@ export const OpportunitiesPage: React.FC = () => {
                     : pluralizeEn(registryMetrics.totalCount, 'unit', 'units')}
                 </span>
               </span>
-              <span className="text-[11px] text-slate-400 mt-0.5 block">
+              <span className="text-xs text-slate-400 mt-0.5 block">
                 {language === 'ru'
                   ? `СПб, Москва, Сочи, Казань, ЕКБ, НСК, НН`
                   : '7 Major Russian Regions'}
@@ -463,7 +463,7 @@ export const OpportunitiesPage: React.FC = () => {
             </div>
 
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 {language === 'ru' ? 'ОБЪЕМ АКТИВНОГО РЕЕСТРА' : 'VERIFIED ESCROW VOLUME'}
               </span>
               <span className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 block">
@@ -472,25 +472,25 @@ export const OpportunitiesPage: React.FC = () => {
                   {language === 'ru' ? 'млн ₽' : 'M RUB'}
                 </span>
               </span>
-              <span className="text-[11px] text-slate-400 mt-0.5 block">
+              <span className="text-xs text-slate-400 mt-0.5 block">
                 {language === 'ru' ? 'Безопасные счета эскроу' : 'Verified Escrow Accounts'}
               </span>
             </div>
 
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 {language === 'ru' ? 'КОМИССИЯ ПРОДАВЦАМ' : 'SELLER COMMISSION'}
               </span>
               <span className="text-2xl sm:text-3xl font-black text-emerald-600 mt-1 block">
                 0 ₽
               </span>
-              <span className="text-[11px] text-slate-400 mt-0.5 block">
+              <span className="text-xs text-slate-400 mt-0.5 block">
                 {language === 'ru' ? '100% возврат вложенного капитала' : '100% Seller Capital Return'}
               </span>
             </div>
 
             <div className="bg-emerald-50/80 text-emerald-950 border border-emerald-200 rounded-2xl p-5 shadow-xs">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 block">
                 {language === 'ru' ? 'ЧИСТАЯ ВЫГОДА' : 'NET ADVANTAGE'}
               </span>
               <span className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1 block">
@@ -500,7 +500,7 @@ export const OpportunitiesPage: React.FC = () => {
                     : `up to -${registryMetrics.maxSavingsPct}%`
                   : (language === 'ru' ? 'Дисконт ДДУ' : 'DDU Discount')}
               </span>
-              <span className="text-[11px] font-medium text-emerald-700 mt-0.5 block">
+              <span className="text-xs font-medium text-emerald-700 mt-0.5 block">
                 {registryMetrics.maxSavingsPct > 0
                   ? (language === 'ru' ? 'От текущего прайса застройщика' : 'Below developer list price')
                   : (language === 'ru' ? 'Проверенные объекты ДДУ с дисконтом' : 'Verified DDU units with discount')}
@@ -583,7 +583,7 @@ export const OpportunitiesPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsQuickMatchOpen(true)}
-              className="flex-1 px-3.5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-xs transition-colors"
+              className="min-h-[44px] flex-1 px-3.5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shadow-xs transition-colors"
             >
               <Zap className="w-4 h-4 text-emerald-200 shrink-0" />
               <span>{language === 'ru' ? '10-сек подбор' : '10s Match'}</span>
@@ -592,7 +592,7 @@ export const OpportunitiesPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsFilterDrawerOpen(!isFilterDrawerOpen)}
-              className={`px-4 py-3.5 rounded-2xl font-bold text-xs flex items-center space-x-1.5 border transition-all shrink-0 ${
+              className={`min-h-[44px] px-4 py-2.5 rounded-2xl font-bold text-xs flex items-center space-x-1.5 border transition-all shrink-0 ${
                 isFilterDrawerOpen || activeFilterCount > 0
                   ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                   : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
@@ -629,7 +629,7 @@ export const OpportunitiesPage: React.FC = () => {
             <button
               type="button"
               onClick={() => handleCityChange('all')}
-              className="ml-auto text-emerald-800 hover:text-emerald-950 font-bold underline"
+              className="ml-auto min-h-[44px] px-2 inline-flex items-center text-emerald-800 hover:text-emerald-950 font-bold underline cursor-pointer"
             >
               {language === 'ru' ? 'Показать всю Россию' : 'Show All Russia'}
             </button>
@@ -646,7 +646,7 @@ export const OpportunitiesPage: React.FC = () => {
               key={reg.code}
               type="button"
               onClick={() => handleCityChange(selectedCity === reg.code ? 'all' : reg.code)}
-              className={`px-2.5 py-1 rounded-lg border shrink-0 transition-colors font-semibold ${
+              className={`min-h-[44px] px-3 py-2 rounded-xl border shrink-0 transition-colors font-semibold ${
                 selectedCity === reg.code
                   ? 'bg-emerald-600 text-white border-emerald-600'
                   : 'bg-white border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300'
@@ -699,7 +699,7 @@ export const OpportunitiesPage: React.FC = () => {
                   key={statusPill.id}
                   type="button"
                   onClick={() => handleStatusFilterClick(statusPill.id as any)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 ${
                     active
                       ? 'bg-slate-900 text-white shadow-xs'
                       : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -753,7 +753,7 @@ export const OpportunitiesPage: React.FC = () => {
                     onClick={() => {
                       setPageSize(sz);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                    className={`min-w-[44px] min-h-[44px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
                       pageSize === sz
                         ? 'bg-emerald-600 text-white'
                         : 'text-slate-600 hover:text-slate-900'
@@ -762,7 +762,7 @@ export const OpportunitiesPage: React.FC = () => {
                     {sz}
                   </button>
                 ))}
-                <span className="px-2 text-[11px] text-slate-400">
+                <span className="px-2 text-xs text-slate-400">
                   {language === 'ru' ? 'на стр.' : '/ page'}
                 </span>
               </div>
@@ -785,7 +785,7 @@ export const OpportunitiesPage: React.FC = () => {
                 key={pill.id}
                 type="button"
                 onClick={() => handleQuickFilterClick(pill.id)}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5 ${
+                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center space-x-1.5 ${
                   active
                     ? 'bg-emerald-600 text-white font-bold shadow-xs'
                     : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -825,7 +825,7 @@ export const OpportunitiesPage: React.FC = () => {
                 <ShieldCheck className="w-8 h-8" />
               </div>
               <div className="max-w-xl mx-auto space-y-2">
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200 uppercase tracking-wider">
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-200 uppercase tracking-wider">
                   {language === 'ru' ? 'КАТАЛОГ ПЕРЕУСТУПОК' : 'ASSIGNMENT CATALOG'}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900">
@@ -871,7 +871,7 @@ export const OpportunitiesPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleResetAll}
-                className="px-5 py-2.5 bg-emerald-500 text-slate-950 font-bold text-xs rounded-xl shadow-md inline-flex items-center space-x-2 cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 bg-emerald-500 text-slate-950 font-bold text-xs rounded-xl shadow-md inline-flex items-center space-x-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>{language === 'ru' ? 'Сбросить все фильтры' : 'Reset All Filters'}</span>
@@ -914,7 +914,7 @@ export const OpportunitiesPage: React.FC = () => {
                       }
                     }}
                     disabled={loadingMore}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-2 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-2 transition-all shadow-xs cursor-pointer disabled:opacity-50"
                   >
                     {loadingMore ? (
                       <Loader2 className="w-4 h-4 animate-spin text-white" />
@@ -939,7 +939,7 @@ export const OpportunitiesPage: React.FC = () => {
                     onClick={() => {
                       setPageSize(sz);
                     }}
-                    className={`px-2 py-1 rounded-lg font-bold cursor-pointer ${
+                    className={`min-w-[44px] min-h-[44px] px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
                       pageSize === sz
                         ? 'bg-slate-900 text-white'
                         : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'

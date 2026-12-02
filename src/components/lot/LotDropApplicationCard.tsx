@@ -395,7 +395,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
         <div className="flex items-center space-x-2">
           <span
-            className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border flex items-center space-x-1.5 ${
+            className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border flex items-center space-x-1.5 ${
               isGoldWave
                 ? 'bg-amber-100 text-amber-900 border-amber-300'
                 : dropConfig.waveStatus === 'silver_wave'
@@ -468,7 +468,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             <ShieldCheck className="w-4 h-4 shrink-0 text-indigo-600" />
             <span>Это ваш объект (вы продавец)</span>
           </div>
-          <p className="text-[11px] text-indigo-700 leading-relaxed">
+          <p className="text-xs text-indigo-700 leading-relaxed">
             Подача заявки на покупку собственного объекта недоступна. Управляйте продажей и документами в разделе «Я продавец» личного кабинета.
           </p>
           <Link
@@ -522,13 +522,13 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           </div>
           {appliedApp?.rejectionReason && (
             <div className="p-2.5 rounded-xl bg-white border border-rose-200 text-xs text-rose-900">
-              <span className="font-bold block text-[11px] text-rose-700 mb-0.5">
+              <span className="font-bold block text-xs text-rose-700 mb-0.5">
                 Причина решения куратора:
               </span>
               {appliedApp.rejectionReason}
             </div>
           )}
-          <p className="text-[11px] text-slate-700 leading-relaxed">
+          <p className="text-xs text-slate-700 leading-relaxed">
             Ваша квота из лимита 3 активных заявок автоматически освобождена — вы можете подобрать и подать заявку на другой объект.
           </p>
           <Link
@@ -564,7 +564,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                   key={i}
                   type="button"
                   onClick={() => handleOpenOwnProof(doc)}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-[11px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-xs font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
                 >
                   <FileText className="w-3 h-3" />
                   <span className="truncate max-w-[160px]">{doc.name}</span>
@@ -604,13 +604,13 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             .
           </p>
           {appliedApp.curatorVerificationStatus === 'verified' && (
-            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+            <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
               <CheckCircle2 className="w-3 h-3" />
               <span>Документы и условия проверены куратором</span>
             </span>
           )}
           {appliedApp.curatorVerificationStatus === 'needs_clarification' && (
-            <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+            <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
               <strong>Запрос куратора:</strong>{' '}
               {appliedApp.curatorVerificationNote || 'Необходимо уточнить детали заявки в кабинете'}
             </div>
@@ -622,7 +622,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                   key={i}
                   type="button"
                   onClick={() => handleOpenOwnProof(doc)}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <FileText className="w-3 h-3 text-indigo-600" />
                   <span className="truncate max-w-[160px]">{doc.name}</span>
@@ -643,7 +643,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 type="button"
                 disabled={withdrawing}
                 onClick={handleWithdrawQueue}
-                className="ml-auto px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-[11px] font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                className="ml-auto px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
               >
                 {withdrawing ? '...' : 'Отозвать (без штрафа)'}
               </button>
@@ -656,7 +656,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>✓ Сделка по объекту завершена</span>
           </div>
-          <p className="text-[11px] text-slate-600">
+          <p className="text-xs text-slate-600">
             Объект продан, права требования зарегистрированы в Росреестре.
           </p>
         </div>
@@ -666,7 +666,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             <Lock className="w-4 h-4 text-amber-600 shrink-0" />
             <span>Объект в активной сделке — приём новых заявок приостановлен</span>
           </div>
-          <p className="text-[11px] text-amber-800">
+          <p className="text-xs text-amber-800">
             Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.
           </p>
         </div>
@@ -676,7 +676,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             <Lock className="w-4 h-4 text-amber-600 shrink-0" />
             <span>Новые заявки приостановлены</span>
           </div>
-          <p className="text-[11px] text-amber-800">
+          <p className="text-xs text-amber-800">
             Приём новых заявок по данному объекту временно приостановлен куратором.
           </p>
         </div>
@@ -686,7 +686,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
             <span>Достигнут лимит активных заявок (3 из 3)</span>
           </div>
-          <p className="text-[11px] text-amber-800 leading-relaxed">
+          <p className="text-xs text-amber-800 leading-relaxed">
             Одновременно можно участвовать не более чем в 3 сделках/очередях. Вы можете отозвать одну из открытых заявок в личном кабинете, чтобы подать на этот объект.
           </p>
         </div>
@@ -706,7 +706,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             <Lock className="w-4 h-4 shrink-0" />
             <span>Окно раннего доступа Gold</span>
           </div>
-          <p className="text-[11px] text-slate-600 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-relaxed">
             Подача заявок для Silver откроется автоматически после завершения окна Gold. Вы можете подать предварительную заявку через нашего Telegram-бота.
           </p>
         </div>
@@ -741,7 +741,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
           {/* Gold Proof Pre-Verified Banner */}
           {hasGoldProofApproved && (
-            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800 flex items-center space-x-1.5">
+            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center space-x-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>✓ Платежеспособность подтверждена статусом Gold</span>
             </div>
@@ -749,7 +749,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
           {/* 1. Payment Method */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
+            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block">
               1. Способ расчётов:
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
@@ -764,8 +764,8 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
-                  <div className="font-bold text-[11px]">{opt.label}</div>
-                  <div className="text-[10px] opacity-80">{opt.hint}</div>
+                  <div className="font-bold text-xs">{opt.label}</div>
+                  <div className="text-xs opacity-80">{opt.hint}</div>
                 </button>
               ))}
             </div>
@@ -773,7 +773,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
           {/* 2. Confirmed Cash */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
+            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block">
               2. Подтверждённый бюджет / наличные (₽):
             </label>
             <input
@@ -786,7 +786,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               placeholder="Сумма доступных средств"
             />
             {confirmedCashRub > 0 && (
-              <span className="text-[10px] text-slate-500 font-semibold block">
+              <span className="text-xs text-slate-500 font-semibold block">
                 {formatRubles(confirmedCashRub)}
               </span>
             )}
@@ -794,7 +794,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
           {/* 3. Price Acceptance */}
           <div className="space-y-1.5">
-            <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
+            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block">
               3. Ценовое предложение:
             </label>
             <div className="grid grid-cols-3 gap-1.5 text-xs">
@@ -807,8 +807,8 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                <div className="font-bold text-[11px]">Полная цена</div>
-                <div className="text-[10px] opacity-80">По цене лота</div>
+                <div className="font-bold text-xs">Полная цена</div>
+                <div className="text-xs opacity-80">По цене лота</div>
               </button>
 
               <button
@@ -820,11 +820,11 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                <div className="font-bold text-[11px] flex items-center space-x-1">
+                <div className="font-bold text-xs flex items-center space-x-1">
                   <span>Выше (+2%)</span>
                   <Flame className="w-3 h-3 text-amber-300" />
                 </div>
-                <div className="text-[10px] opacity-80">+5 в Closing</div>
+                <div className="text-xs opacity-80">+5 в Closing</div>
               </button>
 
               <button
@@ -836,8 +836,8 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                <div className="font-bold text-[11px]">С торгом</div>
-                <div className="text-[10px] opacity-80">Указать в комм.</div>
+                <div className="font-bold text-xs">С торгом</div>
+                <div className="text-xs opacity-80">Указать в комм.</div>
               </button>
             </div>
           </div>
@@ -867,7 +867,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
           {/* 5. Buyer Comment */}
           <div className="space-y-1">
-            <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block">
+            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider block">
               4. Комментарий куратору (необязательно):
             </label>
             <textarea
@@ -883,11 +883,11 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           {/* 6. Private Proof Documents Uploader */}
           <div className="space-y-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold text-slate-700 flex items-center space-x-1">
+              <span className="text-xs font-bold text-slate-700 flex items-center space-x-1">
                 <Lock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span>Прикрепить подтверждающие документы (до 3)</span>
               </span>
-              <span className="text-[10px] text-slate-400">PDF/JPG/PNG/WebP ≤ 15 МБ</span>
+              <span className="text-xs text-slate-400">PDF/JPG/PNG/WebP ≤ 15 МБ</span>
             </div>
 
             <input
@@ -904,12 +904,12 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 {proofDocuments.map((doc, idx) => (
                   <div
                     key={`${doc.objectKey}-${idx}`}
-                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-[11px]"
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs"
                   >
                     <div className="flex items-center space-x-1.5 min-w-0">
                       <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <span className="truncate font-semibold text-slate-800">{doc.name}</span>
-                      <span className="text-[10px] text-slate-400 shrink-0">
+                      <span className="text-xs text-slate-400 shrink-0">
                         ({Math.max(1, Math.round(doc.size / 1024))} КБ)
                       </span>
                     </div>
@@ -933,7 +933,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 type="button"
                 disabled={uploadingDoc}
                 onClick={() => (user ? fileInputRef.current?.click() : onOpenAuth())}
-                className="w-full py-2 px-3 rounded-xl border border-dashed border-indigo-300 bg-white hover:bg-indigo-50/60 text-indigo-700 font-bold text-[11px] flex items-center justify-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                className="w-full py-2 px-3 rounded-xl border border-dashed border-indigo-300 bg-white hover:bg-indigo-50/60 text-indigo-700 font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {uploadingDoc ? (
                   <>

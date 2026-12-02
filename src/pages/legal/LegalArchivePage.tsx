@@ -219,15 +219,15 @@ export const LegalArchivePage: React.FC = () => {
                           {rev.document_title}
                         </span>
                         {isCurrent ? (
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider">
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black uppercase tracking-wider">
                             Текущая действующая редакция
                           </span>
                         ) : (
-                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                             Архивная редакция
                           </span>
                         )}
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-xs font-bold">
                           Slug: {rev.document_slug}
                         </span>
                       </div>
@@ -240,7 +240,7 @@ export const LegalArchivePage: React.FC = () => {
 
                     <div className="flex items-center space-x-2 shrink-0">
                       {rev.is_material_change && (
-                        <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200">
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-amber-50 text-amber-900 border border-amber-200">
                           Существенные изменения (ст. 152-ФЗ)
                         </span>
                       )}
@@ -256,7 +256,7 @@ export const LegalArchivePage: React.FC = () => {
                   {/* Cryptographic SHA-256 Hash Display */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900 text-white p-4 rounded-2xl font-mono text-xs shadow-inner">
                     <div className="flex items-center space-x-2 overflow-hidden min-w-0">
-                      <span className="text-slate-400 font-sans font-bold text-[10px] uppercase shrink-0">
+                      <span className="text-slate-400 font-sans font-bold text-xs uppercase shrink-0">
                         SHA-256:
                       </span>
                       <span className="text-emerald-400 truncate font-semibold">

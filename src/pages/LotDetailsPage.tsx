@@ -670,7 +670,7 @@ export const LotDetailsPage: React.FC = () => {
                           decoding="async"
                         />
                       </div>
-                      <span className="text-[11px] font-bold text-slate-700 block truncate mt-0.5">
+                      <span className="text-xs font-bold text-slate-700 block truncate mt-0.5">
                         {language === 'ru' ? `Фото ${idx + 1}` : `Photo ${idx + 1}`}
                       </span>
                     </button>
@@ -687,7 +687,7 @@ export const LotDetailsPage: React.FC = () => {
                     ? 'Технический паспорт и аналитика цены за м²'
                     : 'Technical Specifications & Price per m² Benchmark'}
                 </h2>
-                <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
+                <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">
                   <Lock className="w-3 h-3 text-emerald-600" />
                   <span>{language === 'ru' ? 'Конфиденциальность номера и этажа' : 'Masked Unit & Floor'}</span>
                 </span>
@@ -696,13 +696,13 @@ export const LotDetailsPage: React.FC = () => {
               {/* 3-Column Price/m² Comparison */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 block">
                     {language === 'ru' ? 'ВАША ЦЕНА ПО ДДУ' : 'YOUR DDU PRICE'}
                   </span>
                   <span className="text-xl font-black text-emerald-800 mt-1 block">
                     {formatRubles(dduPricePerM2)}/м²
                   </span>
-                  <span className="text-[11px] text-emerald-700 mt-0.5 block">
+                  <span className="text-xs text-emerald-700 mt-0.5 block">
                     {language === 'ru'
                       ? `Экономия ${formatRubles(savingsPerM2)} с каждого м²`
                       : `Save ${formatRubles(savingsPerM2)} per m²`}
@@ -710,25 +710,25 @@ export const LotDetailsPage: React.FC = () => {
                 </div>
 
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
                     {language === 'ru' ? 'ПРАЙС ДЕВЕЛОПЕРА СЕЙЧАС' : 'DEVELOPER LIST PRICE'}
                   </span>
                   <span className="text-xl font-black text-slate-900 mt-1 block">
                     {formatRubles(devPricePerM2)}/м²
                   </span>
-                  <span className="text-[11px] text-slate-500 mt-0.5 block">
+                  <span className="text-xs text-slate-500 mt-0.5 block">
                     {lot.developer} (отдел продаж)
                   </span>
                 </div>
 
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
                     {language === 'ru' ? 'СРЕДНИЙ РЫНОК РАЙОНА' : 'DISTRICT MARKET AVG'}
                   </span>
                   <span className="text-xl font-black text-slate-900 mt-1 block">
                     {formatRubles(geo.districtAvgPricePerM2)}/м²
                   </span>
-                  <span className="text-[11px] text-slate-500 mt-0.5 block">
+                  <span className="text-xs text-slate-500 mt-0.5 block">
                     {lot.district}
                   </span>
                 </div>
@@ -797,7 +797,7 @@ export const LotDetailsPage: React.FC = () => {
                     <TrendingUp className="w-5 h-5" />
                   </div>
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 block">
+                    <span className="text-xs font-bold uppercase tracking-wider text-sky-700 block">
                       {language === 'ru' ? 'АНАЛИТИКА ЛОКАЦИИ И СТОИМОСТИ ЖИЛЬЯ' : 'LOCATION & RENTAL BENCHMARKS'}
                     </span>
                     <h2 className="text-lg sm:text-xl font-black text-slate-950">
@@ -820,7 +820,7 @@ export const LotDetailsPage: React.FC = () => {
                   <span className="text-xl font-black text-slate-950 block">
                     {formatRubles(computedLongTermMonthlyRub)} / {language === 'ru' ? 'мес.' : 'mo'}
                   </span>
-                  <span className="text-[11px] text-slate-500 block">
+                  <span className="text-xs text-slate-500 block">
                     {language === 'ru' ? 'Годовой доход:' : 'Annual income:'} {formatRubles(computedLongTermMonthlyRub * 12)}
                   </span>
                 </div>
@@ -832,7 +832,7 @@ export const LotDetailsPage: React.FC = () => {
                   <span className="text-xl font-black text-slate-950 block">
                     {formatRubles(computedShortTermDailyRub)} / {language === 'ru' ? 'сутки' : 'night'}
                   </span>
-                  <span className="text-[11px] text-slate-500 block">
+                  <span className="text-xs text-slate-500 block">
                     {language === 'ru' ? 'При загрузке 70%:' : 'At 70% occupancy:'} ~{formatRubles(Math.round(computedShortTermDailyRub * 21))} / {language === 'ru' ? 'мес.' : 'mo'}
                   </span>
                 </div>
@@ -844,7 +844,7 @@ export const LotDetailsPage: React.FC = () => {
                   <span className="text-2xl font-black text-emerald-700 block">
                     {computedAnnualRentalYieldPercent}% {language === 'ru' ? 'годовых' : 'p.a.'}
                   </span>
-                  <span className="text-[11px] text-emerald-800 block">
+                  <span className="text-xs text-emerald-800 block">
                     {language === 'ru' ? 'К цене покупки DomExit' : 'vs DomExit DDU price'} ({formatRubles(lot.dduContractPrice)})
                   </span>
                 </div>
@@ -856,7 +856,7 @@ export const LotDetailsPage: React.FC = () => {
                   <span className="text-2xl font-black text-emerald-700 block">
                     +{instantEquityGrowthPercent}% {language === 'ru' ? 'сразу при покупке' : 'at closing'}
                   </span>
-                  <span className="text-[11px] text-emerald-800 block">
+                  <span className="text-xs text-emerald-800 block">
                     {language === 'ru' ? 'Чистая выгода в день сделки:' : 'Net gain on deal day:'} +{formatRubles(savingsRub)}
                   </span>
                 </div>
@@ -866,7 +866,7 @@ export const LotDetailsPage: React.FC = () => {
               <div className="bg-slate-50 rounded-2xl p-5 border border-slate-200 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 block">
                       ПРОГНОЗ КАПИТАЛИЗАЦИИ РАЙОНА ({String(lot.district || 'Район').toUpperCase()})
                     </span>
                     <h4 className="text-sm sm:text-base font-black text-slate-900">
@@ -880,42 +880,42 @@ export const LotDetailsPage: React.FC = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                   <div className="bg-white rounded-xl p-3.5 border border-slate-200">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                    <div className="text-xs font-semibold text-slate-500">
                       Рыночная оценка сегодня (Застройщик)
                     </div>
                     <div className="text-lg font-black text-slate-900 mt-0.5">
                       {formatRubles(lot.todayDeveloperPrice)}
                     </div>
-                    <div className="text-[11px] font-bold text-emerald-700 mt-0.5">
+                    <div className="text-xs font-bold text-emerald-700 mt-0.5">
                       Ваша точка входа ДДУ: {formatRubles(lot.dduContractPrice)}
                     </div>
                   </div>
 
                   <div className="bg-white rounded-xl p-3.5 border border-emerald-200">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                    <div className="text-xs font-semibold text-slate-500">
                       Прогноз стоимости через 3 года
                     </div>
                     <div className="text-lg font-black text-slate-900 mt-0.5">
                       {formatRubles(projectedPrice3Years)}
                     </div>
-                    <div className="text-[11px] font-bold text-emerald-700 mt-0.5">
+                    <div className="text-xs font-bold text-emerald-700 mt-0.5">
                       Прирост к цене ДДУ: +{formatRubles(projectedGain3Years)}
                     </div>
                   </div>
 
                   <div className="bg-white rounded-xl p-3.5 border border-emerald-300 shadow-2xs">
-                    <div className="text-[11px] font-semibold text-slate-500">
+                    <div className="text-xs font-semibold text-slate-500">
                       {language === 'ru' ? 'Прогноз стоимости через 5 лет' : '5-Year Value Projection'}
                     </div>
                     <div className="text-lg font-black text-emerald-700 mt-0.5">
                       {formatRubles(projectedPrice5Years)}
                     </div>
-                    <div className="text-[11px] font-bold text-emerald-700 mt-0.5">
+                    <div className="text-xs font-bold text-emerald-700 mt-0.5">
                       {language === 'ru' ? 'Прирост к цене ДДУ:' : 'Gain vs DDU:'} +{formatRubles(projectedGain5Years)}
                     </div>
                   </div>
                 </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
+                <p className="text-xs text-slate-500 leading-relaxed pt-1">
                   {language === 'ru'
                     ? 'Расчёт носит информационный характер и не является индивидуальной инвестиционной рекомендацией.'
                     : 'This projection is for informational purposes only and does not constitute individual investment advice.'}
@@ -968,13 +968,13 @@ export const LotDetailsPage: React.FC = () => {
                         <span className="font-bold text-slate-900 block leading-tight">
                           {axis.title}
                         </span>
-                        <p className="text-[11px] text-slate-600 leading-relaxed">
+                        <p className="text-xs text-slate-600 leading-relaxed">
                           {axis.notes || cfg.descriptionRu}
                         </p>
                       </div>
                       <div className="pt-2 border-t border-slate-200/50 flex items-center justify-between">
                         <span
-                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${cfg.badgeClass}`}
+                          className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-xs font-bold border ${cfg.badgeClass}`}
                         >
                           {axis.status === 'verified_safe' && <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />}
                           {axis.status === 'required_at_deal' && <Clock className="w-3 h-3 text-sky-600 shrink-0" />}
@@ -1115,7 +1115,7 @@ export const LotDetailsPage: React.FC = () => {
                 <h2 className="text-base font-black text-slate-950 uppercase tracking-wider">
                   {language === 'ru' ? 'Финансовая сводка' : 'Financial Summary'}
                 </h2>
-                <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
                   {language === 'ru' ? '0% наценки' : '0% markup'}
                 </span>
               </div>
@@ -1129,7 +1129,7 @@ export const LotDetailsPage: React.FC = () => {
                 <div className="text-3xl font-black text-slate-950 tracking-tight mt-0.5">
                   {formatRubles(lot.cashPaidBySeller)}
                 </div>
-                <span className="text-[11px] text-emerald-700 font-bold block mt-1">
+                <span className="text-xs text-emerald-700 font-bold block mt-1">
                   {language === 'ru'
                     ? 'Ровно сумма, внесенная владельцем — без скрытых надбавок'
                     : 'Exact seller paid-in capital — zero hidden markups'}
@@ -1144,7 +1144,7 @@ export const LotDetailsPage: React.FC = () => {
               {savingsRub > 0 && savingsPercent > 0 && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="text-emerald-800 font-bold uppercase tracking-wider text-[11px]">
+                    <span className="text-emerald-800 font-bold uppercase tracking-wider text-xs">
                       {language === 'ru' ? 'ВАША ВЫГОДА ОТ ЗАСТРОЙЩИКА:' : 'DISCOUNT VS DEVELOPER:'}
                     </span>
                     <span className="text-emerald-700 font-black">
@@ -1154,7 +1154,7 @@ export const LotDetailsPage: React.FC = () => {
                   <div className="text-2xl font-black text-emerald-700 tracking-tight">
                     +{formatRubles(savingsRub)}
                   </div>
-                  <div className="text-[11px] text-emerald-800/80 pt-1 border-t border-emerald-200/80 flex justify-between">
+                  <div className="text-xs text-emerald-800/80 pt-1 border-t border-emerald-200/80 flex justify-between">
                     <span>{language === 'ru' ? 'Цена у застройщика сегодня:' : 'Developer list price today:'}</span>
                     <span className="font-bold">{formatRubles(lot.todayDeveloperPrice)}</span>
                   </div>
@@ -1178,7 +1178,7 @@ export const LotDetailsPage: React.FC = () => {
                   <span>{language === 'ru' ? 'Сервисный сбор платформы (2.5%):' : 'Platform Service Fee (2.5%):'}</span>
                   <span className="font-semibold text-slate-900">{formatRubles(lot.serviceCommissionRub)}</span>
                 </div>
-                <span className="text-[10px] text-slate-400 block italic">
+                <span className="text-xs text-slate-400 block italic">
                   {language === 'ru'
                     ? '* Сервисный сбор оплачивается строго после регистрации уступки в Росреестре.'
                     : '* Service fee is payable strictly upon assignment registration.'}
@@ -1191,7 +1191,7 @@ export const LotDetailsPage: React.FC = () => {
                       <span>{language === 'ru' ? 'Согласие застройщика на уступку:' : 'Developer Assignment Consent:'}</span>
                       <span className="font-semibold text-slate-900">{formatRubles(lot.developerConsentFeeRub || 0)}</span>
                     </div>
-                    <span className="text-[10px] text-slate-400 block italic">
+                    <span className="text-xs text-slate-400 block italic">
                       {language === 'ru'
                         ? '* Оплачивается покупателем по установленному регламенту застройщика.'
                         : '* Paid by buyer directly per developer rules.'}
@@ -1205,7 +1205,7 @@ export const LotDetailsPage: React.FC = () => {
                         {language === 'ru' ? 'Включено в сбор (0 ₽ доплат)' : 'Included (0 ₽ extra)'}
                       </span>
                     </div>
-                    <span className="text-[10px] text-slate-500 block italic px-1">
+                    <span className="text-xs text-slate-500 block italic px-1">
                       {language === 'ru'
                         ? '* Если по регламенту застройщика сбор вносится покупателем напрямую, эта сумма полностью вычитается из сервисного сбора DomExit.'
                         : '* If charged by the developer directly, this amount is deducted from the DomExit service fee.'}
@@ -1244,7 +1244,7 @@ export const LotDetailsPage: React.FC = () => {
                         <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
                         <span>Это ваш объект (вы продавец)</span>
                       </div>
-                      <p className="text-[11px] text-indigo-700">
+                      <p className="text-xs text-indigo-700">
                         Подача заявки на собственный лот недоступна.
                       </p>
                     </div>
@@ -1293,7 +1293,7 @@ export const LotDetailsPage: React.FC = () => {
                           : 'Объект в активной сделке — приём новых заявок приостановлен'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-amber-800">
+                    <p className="text-xs text-amber-800">
                       {isQueuePaused && lot.status !== 'in_deal'
                         ? 'Приём новых заявок по данному объекту временно приостановлен куратором.'
                         : `Приоритетный покупатель выбран и оформляет сделку с куратором (Этап ${lot.currentStage || 4}/5).`}
@@ -1308,7 +1308,7 @@ export const LotDetailsPage: React.FC = () => {
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                         <span>Сделка по объекту завершена</span>
                       </p>
-                      <p className="text-[11px] text-slate-600 mt-1">
+                      <p className="text-xs text-slate-600 mt-1">
                         Права требования зарегистрированы в Росреестре.
                       </p>
                     </div>
@@ -1346,20 +1346,20 @@ export const LotDetailsPage: React.FC = () => {
                     className="border-2 border-emerald-500 shadow-xs shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                    <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
                       {language === 'ru' ? 'Персональный куратор лота' : 'Personal Lot Curator'}
                     </span>
                     <span className="font-bold text-sm text-slate-900 block truncate">
                       {curatorDisplayName}
                     </span>
-                    <span className="text-[11px] text-emerald-700 font-semibold block truncate">
+                    <span className="text-xs text-emerald-700 font-semibold block truncate">
                       {curatorDisplayRole}
                     </span>
                   </div>
                 </div>
 
                 {curatorDisplayBio && (
-                  <p className="text-[11px] text-slate-600 line-clamp-2 leading-relaxed bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                  <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                     {curatorDisplayBio}
                   </p>
                 )}
@@ -1394,7 +1394,7 @@ export const LotDetailsPage: React.FC = () => {
                       className="py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-black transition-colors flex items-center justify-center space-x-1.5 shadow-2xs"
                       title="Профиль MAX (Messenger / App)"
                     >
-                      <span className="w-4 h-4 rounded-md bg-indigo-600 text-white text-[9px] font-black flex items-center justify-center leading-none">
+                      <span className="w-4 h-4 rounded-md bg-indigo-600 text-white text-xs font-black flex items-center justify-center leading-none">
                         M
                       </span>
                       <span>MAX</span>
@@ -1480,7 +1480,7 @@ export const LotDetailsPage: React.FC = () => {
                   </div>
                   <div className="p-5 space-y-3 flex-1 flex flex-col justify-between">
                     <div>
-                      <span className="text-[11px] font-bold text-slate-400 block">
+                      <span className="text-xs font-bold text-slate-400 block">
                         {sim.district} • {sim.developer}
                       </span>
                       <h3 className="font-bold text-base text-slate-900 mt-0.5">
@@ -1571,7 +1571,7 @@ export const LotDetailsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setBookingSuccessToast(false)}
-              className="text-[11px] text-slate-500 font-bold hover:underline"
+              className="text-xs text-slate-500 font-bold hover:underline"
             >
               Закрыть
             </button>
@@ -1605,7 +1605,7 @@ export const LotDetailsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setNdaSignedToast(false)}
-              className="text-[11px] text-slate-500 font-bold hover:underline"
+              className="text-xs text-slate-500 font-bold hover:underline"
             >
               Закрыть
             </button>
@@ -1617,7 +1617,7 @@ export const LotDetailsPage: React.FC = () => {
       <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2.5 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block leading-none">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block leading-none">
               {lot.cashPaidBySeller ? 'Наличными продавцу' : 'Цена по ДДУ'}
             </span>
             <span className="text-base font-black text-slate-950 font-mono whitespace-nowrap">

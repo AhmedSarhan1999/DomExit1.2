@@ -283,7 +283,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           <div className="font-bold flex items-center space-x-1.5">
             <span>Окно приема заявок открыто • Фиксация бронирования</span>
           </div>
-          <p className="text-[11px] text-sky-800/90 leading-relaxed">
+          <p className="text-xs text-sky-800/90 leading-relaxed">
             Заявка фиксируется с вашим персональным кодом клиента ({user?.clientCode || 'DEX-ID'}) и мгновенно поступает в модуль матчмейкинга ответственного куратора.
           </p>
         </div>
@@ -326,11 +326,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       Трек 1: 100% Кэш
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-900">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-900">
                     Приоритет №1
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-600 leading-snug">
+                <p className="text-xs text-slate-600 leading-snug">
                   Оплата полной стоимости по ДДУ ({formatRubles(lot.dduContractPrice)}) через безотзывный банковский аккредитив.
                 </p>
               </div>
@@ -354,11 +354,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                       Трек 2: Кэш + Ипотека
                     </span>
                   </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200/80 text-amber-900">
+                  <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-200/80 text-amber-900">
                     Перевод долга
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-600 leading-snug">
+                <p className="text-xs text-slate-600 leading-snug">
                   Кэш продавцу ({formatRubles(lot.cashPaidBySeller)}) + замещение остатка девелопера ({formatRubles(lot.remainingInstallmentDebt)}) ипотекой.
                 </p>
               </div>
@@ -373,7 +373,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <FileCheck className="w-4 h-4 text-emerald-700" />
                 <span>Подтверждение доступной ликвидности</span>
               </div>
-              <p className="text-[11px] text-slate-600">
+              <p className="text-xs text-slate-600">
                 Загрузите свежую банковскую выписку со счета о наличии средств на сумму не менее {formatRubles(lot.dduContractPrice)}.
               </p>
               <div>
@@ -399,7 +399,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   </div>
                 )}
                 {uploadedDocMeta && (
-                  <span className="text-[10px] text-emerald-700 font-semibold mt-1 block">
+                  <span className="text-xs text-emerald-700 font-semibold mt-1 block">
                     ✓ Сохранено в защищенном хранилище ({(uploadedDocMeta.sizeBytes / 1024).toFixed(1)} КБ • SHA-256)
                   </span>
                 )}
@@ -428,7 +428,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     onChange={(e) => setCreditLimitRub(Number(e.target.value))}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:border-amber-500 bg-white"
                   />
-                  <span className="text-[10px] text-slate-500 mt-0.5 block">
+                  <span className="text-xs text-slate-500 mt-0.5 block">
                     Минимум по остатку ДДУ: {formatRubles(lot.remainingInstallmentDebt)}
                   </span>
                 </div>
@@ -459,7 +459,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     </div>
                   )}
                   {uploadedDocMeta && (
-                    <span className="text-[10px] text-emerald-700 font-semibold mt-1 block">
+                    <span className="text-xs text-emerald-700 font-semibold mt-1 block">
                       ✓ Документ сохранен в S3 ({(uploadedDocMeta.sizeBytes / 1024).toFixed(1)} КБ)
                     </span>
                   )}
@@ -502,7 +502,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
           <div>
             <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5 flex items-center justify-between">
               <span>Эскроу-банк для проведения взаиморасчетов *</span>
-              <span className="text-[10px] text-emerald-700 font-bold lowercase">обязательный выбор</span>
+              <span className="text-xs text-emerald-700 font-bold lowercase">обязательный выбор</span>
             </label>
             <select
               value={selectedBank}
@@ -516,10 +516,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </option>
               ))}
             </select>
-            <span className="text-[10px] text-emerald-600 font-medium mt-1 block">
+            <span className="text-xs text-emerald-600 font-medium mt-1 block">
               ✓ Доступны банки, подтвержденные продавцом для открытия аккредитива.
             </span>
-            <span className="text-[10px] text-slate-500 mt-0.5 block">
+            <span className="text-xs text-slate-500 mt-0.5 block">
               Заявка и будущая сделка будут маршрутизированы в защищенный контур выбранного уполномоченного банка.
             </span>
           </div>
@@ -563,14 +563,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               <span>Юридическое требование: Не ниже рыночной цены в ЕГРН</span>
             </div>
-            <p className="text-[11px] text-amber-900/90 leading-relaxed">
+            <p className="text-xs text-amber-900/90 leading-relaxed">
               Предлагаемая цена приобретения прав по ДДУ не должна быть ниже рыночной стоимости объекта, зафиксированной в ЕГРН. Это исключает риски оспаривания сделки и подтверждает статус добросовестного приобретателя.
             </p>
           </div>
 
           {/* Mandatory Green Acknowledgment & 152-FZ / 38-FZ Consents */}
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 space-y-2">
-            <div className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 p-2 rounded-xl font-bold">
+            <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-2 rounded-xl font-bold">
               {language === 'ru'
                 ? '✓ Сервисный сбор платформы 2.5% выплачивается строго ПОСЛЕ государственной регистрации уступки в Росреестре (0 ₽ предоплаты).'
                 : '✓ Platform service fee 2.5% is paid strictly AFTER state registration in Rosreestr (0 ₽ upfront).'}

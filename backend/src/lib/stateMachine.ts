@@ -59,6 +59,11 @@ export type DealStageValue = (typeof DEAL_STAGES)[number];
 const DEAL_STAGE_SET = new Set<string>(DEAL_STAGES);
 
 export const DEAL_ROUTES = [
+  'ddu_assignment',
+  'fast_cash',
+  'trade_in_6',
+  'trade_in',
+  'escrow_safe',
   'ddu_cession',
   'secondary_dkp',
   'installment_cession',

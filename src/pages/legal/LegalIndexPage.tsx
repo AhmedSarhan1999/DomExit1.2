@@ -105,10 +105,10 @@ export const LegalIndexPage: React.FC = () => {
               </div>
               <div>
                 <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
                     Правовая безопасность сделок по 214-ФЗ
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
                     Реестр 2026 г.
                   </span>
                 </div>
@@ -140,7 +140,7 @@ export const LegalIndexPage: React.FC = () => {
                   (ОГРН: {settings.ogrn}, ИНН: {settings.inn})
                 </span>
               </div>
-              <div className="flex items-center space-x-3 text-[11px] shrink-0 font-medium">
+              <div className="flex items-center space-x-3 text-xs shrink-0 font-medium">
                 <span className="text-emerald-700 font-bold">● Базы данных: РФ (152-ФЗ)</span>
                 <span>•</span>
                 <a href={`mailto:${settings.privacy_email}`} className="text-indigo-700 hover:underline">
@@ -204,10 +204,10 @@ export const LegalIndexPage: React.FC = () => {
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200 truncate">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200 truncate">
                       {doc.subtitle_badge}
                     </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
                       Код {doc.code}
                     </span>
                   </div>
@@ -239,10 +239,10 @@ export const LegalIndexPage: React.FC = () => {
 
                 <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
                   <div className="flex items-center space-x-2">
-                    <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono font-bold text-[10px]">
+                    <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono font-bold text-xs">
                       v{doc.active_version}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400 hidden sm:inline truncate max-w-[120px]">
+                    <span className="text-xs font-mono text-slate-400 hidden sm:inline truncate max-w-[120px]">
                       SHA: {doc.active_sha256?.slice(0, 8)}...
                     </span>
                   </div>

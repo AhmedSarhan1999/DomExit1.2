@@ -496,7 +496,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-xs text-slate-400 mt-1">
                   Используется для двухфакторных SMS-кодов и согласования договоров уступки прав.
                 </p>
               </div>
@@ -516,7 +516,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-mono focus:bg-white focus:outline-none focus:border-emerald-600"
                   />
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-xs text-slate-400 mt-1">
                   Используется для автоматической сверки по базам ФССП/ЕФРСБ и автозаполнения в договорах цессии.
                 </p>
               </div>
@@ -565,7 +565,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                   />
                   <Lock className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2" />
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-xs text-slate-400 mt-1">
                   Для смены адреса электронной почты обратитесь в службу поддержки.
                 </p>
               </div>
@@ -609,7 +609,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                 <span className="text-xs font-bold text-slate-800">
                   {isUploadingAvatar ? 'Сжатие WebP и загрузка в S3...' : 'Нажмите для выбора файла с устройства'}
                 </span>
-                <span className="text-[11px] text-slate-400">
+                <span className="text-xs text-slate-400">
                   Поддерживаются PNG, JPG, WebP до 15 МБ (автоконвертация в WebP)
                 </span>
                 <input
@@ -656,7 +656,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
             <form onSubmit={handleChangePassword} className="space-y-4">
               {/* Connected Auth Providers Badges */}
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-400 block">
                   Подключенные способы входа
                 </span>
                 <div className="flex flex-wrap gap-2 text-xs">
@@ -672,11 +672,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                       <span>Email + пароль</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-200/70 text-slate-600 border border-slate-300 font-medium text-[11px]">
+                    <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-slate-200/70 text-slate-600 border border-slate-300 font-medium text-xs">
                       <span>Email + пароль (не задан)</span>
                     </span>
                   )}
-                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-400 border border-slate-200 text-[11px]">
+                  <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-400 border border-slate-200 text-xs">
                     <span>Телефон (скоро)</span>
                   </span>
                 </div>
@@ -688,7 +688,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
                     <span>Создание пароля для входа по Email</span>
                   </span>
-                  <p className="text-[11px] text-emerald-700 leading-relaxed">
+                  <p className="text-xs text-emerald-700 leading-relaxed">
                     Вы вошли через Яндекс ID. Задайте постоянный пароль, чтобы иметь возможность входить также по электронной почте.
                   </p>
                 </div>
@@ -698,7 +698,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                     <Lock className="w-3.5 h-3.5 text-amber-700" />
                     <span>Требования к безопасности пароля</span>
                   </span>
-                  <p className="text-[11px] text-slate-600">
+                  <p className="text-xs text-slate-600">
                     Минимум 8 символов, обязательное сочетание букв латиницы или кириллицы и арабских цифр.
                   </p>
                 </div>

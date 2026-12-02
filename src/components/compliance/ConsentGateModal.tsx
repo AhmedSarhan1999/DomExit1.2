@@ -188,7 +188,7 @@ export const ConsentGateModal: React.FC = () => {
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-300">
+              <span className="text-xs uppercase font-bold tracking-wider text-emerald-300">
                 152-ФЗ «О персональных данных» • Роскомнадзор
               </span>
               <h2 id="consent-gate-title" className="text-lg sm:text-xl font-black text-white">
@@ -215,12 +215,12 @@ export const ConsentGateModal: React.FC = () => {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-slate-900">{pol.policyNameRu}</span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-[10px] shrink-0">
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-xs shrink-0">
                     v{pol.versionNumber}
                   </span>
                 </div>
                 <p className="text-slate-600">{pol.changeSummary}</p>
-                <div className="text-[11px] font-mono text-slate-400 truncate">
+                <div className="text-xs font-mono text-slate-400 truncate">
                   SHA-256: {pol.sha256Hash}
                 </div>
               </div>
@@ -271,7 +271,7 @@ export const ConsentGateModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={scrollToConsent}
-                  className="text-[11px] font-bold text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition-colors cursor-pointer"
+                  className="text-xs font-bold text-amber-800 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-300 transition-colors cursor-pointer"
                 >
                   Прокрутите вниз и отметьте согласие ↓
                 </button>

@@ -87,7 +87,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
               <ShieldCheck className="w-6 h-6" />
             </span>
             <div>
-              <span className="text-[10px] uppercase font-bold tracking-widest text-emerald-400 block">
+              <span className="text-xs uppercase font-bold tracking-widest text-emerald-400 block">
                 Стандарт юридической проверки DomExit
               </span>
               <h2 className="text-lg sm:text-xl font-black text-white">
@@ -98,19 +98,19 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
 
           <div className="mt-4 pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div>
-              <span className="text-slate-400 block text-[10px]">Протокол аудита:</span>
+              <span className="text-slate-400 block text-xs">Протокол аудита:</span>
               <span className="font-mono font-bold text-emerald-300">{protocolNumber}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">Дата валидации:</span>
+              <span className="text-slate-400 block text-xs">Дата валидации:</span>
               <span className="font-medium text-slate-200">{verificationDate}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">Объект:</span>
+              <span className="text-slate-400 block text-xs">Объект:</span>
               <span className="font-medium text-slate-200 truncate block">{lot.complexName}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-[10px]">Код лота:</span>
+              <span className="text-slate-400 block text-xs">Код лота:</span>
               <span className="font-mono font-bold text-slate-200">#{lot.lotCode}</span>
             </div>
           </div>
@@ -124,7 +124,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
                 <span className="text-xs font-bold text-emerald-950 block">ДДУ в Росреестре</span>
-                <span className="text-[10px] text-emerald-700">Запись ЕГРН подтверждена, обременения отсутствуют</span>
+                <span className="text-xs text-emerald-700">Запись ЕГРН подтверждена, обременения отсутствуют</span>
               </div>
             </div>
 
@@ -132,7 +132,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
                 <span className="text-xs font-bold text-emerald-950 block">Банкротные риски</span>
-                <span className="text-[10px] text-emerald-700">ЕФРСБ, картотека судов и ФССП проверены</span>
+                <span className="text-xs text-emerald-700">ЕФРСБ, картотека судов и ФССП проверены</span>
               </div>
             </div>
 
@@ -140,7 +140,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
                 <span className="text-xs font-bold text-emerald-950 block">Эскроу-счет подтвержден</span>
-                <span className="text-[10px] text-emerald-700">
+                <span className="text-xs text-emerald-700">
                   {lot.escrowBank
                     ? lot.escrowBank.includes('ПАО')
                       ? lot.escrowBank
@@ -159,7 +159,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
                 <UserCheck className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                <span className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
                   Куратор правовой экспертизы
                 </span>
                 <span className="text-sm font-bold text-slate-900 block">{curatorName}</span>
@@ -209,7 +209,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
                         href={axis.portalUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center space-x-1 text-[11px] font-semibold text-slate-500 hover:text-emerald-700 transition-colors"
+                        className="inline-flex items-center space-x-1 text-xs font-semibold text-slate-500 hover:text-emerald-700 transition-colors"
                       >
                         <span>Государственный реестр проверки</span>
                         <ExternalLink className="w-3 h-3" />
@@ -228,7 +228,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
               <span className="font-bold block">
                 Защита персональных данных участников сделки
               </span>
-              <p className="text-[11px] text-amber-900/90 leading-relaxed">
+              <p className="text-xs text-amber-900/90 leading-relaxed">
                 Оригиналы сканов паспортов, ДДУ, платежных поручений и согласий хранятся в защищенном контуре и не публикуются в открытом доступе.
                 Полный проверенный пакет документов передается покупателю и банку-эскроу агенту на этапе подписания договора уступки.
               </p>

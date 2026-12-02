@@ -247,7 +247,7 @@ export const JournalListPage: React.FC = () => {
                     className="group bg-white rounded-2xl border border-slate-200/80 hover:border-indigo-300 p-6 flex flex-col justify-between shadow-xs hover:shadow-md transition-all space-y-4"
                   >
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">
                           {CATEGORY_NAMES[article.category] || 'Недвижимость'}
                         </span>
@@ -280,7 +280,7 @@ export const JournalListPage: React.FC = () => {
                     <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                       <div className="flex items-center space-x-1 text-slate-400">
                         {article.humanEdited && (
-                          <span className="flex items-center space-x-1 text-emerald-600 font-bold text-[11px]">
+                          <span className="flex items-center space-x-1 text-emerald-600 font-bold text-xs">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             <span>Эксперт DomExit</span>
                           </span>

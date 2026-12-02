@@ -56,14 +56,14 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
                   ? 'Односторонний разрыв с девелопером'
                   : 'Direct Cancellation with Developer'}
               </span>
-              <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold shrink-0 whitespace-nowrap">
+              <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-extrabold shrink-0 whitespace-nowrap">
                 штраф {penaltyRatePercent}%
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-black text-rose-600 tracking-tight font-mono whitespace-nowrap">
               {contractPrice > 0 ? `-${formatRubles(devPenalty)}` : '—'}
             </div>
-            <p className="text-[11px] text-rose-800/80 leading-normal">
+            <p className="text-xs text-rose-800/80 leading-normal">
               {contractPrice > 0
                 ? language === 'ru'
                   ? 'Прямая безвозвратная потеря из внесенных средств при расторжении'
@@ -79,14 +79,14 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
               <span className="font-bold text-rose-950 text-xs sm:text-sm leading-snug">
                 Обычная продажа (Авито / Циан)
               </span>
-              <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold shrink-0 whitespace-nowrap">
+              <span className="px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-extrabold shrink-0 whitespace-nowrap">
                 4–9 мес., торг и простой
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-black text-rose-600 tracking-tight font-mono whitespace-nowrap">
               {contractPrice > 0 ? `-${formatRubles(Math.round(contractPrice * 0.08))}` : '—'}
             </div>
-            <p className="text-[11px] text-rose-800/80 leading-normal">
+            <p className="text-xs text-rose-800/80 leading-normal">
               Скрытые потери: скидка при торге (5–10%), комиссия риелтора 3–5%, простой и коммунальные платежи
             </p>
           </div>
@@ -101,7 +101,7 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
                   ? 'Чистый возврат через DomExit'
                   : 'Clean Return via DomExit'}
               </span>
-              <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-extrabold shrink-0 whitespace-nowrap">
+              <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-xs font-extrabold shrink-0 whitespace-nowrap">
                 100% средств
               </span>
             </div>
@@ -110,7 +110,7 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
                 ? formatRubles(cleanReturnDomExit)
                 : '—'}
             </div>
-            <p className="text-[11px] text-emerald-800/80 leading-normal">
+            <p className="text-xs text-emerald-800/80 leading-normal">
               {paidAmount > 0 && contractPrice > 0 && paidAmount > contractPrice
                 ? 'Проверьте: выплаченная сумма не может превышать полную цену договора ДДУ.'
                 : paidAmount > 0
@@ -128,7 +128,7 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
               <span className="font-bold text-emerald-950 text-xs sm:text-sm leading-snug">
                 Срочный выход через DomExit
               </span>
-              <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-[10px] font-extrabold shrink-0 whitespace-nowrap">
+              <span className="px-2 py-0.5 rounded bg-emerald-500 text-slate-950 text-xs font-extrabold shrink-0 whitespace-nowrap">
                 100% на аккредитив/СБР
               </span>
             </div>
@@ -139,7 +139,7 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
                 ? formatRubles(contractPrice)
                 : '—'}
             </div>
-            <p className="text-[11px] text-emerald-800/80 leading-normal">
+            <p className="text-xs text-emerald-800/80 leading-normal">
               {paidAmount > 0 && contractPrice > 0 && paidAmount > contractPrice
                 ? 'Проверьте: желаемая сумма не может превышать рыночную стоимость аналогов.'
                 : 'Закрытие за 7–14 дней, 100% на аккредитив/СБР, 0% комиссии с продавца'}
@@ -164,7 +164,7 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
               : '0% комиссии'}
           </div>
 
-          <div className="space-y-1.5 pt-2 border-t border-emerald-500/50 text-[11px]">
+          <div className="space-y-1.5 pt-2 border-t border-emerald-500/50 text-xs">
             <div className="flex justify-between items-center text-emerald-100 gap-2">
               <span className="shrink-0">Регион размещения:</span>
               <span className="font-bold text-white text-right truncate">

@@ -1,5 +1,6 @@
 import { DealTrack } from '../../types';
 import { DatabaseGateway } from '../DatabaseGateway';
+import { swrCache } from '../cache/SWRCache';
 import { apiClient, PaginatedResult } from '../../services/apiClient';
 import { LotsRepository } from './LotsRepository';
 import { CandidatesRepository } from './CandidatesRepository';
@@ -7,6 +8,62 @@ import { AuditLogsRepository } from './AuditLogsRepository';
 import { calculateDealFinancials } from '../../utils/dealFinancials';
 
 const COLLECTION = 'deals';
+
+const DEAL_MUTABLE_PUT_KEYS: ReadonlyArray<keyof DealTrack | string> = [
+  'lotTitle',
+  'complexName',
+  'developer',
+  'city',
+  'district',
+  'sellerName',
+  'buyerName',
+  'buyerUserId',
+  'buyerId',
+  'buyerClientCode',
+  'buyerPhone',
+  'buyerEmail',
+  'status',
+  'closedAt',
+  'route',
+  'dealTrack',
+  'stage',
+  'daysLeft',
+  'sellerReturnRub',
+  'settlementAmountRub',
+  'commissionBaseRub',
+  'commissionPercent',
+  'developerConsentFeeRub',
+  'discountRub',
+  'fsspClear',
+  'efrsbClear',
+  'matchingCandidatesCount',
+  'clientName',
+  'curatorName',
+  'assignedEmployeeId',
+  'assignedEmployeeName',
+  'assignedCuratorId',
+  'assignedCuratorName',
+  'updatedDate',
+  'rosreestrPackageNumber',
+  'escrowNumber',
+  'escrowWorkflow',
+  'actionItems',
+  'partnerPayoutStatus',
+  'partnerRewardRub',
+  'notes',
+];
+
+function buildDealUpdatePayload(deal: DealTrack): Record<string, any> {
+  const patch: Record<string, any> = {};
+  const src = deal as Record<string, any>;
+  for (const key of DEAL_MUTABLE_PUT_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(src, key) && src[key] !== undefined) {
+      patch[key] = src[key];
+    }
+  }
+  patch.updatedDate = new Date().toISOString().split('T')[0];
+  return patch;
+}
 
 export class DealsRepository {
   static async getAll(): Promise<DealTrack[]> {
@@ -91,16 +148,32 @@ export class DealsRepository {
         d.lotCode.toUpperCase() === clean
     );
     if (!deal) return null;
-    deal.stage = stage;
-    deal.updatedDate = new Date().toISOString().split('T')[0];
-    await DatabaseGateway.save<DealTrack>(COLLECTION, deal);
-    return deal;
+    const nextDeal: DealTrack = {
+      ...deal,
+      stage,
+      updatedDate: new Date().toISOString().split('T')[0],
+    };
+    return this.update(nextDeal);
   }
 
   static async update(deal: DealTrack): Promise<DealTrack> {
-    deal.updatedDate = new Date().toISOString().split('T')[0];
-    await DatabaseGateway.save<DealTrack>(COLLECTION, deal);
-    return deal;
+    const targetId = deal.id || deal.dealId;
+    const updatedDate = new Date().toISOString().split('T')[0];
+    const patch = buildDealUpdatePayload({ ...deal, updatedDate });
+    const res = await apiClient.put<{ success?: boolean; item?: DealTrack }>(
+      `/api/data/${COLLECTION}/${encodeURIComponent(targetId)}`,
+      patch
+    );
+    swrCache.invalidatePrefix(`getAll:${COLLECTION}`);
+    swrCache.invalidatePrefix(`getById:${COLLECTION}:${targetId}`);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:dal_updated', {
+          detail: { collectionName: COLLECTION, baseCollection: COLLECTION, id: targetId },
+        })
+      );
+    }
+    return res?.item || { ...deal, updatedDate };
   }
 
   static async handoverToBank(

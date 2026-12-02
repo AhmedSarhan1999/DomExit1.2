@@ -276,11 +276,11 @@ export const CookieConsentBanner: React.FC = () => {
                 <div className="space-y-1">
                   <div className="font-bold text-slate-900 flex items-center space-x-2">
                     <span>{language === 'ru' ? 'Технические cookie (Обязательные)' : 'Essential Cookies (Required)'}</span>
-                    <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                    <span className="text-xs text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
                       {language === 'ru' ? 'Всегда активны' : 'Always active'}
                     </span>
                   </div>
-                  <p className="text-slate-500 text-[11px]">
+                  <p className="text-slate-500 text-xs">
                     {language === 'ru'
                       ? 'Обеспечивают сессию, безопасное депонирование эскроу-траншей и защиту от CSRF-атак.'
                       : 'Provide session authentication, escrow calculation state, and CSRF protection.'}
@@ -295,7 +295,7 @@ export const CookieConsentBanner: React.FC = () => {
                   <div className="font-bold text-slate-900">
                     {language === 'ru' ? 'Аналитика и веб-визор (Анонимно)' : 'Anonymized Analytics'}
                   </div>
-                  <p className="text-slate-500 text-[11px]">
+                  <p className="text-slate-500 text-xs">
                     {language === 'ru'
                       ? 'Сбор обезличенной статистики посещаемости с автоматической маскировкой IP-адресов в соответствии с политикой конфиденциальности.'
                       : 'Collects anonymized usage statistics with automatic IP masking in accordance with our privacy policy.'}
@@ -317,7 +317,7 @@ export const CookieConsentBanner: React.FC = () => {
                   <div className="font-bold text-slate-900">
                     {language === 'ru' ? 'Рекламные сервисы (ФЗ-38)' : 'Marketing Preferences'}
                   </div>
-                  <p className="text-slate-500 text-[11px]">
+                  <p className="text-slate-500 text-xs">
                     {language === 'ru'
                       ? 'Персонализация предложений по дисконтным лотам уступки и скидкам банков.'
                       : 'Personalization of discounted assignment offers and bank partner rates.'}

@@ -237,7 +237,7 @@ export const KnowledgeHubPage: React.FC = () => {
                       {article.legalCallouts.map((c, i) => (
                         <span
                           key={i}
-                          className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200"
+                          className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-200"
                         >
                           {c.lawCode}
                         </span>
@@ -260,7 +260,7 @@ export const KnowledgeHubPage: React.FC = () => {
                     )}
                     <div>
                       <p className="text-xs font-bold text-slate-800">{article.authorName}</p>
-                      <p className="text-[10px] text-slate-400">{article.authorRole}</p>
+                      <p className="text-xs text-slate-400">{article.authorRole}</p>
                     </div>
                   </div>
 

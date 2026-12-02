@@ -147,10 +147,10 @@ export const VerifyCertificatePage: React.FC = () => {
           <div className="flex-shrink-0 text-right print:hidden">
             <div className="w-24 h-24 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col items-center justify-center p-2 text-center shadow-xs">
               <Award className="w-8 h-8 text-emerald-600 mb-1" />
-              <span className="text-[10px] font-black text-emerald-900 uppercase leading-tight">
+              <span className="text-xs font-black text-emerald-900 uppercase leading-tight">
                 5 из 5
               </span>
-              <span className="text-[9px] font-bold text-emerald-700">разделов</span>
+              <span className="text-xs font-bold text-emerald-700">разделов</span>
             </div>
           </div>
         </div>
@@ -185,7 +185,7 @@ export const VerifyCertificatePage: React.FC = () => {
               <Scale className="w-4 h-4 text-slate-700" />
               <span>Результаты проверки по 5 ключевым разделам цессии</span>
             </h3>
-            <span className="text-[11px] text-slate-500 font-medium">
+            <span className="text-xs text-slate-500 font-medium">
               Обновлено: {lastUpdatedFormatted}
             </span>
           </div>
@@ -203,7 +203,7 @@ export const VerifyCertificatePage: React.FC = () => {
                       {axis.title}
                     </span>
                     <span
-                      className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 ${cfg.badgeClass}`}
+                      className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-xs font-bold border shrink-0 ${cfg.badgeClass}`}
                     >
                       {axis.status === 'verified_safe' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
                       {axis.status === 'required_at_deal' && <Clock className="w-3.5 h-3.5 text-sky-600" />}
@@ -217,7 +217,7 @@ export const VerifyCertificatePage: React.FC = () => {
                     {axis.notes || cfg.descriptionRu}
                   </p>
                   {axis.portalUrl && (
-                    <div className="pt-1.5 flex items-center text-[10px] text-slate-400">
+                    <div className="pt-1.5 flex items-center text-xs text-slate-400">
                       <span className="font-mono">Реестр проверки: {axis.portalUrl}</span>
                     </div>
                   )}
@@ -239,7 +239,7 @@ export const VerifyCertificatePage: React.FC = () => {
                 {curatorName}
               </span>
             </div>
-            <span className="text-[11px] text-slate-300 font-mono">
+            <span className="text-xs text-slate-300 font-mono">
               Статус: Зафиксировано в реестре DomExit
             </span>
           </div>
@@ -250,10 +250,10 @@ export const VerifyCertificatePage: React.FC = () => {
 
         {/* Bottom Verification Footer */}
         <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-2">
-          <span className="font-mono text-[11px]">
+          <span className="font-mono text-xs">
             Электронная цифровая подпись DomExit Legal Desk • SHA-256 Validated
           </span>
-          <span className="text-[11px]">
+          <span className="text-xs">
             Дата формирования: {new Date().toLocaleDateString('ru-RU')}
           </span>
         </div>

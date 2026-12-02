@@ -95,7 +95,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
             }`}
           />
           {touched['sellerName'] && !validateTextEntityName(sellerName, 'ФИО дольщика').valid && (
-            <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+            <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{validateTextEntityName(sellerName, 'ФИО дольщика').messageRu}</span>
             </p>
@@ -126,7 +126,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               }`}
             />
             {touched['sellerPhone'] && !isValidRussianPhone(sellerPhone) && (
-              <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+              <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>Введите корректный номер РФ +7 (9XX) XXX-XX-XX (без фиктивных кодов 000).</span>
               </p>
@@ -160,13 +160,13 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               }`}
             />
             {sellerInn.length > 0 && validateRightHolderInn(sellerInn, false).valid && (
-              <p className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1 font-medium">
+              <p className="text-xs text-emerald-700 mt-1 flex items-center gap-1 font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <span>ИНН подтвержден ({sellerInn.length === 12 ? 'физическое лицо' : 'юридическое лицо'})</span>
               </p>
             )}
             {touched['sellerInn'] && !validateRightHolderInn(sellerInn, false).valid && (
-              <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+              <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{validateRightHolderInn(sellerInn, false).messageRu}</span>
               </p>
@@ -180,7 +180,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               Реферальный код партнера / брокера (необязательно)
             </label>
             {isPartnerLocked && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase flex items-center space-x-1">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-black uppercase flex items-center space-x-1">
                 <Check className="w-3 h-3" />
                 <span>Код зафиксирован по реферальной ссылке</span>
               </span>
@@ -204,7 +204,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
             }`}
           />
           {isPartnerLocked && (
-            <p className="text-[11px] text-emerald-700 font-semibold mt-1.5 flex items-center space-x-1">
+            <p className="text-xs text-emerald-700 font-semibold mt-1.5 flex items-center space-x-1">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>
                 ✓ Партнерский код зафиксирован: <strong>{partnerRefCode}</strong> (Ваш брокер получит вознаграждение при закрытии сделки)

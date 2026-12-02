@@ -155,7 +155,7 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
                 isApprovedPartner
                   ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                   : partnerAppRecord?.status === 'pending'
@@ -240,7 +240,7 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
             </button>
           </div>
 
-          <p className="text-[11px] text-emerald-900 leading-relaxed">
+          <p className="text-xs text-emerald-900 leading-relaxed">
             * Отправляйте эту ссылку клиентам, желающим выйти из ДДУ или срочно продать вторичное жилье. При переходе по ссылке ваш партнерский код будет зафиксирован автоматически, гарантируя выплату 30 000 ₽ при закрытии сделки.
           </p>
         </div>
@@ -385,7 +385,7 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-700">
-                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                   <tr>
                     <th className="py-3 px-3">Код</th>
                     <th className="py-3 px-3">ID клиента</th>
@@ -406,29 +406,29 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
                         </td>
                         <td className="py-3 px-3 font-semibold text-slate-800">
                           <div>{req.clientName}</div>
-                          <div className="text-[10px] text-slate-500 font-mono">
+                          <div className="text-xs text-slate-500 font-mono">
                             {req.clientPhone}
                           </div>
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-medium">{req.complexName}</div>
-                          <div className="text-[10px] text-slate-500">{req.developer}</div>
+                          <div className="text-xs text-slate-500">{req.developer}</div>
                         </td>
                         <td className="py-3 px-3 font-mono font-bold text-emerald-700">
                           {formatRubles(req.paidAmountRub)}
                         </td>
                         <td className="py-3 px-3 text-right">
                           {req.status === 'completed' || req.status === 'converted_to_lot' ? (
-                            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] inline-flex items-center space-x-1">
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs inline-flex items-center space-x-1">
                               <Check className="w-3 h-3" />
                               <span>Сконвертирован в лот ({req.activatedLotCode || 'В работе'})</span>
                             </span>
                           ) : req.status === 'expired' || countdown.isExpired ? (
-                            <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px]">
+                            <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-bold text-xs">
                               Истек срок 7 дней
                             </span>
                           ) : (
-                            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-mono font-bold text-[10px] inline-flex items-center space-x-1">
+                            <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-mono font-bold text-xs inline-flex items-center space-x-1">
                               <Clock className="w-3 h-3 text-amber-600" />
                               <span>{countdown.text}</span>
                             </span>
@@ -457,7 +457,7 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-700">
-                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                   <tr>
                     <th className="py-3 px-3">ID сделки</th>
                     <th className="py-3 px-3">Клиент</th>
@@ -484,7 +484,7 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
                           {d.complexName || d.lotTitle} (#{d.lotCode})
                         </td>
                         <td className="py-3 px-3">
-                          <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-bold text-[10px]">
+                          <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-bold text-xs">
                             {STAGE_LABEL_RU[d.stage] || d.stage}
                           </span>
                         </td>
@@ -493,15 +493,15 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
                         </td>
                         <td className="py-3 px-3 text-right">
                           {isPaid ? (
-                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs">
                               Выплачено
                             </span>
                           ) : isPayable ? (
-                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500 text-white font-bold text-[10px] shadow-xs">
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500 text-white font-bold text-xs shadow-xs">
                               К выплате 30 000 ₽
                             </span>
                           ) : (
-                            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-xs">
                               В работе
                             </span>
                           )}

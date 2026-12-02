@@ -25,7 +25,7 @@ export const UnifiedFooter: React.FC = () => {
           <div className="space-y-4">
             <div className="flex items-center space-x-2">
               <span className="text-2xl font-black text-slate-900 tracking-tight">DomExit</span>
-              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider border border-emerald-300">
+              <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-emerald-300">
                 {t.brandTagline}
               </span>
             </div>
@@ -39,41 +39,41 @@ export const UnifiedFooter: React.FC = () => {
             <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               {t.footer.navTitle}
             </h4>
-            <ul className="space-y-2.5 text-sm">
+            <ul className="space-y-0.5 text-sm">
               <li>
-                <Link to="/sellers" className="text-slate-600 hover:text-emerald-600 transition-colors">
+                <Link to="/sellers" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
                   {t.footer.urgentBuyout}
                 </Link>
               </li>
               <li>
-                <Link to="/opportunities" className="text-slate-600 hover:text-emerald-600 transition-colors">
+                <Link to="/opportunities" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
                   {t.footer.verifiedCatalog}
                 </Link>
               </li>
               <li>
-                <Link to="/how-it-works" className="text-slate-600 hover:text-emerald-600 transition-colors">
+                <Link to="/how-it-works" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
                   {t.footer.safeDealProtocol}
                 </Link>
               </li>
               <li>
-                <Link to="/partners" className="text-slate-600 hover:text-emerald-600 transition-colors">
+                <Link to="/partners" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
                   {language === 'ru' ? 'Партнерская сеть (бонус 30 000 ₽)' : 'Partner Network (30,000 ₽ bonus)'}
                 </Link>
               </li>
               <li>
-                <Link to="/knowledge" className="text-slate-600 hover:text-emerald-600 transition-colors">
+                <Link to="/knowledge" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
                   {language === 'ru' ? 'База знаний по переуступкам' : 'Knowledge Hub'}
                 </Link>
               </li>
               {isJournalVisible && (
                 <li>
-                  <Link to="/journal" className="text-indigo-600 hover:text-indigo-800 font-bold transition-colors">
+                  <Link to="/journal" className="min-h-[44px] inline-flex items-center text-indigo-600 hover:text-indigo-800 font-bold transition-colors">
                     {language === 'ru' ? 'DomExit Журнал (Статьи)' : 'DomExit Journal'}
                   </Link>
                 </li>
               )}
               <li>
-                <Link to="/faq" className="text-slate-600 hover:text-emerald-600 transition-colors">
+                <Link to="/faq" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
                   {language === 'ru' ? 'Частые вопросы (FAQ)' : 'FAQ & Legal Answers'}
                 </Link>
               </li>
@@ -106,21 +106,21 @@ export const UnifiedFooter: React.FC = () => {
             <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
               {t.footer.supportTitle}
             </h4>
-            <div className="space-y-2.5 text-sm">
+            <div className="space-y-1 text-sm">
               <div className="flex items-center space-x-2 text-slate-900 font-semibold">
-                <Phone className="w-4 h-4 text-emerald-600" />
+                <Phone className="w-4 h-4 text-emerald-600 shrink-0" />
                 <a
                   href={`tel:+${(channels.hotlinePhone || profile.officialPhone || COMPANY_PROFILE.supportPhone).replace(/\D/g, '')}`}
-                  className="hover:text-emerald-600 font-mono"
+                  className="min-h-[44px] inline-flex items-center hover:text-emerald-600 font-mono"
                 >
                   {channels.hotlinePhone || profile.officialPhone || COMPANY_PROFILE.supportPhone}
                 </a>
               </div>
               <div className="flex items-center space-x-2 text-slate-600">
-                <Mail className="w-4 h-4 text-emerald-600" />
+                <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
                 <a
                   href={`mailto:${channels.supportEmail || COMPANY_PROFILE.supportEmail}`}
-                  className="hover:text-emerald-600"
+                  className="min-h-[44px] inline-flex items-center hover:text-emerald-600"
                 >
                   {channels.supportEmail || COMPANY_PROFILE.supportEmail}
                 </a>
@@ -134,7 +134,7 @@ export const UnifiedFooter: React.FC = () => {
                   href={channels.telegramChannelUrl || COMPANY_PROFILE.telegramChannelUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors flex items-center gap-2"
+                  className="min-h-[44px] bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2"
                 >
                   <Send className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                   <span className="truncate">{t.footer.tgChannel}</span>
@@ -145,7 +145,7 @@ export const UnifiedFooter: React.FC = () => {
                   href={channels.telegramBotUrl || COMPANY_PROFILE.telegramBotUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors flex items-center gap-2"
+                  className="min-h-[44px] bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2"
                 >
                   <Bot className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                   <span className="truncate">{language === 'ru' ? 'Бот' : 'Bot'}</span>
@@ -156,9 +156,9 @@ export const UnifiedFooter: React.FC = () => {
                   href={channels.vkCommunityUrl || COMPANY_PROFILE.vkUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors flex items-center gap-2"
+                  className="min-h-[44px] bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2"
                 >
-                  <span className="font-bold text-[11px] text-emerald-700 shrink-0">VK</span>
+                  <span className="font-bold text-xs text-emerald-700 shrink-0">VK</span>
                   <span className="truncate">{language === 'ru' ? 'ВКонтакте' : 'VK'}</span>
                 </a>
               )}
@@ -167,7 +167,7 @@ export const UnifiedFooter: React.FC = () => {
                   href={channels.maxProfileUrl || COMPANY_PROFILE.maxUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors flex items-center gap-2"
+                  className="min-h-[44px] bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2"
                 >
                   <MessageCircle className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                   <span className="truncate">MAX</span>
@@ -180,7 +180,7 @@ export const UnifiedFooter: React.FC = () => {
 
         {/* Legal Disclaimer Divider & Official Entity Card */}
         <div className="pt-8 border-t border-slate-200 space-y-4 text-xs text-slate-500 leading-relaxed">
-          <div className="bg-slate-100/70 rounded-2xl p-4 border border-slate-200/80 text-[11px] text-slate-600 space-y-1">
+          <div className="bg-slate-100/70 rounded-2xl p-4 border border-slate-200/80 text-xs text-slate-600 space-y-1">
             <div className="font-bold text-slate-800">
               {profile.fullName || COMPANY_PROFILE.name}
             </div>
@@ -205,32 +205,32 @@ export const UnifiedFooter: React.FC = () => {
                 ? `© 2026 ${COMPANY_PROFILE.shortName}. Все права защищены. Безопасные расчеты через банковский аккредитив.`
                 : `© 2026 ${COMPANY_PROFILE.shortNameEn}. All rights reserved. Secure settlements via bank letter of credit.`}
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium">
-              <Link to="/legal" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline font-semibold text-emerald-900">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
+              <Link to="/legal" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline font-semibold text-emerald-900">
                 {language === 'ru' ? 'Правовой центр' : 'Legal Center'}
               </Link>
-              <Link to="/legal/privacy" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/privacy" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 {language === 'ru' ? 'Политика конфиденциальности' : 'Privacy Policy'}
               </Link>
-              <Link to="/legal/terms" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/terms" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 {language === 'ru' ? 'Пользовательское соглашение' : 'Terms of Service'}
               </Link>
-              <Link to="/legal/consent-pd" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/consent-pd" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 {language === 'ru' ? 'Согласие на обработку ПД' : 'PD Consent'}
               </Link>
-              <Link to="/legal/consent-ads" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/consent-ads" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 {language === 'ru' ? 'Реклама (ФЗ-38)' : 'Ad Consent (38-FZ)'}
               </Link>
-              <Link to="/legal/consent-distribution" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/consent-distribution" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 {language === 'ru' ? 'Распространение ПД (ст. 10.1)' : 'Distribution Consent'}
               </Link>
-              <Link to="/legal/cookies" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/cookies" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 Cookie
               </Link>
-              <Link to="/legal/call-recording" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/call-recording" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 {language === 'ru' ? 'Запись звонков' : 'Call Recording'}
               </Link>
-              <Link to="/legal/archive" className="py-1.5 inline-flex items-center hover:text-emerald-700 underline text-emerald-800 font-bold">
+              <Link to="/legal/archive" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline text-emerald-800 font-bold">
                 {language === 'ru' ? 'Архив редакций (SHA-256)' : 'Version Archive (SHA-256)'}
               </Link>
             </div>

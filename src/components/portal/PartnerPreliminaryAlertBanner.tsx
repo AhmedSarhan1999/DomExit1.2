@@ -22,7 +22,7 @@ export const PartnerPreliminaryAlertBanner: React.FC<PartnerPreliminaryAlertBann
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-[10px] uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-bold text-xs uppercase tracking-wider">
                 Срочный запрос партнера • 7 дней
               </span>
               <span className="text-xs font-mono font-bold text-amber-900">

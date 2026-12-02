@@ -29,10 +29,21 @@ interface YandexCatalogMapProps {
 }
 
 function formatCompactMillions(amount: number, lang: string): string {
-  const millions = amount / 1_000_000;
+  const safeAmount = Number(amount || 0);
+  const millions = Number.isFinite(safeAmount) ? safeAmount / 1_000_000 : 0;
   const formatted =
-    millions >= 10 ? millions.toFixed(1) : millions.toFixed(2).replace(/\.?0+$/, '');
+    millions >= 10
+      ? millions.toFixed(1)
+      : String(millions.toFixed(2) || '0').replace(/\.?0+$/, '');
   return lang === 'ru' ? `${formatted} млн ₽` : `${formatted}M ₽`;
+}
+
+function formatLotRoomsLabel(rooms: unknown, lang: string): string {
+  const raw = String(rooms ?? '').trim();
+  if (!raw) return lang === 'ru' ? 'Квартира / ДДУ' : 'Unit / DDU';
+  if (raw === 'studio') return lang === 'ru' ? 'Студия' : 'Studio';
+  const count = raw.replace('-room', '');
+  return lang === 'ru' ? `${count}-комн.` : `${count}-room`;
 }
 
 export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
@@ -233,14 +244,14 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
   }, [lots, selectedLot, isMapReady, language]);
 
   return (
-    <div className="relative w-full h-[620px] rounded-3xl overflow-hidden border border-slate-200 bg-slate-900 shadow-xl">
+    <div className="relative -mx-4 sm:mx-0 w-[calc(100%+2rem)] sm:w-full min-h-[420px] h-[540px] md:h-[620px] rounded-none sm:rounded-3xl overflow-hidden border-y sm:border border-slate-200 bg-slate-900 shadow-xl">
       {/* City Switcher Overlay */}
       {onSelectCity && (
-        <div className="absolute top-4 left-4 z-20 flex flex-wrap gap-1.5 p-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-xl max-w-[calc(100%-2rem)]">
+        <div className="sticky sm:absolute top-3 sm:top-4 left-3 sm:left-4 z-20 inline-flex flex-wrap gap-1.5 p-1.5 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-xl max-w-[calc(100%-1.5rem)] m-3 sm:m-0">
           <button
             type="button"
             onClick={() => onSelectCity('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               selectedCity === 'all'
                 ? 'bg-emerald-500 text-slate-950 shadow-md'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
@@ -251,24 +262,24 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
           <button
             type="button"
             onClick={() => onSelectCity('spb')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               selectedCity === 'spb'
                 ? 'bg-emerald-500 text-slate-950 shadow-md'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            СПб
+            {language === 'ru' ? 'СПб' : 'SPb'}
           </button>
           <button
             type="button"
             onClick={() => onSelectCity('msk')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               selectedCity === 'msk'
                 ? 'bg-emerald-500 text-slate-950 shadow-md'
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            Москва
+            {language === 'ru' ? 'Москва' : 'Moscow'}
           </button>
         </div>
       )}
@@ -300,13 +311,13 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
                 href={getYandexMapsPinUrl(
                   resolveLotGeoDetails(selectedLot).coordinates.lat,
                   resolveLotGeoDetails(selectedLot).coordinates.lng,
-                  selectedLot.complexName
+                  String(selectedLot.complexName || '')
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition-all inline-flex items-center space-x-2 shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition-all inline-flex items-center space-x-2 shrink-0"
               >
-                <span>Открыть на Яндекс.Картах</span>
+                <span>{language === 'ru' ? 'Открыть на Яндекс.Картах' : 'Open on Yandex Maps'}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
@@ -336,12 +347,12 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
                   />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-mono font-bold text-emerald-400">
+                      <span className="text-xs font-mono font-bold text-emerald-400">
                         #{lot.lotCode}
                       </span>
-                      <span className="text-[10px] text-slate-400 truncate">{lot.district}</span>
+                      <span className="text-xs text-slate-400 truncate">{lot.district}</span>
                     </div>
-                    <div className="text-xs font-bold text-white leading-snug break-words line-clamp-2">
+                    <div className="text-xs font-bold text-white leading-snug break-words">
                       {lot.complexName}
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -351,9 +362,9 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
                       <Link
                         to={`/opportunities/${lot.lotCode || lot.id}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="text-[11px] font-bold text-sky-300 hover:underline inline-flex items-center gap-1"
+                        className="min-h-[44px] text-xs font-bold text-sky-300 hover:underline inline-flex items-center gap-1"
                       >
-                        <span>Открыть</span>
+                        <span>{language === 'ru' ? 'Открыть' : 'Open'}</span>
                         <ArrowRight className="w-3 h-3" />
                       </Link>
                     </div>
@@ -367,48 +378,48 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
 
       {/* Selected Lot Compact Floating Card */}
       {selectedLot && (
-        <div className="absolute bottom-5 left-5 right-5 sm:right-auto sm:max-w-md z-20 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-3xl p-4 shadow-2xl animate-fade-in text-slate-900">
+        <div className="absolute bottom-3 left-3 right-3 sm:bottom-5 sm:left-5 sm:right-auto sm:max-w-md z-20 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-2xl animate-fade-in text-slate-900">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center flex-wrap gap-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-emerald-400 font-mono text-[10px] font-bold">
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-emerald-400 font-mono text-xs font-bold">
                 #{selectedLot.lotCode}
               </span>
-              <span className="text-[11px] font-semibold text-slate-500">
+              <span className="text-xs font-semibold text-slate-500">
                 {selectedLot.district}
               </span>
             </div>
             <button
               type="button"
               onClick={() => setSelectedLot(null)}
-              aria-label="Закрыть карточку объекта"
-              title="Закрыть"
-              className="min-w-[44px] min-h-[44px] -m-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+              aria-label={language === 'ru' ? 'Закрыть карточку объекта' : 'Close property card'}
+              title={language === 'ru' ? 'Закрыть' : 'Close'}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer transition-colors shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
 
-          <div className="flex gap-3.5 mt-2">
+          <div className="flex gap-3.5 mt-1.5">
             <LotThumbnail
               src={selectedLot.imageUrl}
               images={selectedLot.images}
               approvedImages={selectedLot.approvedGalleryImages}
               photos={selectedLot.galleryImages}
               alt={selectedLot.complexName}
-              className="w-24 h-24 rounded-2xl object-cover shrink-0 border border-slate-200"
-              fallbackClassName="w-24 h-24 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0 border border-slate-200"
+              className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover shrink-0 border border-slate-200"
+              fallbackClassName="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0 border border-slate-200"
             />
             <div className="flex-1 min-w-0 space-y-1">
-              <h4 className="font-extrabold text-sm text-slate-950 leading-snug break-words line-clamp-2">
+              <h4 className="font-extrabold text-sm text-slate-950 leading-snug break-words">
                 {selectedLot.complexName}
               </h4>
-              <p className="text-[11px] text-slate-500 leading-snug break-words">
+              <p className="text-xs text-slate-500 leading-snug break-words">
                 {selectedLot.developer} • {selectedLot.deliveryDate}
               </p>
 
               <div className="pt-1">
-                <span className="text-[10px] text-slate-400 block uppercase font-bold tracking-wider">
-                  Кэш продавцу (100%):
+                <span className="text-xs text-slate-500 block uppercase font-bold tracking-wider">
+                  {language === 'ru' ? 'Кэш продавцу (100%):' : 'Cash to seller (100%):'}
                 </span>
                 <div className="text-base font-black text-emerald-700 font-mono">
                   {formatRubles(selectedLot.cashPaidBySeller)}
@@ -417,19 +428,19 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-100 text-xs">
-            <div className="flex items-center space-x-1.5 text-slate-600">
-              <Building2 className="w-3.5 h-3.5 text-slate-400" />
-              <span>
-                {selectedLot.areaM2} м² • {selectedLot.rooms === 'studio' ? 'Студия' : `${selectedLot.rooms.replace('-room', '')}-комн.`}
+          <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-slate-100 text-xs">
+            <div className="flex items-center space-x-1.5 text-slate-600 min-w-0">
+              <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="break-words">
+                {selectedLot.areaM2} м² • {formatLotRoomsLabel(selectedLot.rooms, language)}
               </span>
             </div>
 
             <Link
               to={`/opportunities/${selectedLot.lotCode || selectedLot.id}`}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-1 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-1.5 transition-colors shrink-0"
             >
-              <span>Смотреть лот</span>
+              <span>{language === 'ru' ? 'Смотреть лот' : 'View Lot'}</span>
               <ArrowRight className="w-3.5 h-3.5 text-emerald-400" />
             </Link>
           </div>

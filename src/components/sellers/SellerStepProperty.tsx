@@ -198,7 +198,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             <Lock className="w-5 h-5 text-sky-600 shrink-0" />
             <div>
               <span className="font-bold text-sky-950 block">Вы оформляете заявку в гостевом режиме</span>
-              <span className="text-sky-800 text-[11px]">Войдите в личный кабинет, чтобы сохранить черновик и отслеживать статус выхода</span>
+              <span className="text-sky-800 text-xs">Войдите в личный кабинет, чтобы сохранить черновик и отслеживать статус выхода</span>
             </div>
           </div>
           <button
@@ -252,7 +252,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             Вторичное жилье — готовая собственность (ДКП / ГК РФ)
           </option>
         </select>
-        <div className="flex items-center gap-2 text-[11px] text-slate-600 pt-0.5">
+        <div className="flex items-center gap-2 text-xs text-slate-600 pt-0.5">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span>
             {isSecondary
@@ -353,7 +353,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 placeholder="10"
                 className="w-full px-3 py-2.5 pr-8 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-mono font-bold text-slate-900 placeholder:text-slate-400 text-center focus:outline-none focus:border-emerald-500"
               />
-              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 font-bold">
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">
                 мин
               </span>
             </div>
@@ -361,7 +361,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               <button
                 type="button"
                 onClick={() => onMetroTransportChange('walk')}
-                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   metroTransport === 'walk'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -372,7 +372,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               <button
                 type="button"
                 onClick={() => onMetroTransportChange('transport')}
-                className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
+                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   metroTransport === 'transport'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -396,7 +396,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               <button
                 type="button"
                 onClick={onToggleAddingNewDeveloper}
-                className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
               >
                 {isAddingNewDeveloper
                   ? '← Выбрать из списка застройщиков'
@@ -439,7 +439,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                   </option>
                 </select>
                 {developerInn && !isAddingNewDeveloper && (
-                  <div className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+                  <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     <span>ИНН застройщика: <strong className="font-mono">{developerInn}</strong> (аккредитован, проверен ФНС)</span>
                   </div>
@@ -462,7 +462,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                               );
                               if (matched?.inn) onDeveloperInnChange(matched.inn);
                             }}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                            className={`px-2 py-0.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
                               cleanDeveloperName(developerName) === cleanDev
                                 ? 'bg-emerald-600 text-white'
                                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -486,7 +486,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     <button
                       type="button"
                       onClick={onToggleAddingNewDeveloper}
-                      className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
+                      className="text-xs font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
                     >
                       Выбрать из списка ({accreditedDevelopers.length})
                     </button>
@@ -494,7 +494,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 </div>
 
                 <div>
-                  <label htmlFor="seller-new-developer-name" className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label htmlFor="seller-new-developer-name" className="block text-xs font-bold text-slate-700 mb-1">
                     Наименование нового застройщика *
                   </label>
                   <input
@@ -514,14 +514,14 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     }`}
                   />
                   {touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid && (
-                    <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                    <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3 h-3 shrink-0" />
                       <span>{validateTextEntityName(developerName, 'Застройщик').messageRu}</span>
                     </p>
                   )}
                 </div>
                 <div>
-                  <label htmlFor="seller-new-developer-inn" className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label htmlFor="seller-new-developer-inn" className="block text-xs font-bold text-slate-700 mb-1">
                     ИНН застройщика (10 цифр) *
                   </label>
                   <input
@@ -542,20 +542,20 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     }`}
                   />
                   {developerInn.length === 10 && validateDeveloperInn(developerInn).valid && (
-                    <p className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1 font-medium">
+                    <p className="text-xs text-emerald-700 mt-1 flex items-center gap-1 font-medium">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                       <span>ИНН застройщика подтвержден (10 цифр, КС верна)</span>
                     </p>
                   )}
                   {touched['developerInn'] && !validateDeveloperInn(developerInn).valid && (
-                    <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                    <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3 h-3 shrink-0" />
                       <span>{validateDeveloperInn(developerInn).messageRu}</span>
                     </p>
                   )}
                 </div>
 
-                <div className="p-3 bg-white/90 border border-amber-300/80 rounded-xl text-[11px] text-amber-950 leading-relaxed font-medium">
+                <div className="p-3 bg-white/90 border border-amber-300/80 rounded-xl text-xs text-amber-950 leading-relaxed font-medium">
                   «Заявка на добавление застройщика отправлена администратору платформы. После проверки ИНН застройщик появится в общем списке».
                 </div>
               </div>
@@ -582,7 +582,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               }`}
             />
             {touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid && (
-              <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+              <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                 <AlertCircle className="w-3 h-3 shrink-0" />
                 <span>{validateTextEntityName(complexName, 'Название жилого комплекса').messageRu}</span>
               </p>
@@ -610,7 +610,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
       {/* DDU Number / Cadastral Number + Rooms + Area + Floors */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor="seller-ddu-code" className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-ddu-code" className="block text-xs font-bold text-slate-700 mb-1">
             {isSecondary
               ? 'Кадастровый номер / Право собственности *'
               : language === 'ru'
@@ -633,14 +633,14 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             }`}
           />
           {touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid && (
-            <p className="text-[10px] text-rose-600 mt-1">
+            <p className="text-xs text-rose-600 mt-1">
               {validateDduOrLotCode(dduCode, isSecondary).messageRu}
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="seller-rooms" className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-rooms" className="block text-xs font-bold text-slate-700 mb-1">
             {language === 'ru' ? 'Комнатность' : 'Rooms'}
           </label>
           <select
@@ -658,7 +658,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         </div>
 
         <div>
-          <label htmlFor="seller-area-m2" className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-area-m2" className="block text-xs font-bold text-slate-700 mb-1">
             {language === 'ru' ? 'Площадь (м²) *' : 'Area (m²) *'}
           </label>
           <input
@@ -680,12 +680,12 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             }`}
           />
           {touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500) && (
-            <p className="text-[10px] text-rose-600 mt-1">От 16 до 500 м²</p>
+            <p className="text-xs text-rose-600 mt-1">От 16 до 500 м²</p>
           )}
         </div>
 
         <div>
-          <label htmlFor="seller-floor" className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-floor" className="block text-xs font-bold text-slate-700 mb-1">
             {language === 'ru' ? 'Этаж / Всего' : 'Floor / Total'}
           </label>
           <div className="flex items-center space-x-1">
@@ -757,7 +757,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
             }`}
           />
-          <span className="text-[11px] text-slate-500 font-mono block mt-1">
+          <span className="text-xs text-slate-500 font-mono block mt-1">
             {contractPrice > 0 ? formatRubles(contractPrice) : '—'}
           </span>
         </div>
@@ -771,7 +771,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 ? 'Выплачено застройщику (₽) *'
                 : 'Paid to Developer (₽) *'}
             </label>
-            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
               {isSecondary ? 'Срочная выплата' : '2 – 50 млн ₽'}
             </span>
           </div>
@@ -791,7 +791,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
             }`}
           />
-          <span className="text-[11px] text-emerald-700 font-mono font-bold block mt-1">
+          <span className="text-xs text-emerald-700 font-mono font-bold block mt-1">
             {paidAmount > 0 ? (
               isSecondary ? (
                 <>К получению на аккредитив / СБР: {formatRubles(paidAmount)} (0% комиссии с продавца)</>
@@ -880,7 +880,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               <span className="text-rose-600">*</span>
               <span>Использовался ли материнский капитал (Маткапитал) при оплате договора ДДУ?</span>
             </label>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+            <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-200 text-slate-700">
               Маткапитал
             </span>
           </div>
@@ -899,7 +899,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 <CheckCircle2 className={`w-4 h-4 ${usedMatkap === 'no' ? 'text-emerald-600' : 'text-slate-400'}`} />
                 <span>Нет, не использовался</span>
               </span>
-              <span className="text-[10px] font-semibold text-emerald-700">✓ Подходит для DomExit</span>
+              <span className="text-xs font-semibold text-emerald-700">✓ Подходит для DomExit</span>
             </button>
 
             <button
@@ -915,7 +915,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 <AlertTriangle className={`w-4 h-4 ${usedMatkap === 'yes' ? 'text-rose-600' : 'text-slate-400'}`} />
                 <span>Да, использовался</span>
               </span>
-              <span className="text-[10px] font-semibold text-rose-700">Ограничение платформы</span>
+              <span className="text-xs font-semibold text-rose-700">Ограничение платформы</span>
             </button>
           </div>
 
@@ -1006,7 +1006,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               </button>
             </div>
             {secondaryMatkapOrKids === 'yes' && (
-              <p className="text-[11px] text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
+              <p className="text-xs text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
                 Потребуется согласование приказа органов опеки. Сделка проводится через нотариуса и аккредитив.
               </p>
             )}
@@ -1111,7 +1111,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               ? 'Банки продавца для проведения аккредитивных расчетов'
               : 'Seller Banks for Letter of Credit Settlements'}
           </span>
-          <p className="text-[11px] text-slate-500 mb-2">
+          <p className="text-xs text-slate-500 mb-2">
             Покупатель сможет выбрать один из этих банков при подаче предложения о покупке:
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1187,7 +1187,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           </span>
         </label>
         {!agreeTerms && (
-          <p className="text-[11px] text-amber-700 font-semibold mt-1.5 pl-7">
+          <p className="text-xs text-amber-700 font-semibold mt-1.5 pl-7">
             Отметьте это обязательное согласие для перехода к данным продавца.
           </p>
         )}

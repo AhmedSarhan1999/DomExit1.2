@@ -267,7 +267,7 @@ export const ClientTrackerPage: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 text-[11px] font-bold uppercase tracking-widest inline-block">
+            <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 text-xs font-bold uppercase tracking-widest inline-block">
               Защищенный контур
             </span>
             <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
@@ -343,11 +343,11 @@ export const ClientTrackerPage: React.FC = () => {
         <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Юридическая проверка пройдена</span>
               </span>
-              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-bold">
+              <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-xs font-bold">
                 <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
                 <span>Эскроу-банк: {lot?.escrowBank ? `ПАО ${lot.escrowBank}` : 'Согласован'}</span>
               </span>
@@ -377,13 +377,13 @@ export const ClientTrackerPage: React.FC = () => {
                 className="border-2 border-emerald-500 shadow-xs shrink-0"
               />
               <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
                   {language === 'ru' ? 'Персональный куратор' : 'Dedicated Curator'}
                 </span>
                 <span className="text-xs font-bold text-slate-900 block">
                   {curator?.name || deal?.curatorName || 'Назначается куратор платформы'}
                 </span>
-                <span className="text-[11px] text-emerald-700 font-semibold block">
+                <span className="text-xs text-emerald-700 font-semibold block">
                   {curator?.role || 'Персональное сопровождение сделки'}
                 </span>
               </div>
@@ -404,7 +404,7 @@ export const ClientTrackerPage: React.FC = () => {
                     href={telegramHref}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition-all flex-1 sm:flex-initial"
+                    className="inline-flex items-center justify-center space-x-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-all flex-1 sm:flex-initial"
                   >
                     <Send className="w-3 h-3 text-white" />
                     <span>Telegram</span>
@@ -425,10 +425,10 @@ export const ClientTrackerPage: React.FC = () => {
                       href={maxHref}
                       target="_blank"
                       rel="noreferrer"
-                      className="p-1.5 rounded-lg bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-800 transition-colors flex items-center justify-center font-bold text-[10px]"
+                      className="p-1.5 rounded-lg bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-800 transition-colors flex items-center justify-center font-bold text-xs"
                       title="Профиль MAX"
                     >
-                      <span className="w-4 h-4 rounded bg-indigo-600 text-white font-black flex items-center justify-center text-[9px]">
+                      <span className="w-4 h-4 rounded bg-indigo-600 text-white font-black flex items-center justify-center text-xs">
                         M
                       </span>
                     </a>
@@ -485,7 +485,7 @@ export const ClientTrackerPage: React.FC = () => {
                       {isCurrent && <Clock className="w-3.5 h-3.5 text-emerald-600" />}
                       <span>{st.title}</span>
                     </span>
-                    <span className="text-[11px] text-slate-500 block">{st.sub}</span>
+                    <span className="text-xs text-slate-500 block">{st.sub}</span>
                   </div>
                 );
               })}
@@ -510,7 +510,7 @@ export const ClientTrackerPage: React.FC = () => {
                       )} (100% кэш) выплачен продавцу. Сделка официально закрыта.`}
                   </span>
                 </div>
-                <span className="font-mono text-[11px] font-bold text-emerald-700 shrink-0">
+                <span className="font-mono text-xs font-bold text-emerald-700 shrink-0">
                   {deal.escrowWorkflow.bankName} • {deal.escrowWorkflow.escrowAccountNumber}
                 </span>
               </div>
@@ -535,13 +535,13 @@ export const ClientTrackerPage: React.FC = () => {
                     className="border-2 border-emerald-500 shadow-xs shrink-0"
                   />
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 block">
                       Ваш персональный куратор сделки
                     </span>
                     <h4 className="font-bold text-sm text-slate-900">
                       {deal.assignedEmployeeName || deal.curatorName || curator?.name || 'Назначается куратор платформы'}
                     </h4>
-                    <p className="text-[11px] text-slate-500 max-w-lg mt-0.5">
+                    <p className="text-xs text-slate-500 max-w-lg mt-0.5">
                       Сопровождение открытия аккредитива в банке, согласование с застройщиком и регистрация в Росреестре
                     </p>
                   </div>
@@ -627,7 +627,7 @@ export const ClientTrackerPage: React.FC = () => {
                             Кандидат #{cand.code} ({cand.name})
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                            className={`px-2 py-0.5 rounded text-xs font-black uppercase ${
                               cand.buyerTrack === 'full_cash'
                                 ? 'bg-emerald-600 text-white'
                                 : 'bg-sky-100 text-sky-800'
@@ -636,7 +636,7 @@ export const ClientTrackerPage: React.FC = () => {
                             {cand.buyerTrack === 'full_cash' ? '100% КЭШ' : 'КЭШ + ИПОТЕКА'}
                           </span>
                           {isReserved && (
-                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-xs font-bold">
                               ✓ ВЫБРАН ДЛЯ СДЕЛКИ
                             </span>
                           )}
@@ -684,7 +684,7 @@ export const ClientTrackerPage: React.FC = () => {
                   <FolderLock className="w-4 h-4 text-emerald-600" />
                   <span>Документы по объекту сделки</span>
                 </h3>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-xs text-slate-500">
                   Загружено документов: {docs.length}
                 </span>
               </div>
@@ -715,14 +715,14 @@ export const ClientTrackerPage: React.FC = () => {
                         <span className="font-semibold text-slate-800 block truncate">
                           {doc.name}
                         </span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-xs text-slate-400">
                           {doc.categoryLabelRu || doc.category} • {(doc.sizeBytes / 1024).toFixed(0)} КБ
                         </span>
                       </div>
                     </div>
                     <div className="flex items-center space-x-2 shrink-0">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded text-xs font-bold ${
                           doc.status === 'approved'
                             ? 'bg-emerald-100 text-emerald-800'
                             : doc.status === 'rejected'
@@ -759,19 +759,19 @@ export const ClientTrackerPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl space-y-0.5">
-                <span className="text-[11px] text-emerald-800 font-bold block">СУММА К ВЫПЛАТЕ НА РУКИ:</span>
+                <span className="text-xs text-emerald-800 font-bold block">СУММА К ВЫПЛАТЕ НА РУКИ:</span>
                 <span className="text-xl font-black text-emerald-700 block">
                   {formatRubles(sellerPayout)}
                 </span>
-                <span className="text-[10px] text-emerald-800/80 block">100% возврат вложенных средств</span>
+                <span className="text-xs text-emerald-800/80 block">100% возврат вложенных средств</span>
               </div>
 
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-0.5">
-                <span className="text-[11px] text-amber-800 font-bold block">ПРЕДОТВРАЩЕННЫЙ УБЫТОК:</span>
+                <span className="text-xs text-amber-800 font-bold block">ПРЕДОТВРАЩЕННЫЙ УБЫТОК:</span>
                 <span className="text-xl font-black text-amber-700 block">
                   +{formatRubles(estimatedPenaltySaved)}
                 </span>
-                <span className="text-[10px] text-amber-800/80 block">Штраф девелопера при расторжении</span>
+                <span className="text-xs text-amber-800/80 block">Штраф девелопера при расторжении</span>
               </div>
             </div>
 

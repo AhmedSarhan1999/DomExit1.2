@@ -635,7 +635,7 @@ export const ClientPortalPage: React.FC = () => {
                 <h4 className="text-xs font-bold text-slate-900">
                   Вход настроен через Яндекс ID
                 </h4>
-                <p className="text-[11px] text-slate-600">
+                <p className="text-xs text-slate-600">
                   Задайте пароль, чтобы иметь возможность входить в DomExit не только через Яндекс ID, но и по адресу Email.
                 </p>
               </div>
@@ -858,7 +858,7 @@ export const ClientPortalPage: React.FC = () => {
                             SHA-256 хеш документа
                           </summary>
                           <div className="mt-2 flex items-center justify-between gap-2">
-                            <code className="font-mono text-[11px] text-slate-600 break-all">
+                            <code className="font-mono text-xs text-slate-600 break-all">
                               {hashVal}
                             </code>
                             <button

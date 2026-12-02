@@ -2565,6 +2565,10 @@ export async function handleData(
       }
 
       existingRecord = await ydb.getItem<any>(collection, docId).catch(() => null);
+      if (!existingRecord && isOwner && (collection === 'partners' || collection === 'partner_applications')) {
+        const siblingCol = collection === 'partners' ? 'partner_applications' : 'partners';
+        existingRecord = await ydb.getItem<any>(siblingCol, docId).catch(() => null);
+      }
       if (!existingRecord && OPERATIONAL_NO_UPSERT_COLLECTIONS.has(collection)) {
         return json(event, 404, {
           error: `Запись #${docId} в коллекции ${collection} не найдена`,
@@ -2851,7 +2855,8 @@ export async function handleData(
       if (isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         if (itemToSave.status === 'approved' || itemToSave.isApproved === true) {
           const cleanName = String(itemToSave.name || itemToSave.fullName || '').trim();
-          const phoneRes = validateRussianPhone(String(itemToSave.phone || ''));
+          const rawPhone = String(itemToSave.phone || itemToSave.contactTelegramOrPhone || '').trim();
+          const phoneRes = validateRussianPhone(rawPhone);
           const innRes = itemToSave.inn ? validateRussianInn(itemToSave.inn) : { valid: true };
           if (!cleanName || !phoneRes.valid || !innRes.valid) {
             return json(event, 400, {
@@ -2862,6 +2867,7 @@ export async function handleData(
 
           partnerJustApproved = true;
           itemToSave.name = cleanName;
+          itemToSave.phone = rawPhone;
           if (phoneRes.normalized) itemToSave.phoneNormalized = phoneRes.normalized;
           itemToSave.isApproved = true;
           itemToSave.status = 'approved';

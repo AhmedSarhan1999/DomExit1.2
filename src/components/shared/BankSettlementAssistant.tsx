@@ -124,7 +124,7 @@ export const BankSettlementAssistant: React.FC<BankSettlementAssistantProps> = (
               {formatRubles(customPrice)}
             </span>
           </div>
-          <span className="text-[10px] text-slate-400 italic">
+          <span className="text-xs text-slate-400 italic">
             * Остаток долга по ДДУ перед застройщиком выплачивается по графику рассрочки/эскроу, а не при подписании.
           </span>
         </div>
@@ -149,17 +149,17 @@ export const BankSettlementAssistant: React.FC<BankSettlementAssistantProps> = (
             >
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                  <span className="text-xs font-bold uppercase text-slate-400">
                     {method.id === 'sbr' ? 'Электронный' : method.id === 'letter_of_credit' ? 'Классический' : 'Нотариальный'}
                   </span>
                   {isSelected && <CheckCircle2 className="w-4 h-4 text-indigo-600" />}
                 </div>
                 <h4 className="text-xs font-black text-slate-900">{method.title}</h4>
-                <p className="text-[11px] text-slate-500">{method.provider}</p>
+                <p className="text-xs text-slate-500">{method.provider}</p>
               </div>
 
               <div className="pt-2 border-t border-slate-100 flex items-baseline justify-between">
-                <span className="text-[10px] text-slate-400">Стоимость:</span>
+                <span className="text-xs text-slate-400">Стоимость:</span>
                 <span className="text-xs font-mono font-bold text-slate-900">
                   ≈ {formatRubles(estCost)}
                 </span>
@@ -177,7 +177,7 @@ export const BankSettlementAssistant: React.FC<BankSettlementAssistantProps> = (
             <span className="text-xs text-indigo-700 font-medium">{selectedMethod.recommendedFor}</span>
           </div>
           <div className="text-right">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">Срок перечисления продавцу:</span>
+            <span className="text-xs text-slate-400 uppercase font-bold block">Срок перечисления продавцу:</span>
             <span className="text-xs font-bold text-slate-800">{selectedMethod.timeToRelease}</span>
           </div>
         </div>
@@ -191,12 +191,12 @@ export const BankSettlementAssistant: React.FC<BankSettlementAssistantProps> = (
           </div>
 
           <div className="space-y-1 pt-2">
-            <span className="font-bold text-slate-900 block text-[11px] uppercase tracking-wider">
+            <span className="font-bold text-slate-900 block text-xs uppercase tracking-wider">
               Ключевые преимущества безопасности:
             </span>
             <ul className="space-y-1 pl-0 list-none">
               {selectedMethod.advantages.map((adv, idx) => (
-                <li key={idx} className="flex items-center space-x-2 text-slate-600 text-[11px]">
+                <li key={idx} className="flex items-center space-x-2 text-slate-600 text-xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
                   <span>{adv}</span>
                 </li>

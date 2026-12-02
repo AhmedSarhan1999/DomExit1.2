@@ -71,7 +71,7 @@ export const SellerDemandRadarBanner: React.FC<SellerDemandRadarBannerProps> = (
         <div className="space-y-1">
           <div className="flex items-center space-x-2 text-emerald-700">
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span className="text-[11px] font-black uppercase tracking-wider">
+            <span className="text-xs font-black uppercase tracking-wider">
               РАДАР ЛИКВИДНОСТИ DOMEXIT В ВАШЕМ РЕГИОНЕ
             </span>
           </div>
@@ -97,7 +97,7 @@ export const SellerDemandRadarBanner: React.FC<SellerDemandRadarBannerProps> = (
 
         {/* Aggregate Stats Badges (Strictly ZERO PII) */}
         {!loading && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
             {goldCount > 0 && (
               <span className="px-2.5 py-1 rounded-xl bg-amber-100/80 text-amber-900 border border-amber-300 font-bold flex items-center space-x-1">
                 <span>🥇 Gold: {goldCount} (100% кэш)</span>

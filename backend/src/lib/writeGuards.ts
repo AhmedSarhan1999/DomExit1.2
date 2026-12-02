@@ -272,6 +272,9 @@ const DEAL_KNOWN_READONLY_FIELDS = new Set<string>([
   'dealId',
   'lotId',
   'lotCode',
+  'userId',
+  'uid',
+  'clientCode',
   'sellerUserId',
   'sellerId',
   'ownerId',
@@ -315,7 +318,17 @@ const PARTNER_KNOWN_READONLY_FIELDS = new Set<string>([
   ...SYSTEM_READONLY_KEYS,
   'userId',
   'uid',
+  'user_id',
+  'ownerId',
   'clientCode',
+  'phoneNormalized',
+  'fullName',
+  'contactTelegramOrPhone',
+  'customProposal',
+  'partnerType',
+  'agreement',
+  'agreedAt',
+  'agreedPolicyVersion',
 ]);
 
 const BUYER_APP_STAFF_MUTABLE_FIELDS = new Set<string>([

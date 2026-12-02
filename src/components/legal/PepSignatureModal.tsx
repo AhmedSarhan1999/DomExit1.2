@@ -366,7 +366,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
               </div>
               <div className="space-y-1 border-b border-slate-100 pb-2">
                 <span className="text-slate-500 block">SHA-256 хеш текста:</span>
-                <span className="font-bold break-all block text-[11px] bg-slate-50 p-2 rounded-lg">
+                <span className="font-bold break-all block text-xs bg-slate-50 p-2 rounded-lg">
                   {signedCertificate.documentTextHashSha256}
                 </span>
               </div>
@@ -418,7 +418,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                   Канонический текст документа ({docPreview?.documentVersion || '1.0'}):
                 </span>
                 <div className="flex items-start justify-between gap-2 bg-slate-100/80 border border-slate-200 rounded-xl p-2.5">
-                  <code className="font-mono text-[11px] text-slate-700 break-all leading-snug">
+                  <code className="font-mono text-xs text-slate-700 break-all leading-snug">
                     SHA-256: {hashVal || '—'}
                   </code>
                   {hashVal && (

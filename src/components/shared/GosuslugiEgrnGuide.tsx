@@ -48,7 +48,7 @@ export const GosuslugiEgrnGuide: React.FC<GosuslugiEgrnGuideProps> = ({
               <span className="text-xs font-black uppercase text-sky-950 tracking-wide">
                 Бесплатная онлайн-выписка ЕГРН (0 ₽)
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                 Госуслуги 218-ФЗ
               </span>
             </div>
@@ -87,7 +87,7 @@ export const GosuslugiEgrnGuide: React.FC<GosuslugiEgrnGuideProps> = ({
                 <button
                   type="button"
                   onClick={handleCopyCadastral}
-                  className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] flex items-center space-x-1 cursor-pointer transition-colors"
+                  className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs flex items-center space-x-1 cursor-pointer transition-colors"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   <span>{copied ? 'Скопировано' : 'Копировать'}</span>
@@ -97,19 +97,19 @@ export const GosuslugiEgrnGuide: React.FC<GosuslugiEgrnGuideProps> = ({
           )}
 
           <div className="space-y-3 pt-1">
-            <h4 className="font-black text-slate-900 uppercase text-[11px] tracking-wider flex items-center space-x-1.5">
+            <h4 className="font-black text-slate-900 uppercase text-xs tracking-wider flex items-center space-x-1.5">
               <ShieldCheck className="w-4 h-4 text-sky-600" />
               <span>4 простых шага для получения выписки:</span>
             </h4>
 
             <ol className="space-y-2.5 list-none pl-0">
               <li className="flex items-start space-x-3">
-                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                   1
                 </span>
                 <div className="space-y-0.5">
                   <span className="font-bold text-slate-900 block">Авторизуйтесь на Госуслугах</span>
-                  <p className="text-slate-600 text-[11px]">
+                  <p className="text-slate-600 text-xs">
                     Войдите в свою подтвержденную учетную запись на портале{' '}
                     <a
                       href="https://www.gosuslugi.ru"
@@ -125,12 +125,12 @@ export const GosuslugiEgrnGuide: React.FC<GosuslugiEgrnGuideProps> = ({
               </li>
 
               <li className="flex items-start space-x-3">
-                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                   2
                 </span>
                 <div className="space-y-0.5">
                   <span className="font-bold text-slate-900 block">Перейдите к услуге Росреестра</span>
-                  <p className="text-slate-600 text-[11px]">
+                  <p className="text-slate-600 text-xs">
                     Выберите услугу <strong>«Онлайн-выписка из ЕГРН»</strong> или воспользуйтесь прямой ссылкой на{' '}
                     <a
                       href="https://www.gosuslugi.ru/600359/1/form"
@@ -147,12 +147,12 @@ export const GosuslugiEgrnGuide: React.FC<GosuslugiEgrnGuideProps> = ({
               </li>
 
               <li className="flex items-start space-x-3">
-                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                   3
                 </span>
                 <div className="space-y-0.5">
                   <span className="font-bold text-slate-900 block">Подтвердите выбор объекта</span>
-                  <p className="text-slate-600 text-[11px]">
+                  <p className="text-slate-600 text-xs">
                     Ваша недвижимость подгрузится автоматически. Выберите нужную квартиру и нажмите «Отправить запрос».
                     Формирование занимает от 1 до 5 минут.
                   </p>
@@ -160,12 +160,12 @@ export const GosuslugiEgrnGuide: React.FC<GosuslugiEgrnGuideProps> = ({
               </li>
 
               <li className="flex items-start space-x-3">
-                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-5 h-5 rounded-full bg-sky-100 text-sky-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                   4
                 </span>
                 <div className="space-y-0.5">
                   <span className="font-bold text-slate-900 block">Скачайте документ и прикрепите в DomExit</span>
-                  <p className="text-slate-600 text-[11px]">
+                  <p className="text-slate-600 text-xs">
                     В личный кабинет придет файл PDF с усиленной квалифицированной электронной подписью Росреестра
                     (.sig). Загрузите файл в форму заявки для мгновенного прохождения верификации.
                   </p>

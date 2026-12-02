@@ -216,12 +216,12 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
       <div className="bg-gradient-to-r from-emerald-50 via-white to-teal-50 rounded-3xl p-6 sm:p-8 text-slate-900 shadow-xs border-2 border-emerald-200/80 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
           <div className="flex items-center space-x-2">
-            <span className="px-3 py-1 rounded-full bg-emerald-100/80 text-emerald-800 border border-emerald-300/60 text-[11px] font-bold uppercase tracking-wider flex items-center space-x-1.5">
+            <span className="px-3 py-1 rounded-full bg-emerald-100/80 text-emerald-800 border border-emerald-300/60 text-xs font-bold uppercase tracking-wider flex items-center space-x-1.5">
               <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
               <span>ДЕТЕРМИНИРОВАННЫЙ BUY-BOX & ОЧЕРЕДЬ</span>
             </span>
             <span
-              className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider border ${
+              className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
                 tier === 'gold'
                   ? 'bg-amber-100 text-amber-900 border-amber-300'
                   : tier === 'bronze'
@@ -244,13 +244,13 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
 
         {/* Reliability Score Meter */}
         <div className="bg-white/90 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-emerald-200/80 shadow-xs flex flex-col items-center justify-center text-center shrink-0 min-w-[200px]">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">
             РЕЙТИНГ НАДЕЖНОСТИ (SLA)
           </span>
           <div className="text-3xl font-black text-emerald-600 font-mono">
             {buyBox.reliabilityScore ?? 100}/100
           </div>
-          <span className="text-[11px] text-slate-500 mt-1">
+          <span className="text-xs text-slate-500 mt-1">
             {(buyBox.noShowCount || 0) > 0 ? (
               <span className="text-amber-700 font-bold">
                 ⚠️ Штраф за неявку: -{buyBox.noShowCount! * 15} баллов
@@ -391,7 +391,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               <div className="flex items-center space-x-1.5 text-xs font-black text-orange-950">
                 <span>🥉 Ранг Bronze (Базовый)</span>
               </div>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-relaxed">
                 Доступ к объектам после завершения закрытых дропов и публикации в общем каталоге. Оплата стандартной ипотекой без предварительного подтверждения собственных средств.
               </p>
             </div>
@@ -401,7 +401,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               <div className="flex items-center space-x-1.5 text-xs font-black text-slate-800">
                 <span>🥈 Ранг Silver (Стандарт)</span>
               </div>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-relaxed">
                 Доступ к дропам через 24 часа после старта (Стадия P2). Присваивается автоматически при заполнении параметров Buy-Box и указании готовности к сделке.
               </p>
             </div>
@@ -411,7 +411,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               <div className="flex items-center space-x-1.5 text-xs font-black text-amber-950">
                 <span>🥇 Ранг Gold (Институциональный)</span>
               </div>
-              <p className="text-[11px] text-amber-900/90 leading-relaxed">
+              <p className="text-xs text-amber-900/90 leading-relaxed">
                 Эксклюзивный доступ в первые 24 часа (Стадия P1) к самым доходным срочным лотам. Присваивается только после проверки выписки 100% средств или одобрения банка куратором.
               </p>
             </div>
@@ -423,7 +423,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               <Clock className="w-4 h-4 text-indigo-600" />
               <span>Динамический рейтинг надежности SLA (0–100 баллов):</span>
             </div>
-            <p className="text-[11px] text-indigo-900/80">
+            <p className="text-xs text-indigo-900/80">
               Каждый инвестор начинает со 100 баллов надежности. Если инвестор подтвердил дату показа и не явился на просмотр без предупреждения — начисляется штраф <strong>-15 баллов</strong>.
               За каждый успешно проведенный просмотр или подтвержденный шаг сделки рейтинг восстанавливается: <strong>+5 баллов</strong> (до максимума 100). Высокий SLA гарантирует первенство в очереди распределения лотов.
             </p>
@@ -479,7 +479,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                   <span className="font-bold text-xs text-slate-900 block">
                     Лот #{app.lotCode}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-xs text-slate-500">
                     Статус: <strong>{app.queueStatus === 'reserve_2' ? '№2 в резерве' : 'В листе ожидания'}</strong>
                   </span>
                 </div>
@@ -694,7 +694,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               }
               className="w-full accent-indigo-600 cursor-pointer"
             />
-            <div className="flex justify-between text-[10px] text-slate-400 font-bold">
+            <div className="flex justify-between text-xs text-slate-400 font-bold">
               <span>От -5% (рыночные)</span>
               <span>От -15% (срочные)</span>
               <span>От -35% (дистресс)</span>
@@ -754,11 +754,11 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold uppercase tracking-wider">
+                    <span className="px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold uppercase tracking-wider">
                       Совпадение: {score}%
                     </span>
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${
                         waveStatus === 'gold_wave'
                           ? 'bg-amber-50 text-amber-800 border-amber-200'
                           : waveStatus === 'silver_wave'
@@ -794,7 +794,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                       </div>
                     )}
                     {remainingSeats !== null && remainingSeats !== undefined && (
-                      <div className="flex items-baseline justify-between text-indigo-700 text-[11px] font-bold">
+                      <div className="flex items-baseline justify-between text-indigo-700 text-xs font-bold">
                         <span>Свободных мест в очереди:</span>
                         <span>{remainingSeats} мест</span>
                       </div>

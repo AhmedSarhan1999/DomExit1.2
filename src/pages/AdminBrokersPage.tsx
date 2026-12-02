@@ -11,6 +11,7 @@ import { formatRubles, pluralizeRu } from '../utils/formatters';
 import { formatRussianPhoneInput, isValidRussianPhone } from '../utils/validators';
 import { generateBrokerReferralLink } from '../utils/referralTracker';
 import { useAuth } from '../context/AuthContext';
+import { showDownloadToast } from '../utils/downloadManager';
 import {
   Users,
   Copy,
@@ -184,12 +185,16 @@ export const AdminBrokersPage: React.FC = () => {
       const updated = await PartnersRepository.approve(partnerId, user?.name || 'Владелец DomExit');
       if (updated) {
         setPartners((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
-        setNotice(`✓ Партнер ${updated.name} успешно одобрен! Сгенерирован код: ${updated.referralCode}. Роль partner присвоена.`);
-        void loadData();
+        const okMsg = `✓ Партнер ${updated.name} успешно одобрен! Сгенерирован код: ${updated.referralCode}. Роль partner присвоена.`;
+        setNotice(okMsg);
+        showDownloadToast(okMsg, 'success');
+        await loadData();
         setTimeout(() => setNotice(null), 6000);
       }
     } catch (err: any) {
-      setActionErrorMsg(`Ошибка при одобрении партнера: ${err?.message || 'Сбой сохранения'}`);
+      const errMsg = `Ошибка при одобрении партнера: ${err?.message || 'Сбой сохранения'}`;
+      setActionErrorMsg(errMsg);
+      showDownloadToast(errMsg, 'error');
     } finally {
       setApprovingPartnerId(null);
     }
@@ -453,7 +458,7 @@ export const AdminBrokersPage: React.FC = () => {
                         type="button"
                         disabled={approvingPartnerId === p.id}
                         onClick={() => handleApprovePartner(p.id)}
-                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer"
+                        className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         <span>{approvingPartnerId === p.id ? 'Одобрение...' : 'Одобрить партнёра'}</span>
@@ -462,7 +467,7 @@ export const AdminBrokersPage: React.FC = () => {
                         type="button"
                         disabled={approvingPartnerId === p.id}
                         onClick={() => handleRejectPartner(p.id)}
-                        className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 disabled:opacity-60 text-rose-700 border border-rose-300 font-bold text-xs transition-colors cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 disabled:opacity-60 text-rose-700 border border-rose-300 font-bold text-xs transition-colors cursor-pointer"
                       >
                         <span>Отклонить</span>
                       </button>

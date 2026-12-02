@@ -266,7 +266,7 @@ export async function findNearestMetro(
         if (Array.isArray(members) && members.length > 0) {
           const nearest = members[0]?.GeoObject;
           if (nearest) {
-            const rawName = nearest.name || 'Метро';
+            const rawName = String(nearest.name || 'Метро');
             const cleanName = rawName.replace(/^(станция метро|метро)\s+/i, '').trim();
             const pos = nearest.Point?.pos;
 

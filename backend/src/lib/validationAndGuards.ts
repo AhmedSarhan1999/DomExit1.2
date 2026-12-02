@@ -81,27 +81,19 @@ export function stripHtmlTagsPlain(str: string, maxLen = 2000): string {
     decoded = next;
   }
   return decoded
-    .replace(/<[^>]*>/g, '')
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<\/?[^>]+(>|$)/g, '')
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
     .trim()
     .slice(0, maxLen);
 }
 
 /**
- * Sanitizes plain text input: trims, bounds length, strips control chars, escapes HTML entities.
+ * Sanitizes plain text input: decodes legacy entities, strips scripts/HTML tags & control chars,
+ * and stores plain UTF-8 text without HTML-entity double-escaping (BUG-523).
  */
 export function sanitizeText(str: string, maxLen = 2000): string {
-  if (typeof str !== 'string') return '';
-  const trimmed = str.trim().slice(0, maxLen);
-  // Strip non-printable control characters except newline and tab
-  const cleaned = trimmed.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
-  // Escape dangerous HTML entities
-  return cleaned
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return stripHtmlTagsPlain(str, maxLen);
 }
 
 /**

@@ -69,11 +69,11 @@ export const SellerAvmQuickCard: React.FC<SellerAvmQuickCardProps> = ({
           <div>
             <h4 className="text-xs font-bold flex items-center gap-1.5">
               <span>AVM v1 — Экспресс-оценка выхода</span>
-              <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 rounded text-[9px] font-bold border border-emerald-500/30">
+              <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 rounded text-xs font-bold border border-emerald-500/30">
                 0 ₽
               </span>
             </h4>
-            <p className="text-[10px] text-slate-400">
+            <p className="text-xs text-slate-400">
               Математический расчет по открытым данным ЕИСЖС и ЦБ РФ
             </p>
           </div>
@@ -100,7 +100,7 @@ export const SellerAvmQuickCard: React.FC<SellerAvmQuickCardProps> = ({
       </div>
 
       {error && (
-        <div className="p-2 bg-rose-950/60 border border-rose-500/30 rounded-lg text-[11px] text-rose-300 flex items-center gap-1.5">
+        <div className="p-2 bg-rose-950/60 border border-rose-500/30 rounded-lg text-xs text-rose-300 flex items-center gap-1.5">
           <AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
           <span>{error}</span>
         </div>
@@ -109,27 +109,27 @@ export const SellerAvmQuickCard: React.FC<SellerAvmQuickCardProps> = ({
       {valuation && (
         <div className="space-y-2.5 pt-2 border-t border-slate-800 text-xs">
           <div className="bg-indigo-900/40 border border-indigo-500/30 rounded-xl p-3 text-center">
-            <span className="text-[10px] text-indigo-300 uppercase font-bold block mb-0.5">
+            <span className="text-xs text-indigo-300 uppercase font-bold block mb-0.5">
               Рекомендованная цена быстрого выхода (14 дней)
             </span>
             <span className="text-xl font-black text-white">
               {formatRubles(valuation.fastExitPriceBandRub?.recommendedRub || 0)}
             </span>
-            <div className="text-[10px] text-slate-300 flex items-center justify-center gap-2 mt-1">
+            <div className="text-xs text-slate-300 flex items-center justify-center gap-2 mt-1">
               <span>Диапазон: {formatRubles(valuation.fastExitPriceBandRub?.minRub || 0)} — {formatRubles(valuation.fastExitPriceBandRub?.maxRub || 0)}</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-[11px]">
+          <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="bg-slate-800/60 border border-slate-700/60 rounded-lg p-2">
-              <span className="text-slate-400 block text-[10px]">Ликвидность</span>
+              <span className="text-slate-400 block text-xs">Ликвидность</span>
               <span className="font-bold text-emerald-400">
                 {valuation.liquidityScore}/100 • {valuation.estimatedDaysToExit || '14–30 дней'}
               </span>
             </div>
 
             <div className="bg-slate-800/60 border border-slate-700/60 rounded-lg p-2">
-              <span className="text-slate-400 block text-[10px]">Дисконт к застройщику</span>
+              <span className="text-slate-400 block text-xs">Дисконт к застройщику</span>
               <span className="font-bold text-indigo-300">
                 -{valuation.impliedDiscountVsDeveloperPct}% vs официальный прайс
               </span>

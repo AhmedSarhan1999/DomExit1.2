@@ -180,7 +180,7 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
             <h4 className="font-extrabold text-sm mb-1">{complexName}</h4>
             <p className="text-xs text-slate-300 max-w-sm mb-3">{streetAddress}</p>
             {isSafeRadius && (
-              <span className="px-3 py-1 rounded-full bg-sky-900/60 border border-sky-400/30 text-sky-300 text-[11px] font-bold flex items-center gap-1.5 mb-3">
+              <span className="px-3 py-1 rounded-full bg-sky-900/60 border border-sky-400/30 text-sky-300 text-xs font-bold flex items-center gap-1.5 mb-3">
                 <Shield className="w-3.5 h-3.5" />
                 <span>Безопасный радиус дома (152-ФЗ)</span>
               </span>
@@ -203,7 +203,7 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
 
         {/* Safe radius pill banner */}
         {isSafeRadius && !loadError && (
-          <div className="absolute bottom-3 left-3 z-10 px-3 py-1.5 rounded-xl bg-slate-900/90 text-white border border-sky-400/40 text-[11px] font-bold shadow-md flex items-center space-x-1.5">
+          <div className="absolute bottom-3 left-3 z-10 px-3 py-1.5 rounded-xl bg-slate-900/90 text-white border border-sky-400/40 text-xs font-bold shadow-md flex items-center space-x-1.5">
             <Shield className="w-3.5 h-3.5 text-sky-400" />
             <span>Безопасный радиус дома (152-ФЗ)</span>
           </div>
@@ -217,7 +217,7 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
             <Navigation className="w-3.5 h-3.5 text-emerald-600" />
             <span>Инфраструктура рядом на Яндекс.Картах:</span>
           </span>
-          <span className="text-[11px] text-slate-400">Быстрый поиск в 1 клик</span>
+          <span className="text-xs text-slate-400">Быстрый поиск в 1 клик</span>
         </div>
 
         <div className="flex flex-wrap gap-2">

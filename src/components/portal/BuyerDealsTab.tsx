@@ -255,7 +255,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                 Мои заявки на покупку ({activeSlotCount} из макс. 3 активных)
               </h2>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+                className={`px-2.5 py-0.5 rounded-full text-xs font-black border ${
                   effectiveTier === 'gold'
                     ? 'bg-amber-100 text-amber-900 border-amber-300'
                     : effectiveTier === 'bronze'
@@ -272,7 +272,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
           </div>
           <Link
             to="/opportunities"
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs transition-colors shrink-0"
+            className="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs shadow-xs transition-colors shrink-0"
           >
             Открыть каталог лотов РФ →
           </Link>
@@ -290,7 +290,8 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
             <button
               type="button"
               onClick={() => setFeedbackMsg(null)}
-              className="text-slate-500 hover:text-slate-800 cursor-pointer"
+              aria-label="Закрыть уведомление"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 cursor-pointer shrink-0"
             >
               ✕
             </button>
@@ -307,7 +308,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
             </p>
             <Link
               to="/opportunities"
-              className="inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+              className="min-h-[44px] inline-flex items-center space-x-1.5 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
             >
               <span>Перейти к выбору объекта</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -420,7 +421,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-800 text-[11px] font-bold">
+                      <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-800 text-xs font-bold">
                         Score: {app.closingScore ?? 0}/105 • Match {app.matchScore ?? 0}%
                       </span>
                       <span className={`px-3 py-1 rounded-full text-xs font-bold ${statusMeta.className}`}>
@@ -432,23 +433,23 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3.5 bg-white rounded-xl border border-slate-200 text-xs">
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Подтвержденный бюджет:</span>
+                      <span className="text-slate-500 block text-xs">Подтвержденный бюджет:</span>
                       <span className="font-mono font-bold text-slate-900">
                         {liquidityAmount > 0 ? formatRubles(liquidityAmount) : 'По Buy-Box профилю'}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Формат расчетов:</span>
+                      <span className="text-slate-500 block text-xs">Формат расчетов:</span>
                       <span className="font-bold text-slate-800">{paymentLabel}</span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Условия и SLA:</span>
+                      <span className="text-slate-500 block text-xs">Условия и SLA:</span>
                       <span className="font-semibold text-slate-800">
                         {app.readiness24h ? 'Выход за 24ч' : 'Стандарт'} • {app.deposit48h ? 'Депозит 48ч' : 'По договору'}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Цифровая подпись:</span>
+                      <span className="text-slate-500 block text-xs">Цифровая подпись:</span>
                       <span className="inline-flex items-center space-x-1 font-bold text-emerald-700 mt-0.5">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                         <span>{app.ndaSigned ? 'ПЭП 63-ФЗ + NDA' : 'Оформляется'}</span>
@@ -480,27 +481,27 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                     proofDocs.length > 0) && (
                     <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-slate-600">
+                        <span className="text-xs font-bold text-slate-600">
                           Проверка и материалы заявки:
                         </span>
                         {app.curatorVerificationStatus === 'verified' && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                             ✓ Проверено куратором
                           </span>
                         )}
                         {app.curatorVerificationStatus === 'needs_clarification' && (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-xs font-bold">
                             📝 Требуется уточнение куратора
                           </span>
                         )}
                       </div>
                       {app.curatorVerificationNote && (
-                        <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                        <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950">
                           <strong>Комментарий куратора:</strong> {app.curatorVerificationNote}
                         </div>
                       )}
                       {app.buyerComment && (
-                        <div className="text-[11px] text-slate-600">
+                        <div className="text-xs text-slate-600">
                           <strong>Ваш комментарий:</strong> {app.buyerComment}
                         </div>
                       )}
@@ -524,7 +525,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                                   });
                                 }
                               }}
-                              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-[11px] font-bold text-indigo-700 cursor-pointer"
+                              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-xs font-bold text-indigo-700 cursor-pointer"
                             >
                               <Download className="w-3 h-3" />
                               <span className="truncate max-w-[180px]">{doc.name}</span>
@@ -663,7 +664,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
 
                       <div className="pt-2.5 border-t border-emerald-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-emerald-100">
                         <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                          <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 block">
                             Персональный куратор сделки
                           </span>
                           <h5 className="font-bold text-xs text-slate-900">{curatorName}</h5>
@@ -733,7 +734,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80">
                     <Link
                       to={`/opportunities/${app.lotCode}`}
-                      className="text-xs font-bold text-indigo-700 hover:text-indigo-900 hover:underline"
+                      className="min-h-[44px] inline-flex items-center text-xs font-bold text-indigo-700 hover:text-indigo-900 hover:underline"
                     >
                       Перейти к карточке объекта #{app.lotCode} →
                     </Link>
@@ -836,17 +837,17 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-white rounded-xl border border-slate-200 text-xs">
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Подтвержденный кэш:</span>
+                      <span className="text-slate-500 block text-xs">Подтвержденный кэш:</span>
                       <span className="font-mono font-bold text-slate-900">
                         {formatRubles(bid.availableLiquidity)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Регламент выхода:</span>
+                      <span className="text-slate-500 block text-xs">Регламент выхода:</span>
                       <span className="font-bold text-slate-800">{bid.readinessTimeline}</span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block text-[11px]">Документ к заявке:</span>
+                      <span className="text-slate-500 block text-xs">Документ к заявке:</span>
                       {bid.documentId || bid.bankApprovalDocUrl ? (
                         <button
                           type="button"
@@ -918,7 +919,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                         </Link>
                         <span className="font-bold text-slate-900">{app.lotTitle || `Лот #${app.lotCode}`}</span>
                         {isCompletedWin && (
-                          <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-black">
                             🏆 Вы победили — сделка успешно закрыта
                           </span>
                         )}
@@ -930,7 +931,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                           : ''}
                       </p>
                       {isRejectedArchive && app.rejectionReason && (
-                        <p className="text-[11px] text-rose-800 bg-white/80 border border-rose-200 rounded-lg px-2.5 py-1 inline-block">
+                        <p className="text-xs text-rose-800 bg-white/80 border border-rose-200 rounded-lg px-2.5 py-1 inline-block">
                           <strong>Причина отклонения:</strong> {app.rejectionReason}
                         </p>
                       )}

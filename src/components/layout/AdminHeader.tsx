@@ -77,7 +77,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ title, subtitle }) => 
               onClick={checkYdb}
               disabled={isCheckingYdb}
               title="Нажмите для проверки статуса сервисов"
-              className={`hidden sm:inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border text-[11px] font-bold transition-all cursor-pointer shadow-2xs ${
+              className={`hidden sm:inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all cursor-pointer shadow-2xs ${
                 ydbStatus?.ok
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 hover:bg-emerald-500/20'
                   : ydbStatus === null

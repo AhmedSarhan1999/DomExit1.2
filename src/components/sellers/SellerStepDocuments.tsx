@@ -170,17 +170,17 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
                   <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                     <span>{slot.titleRu}</span>
                     {!slot.required && (
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">
                         {slot.category === 'sfr_maternal_cap' ? 'Опционально — если есть дети' : 'Опционально'}
                       </span>
                     )}
                   </div>
                   {found ? (
-                    <div className="text-[11px] font-mono text-emerald-800 mt-0.5">
+                    <div className="text-xs font-mono text-emerald-800 mt-0.5">
                       ✓ {found.name} ({(found.sizeBytes / 1024).toFixed(1)} КБ • На проверке)
                     </div>
                   ) : (
-                    <div className="text-[11px] text-slate-500">{slot.hintRu}</div>
+                    <div className="text-xs text-slate-500">{slot.hintRu}</div>
                   )}
                 </div>
               </div>
@@ -191,7 +191,7 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
                     <button
                       type="button"
                       onClick={() => StorageService.downloadDocument(found)}
-                      className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 font-bold text-[11px] flex items-center space-x-1 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 font-bold text-xs flex items-center space-x-1 cursor-pointer"
                     >
                       <Download className="w-3 h-3" />
                       <span>Скачать</span>
@@ -199,7 +199,7 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
                     <button
                       type="button"
                       onClick={onOpenVault}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] flex items-center space-x-1 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center space-x-1 cursor-pointer"
                     >
                       <Eye className="w-3 h-3" />
                       <span>Просмотр</span>
@@ -209,7 +209,7 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
                   <button
                     type="button"
                     onClick={onOpenVault}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
                   >
                     Загрузить →
                   </button>
@@ -227,7 +227,7 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
             <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
               Фотографии ЖК, вида из окна и планировки ({uploadedPhotos.length})
             </h4>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-xs text-slate-500">
               Куратор проверит отсутствие персональных данных и опубликует фото в каталоге
             </p>
           </div>
@@ -273,7 +273,7 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
               <button
                 type="button"
                 onClick={() => onRemovePhoto(index)}
-                className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-rose-600 text-[10px] cursor-pointer"
+                className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-rose-600 text-xs cursor-pointer"
                 title="Удалить"
               >
                 ✕
@@ -293,7 +293,7 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
 
       <div className="space-y-2 pt-4">
         {(!consents.pdProcessing || !consents.termsAgreed) && usedMatkap !== 'yes' && (
-          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold text-right">
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold text-right">
             Отметьте оба обязательных согласия (*) выше, чтобы активировать кнопку отправки заявки.
           </div>
         )}

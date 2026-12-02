@@ -171,7 +171,7 @@ export const SetPasswordModal: React.FC<SetPasswordModalProps> = ({
               </div>
 
               {/* Requirement indicators */}
-              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5 text-[11px]">
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5 text-xs">
                 <div className="flex items-center space-x-2">
                   <ShieldCheck
                     className={`w-3.5 h-3.5 ${

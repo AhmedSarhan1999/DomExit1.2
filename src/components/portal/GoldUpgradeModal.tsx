@@ -170,7 +170,7 @@ export const GoldUpgradeModal: React.FC<GoldUpgradeModalProps> = ({
             <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
             <span>Привилегии подтвержденного инвестора Gold:</span>
           </div>
-          <ul className="list-disc list-inside space-y-1 text-amber-900/90 text-[11px] pl-1">
+          <ul className="list-disc list-inside space-y-1 text-amber-900/90 text-xs pl-1">
             <li>Эксклюзивный доступ 24 часа ко всем закрытым лотам платформы (Стадия P1).</li>
             <li>Приоритет в очереди сделок и прямое согласование показов.</li>
             <li>Файлы передаются в зашифрованное хранилище S3 с доступом только куратора (152-ФЗ).</li>
@@ -205,7 +205,7 @@ export const GoldUpgradeModal: React.FC<GoldUpgradeModalProps> = ({
                   <CreditCard className="w-4 h-4 text-amber-600" />
                   <span className="text-xs font-bold">100% средства</span>
                 </div>
-                <p className="text-[10px] text-slate-500 leading-tight">
+                <p className="text-xs text-slate-500 leading-tight">
                   Выписка из банка об остатке на счете или вкладе
                 </p>
               </button>
@@ -223,7 +223,7 @@ export const GoldUpgradeModal: React.FC<GoldUpgradeModalProps> = ({
                   <Building className="w-4 h-4 text-amber-600" />
                   <span className="text-xs font-bold">Ипотека банка</span>
                 </div>
-                <p className="text-[10px] text-slate-500 leading-tight">
+                <p className="text-xs text-slate-500 leading-tight">
                   Письмо об одобрении лимита от банка-партнера
                 </p>
               </button>
@@ -245,7 +245,7 @@ export const GoldUpgradeModal: React.FC<GoldUpgradeModalProps> = ({
               required
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-slate-900 font-mono font-bold text-sm focus:border-amber-500 focus:outline-hidden"
             />
-            <span className="text-[10px] text-slate-400 block">
+            <span className="text-xs text-slate-400 block">
               {(declaredBudgetRub || 0).toLocaleString('ru-RU')} ₽
             </span>
           </div>
@@ -272,7 +272,7 @@ export const GoldUpgradeModal: React.FC<GoldUpgradeModalProps> = ({
                 <span className="text-xs font-bold text-slate-800">
                   {file ? file.name : 'Нажмите для выбора файла документа'}
                 </span>
-                <span className="text-[10px] text-slate-400">
+                <span className="text-xs text-slate-400">
                   {file
                     ? `${(file.size / (1024 * 1024)).toFixed(2)} МБ • Файл выбран`
                     : 'Выписка со счета, справка банка или одобрение ипотеки'}

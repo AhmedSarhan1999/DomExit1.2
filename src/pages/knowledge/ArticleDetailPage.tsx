@@ -331,7 +331,7 @@ export const ArticleDetailPage: React.FC = () => {
                 </button>
               </form>
 
-              <div className="flex items-center space-x-2 text-[11px] text-slate-400 border-t border-slate-800 pt-3">
+              <div className="flex items-center space-x-2 text-xs text-slate-400 border-t border-slate-800 pt-3">
                 <Lock className="w-3.5 h-3.5 text-emerald-400" />
                 <span>
                   Конфиденциально. Экспресс-оценка объекта в течение 24 часов.
@@ -396,7 +396,7 @@ export const ArticleDetailPage: React.FC = () => {
                   className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
                 >
                   <div className="space-y-2">
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
                       {rel.categoryLabel}
                     </span>
                     <h4 className="text-sm font-bold text-slate-900 line-clamp-2 hover:text-emerald-700">

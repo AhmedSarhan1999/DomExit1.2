@@ -172,7 +172,7 @@ export const HomePage: React.FC = () => {
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-2">
                 <Link
                   to="/sellers"
-                  className="px-8 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md shadow-emerald-600/20 hover:shadow-emerald-600/30 transition-all flex items-center justify-center space-x-2"
+                  className="min-h-[44px] px-8 py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md shadow-emerald-600/20 hover:shadow-emerald-600/30 transition-all flex items-center justify-center space-x-2"
                 >
                   <span>{t.hero.ctaSell}</span>
                   <ArrowRight className="w-4 h-4 stroke-[3]" />
@@ -181,7 +181,7 @@ export const HomePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={scrollToComparison}
-                  className="px-6 py-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-sm shadow-xs transition-colors flex items-center justify-center space-x-2"
+                  className="min-h-[44px] px-6 py-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-sm shadow-xs transition-colors flex items-center justify-center space-x-2 cursor-pointer"
                 >
                   <span>{t.hero.ctaCompare}</span>
                 </button>
@@ -199,7 +199,7 @@ export const HomePage: React.FC = () => {
                     <XCircle className="w-4 h-4 text-rose-600" />
                     <span>{t.hero.cardDevTitle}</span>
                   </h2>
-                  <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold uppercase">
+                  <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold uppercase">
                     {t.hero.cardDevBadge}
                   </span>
                 </div>
@@ -228,7 +228,7 @@ export const HomePage: React.FC = () => {
                     <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                     <span>{t.hero.cardDomExitTitle}</span>
                   </h2>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black uppercase shadow-xs">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-xs font-black uppercase shadow-xs">
                     {t.hero.cardDomExitBadge}
                   </span>
                 </div>
@@ -249,7 +249,7 @@ export const HomePage: React.FC = () => {
                     <Clock className="w-4 h-4 text-emerald-600" />
                     <span>{t.hero.cardDomExitWaitLabel} <strong>{t.hero.cardDomExitWaitValue}</strong></span>
                   </div>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                     {t.hero.cardDomExitBuyerBadge}
                   </span>
                 </div>
@@ -346,7 +346,7 @@ export const HomePage: React.FC = () => {
               </span>
               <div>
                 <h2 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage1}</h2>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   {language === 'ru' ? '5 разделов правового аудита: ЕФРСБ, ФССП, застройщик' : '5 legal audit sections: EFRSB, FSSP, Developer'}
                 </p>
               </div>
@@ -358,7 +358,7 @@ export const HomePage: React.FC = () => {
               </span>
               <div>
                 <h2 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage2}</h2>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   {language === 'ru' ? 'Смарт-матчмейкинг и персональный подбор' : 'Smart matchmaking & bespoke matching'}
                 </p>
               </div>
@@ -370,7 +370,7 @@ export const HomePage: React.FC = () => {
               </span>
               <div>
                 <h2 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage3}</h2>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   {language === 'ru' ? 'Аккредитив Сбербанка / ВТБ с раскрытием после Росреестра' : 'Sber/VTB letter of credit released after Rosreestr'}
                 </p>
               </div>
@@ -568,7 +568,7 @@ export const HomePage: React.FC = () => {
                 >
                   <div className="flex justify-between items-start gap-2">
                     <div className="min-w-0">
-                      <span className="text-[11px] font-bold text-slate-400 uppercase block">
+                      <span className="text-xs font-bold text-slate-400 uppercase block">
                         {lot.city || 'РФ'} • {lot.district || lot.streetAddress || (language === 'ru' ? 'Район' : 'District')}
                       </span>
                       <h3 className="font-bold text-base text-slate-900 mt-0.5 break-words">
@@ -620,11 +620,11 @@ export const HomePage: React.FC = () => {
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="mb-1">
-                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">
                           {language === 'ru' ? 'Пример типовой сделки (кейс)' : 'Illustrative Deal Case'}
                         </span>
                       </div>
-                      <span className="text-[11px] font-bold text-slate-400 uppercase">
+                      <span className="text-xs font-bold text-slate-400 uppercase">
                         {language === 'ru' ? 'СПб • Приморский р-н' : 'SPb • Primorsky District'}
                       </span>
                       <h3 className="font-bold text-base text-slate-900 mt-0.5">
@@ -663,11 +663,11 @@ export const HomePage: React.FC = () => {
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="mb-1">
-                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">
                           {language === 'ru' ? 'Пример типовой сделки (кейс)' : 'Illustrative Deal Case'}
                         </span>
                       </div>
-                      <span className="text-[11px] font-bold text-slate-400 uppercase">
+                      <span className="text-xs font-bold text-slate-400 uppercase">
                         {language === 'ru' ? 'Москва • Раменки' : 'Moscow • Ramenki'}
                       </span>
                       <h3 className="font-bold text-base text-slate-900 mt-0.5">
@@ -706,11 +706,11 @@ export const HomePage: React.FC = () => {
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="mb-1">
-                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-200 text-xs font-bold">
                           {language === 'ru' ? 'Пример типовой сделки (кейс)' : 'Illustrative Deal Case'}
                         </span>
                       </div>
-                      <span className="text-[11px] font-bold text-slate-400 uppercase">
+                      <span className="text-xs font-bold text-slate-400 uppercase">
                         {language === 'ru' ? 'СПб • Васильевский о-в' : 'SPb • Vasilievsky Island'}
                       </span>
                       <h3 className="font-bold text-base text-slate-900 mt-0.5">
@@ -802,7 +802,7 @@ export const HomePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setCalcTab('seller')}
-                  className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
+                  className={`min-h-[44px] py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     calcTab === 'seller'
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -813,7 +813,7 @@ export const HomePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setCalcTab('buyer')}
-                  className={`py-2.5 rounded-xl text-xs font-bold transition-all ${
+                  className={`min-h-[44px] py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                     calcTab === 'buyer'
                       ? 'bg-white text-slate-900 border border-slate-200 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
@@ -839,7 +839,7 @@ export const HomePage: React.FC = () => {
                   <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
                     <Link
                       to="/portal"
-                      className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-2"
+                      className="min-h-[44px] px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center space-x-2"
                     >
                       <span>{language === 'ru' ? 'Открыть мой кабинет дольщика' : 'Open My Client Portal'}</span>
                       <ArrowRight className="w-4 h-4" />
@@ -847,7 +847,7 @@ export const HomePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setCalcSubmitted(false)}
-                      className="px-4 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700"
+                      className="min-h-[44px] px-4 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer"
                     >
                       {language === 'ru' ? 'Рассчитать другой лот' : 'Calculate another lot'}
                     </button>
@@ -864,16 +864,19 @@ export const HomePage: React.FC = () => {
                         {formatRubles(paidAmount)}
                       </span>
                     </div>
-                    <input
-                      type="range"
-                      min="2000000"
-                      max="20000000"
-                      step="100000"
-                      value={paidAmount}
-                      onChange={(e) => setPaidAmount(Number(e.target.value))}
-                      className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
-                    />
-                    <div className="flex justify-between text-[11px] text-slate-400">
+                    <div className="min-h-[44px] flex items-center">
+                      <input
+                        type="range"
+                        aria-label={t.calc2Min.paidAmountLabel}
+                        min="2000000"
+                        max="20000000"
+                        step="100000"
+                        value={paidAmount}
+                        onChange={(e) => setPaidAmount(Number(e.target.value))}
+                        className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-400">
                       <span>2 000 000 ₽</span>
                       <span>10 000 000 ₽</span>
                       <span>20 000 000 ₽</span>
@@ -889,7 +892,7 @@ export const HomePage: React.FC = () => {
                       <span className="text-2xl font-black text-emerald-700 tracking-tight">
                         {formatRubles(cashToHand)}
                       </span>
-                      <span className="text-[11px] text-emerald-800/80 block mt-1">
+                      <span className="text-xs text-emerald-800/80 block mt-1">
                         {language === 'ru' ? '100% возврат наличными при сделке' : '100% cash refund at closing'}
                       </span>
                     </div>
@@ -901,7 +904,7 @@ export const HomePage: React.FC = () => {
                       <span className="text-2xl font-black text-amber-700 tracking-tight">
                         +{formatRubles(devPenalty)}
                       </span>
-                      <span className="text-[11px] text-amber-800/80 block mt-1">
+                      <span className="text-xs text-amber-800/80 block mt-1">
                         {language === 'ru' 
                           ? `Предотвращен штраф застройщика (${safeDevPenaltyPercent}%)` 
                           : `Saved from ${safeDevPenaltyPercent}% dev penalty`}
@@ -925,7 +928,7 @@ export const HomePage: React.FC = () => {
                       />
                       <button
                         type="submit"
-                        className="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all shrink-0 cursor-pointer"
+                        className="min-h-[44px] px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all shrink-0 cursor-pointer"
                       >
                         {t.calc2Min.submitBtn}
                       </button>
@@ -933,7 +936,7 @@ export const HomePage: React.FC = () => {
                     {calcError && (
                       <p className="text-xs font-semibold text-rose-600">{calcError}</p>
                     )}
-                    <p className="text-[11px] text-slate-500 text-center">
+                    <p className="text-xs text-slate-500 text-center">
                       {language === 'ru'
                         ? 'Нажимая кнопку, вы подтверждаете согласие с политикой конфиденциальности. Никакого спама.'
                         : 'By clicking submit, you confirm agreement with privacy policy. No spam.'}

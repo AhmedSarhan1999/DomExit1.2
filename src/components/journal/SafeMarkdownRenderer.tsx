@@ -148,7 +148,7 @@ export const SafeMarkdownRenderer: React.FC<SafeMarkdownRendererProps> = ({
               <ShieldCheck className="w-3.5 h-3.5" />
             </div>
             <span>Комментарий эксперта DomExit</span>
-            <span className="px-2 py-0.5 rounded-full text-[10px] bg-indigo-100 text-indigo-700 font-bold">
+            <span className="px-2 py-0.5 rounded-full text-xs bg-indigo-100 text-indigo-700 font-bold">
               Верифицировано
             </span>
           </div>
