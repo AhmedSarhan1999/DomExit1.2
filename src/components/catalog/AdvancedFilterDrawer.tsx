@@ -16,6 +16,10 @@ interface AdvancedFilterDrawerProps {
   selectedCity?: string;
   selectedDistrict?: string;
   onLocationChange?: (city: string, district: string) => void;
+  activeQuickFilter?: string;
+  onQuickFilterChange?: (key: string) => void;
+  statusFilter?: 'all' | 'available' | 'processing' | 'closed';
+  onStatusFilterChange?: (status: 'all' | 'available' | 'processing' | 'closed') => void;
 }
 
 export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
@@ -26,6 +30,10 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
   selectedCity = 'all',
   selectedDistrict = 'all',
   onLocationChange,
+  activeQuickFilter = 'all',
+  onQuickFilterChange,
+  statusFilter = 'all',
+  onStatusFilterChange,
 }) => {
   const { language } = useLanguage();
 
@@ -110,6 +118,8 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
     setCessionAssistIncluded(false);
     setMinDiscount(0);
     setUrgentOnly(false);
+    onQuickFilterChange?.('all');
+    onStatusFilterChange?.('all');
     onLocationChange?.('all', 'all');
     onApply({});
   };
@@ -171,6 +181,69 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
 
         {/* Scrollable Filter Body */}
         <div className="flex-1 overflow-y-auto overscroll-contain p-4 md:px-8 md:py-5 space-y-5">
+          {/* Mobile-only Quick Category & Status Filters */}
+          {(onQuickFilterChange || onStatusFilterChange) && (
+            <div className="md:hidden space-y-3 pb-3 border-b border-slate-200">
+              {onQuickFilterChange && (
+                <div>
+                  <span className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {language === 'ru' ? 'Быстрые категории:' : 'Quick Categories:'}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all', label: language === 'ru' ? 'Все' : 'All' },
+                      { id: 'urgent', label: language === 'ru' ? '🔥 Срочные' : '🔥 Urgent' },
+                      { id: 'ready2026', label: language === 'ru' ? '🔑 2025–2026' : '🔑 2025–2026' },
+                      { id: 'under3m', label: language === 'ru' ? '💰 До 3 млн ₽' : '💰 <3M ₽' },
+                      { id: 'subsidized', label: language === 'ru' ? '🏦 Ипотека / 0%' : '🏦 0% / Mortgage' },
+                    ].map((pill) => (
+                      <button
+                        key={pill.id}
+                        type="button"
+                        onClick={() => onQuickFilterChange(pill.id)}
+                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                          activeQuickFilter === pill.id
+                            ? 'bg-emerald-600 text-white border-emerald-600 font-bold'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {pill.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {onStatusFilterChange && (
+                <div>
+                  <span className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {language === 'ru' ? 'Статус объектов:' : 'Property Status:'}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { id: 'all', label: language === 'ru' ? 'Все статусы' : 'All' },
+                      { id: 'available', label: language === 'ru' ? '🟢 Доступные' : '🟢 Available' },
+                      { id: 'processing', label: language === 'ru' ? '🟡 В сделке' : '🟡 In Deal' },
+                      { id: 'closed', label: language === 'ru' ? '⚪ Закрытые' : '⚪ Closed' },
+                    ].map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => onStatusFilterChange(st.id as any)}
+                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                          statusFilter === st.id
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Location Row inside Drawer */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
@@ -289,9 +362,9 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
                   {[
-                    { label: '2.5 млн', val: 2500000 },
-                    { label: '4 млн', val: 4000000 },
-                    { label: '7 млн', val: 7000000 },
+                    { label: language === 'ru' ? '2.5 млн' : '2.5M', val: 2500000 },
+                    { label: language === 'ru' ? '4 млн' : '4M', val: 4000000 },
+                    { label: language === 'ru' ? '7 млн' : '7M', val: 7000000 },
                     { label: language === 'ru' ? 'Все' : 'All', val: 15000000 },
                   ].map((pill) => (
                     <button
@@ -321,7 +394,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                       ? language === 'ru'
                         ? 'Любой'
                         : 'Any'
-                      : `${formatRubles(maxMonthly)} / мес.`}
+                      : `${formatRubles(maxMonthly)} ${language === 'ru' ? '/ мес.' : '/ mo'}`}
                   </span>
                 </div>
                 <div className="min-h-[44px] flex items-center">
@@ -402,7 +475,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                     </option>
                     {accreditedDevs.map((dev) => (
                       <option key={dev.id} value={dev.name}>
-                        {dev.name} (ИНН {dev.inn})
+                        {dev.name} ({language === 'ru' ? 'ИНН' : 'INN'} {dev.inn})
                       </option>
                     ))}
                   </select>
@@ -450,7 +523,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                           : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      {d === 0 ? (language === 'ru' ? 'Любая' : 'Any') : `От ${d}%`}
+                      {d === 0 ? (language === 'ru' ? 'Любая' : 'Any') : language === 'ru' ? `От ${d}%` : `${d}%+`}
                     </button>
                   ))}
                 </div>

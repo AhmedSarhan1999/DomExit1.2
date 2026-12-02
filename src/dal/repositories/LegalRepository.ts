@@ -1520,3 +1520,311 @@ export class LegalRepository {
     }
   }
 }
+
+export interface LegalEnTranslation {
+  title: string;
+  short_title: string;
+  subtitle_badge: string;
+  legal_basis: string;
+  summary_box_title: string;
+  summary_box_items: string[];
+  body: string;
+}
+
+export const LEGAL_EN_TRANSLATIONS: Record<string, LegalEnTranslation> = {
+  terms: {
+    title: 'Terms of Service & Public Offer of the DomExit Platform',
+    short_title: 'Terms of Service',
+    subtitle_badge: 'PUBLIC OFFER & PLATFORM RULES (ART. 437 CIVIL CODE RF)',
+    legal_basis: 'Civil Code of the Russian Federation (Arts. 428, 435, 437, 438), Federal Law No. 214-FZ',
+    summary_box_title: 'Key DomExit Terms:',
+    summary_box_items: [
+      'Strictly 214-FZ deals: only state-registered Shared Construction Agreements (DDU).',
+      '0% seller commission: the seller receives 100% of the declared capital return with zero hidden deductions.',
+      '2.5% buyer service fee: paid by the buyer strictly as the 3rd tranche of the bank letter of credit / escrow AFTER Rosreestr registration.',
+      'Bank-isolated settlements: all funds are processed via licensed partner banks (Sberbank, VTB, DOM.RF, Alfa-Bank).',
+    ],
+    body: `## 1. GENERAL PROVISIONS\n\n1.1. This Public Offer governs the use of the DomExit platform operated by {{company.name}} (OGRN {{company.ogrn}}, INN {{company.inn}}).\n\n1.2. The platform provides digital matching, 5-axis 214-FZ/127-FZ legal due diligence, and escrow/letter-of-credit coordination for DDU assignments.\n\n## 2. FEES & SETTLEMENT\n\n2.1. Seller participation is 0% commission (100% capital return).\n\n2.2. Buyer pays a 2.5% service fee strictly upon state registration of the assignment in Rosreestr.\n\n## 3. OPERATOR CONTACT\n\n3.1. Legal address: {{company.legal_address}}. Inquiries: {{company.legal_email}}.`,
+  },
+  privacy: {
+    title: 'Personal Data Processing & Protection Policy (152-FZ)',
+    short_title: 'Privacy Policy',
+    subtitle_badge: 'FEDERAL LAW NO. 152-FZ ON PERSONAL DATA • ROSKOMNADZOR COMPLIANCE',
+    legal_basis: 'Federal Law No. 152-FZ of 27.07.2006, FSTEC Order No. 21, Roskomnadzor Order No. 179',
+    summary_box_title: 'Data Protection & Localization Guarantees:',
+    summary_box_items: [
+      'Russian data localization: databases and S3 vaults are hosted in Yandex Cloud (Russia, UZ-1 security level).',
+      'No cross-border transfers: personal data is never transferred outside the Russian Federation.',
+      'Purpose limitation: data is processed solely for DDU evaluation, assignment execution, and 115-FZ compliance.',
+      'Right of revocation: processing stops and data is destroyed within 30 days upon request.',
+    ],
+    body: `## 1. DATA CONTROLLER\n\n1.1. Personal data operator: {{company.name}} (OGRN {{company.ogrn}}, INN {{company.inn}}, DPO: {{company.dpo_name}}).\n\n1.2. Privacy inquiries: {{company.privacy_email}}.\n\n## 2. LOCALIZATION & SECURITY\n\n2.1. All primary databases are localized within the Russian Federation in compliance with Art. 18(5) of Federal Law No. 152-FZ.\n\n2.2. Access to sensitive documents is encrypted and restricted to authorized compliance curators.`,
+  },
+  'consent-pd': {
+    title: 'Consent to Personal Data Processing on DomExit',
+    short_title: 'PD Processing Consent',
+    subtitle_badge: 'ARTICLE 9 OF FEDERAL LAW NO. 152-FZ',
+    legal_basis: 'Article 9 of Federal Law No. 152-FZ of 27.07.2006',
+    summary_box_title: 'Scope of Personal Data Consent:',
+    summary_box_items: [
+      'Explicit, informed consent given upon submitting web forms on DomExit.',
+      'Data categories: full name, phone, email, passport details, DDU and escrow information.',
+      'Valid until revoked by the data subject via the Client Portal or email to {{company.privacy_email}}.',
+    ],
+    body: `## 1. SUBJECT & OPERATOR\n\n1.1. The user grants {{company.name}} ({{company.legal_address}}) consent to process personal data for DDU assignment evaluation, matching, and deal execution.\n\n## 2. REVOCATION\n\n2.1. Consent may be revoked at any time by sending a notice to {{company.privacy_email}}.`,
+  },
+  'consent-ads': {
+    title: 'Consent to Informational & Marketing Communications (Art. 18, 38-FZ)',
+    short_title: 'Advertising Consent (38-FZ)',
+    subtitle_badge: 'ARTICLE 18 OF FEDERAL LAW NO. 38-FZ ON ADVERTISING',
+    legal_basis: 'Article 18 of Federal Law No. 38-FZ of 13.03.2006',
+    summary_box_title: 'Optional Marketing Consent:',
+    summary_box_items: [
+      'Strictly optional: not required to access core DomExit services.',
+      'Channels: SMS, Telegram/MAX, email digests, and discounted assignment alerts.',
+      '1-click opt-out: instant unsubscribe in the Client Portal or within 24 hours via {{company.privacy_email}}.',
+    ],
+    body: `## 1. VOLUNTARY COMMUNICATIONS\n\n1.1. By opting in, the user agrees to receive notifications about new verified DDU assignments and bank rates from {{company.short_name}}.\n\n1.2. You can unsubscribe at any time in your Client Portal or by emailing {{company.privacy_email}}.`,
+  },
+  'consent-distribution': {
+    title: 'Consent to Processing Personal Data Permitted for Dissemination (Art. 10.1, 152-FZ)',
+    short_title: 'Data Dissemination Consent',
+    subtitle_badge: 'ARTICLE 10.1 OF FEDERAL LAW NO. 152-FZ',
+    legal_basis: 'Article 10.1 of Federal Law No. 152-FZ of 27.07.2006',
+    summary_box_title: 'Anonymized Publication Rules:',
+    summary_box_items: [
+      'Anonymized by default: surnames, apartment numbers, and passport details are never published.',
+      'Published fields: first name, city, residential complex, capital saved, and approved review text.',
+      'Subject may prohibit third-party transfer or revoke consent at any time.',
+    ],
+    body: `## 1. DISSEMINATION TERMS\n\n1.1. Applies strictly to anonymized case studies and verified client testimonials published on {{company.domain_url}}.\n\n1.2. Revocation is processed immediately upon notice to {{company.privacy_email}}.`,
+  },
+  cookies: {
+    title: 'Cookie & Web Analytics Usage Policy',
+    short_title: 'Cookie Policy',
+    subtitle_badge: 'BLOCK-BEFORE-CONSENT PRINCIPLE • 152-FZ',
+    legal_basis: 'Federal Law No. 152-FZ, Roskomnadzor Web Analytics Guidelines',
+    summary_box_title: 'Cookie Categories:',
+    summary_box_items: [
+      'Essential session cookies: required for authentication, security, and Client Portal state.',
+      'Analytics cookies: enabled only after explicit banner consent with IP anonymization.',
+      'Marketing trackers: activated strictly upon explicit opt-in.',
+    ],
+    body: `## 1. COOKIE CATEGORIES\n\n1.1. Essential cookies ensure secure session handling on {{company.domain_url}}.\n\n1.2. Analytical cookies are blocked prior to explicit user consent.`,
+  },
+  'call-recording': {
+    title: 'Virtual Phone Numbers & Call Recording Policy',
+    short_title: 'Call Recording Policy',
+    subtitle_badge: 'ARTICLE 23 CONSTITUTION RF • FEDERAL LAW NO. 126-FZ ON COMMUNICATIONS',
+    legal_basis: 'Constitution RF (Art. 23), Federal Law No. 126-FZ, Federal Law No. 152-FZ',
+    summary_box_title: 'Call Recording Standards:',
+    summary_box_items: [
+      'Mandatory voice notice at the start of every call for quality and deal security.',
+      'Virtual proxy numbers protect client phone numbers from spam and leaks.',
+      'Encrypted retention up to 3 years for dispute resolution, accessible only to compliance officers.',
+    ],
+    body: `## 1. AUDIO RECORDING & PROXY NUMBERS\n\n1.1. All calls with {{company.short_name}} curators are preceded by a recording notice and stored encrypted for dispute resolution.`,
+  },
+  pep: {
+    title: 'Simple Electronic Signature (PEP) Agreement (63-FZ)',
+    short_title: 'PEP Agreement (63-FZ)',
+    subtitle_badge: 'FEDERAL LAW NO. 63-FZ ON ELECTRONIC SIGNATURE • ART. 160 CIVIL CODE RF',
+    legal_basis: 'Federal Law No. 63-FZ of 06.04.2011, Art. 160 Civil Code RF',
+    summary_box_title: 'Legal Equivalence of PEP:',
+    summary_box_items: [
+      'Actions confirmed via one-time SMS/email codes in the Client Portal carry full legal force.',
+      'Authentication via verified phone/email and session key.',
+      'Immutable audit log records timestamp, IP, and SHA-256 document digest.',
+    ],
+    body: `## 1. ELECTRONIC SIGNATURE RECOGNITION\n\n1.1. Under Federal Law No. 63-FZ, documents signed with a one-time verification code in {{company.domain_url}} are legally equivalent to handwritten signatures.`,
+  },
+  'listing-rules': {
+    title: 'Lot Listing, Pre-Moderation & Verification Rules',
+    short_title: 'Listing & Moderation Rules',
+    subtitle_badge: 'DDU ASSIGNMENT VERIFICATION STANDARD',
+    legal_basis: 'Civil Code RF (Ch. 24), Federal Law No. 214-FZ',
+    summary_box_title: 'Listing Requirements:',
+    summary_box_items: [
+      'Mandatory pre-moderation: EGRN extract and developer payment certificate checked prior to publishing.',
+      'No maternity capital lots (256-FZ restriction).',
+      'Discount vs developer list price is calculated strictly as of the publication date.',
+    ],
+    body: `## 1. PRE-MODERATION\n\n1.1. Every DDU unit undergoes 5-axis verification by {{company.short_name}} legal curators before appearing in the catalog.`,
+  },
+  recommendations: {
+    title: 'Recommendation Technologies Rules (149-FZ)',
+    short_title: 'Recommendation Rules (149-FZ)',
+    subtitle_badge: 'ARTICLE 10.2-2 OF FEDERAL LAW NO. 149-FZ',
+    legal_basis: 'Federal Law No. 149-FZ of 27.07.2006',
+    summary_box_title: 'Algorithm Transparency:',
+    summary_box_items: [
+      'Ranking is based strictly on budget, location, discount, and financing criteria.',
+      'No hidden paid prioritization or manipulation of user preferences.',
+      'Contact for recommendation inquiries: {{company.privacy_email}}.',
+    ],
+    body: `## 1. MATCHING & RANKING\n\n1.1. DomExit matching algorithms rank units deterministically based on user-selected Buy-Box parameters.`,
+  },
+  'calculators-ai': {
+    title: 'Financial Calculators & Analytical Tools Rules',
+    short_title: 'Calculators & Tools Rules',
+    subtitle_badge: 'INFORMATIONAL ESTIMATES & LIABILITY DISCLAIMER',
+    legal_basis: 'Civil Code RF (Arts. 432, 779), Federal Laws No. 149-FZ & 152-FZ',
+    summary_box_title: 'Status of Calculations:',
+    summary_box_items: [
+      'Yield, discount, and mortgage estimates are informational and not a binding bank offer.',
+      'Personal data is masked under GOST R 57580 and 152-FZ.',
+      'Final terms are fixed exclusively in the assignment agreement and bank loan contract.',
+    ],
+    body: `## 1. INFORMATIONAL NATURE\n\n1.1. Mortgage and yield calculators on {{company.domain_url}} provide preliminary estimates only.`,
+  },
+  'deal-regulation': {
+    title: 'DDU Assignment Deal Execution Regulation (214-FZ)',
+    short_title: 'Assignment Deal Regulation',
+    subtitle_badge: 'SAFE DEAL PROTOCOL • ESCROW & LETTER OF CREDIT',
+    legal_basis: 'Civil Code RF (Ch. 24, Arts. 382–390), Federal Law No. 214-FZ',
+    summary_box_title: 'Deal Execution Standards:',
+    summary_box_items: [
+      '5-axis legal check: bankruptcy (EFRSB), FSSP enforcement, and developer payment history.',
+      'Tranche settlement via bank letter of credit / SBR frozen until Rosreestr registration.',
+      'Official three-party consent from developer and creditor bank.',
+    ],
+    body: `## 1. ESCROW & REGISTRATION\n\n1.1. All DDU assignment settlements are executed exclusively via bank escrow/SBR mechanisms.`,
+  },
+  'seller-offer': {
+    title: 'Seller (Assignor) Service Offer — 0% Commission & Price Protection',
+    short_title: 'Seller Offer (0% Fee)',
+    subtitle_badge: 'TERMS FOR DDU & INSTALLMENT SELLERS',
+    legal_basis: 'Civil Code RF (Arts. 428, 437, 779, 1005)',
+    summary_box_title: 'Seller Guarantees:',
+    summary_box_items: [
+      '0% commission: zero fees deducted from seller funds.',
+      'Fixed payout protection: return amount is locked upon agreement.',
+      'Escrow release within 24 hours after Rosreestr registration stamp.',
+    ],
+    body: `## 1. ZERO SELLER COMMISSION\n\n1.1. {{company.name}} charges 0% commission to sellers; 100% of verified paid-in capital is returned via bank escrow.`,
+  },
+  'buyer-offer': {
+    title: 'Buyer (Assignee) Service Offer & Agency Mandate (2.5% Fee)',
+    short_title: 'Buyer Offer (2.5% Fee)',
+    subtitle_badge: '2.5% SERVICE FEE PAYABLE STRICTLY AFTER ROSREESTR',
+    legal_basis: 'Civil Code RF (Arts. 437, 779, 971, 1005), Law No. 214-FZ',
+    summary_box_title: 'Buyer Terms:',
+    summary_box_items: [
+      '2.5% fee is paid as the 3rd tranche strictly AFTER state registration in Rosreestr.',
+      'Full 5-axis legal audit and escrow coordination included.',
+      'Zero hidden markups above the original DDU contract price.',
+    ],
+    body: `## 1. POST-REGISTRATION FEE\n\n1.1. The 2.5% buyer service fee is released only upon confirmed Rosreestr registration of the DDU assignment.`,
+  },
+  'escrow-registration': {
+    title: 'Bank Letter of Credit & Electronic Rosreestr Registration Regulation',
+    short_title: 'Escrow & Rosreestr Rules',
+    subtitle_badge: 'INTERBANK SETTLEMENT & SBR PROTOCOL',
+    legal_basis: 'Federal Law No. 218-FZ, Bank of Russia Regulation No. 762-P',
+    summary_box_title: 'Cashless Settlement Rules:',
+    summary_box_items: [
+      'Funds release strictly upon electronic EGRN extract confirming assignment registration.',
+      'Authorized banks: Sberbank, VTB, Bank DOM.RF, Alfa-Bank.',
+      'Full refund to buyer if Rosreestr registration is refused.',
+    ],
+    body: `## 1. BANK SETTLEMENT\n\n1.1. Funds remain frozen in a covered letter of credit / SBR account until EGRN confirmation.`,
+  },
+  'legal-audit-rules': {
+    title: 'DDU Legal Due Diligence & Operator Liability Regulation',
+    short_title: 'Legal Audit Regulation',
+    subtitle_badge: '5 SECURITY AXES • EFRSB • FSSP • 214-FZ / 127-FZ',
+    legal_basis: 'Federal Law No. 127-FZ on Insolvency, Art. 390 Civil Code RF',
+    summary_box_title: 'Audit Scope:',
+    summary_box_items: [
+      'Bankruptcy screening via EFRSB and subsidiary liability registries.',
+      'Debt and enforcement check via FSSP.',
+      'Verification of escrow account deposits and remaining developer debt.',
+    ],
+    body: `## 1. 5-AXIS AUDIT\n\n1.1. Every listed unit passes bankruptcy, litigation, family/matkap, escrow, and developer consent checks.`,
+  },
+  'consent-transfer': {
+    title: 'Consent to Transfer Personal Data to Partner Banks, Developers & EDO Operators',
+    short_title: 'Third-Party Transfer Consent',
+    subtitle_badge: 'ARTICLES 6 & 9 OF FEDERAL LAW NO. 152-FZ',
+    legal_basis: 'Federal Law No. 152-FZ of 27.07.2006',
+    summary_box_title: 'Authorized Counterparties:',
+    summary_box_items: [
+      'Partner banks: opening SBR/letter-of-credit accounts.',
+      'Developers: approving DDU assignment and debt transfer.',
+      'EDO operators & Rosreestr: electronic filing for state registration.',
+    ],
+    body: `## 1. TARGETED TRANSFER\n\n1.1. Data is shared strictly with the specific bank, developer, and EDO operator involved in your transaction.`,
+  },
+  'aml-kyc': {
+    title: 'Due Diligence & Anti-Money Laundering Policy (115-FZ)',
+    short_title: 'AML / KYC Compliance (115-FZ)',
+    subtitle_badge: 'FEDERAL LAW NO. 115-FZ • ROSFINMONITORING',
+    legal_basis: 'Federal Law No. 115-FZ of 07.08.2001, Bank of Russia Regulation No. 499-P',
+    summary_box_title: 'AML/KYC Controls:',
+    summary_box_items: [
+      'Beneficial owner identification across all transactions.',
+      'Screening against Rosfinmonitoring sanctions lists.',
+      'Verification of lawful origin of funds.',
+    ],
+    body: `## 1. AML COMPLIANCE\n\n1.1. {{company.name}} enforces strict KYC and source-of-funds verification in accordance with Federal Law No. 115-FZ.`,
+  },
+  'anti-corruption': {
+    title: 'Anti-Corruption & Conflict of Interest Policy',
+    short_title: 'Anti-Corruption Policy',
+    subtitle_badge: 'FEDERAL LAW NO. 273-FZ ON COMBATING CORRUPTION',
+    legal_basis: 'Federal Law No. 273-FZ of 25.12.2008',
+    summary_box_title: 'Zero Tolerance:',
+    summary_box_items: [
+      'Prohibition of commercial bribery and undisclosed kickbacks.',
+      'Mandatory disclosure of curator conflicts of interest.',
+      'Compliance hotline: {{company.security_email}}.',
+    ],
+    body: `## 1. ETHICS & COMPLIANCE\n\n1.1. Report any suspected violations to {{company.security_email}}.`,
+  },
+  'operator-card': {
+    title: 'Platform Operator Card & Official Requisites (DomExit LLC)',
+    short_title: 'Operator Requisites',
+    subtitle_badge: 'OFFICIAL ENTITY DETAILS & BANKING REQUISITES',
+    legal_basis: 'Federal Law No. 129-FZ, Art. 10 Law on Consumer Protection',
+    summary_box_title: 'Official Requisites:',
+    summary_box_items: [
+      'Legal Entity: {{company.name}}',
+      'OGRN: {{company.ogrn}} • INN: {{company.inn}} • KPP: {{company.kpp}}',
+      'Legal Address: {{company.legal_address}}',
+    ],
+    body: `## 1. ENTITY DETAILS\n\n1.1. Operator: {{company.name}}, OGRN {{company.ogrn}}, INN {{company.inn}}, KPP {{company.kpp}}.\n\n1.2. Bank: {{company.bank_details}}.`,
+  },
+  promotions: {
+    title: 'Promotions, Referral Bonuses & Partner Rewards Rules',
+    short_title: 'Promotions & Bonuses Rules',
+    subtitle_badge: 'PARTNER REFERRAL REWARDS • ART. 437 CIVIL CODE RF',
+    legal_basis: 'Civil Code RF, Federal Law No. 38-FZ',
+    summary_box_title: 'Bonus Terms:',
+    summary_box_items: [
+      'Partner referral bonus of 30,000 ₽ is paid upon successful Rosreestr registration.',
+      'Tax compliance: 422-FZ self-employed receipt or B2B agency act required.',
+    ],
+    body: `## 1. REFERRAL REWARDS\n\n1.1. Verified partners receive a fixed bonus upon completed assignment closing.`,
+  },
+};
+
+export function getLocalizedLegalDoc(doc: LegalDocument, lang: 'ru' | 'en'): LegalDocument {
+  if (lang !== 'en') return doc;
+  const en = LEGAL_EN_TRANSLATIONS[String(doc.slug || '').toLowerCase()];
+  if (!en) return doc;
+  return {
+    ...doc,
+    title: en.title,
+    short_title: en.short_title,
+    subtitle_badge: en.subtitle_badge,
+    legal_basis: en.legal_basis,
+    summary_box_title: en.summary_box_title,
+    summary_box_items: en.summary_box_items,
+  };
+}
+
+export function getLocalizedLegalBody(slug: string, fallbackRuBody: string, lang: 'ru' | 'en'): string {
+  if (lang !== 'en') return fallbackRuBody;
+  const en = LEGAL_EN_TRANSLATIONS[String(slug || '').toLowerCase()];
+  return en?.body || fallbackRuBody;
+}

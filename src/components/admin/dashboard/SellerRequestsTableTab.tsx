@@ -359,7 +359,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               <UserCheck className="w-5 h-5 text-indigo-600" />
               <span>Стол рассмотрения заявок продавцов и назначения куратора (Owner Only)</span>
               {pendingSellerCount > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black">
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">
                   {pendingSellerCount} {pluralizeRu(pendingSellerCount, ['ожидает', 'ожидают', 'ожидают'])} решения
                 </span>
               )}
@@ -399,7 +399,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono font-bold text-slate-900 text-xs">#{lot.lotCode}</span>
                       {isPendingOwner && (
-                        <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-xs font-black uppercase">
                           НОВАЯ ЗАЯВКА
                         </span>
                       )}
@@ -413,7 +413,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     <span className="font-mono font-black text-emerald-700 text-sm whitespace-nowrap block">
                       {formatRubles(lot.cashPaidBySeller)}
                     </span>
-                    <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap block">
+                    <span className="font-mono text-xs text-slate-500 whitespace-nowrap block">
                       ДДУ: {formatRubles(lot.dduContractPrice)}
                     </span>
                   </div>
@@ -537,7 +537,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
                       <div>#{lot.lotCode}</div>
                       {isPendingOwner && (
-                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-xs font-black uppercase">
                           НОВАЯ ЗАЯВКА
                         </span>
                       )}
@@ -683,12 +683,12 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               <Users className="w-4 h-4 text-purple-600" />
               <span>Заявки на статус Партнера B2B ({partners.length})</span>
               {pendingPartnerCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
                   +{pendingPartnerCount} новых
                 </span>
               )}
             </h3>
-            <span className="text-[11px] font-mono font-bold text-purple-700">
+            <span className="text-xs font-mono font-bold text-purple-700">
               30 000 – 50 000 ₽ / выход
             </span>
           </div>
@@ -701,11 +701,11 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               >
                 <div className="min-w-0">
                   <div className="font-bold text-xs text-slate-900 truncate">{p.name}</div>
-                  <div className="text-[11px] text-slate-500 truncate">
+                  <div className="text-xs text-slate-500 truncate">
                     {p.organization} • {p.phone}
                     {p.inn ? ` • ИНН ${p.inn}` : ''}
                   </div>
-                  <div className="text-[10px] text-purple-700 font-mono mt-0.5">
+                  <div className="text-xs text-purple-700 font-mono mt-0.5">
                     Код: {p.referralCode}
                   </div>
                 </div>
@@ -862,7 +862,140 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
             В реестре пока нет девелоперов
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Mobile Cards (<md) — zero horizontal overflow at 390px (BUG-717) */}
+          <div className="md:hidden space-y-3">
+            {developersList.map((dev: AccreditedDeveloper) => {
+              const isActive = dev.isActive !== false;
+              const activeBanks = (dev.bankTerms || []).filter((b: DeveloperBankTerms) => b.isAccredited);
+              const isEditing = editingDeveloper?.id === dev.id;
+
+              return (
+                <div
+                  key={`mob-dev-${dev.id}`}
+                  className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-3 text-xs"
+                >
+                  {isEditing ? (
+                    <div className="space-y-2.5">
+                      <input
+                        type="text"
+                        value={editingDeveloper.name}
+                        onChange={(e) =>
+                          setEditingDeveloper({ ...editingDeveloper, name: e.target.value })
+                        }
+                        placeholder="Название застройщика"
+                        className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-indigo-300 text-base font-bold text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      />
+                      <input
+                        type="text"
+                        value={editingDeveloper.inn}
+                        onChange={(e) =>
+                          setEditingDeveloper({ ...editingDeveloper, inn: e.target.value })
+                        }
+                        placeholder="ИНН (10 или 12 цифр)"
+                        className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-indigo-300 text-base font-mono text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                      />
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSaveDeveloperEdit(editingDeveloper.id, editingDeveloper.name, editingDeveloper.inn);
+                            setEditingDeveloper(null);
+                          }}
+                          className="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer flex items-center justify-center space-x-1"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>Сохранить</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingDeveloper(null)}
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs cursor-pointer"
+                        >
+                          Отмена
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-bold text-sm text-slate-900 block break-words">{dev.name}</span>
+                          <span className="text-xs font-mono text-slate-500 block mt-0.5">ИНН: {dev.inn || '—'}</span>
+                        </div>
+                        {isActive ? (
+                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center space-x-1 shrink-0">
+                            <Check className="w-3 h-3" />
+                            <span>Активен</span>
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center space-x-1 shrink-0">
+                            <EyeOff className="w-3 h-3" />
+                            <span>Скрыт</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {dev.regions && dev.regions.length > 0 ? (
+                          dev.regions.map((r: RussianCityCode) => (
+                            <span key={r} className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 text-xs font-medium">
+                              {getRegionByCode(r).shortLabelRu}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-slate-500 text-xs">Все регионы РФ</span>
+                        )}
+                      </div>
+
+                      <div className="text-xs text-slate-600">
+                        <span className="text-slate-400">Банки: </span>
+                        {activeBanks.length > 0
+                          ? activeBanks.map((b: DeveloperBankTerms) => b.bankName).join(', ')
+                          : 'Ожидает аккредитации'}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingDeveloper({ id: dev.id, name: dev.name, inn: dev.inn || '' })
+                          }
+                          className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 cursor-pointer flex items-center space-x-1.5"
+                        >
+                          <Edit className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Редактировать</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleDeveloperActive(dev.id)}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer flex items-center space-x-1.5 ${
+                            isActive
+                              ? 'bg-white hover:bg-amber-50 text-slate-700 border-slate-300'
+                              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {isActive ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          <span>{isActive ? 'Скрыть' : 'Активировать'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteDeveloper(dev.id, dev.name)}
+                          className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer flex items-center space-x-1.5"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Удалить</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Table (>=md) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 text-slate-400 font-semibold uppercase text-[10px]">
@@ -1025,6 +1158,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

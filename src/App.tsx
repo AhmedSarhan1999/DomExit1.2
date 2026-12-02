@@ -6,6 +6,7 @@ import { PublicLayout } from './components/layout/PublicLayout';
 import { PageSkeletonLoader } from './components/common/Skeletons';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { sanitizeReturnUrl } from './utils/securityGuards';
+import { useSeoMeta } from './hooks/useSeoMeta';
 
 // Public User-Facing Pages (Lazy Loaded with 1x auto-retry)
 const HomePage = lazyWithRetry(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
@@ -78,6 +79,27 @@ const AuthDeepLinkPage: React.FC<{ mode: 'signin' | 'register' }> = ({ mode }) =
   const { language } = useLanguage();
   const redirectTarget = sanitizeReturnUrl(searchParams.get('redirect'), '/portal');
 
+  useSeoMeta({
+    title:
+      mode === 'register'
+        ? language === 'ru'
+          ? 'Регистрация аккаунта | DomExit'
+          : 'Create Account | DomExit'
+        : language === 'ru'
+        ? 'Вход в личный кабинет | DomExit'
+        : 'Sign In | DomExit',
+    description:
+      mode === 'register'
+        ? language === 'ru'
+          ? 'Создайте аккаунт DomExit для доступа к каталогу переуступок ДДУ, заявкам и ПЭП 63-ФЗ.'
+          : 'Create a DomExit account to access verified DDU assignments, bids, and 63-FZ e-signatures.'
+        : language === 'ru'
+        ? 'Войдите в личный кабинет DomExit для управления заявками и сделками цессии ДДУ.'
+        : 'Sign in to your DomExit client portal to manage DDU assignment bids and deals.',
+    canonicalPath: mode === 'register' ? '/register' : '/login',
+    noindex: true,
+  });
+
   useEffect(() => {
     if (loading || isAuthenticated) return;
     openAuthModal(
@@ -97,7 +119,7 @@ const AuthDeepLinkPage: React.FC<{ mode: 'signin' | 'register' }> = ({ mode }) =
     return <Navigate to={redirectTarget} replace />;
   }
 
-  return <HomePage />;
+  return <HomePage skipSeoMeta />;
 };
 
 const EnDeepLinkRedirect: React.FC = () => {
@@ -130,11 +152,12 @@ const ScrollToTop: React.FC = () => {
 // Per-route document.title synchronization for internal/CRM routes (public pages manage SEO via useSeoMeta)
 const RouteTitleSync: React.FC = () => {
   const { pathname } = useLocation();
+  const { language } = useLanguage();
 
   useEffect(() => {
     const exactTitles: Record<string, string> = {
-      '/portal': 'Личный кабинет | DomExit',
-      '/legal/archive': 'Архив версий правовых документов | DomExit',
+      '/portal': language === 'ru' ? 'Личный кабинет | DomExit' : 'Client Portal | DomExit',
+      '/legal/archive': language === 'ru' ? 'Архив версий правовых документов | DomExit' : 'Legal Document Archive | DomExit',
       '/admin/dashboard': 'Дашборд — DomExit CRM',
       '/admin/pipeline': 'Пайплайн сделок — DomExit CRM',
       '/admin/packaging': 'Упаковка лотов — DomExit CRM',
@@ -162,13 +185,13 @@ const RouteTitleSync: React.FC = () => {
     } else if (pathname.startsWith('/admin/')) {
       document.title = 'CRM DomExit — Панель управления';
     } else if (pathname.startsWith('/portal/')) {
-      document.title = 'Личный кабинет | DomExit';
-    } else if (pathname.startsWith('/track/')) {
-      document.title = 'Трекер сделки | DomExit';
+      document.title = language === 'ru' ? 'Личный кабинет | DomExit' : 'Client Portal | DomExit';
+    } else if (pathname.startsWith('/track/') || pathname.startsWith('/client/tracker/')) {
+      document.title = language === 'ru' ? 'Трекер сделки | DomExit' : 'Deal Tracker | DomExit';
     } else if (pathname.startsWith('/verify/')) {
-      document.title = 'Проверка сертификата ПЭП | DomExit';
+      document.title = language === 'ru' ? 'Проверка сертификата ПЭП | DomExit' : 'PEP Certificate Verification | DomExit';
     }
-  }, [pathname]);
+  }, [pathname, language]);
 
   return null;
 };
@@ -241,6 +264,7 @@ export const App: React.FC = () => {
                 <Route path="/portal" element={<ClientPortalPage />} />
                 <Route path="/portal/:tab" element={<ClientPortalPage />} />
                 <Route path="/track/:token" element={<ClientTrackerPage />} />
+                <Route path="/client/tracker/:dealId" element={<ClientTrackerPage />} />
 
                 {/* Legacy / Direct URL Redirects & Deep Links */}
                 <Route path="/login" element={<AuthDeepLinkPage mode="signin" />} />

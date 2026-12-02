@@ -782,8 +782,12 @@ export const SellersPage: React.FC = () => {
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 text-xs">
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
-              <span className="font-bold text-slate-900 block">100% ВОЗВРАТ</span>
-              <span className="text-xs text-slate-500">Без скрытых комиссий</span>
+              <span className="font-bold text-slate-900 block">
+                {language === 'ru' ? '100% ВОЗВРАТ' : '100% RETURN'}
+              </span>
+              <span className="text-xs text-slate-500">
+                {language === 'ru' ? 'Без скрытых комиссий' : 'Zero hidden fees'}
+              </span>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
               <span className="font-bold text-slate-900 block">
@@ -799,13 +803,21 @@ export const SellersPage: React.FC = () => {
               </span>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
-              <span className="font-bold text-slate-900 block">7–14 ДНЕЙ</span>
-              <span className="text-xs text-slate-500">Электронная регистрация Росреестра</span>
+              <span className="font-bold text-slate-900 block">
+                {language === 'ru' ? '7–14 ДНЕЙ' : '7–14 DAYS'}
+              </span>
+              <span className="text-xs text-slate-500">
+                {language === 'ru' ? 'Электронная регистрация Росреестра' : 'Electronic Rosreestr registration'}
+              </span>
             </div>
             <div className="bg-emerald-50 text-emerald-950 p-3.5 rounded-xl font-bold border border-emerald-300 shadow-xs">
-              <span className="font-black text-emerald-800 block">ГАРАНТИЯ 0%:</span>
+              <span className="font-black text-emerald-800 block">
+                {language === 'ru' ? 'ГАРАНТИЯ 0%:' : '0% GUARANTEE:'}
+              </span>
               <span className="text-xs text-emerald-700 leading-tight block">
-                100% бесплатно продавцу — комиссию 2.5% платит покупатель
+                {language === 'ru'
+                  ? '100% бесплатно продавцу — комиссию 2.5% платит покупатель'
+                  : '100% free for seller — buyer pays the 2.5% platform fee'}
               </span>
             </div>
           </div>
@@ -834,7 +846,13 @@ export const SellersPage: React.FC = () => {
                       : currentStep === 3
                       ? 'Защищенное хранилище документов сделки'
                       : 'Заявка зарегистрирована в реестре сделок'
-                    : `Step ${currentStep} of 4`}
+                    : currentStep === 1
+                    ? 'Location, DDU unit details & financial calculation'
+                    : currentStep === 2
+                    ? 'Seller verification (Full name, Phone, INN)'
+                    : currentStep === 3
+                    ? 'Protected deal document vault'
+                    : 'Request registered in deal registry'}
                 </span>
               </div>
               <span className="text-emerald-600 font-extrabold">{currentStep * 25}%</span>
@@ -880,7 +898,10 @@ export const SellersPage: React.FC = () => {
                 {partnerRefCode && (
                   <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-bold flex items-center space-x-2.5 animate-fade-in shadow-xs">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Приглашение аккредитованного партнёра: <strong>{partnerRefCode}</strong></span>
+                    <span>
+                      {language === 'ru' ? 'Приглашение аккредитованного партнёра:' : 'Accredited partner referral:'}{' '}
+                      <strong>{partnerRefCode}</strong>
+                    </span>
                   </div>
                 )}
 
@@ -1041,14 +1062,22 @@ export const SellersPage: React.FC = () => {
               {photoNeedsAuth && !user && (
                 <div className="mb-4 p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950">
                   <span className="font-bold">
-                    Войдите в аккаунт для защищённой загрузки фото и документов (введённые данные сохранены).
+                    {language === 'ru'
+                      ? 'Войдите в аккаунт для защищённой загрузки фото и документов (введённые данные сохранены).'
+                      : 'Sign in to securely upload photos and documents (your entered data is saved).'}
                   </span>
                   <button
                     type="button"
-                    onClick={() => openAuthModal('Войдите в аккаунт для защищённой загрузки фото и документов')}
-                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black shrink-0 cursor-pointer"
+                    onClick={() =>
+                      openAuthModal(
+                        language === 'ru'
+                          ? 'Войдите в аккаунт для защищённой загрузки фото и документов'
+                          : 'Sign in to securely upload photos and documents'
+                      )
+                    }
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black shrink-0 cursor-pointer"
                   >
-                    Войти и продолжить
+                    {language === 'ru' ? 'Войти и продолжить' : 'Sign In & Continue'}
                   </button>
                 </div>
               )}
@@ -1104,34 +1133,50 @@ export const SellersPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
             <ShieldCheck className="w-6 h-6 text-emerald-600" />
-            <h2 className="font-bold text-sm text-slate-900">Государственная регистрация</h2>
+            <h2 className="font-bold text-sm text-slate-900">
+              {language === 'ru' ? 'Государственная регистрация' : 'State Registration'}
+            </h2>
             <p className="text-xs text-slate-600">
-              Сделка и уступка прав регистрируются в Росреестре с полной юридической защитой участников.
+              {language === 'ru'
+                ? 'Сделка и уступка прав регистрируются в Росреестре с полной юридической защитой участников.'
+                : 'The assignment deal is registered in Rosreestr with full legal protection for all parties.'}
             </p>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
             <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-            <h2 className="font-bold text-sm text-slate-900">Сбербанк / ВТБ аккредитив</h2>
+            <h2 className="font-bold text-sm text-slate-900">
+              {language === 'ru' ? 'Сбербанк / ВТБ аккредитив' : 'Sberbank / VTB Letter of Credit'}
+            </h2>
             <p className="text-xs text-slate-600">
-              Деньги депонируются покупателем до подписания договора и выплачиваются продавцу автоматически.
+              {language === 'ru'
+                ? 'Деньги депонируются покупателем до подписания договора и выплачиваются продавцу автоматически.'
+                : 'Funds are deposited by the buyer prior to signing and released to the seller automatically.'}
             </p>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
             <Lock className="w-6 h-6 text-emerald-600" />
-            <h2 className="font-bold text-sm text-slate-900">0 ₽ комиссий с продавца</h2>
+            <h2 className="font-bold text-sm text-slate-900">
+              {language === 'ru' ? '0 ₽ комиссий с продавца' : '0 ₽ Seller Commission'}
+            </h2>
             <p className="text-xs text-slate-600">
-              Все расходы по юридическому оформлению и вознаграждению сервиса несет покупатель.
+              {language === 'ru'
+                ? 'Все расходы по юридическому оформлению и вознаграждению сервиса несет покупатель.'
+                : 'All legal processing and platform service fees are covered by the buyer.'}
             </p>
           </div>
         </div>
 
         <div className="bg-gradient-to-r from-sky-50 via-teal-50 to-emerald-50 border border-sky-200 text-slate-900 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-sm">
           <div className="space-y-1 text-center sm:text-left">
-            <h2 className="text-lg font-bold text-slate-900">Сложная ситуация с ДДУ?</h2>
+            <h2 className="text-lg font-bold text-slate-900">
+              {language === 'ru' ? 'Сложная ситуация с ДДУ?' : 'Complex DDU Situation?'}
+            </h2>
             <p className="text-xs text-slate-600 max-w-lg">
-              Использован материнский капитал, есть просроченный платеж или застройщик отказывает в уступке? Дежурный юрист решит вопрос индивидуально.
+              {language === 'ru'
+                ? 'Использован материнский капитал, есть просроченный платеж или застройщик отказывает в уступке? Дежурный юрист решит вопрос индивидуально.'
+                : 'Maternity capital used, overdue installment, or developer refusing assignment? Our duty lawyer will review your case individually.'}
             </p>
           </div>
           <a
@@ -1141,7 +1186,7 @@ export const SellersPage: React.FC = () => {
             className="min-h-[44px] px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-2 shrink-0"
           >
             <Send className="w-4 h-4" />
-            <span>Консультация в Telegram</span>
+            <span>{language === 'ru' ? 'Консультация в Telegram' : 'Telegram Consultation'}</span>
           </a>
         </div>
       </section>
@@ -1152,7 +1197,7 @@ export const SellersPage: React.FC = () => {
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
             <div className="min-w-0">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block leading-none">
-                Возврат 100%
+                {language === 'ru' ? 'Возврат 100%' : '100% Return'}
               </span>
               <span className="text-sm font-black text-emerald-700 font-mono whitespace-nowrap">
                 {paidAmount > 0 && (contractPrice <= 0 || paidAmount <= contractPrice)
@@ -1162,7 +1207,9 @@ export const SellersPage: React.FC = () => {
             </div>
             <div className="text-right min-w-0">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block leading-none">
-                {isSecondary ? 'Комиссия' : 'Экономия на штрафе'}
+                {isSecondary
+                  ? language === 'ru' ? 'Комиссия' : 'Fee'
+                  : language === 'ru' ? 'Экономия на штрафе' : 'Penalty Saved'}
               </span>
               <span className="text-sm font-black text-slate-950 font-mono whitespace-nowrap">
                 {!isSecondary

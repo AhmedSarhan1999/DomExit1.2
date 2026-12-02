@@ -3,6 +3,7 @@ import { Lot } from '../../types';
 import { MarketSettingsRepository } from '../../dal/repositories/MarketSettingsRepository';
 import { DatabaseGateway } from '../../dal/DatabaseGateway';
 import { formatRubles } from '../../utils/formatters';
+import { finiteNum } from '../../utils/lotGuards';
 import { useLanguage } from '../../i18n/LanguageContext';
 import {
   Calculator,
@@ -53,13 +54,16 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
     setExtraDownpayment(0);
   }, [lot.lotCode]);
 
-  const maxExtraCash = Math.max(0, lot.remainingInstallmentDebt);
+  const remainingDebt = finiteNum(lot.remainingInstallmentDebt, 0);
+  const cashPaid = finiteNum(lot.cashPaidBySeller, 0);
+  const serviceComm = finiteNum(lot.serviceCommissionRub, 0);
+  const maxExtraCash = Math.max(0, remainingDebt);
 
   const calculation = useMemo(() => {
-    const clampedExtra = Math.min(extraDownpayment, maxExtraCash);
-    const loanPrincipal = Math.max(0, lot.remainingInstallmentDebt - clampedExtra);
-    const months = Math.max(12, termYears * 12);
-    const monthlyRate = Math.max(0, interestRate) / 100 / 12;
+    const clampedExtra = Math.min(finiteNum(extraDownpayment, 0), maxExtraCash);
+    const loanPrincipal = Math.max(0, remainingDebt - clampedExtra);
+    const months = Math.max(12, finiteNum(termYears, 20) * 12);
+    const monthlyRate = Math.max(0, finiteNum(interestRate, 0)) / 100 / 12;
 
     let monthlyPayment = 0;
     if (loanPrincipal > 0) {
@@ -67,14 +71,15 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
         monthlyPayment = Math.round(loanPrincipal / months);
       } else {
         const factor = Math.pow(1 + monthlyRate, months);
-        monthlyPayment = Math.round(loanPrincipal * ((monthlyRate * factor) / (factor - 1)));
+        const rawPay = loanPrincipal * ((monthlyRate * factor) / Math.max(factor - 1, 1e-9));
+        monthlyPayment = Number.isFinite(rawPay) ? Math.round(rawPay) : 0;
       }
     }
 
     // Exact Formula: Минимальный подтвержденный доход = Ежемесячный платеж / (ПДН / 100)
     const minRequiredIncome =
       monthlyPayment > 0 ? Math.round(monthlyPayment / (pdnPercent / 100)) : 0;
-    const totalCashRequiredToday = lot.cashPaidBySeller + clampedExtra + lot.serviceCommissionRub;
+    const totalCashRequiredToday = cashPaid + clampedExtra + serviceComm;
     const totalPaymentsOverTerm = monthlyPayment * months;
     const totalInterestOverpayment = Math.max(0, totalPaymentsOverTerm - loanPrincipal);
 
@@ -85,7 +90,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
       totalCashRequiredToday,
       totalInterestOverpayment,
     };
-  }, [lot, extraDownpayment, maxExtraCash, termYears, interestRate, pdnPercent]);
+  }, [remainingDebt, cashPaid, serviceComm, extraDownpayment, maxExtraCash, termYears, interestRate, pdnPercent]);
 
   const handleSelectPreset = (preset: 'base' | 'family' | 'it', rateVal: number) => {
     setRatePreset(preset);
@@ -93,7 +98,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
   };
 
   const handleCustomRateChange = (raw: string) => {
-    const parsed = parseFloat(raw.replace(',', '.'));
+    const parsed = parseFloat(String(raw ?? '').replace(',', '.'));
     setRatePreset('custom');
     if (Number.isNaN(parsed)) {
       setInterestRate(0);
@@ -355,7 +360,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                 </div>
                 <div className="text-3xl font-black text-slate-900 mt-1">
                   {formatRubles(calculation.monthlyPayment)}
-                  <span className="text-sm font-semibold text-slate-500"> / мес.</span>
+                  <span className="text-sm font-semibold text-slate-500"> {language === 'ru' ? '/ мес.' : '/ mo'}</span>
                 </div>
               </div>
             </div>
@@ -429,11 +434,11 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                   : 'Required official household income:'}
               </div>
               <div className="text-lg font-black text-slate-900">
-                от {formatRubles(calculation.minRequiredIncome)}{' '}
-                <span className="text-xs font-semibold text-slate-500">/ мес.</span>
+                {language === 'ru' ? 'от ' : 'from '}{formatRubles(calculation.minRequiredIncome)}{' '}
+                <span className="text-xs font-semibold text-slate-500">{language === 'ru' ? '/ мес.' : '/ mo'}</span>
               </div>
               <div className="text-xs text-slate-400">
-                Формула: {formatRubles(calculation.monthlyPayment)} ÷ ({pdnPercent}% / 100)
+                {language === 'ru' ? 'Формула:' : 'Formula:'} {formatRubles(calculation.monthlyPayment)} ÷ ({pdnPercent}% / 100)
               </div>
             </div>
           </div>

@@ -123,7 +123,8 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
               e.stopPropagation();
               toggleFavorite(lot.lotCode);
             }}
-            className={`pointer-events-auto p-2 rounded-xl backdrop-blur-md transition-all shadow-sm ${
+            aria-label={favorited ? (language === 'ru' ? 'Удалить из избранного' : 'Remove favorite') : (language === 'ru' ? 'В избранное' : 'Add favorite')}
+            className={`pointer-events-auto min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl backdrop-blur-md transition-all shadow-sm ${
               favorited
                 ? 'bg-rose-50 text-rose-600 border border-rose-200 shadow-md scale-105'
                 : 'bg-white/80 hover:bg-white text-slate-600 hover:text-rose-500 border border-slate-200/60'
@@ -143,7 +144,7 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
           ) : <span />}
           {lot.escrowBank ? (
             <span className="px-2.5 py-0.5 rounded-md bg-emerald-50/95 text-emerald-800 border border-emerald-300 shadow-xs backdrop-blur-sm">
-              {lot.escrowBank} Эскроу
+              {lot.escrowBank} {language === 'ru' ? 'Эскроу' : 'Escrow'}
             </span>
           ) : null}
         </div>
@@ -157,7 +158,7 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
           <div className="flex items-start gap-1.5 text-xs text-slate-700 font-semibold mb-1.5 min-w-0">
             <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
             <span className="min-w-0 whitespace-normal break-words leading-snug">
-              {(language === 'ru' ? geo.region?.shortLabelRu : geo.region?.shortLabelEn) || 'РФ'}
+              {(language === 'ru' ? geo.region?.shortLabelRu : geo.region?.shortLabelEn) || (language === 'ru' ? 'РФ' : 'Russia')}
               {lot.district ? ` • ${lot.district}` : ''}
             </span>
           </div>
@@ -172,8 +173,8 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
             )}
           </div>
           <p className="text-xs text-slate-600 mt-0.5">
-            {lot.developer || 'Застройщик'}
-            {(lot.areaM2 || (lot as any).area) ? ` • ${lot.areaM2 || (lot as any).area} м²` : ''}
+            {lot.developer || (language === 'ru' ? 'Застройщик' : 'Developer')}
+            {(lot.areaM2 || (lot as any).area) ? ` • ${lot.areaM2 || (lot as any).area} ${language === 'ru' ? 'м²' : 'm²'}` : ''}
             {lot.rooms ? ` • ${lot.rooms === 'studio' ? (language === 'ru' ? 'Студия' : 'Studio') : `${String(lot.rooms ?? '').replace('-room', '')}-${language === 'ru' ? 'комн.' : 'rm'}`}` : ''}
             {floorLabel ? ` • ${floorLabel}` : ''}
           </p>
@@ -241,12 +242,12 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
           <div className="flex justify-between">
             <span className="text-slate-400">{language === 'ru' ? 'Цена м² по ДДУ:' : 'DDU Price / m²:'}</span>
             <span className="font-bold text-emerald-700">
-              {formatRubles(Math.round(lot.dduContractPrice / Math.max(lot.areaM2, 1)))}/м²
+              {formatRubles(Math.round(dduPrice / Math.max(finiteNum(lot.areaM2, 1), 1)))}/{language === 'ru' ? 'м²' : 'm²'}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-400">{language === 'ru' ? 'Остаток застройщику:' : 'Remaining to Dev:'}</span>
-            <span className="font-medium text-slate-800">{formatRubles(lot.remainingInstallmentDebt)}</span>
+            <span className="font-medium text-slate-800">{formatRubles(finiteNum(lot.remainingInstallmentDebt, 0))}</span>
           </div>
         </div>
 
@@ -254,7 +255,7 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
         <div className="pt-1 mt-auto">
           <Link
             to={`/opportunities/${lot.lotCode}`}
-            className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-xs hover:shadow-md"
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-all shadow-xs hover:shadow-md"
           >
             <span>{t.common.details}</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />

@@ -183,7 +183,7 @@ export const UnifiedNavbar: React.FC = () => {
   return (
     <header className="domexit-global-header sticky top-0 z-50 bg-[#0F172A]/95 backdrop-blur-md text-slate-100 border-b border-slate-800 shadow-md transition-all min-w-0 max-w-full overflow-x-clip">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-w-0">
-        <div className="domexit-global-header-inner flex items-center justify-between h-16 sm:h-20 gap-2 min-w-0">
+        <div className="domexit-global-header-inner flex items-center justify-between h-14 sm:h-20 gap-2 min-w-0">
           
           {/* Left: Brand Logo & Emerald Badge */}
           <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 shrink-1">
@@ -401,7 +401,7 @@ export const UnifiedNavbar: React.FC = () => {
                 className="px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700 text-xs font-bold text-emerald-300 whitespace-nowrap"
                 title="Внутренняя CRM работает на русском языке (контур РФ)"
               >
-                RU (Контур РФ)
+                {language === 'en' ? 'Russian Regulatory Interface (RU)' : 'RU (Контур РФ)'}
               </span>
             ) : (
               <div className="flex items-center bg-slate-800/90 rounded-xl p-0.5 border border-slate-700 text-xs font-bold">
@@ -609,14 +609,14 @@ export const UnifiedNavbar: React.FC = () => {
             )}
             {location.pathname.startsWith('/admin') ? (
               <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-emerald-300">
-                RU (Контур РФ)
+                {language === 'en' ? 'Russian Regulatory Interface (RU)' : 'RU (Контур РФ)'}
               </span>
             ) : (
               <div className="inline-flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setLanguage('ru')}
-                  className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  className={`min-w-[44px] min-h-[44px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     language === 'ru' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -625,7 +625,7 @@ export const UnifiedNavbar: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setLanguage('en')}
-                  className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  className={`min-w-[44px] min-h-[44px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
                     language === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -651,7 +651,7 @@ export const UnifiedNavbar: React.FC = () => {
                       setMobileMenuOpen(false);
                       handleRoleSelect(opt);
                     }}
-                    className={`p-2 rounded-xl text-left text-xs font-bold flex items-center space-x-2 border transition-all ${
+                    className={`min-h-[44px] p-2 rounded-xl text-left text-xs font-bold flex items-center space-x-2 border transition-all ${
                       user?.activeRole === opt.id
                         ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
                         : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'

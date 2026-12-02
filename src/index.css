@@ -97,7 +97,9 @@
 
 /* Short mobile landscape header unsticking & compact height (BUG-739, 759) */
 @media (max-height: 460px) and (orientation: landscape) {
-  .domexit-global-header {
+  .domexit-global-header,
+  header.domexit-global-header,
+  .domexit-portal-tabs {
     position: static !important;
   }
   .domexit-global-header-inner {

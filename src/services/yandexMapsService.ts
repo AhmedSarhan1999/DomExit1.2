@@ -114,7 +114,7 @@ export async function suggestAddresses(
   query: string,
   cityCode: RussianCityCode = 'spb'
 ): Promise<AddressSuggestion[]> {
-  const clean = query.trim();
+  const clean = String(query ?? '').trim();
   if (clean.length < 2) return [];
 
   const regionConfig = getRegionByCode(cityCode);
@@ -184,7 +184,7 @@ export async function geocodeAddress(
   address: string,
   cityCode: RussianCityCode = 'spb'
 ): Promise<GeocodeResult | null> {
-  const clean = address.trim();
+  const clean = String(address ?? '').trim();
   if (!clean) return null;
 
   const regionConfig = getRegionByCode(cityCode);
@@ -253,11 +253,13 @@ export async function findNearestMetro(
   lng: number,
   cityCode: RussianCityCode = 'spb'
 ): Promise<MetroStationInfo | null> {
-  if (GEOCODER_API_KEY && lat && lng) {
+  const safeLat = Number.isFinite(Number(lat)) ? Number(lat) : 59.955;
+  const safeLng = Number.isFinite(Number(lng)) ? Number(lng) : 30.315;
+  if (GEOCODER_API_KEY && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
     try {
       const url = `https://geocode-maps.yandex.ru/1.x/?apikey=${encodeURIComponent(
         GEOCODER_API_KEY
-      )}&geocode=${lng.toFixed(6)},${lat.toFixed(6)}&kind=metro&format=json&lang=ru_RU&results=3`;
+      )}&geocode=${safeLng.toFixed(6)},${safeLat.toFixed(6)}&kind=metro&format=json&lang=ru_RU&results=3`;
 
       const response = await fetch(url);
       if (response.ok) {
@@ -266,14 +268,14 @@ export async function findNearestMetro(
         if (Array.isArray(members) && members.length > 0) {
           const nearest = members[0]?.GeoObject;
           if (nearest) {
-            const rawName = String(nearest.name || 'Метро');
-            const cleanName = rawName.replace(/^(станция метро|метро)\s+/i, '').trim();
+            const rawName = String(nearest.name ?? 'Метро');
+            const cleanName = String(rawName ?? '').replace(/^(станция метро|метро)\s+/i, '').trim();
             const pos = nearest.Point?.pos;
 
             let distKm = 0.8;
             if (pos) {
-              const [stLngStr, stLatStr] = pos.split(' ');
-              distKm = haversineDistanceKm(lat, lng, parseFloat(stLatStr), parseFloat(stLngStr));
+              const [stLngStr, stLatStr] = String(pos).split(' ');
+              distKm = haversineDistanceKm(safeLat, safeLng, parseFloat(stLatStr), parseFloat(stLngStr));
             }
 
             const isWalk = distKm <= 1.4;
@@ -306,6 +308,7 @@ export type InfrastructureCategory = 'metro' | 'schools' | 'parks' | 'clinics' |
 export interface InfrastructureButtonDef {
   id: InfrastructureCategory;
   labelRu: string;
+  labelEn: string;
   iconName: string;
   query: string;
 }
@@ -314,30 +317,35 @@ export const INFRASTRUCTURE_CATEGORIES: InfrastructureButtonDef[] = [
   {
     id: 'metro',
     labelRu: 'Метро и транспорт',
+    labelEn: 'Metro & Transit',
     iconName: 'Train',
     query: 'метро, остановка общественного транспорта',
   },
   {
     id: 'schools',
     labelRu: 'Школы и детсады',
+    labelEn: 'Schools & Kindergartens',
     iconName: 'GraduationCap',
     query: 'школа, детский сад, лицей',
   },
   {
     id: 'parks',
     labelRu: 'Парки и отдых',
+    labelEn: 'Parks & Recreation',
     iconName: 'Trees',
     query: 'парк, сквер, набережная',
   },
   {
     id: 'clinics',
     labelRu: 'Клиники и аптеки',
+    labelEn: 'Clinics & Pharmacies',
     iconName: 'HeartPulse',
     query: 'поликлиника, больница, аптека',
   },
   {
     id: 'shops',
     labelRu: 'Магазины и ТЦ',
+    labelEn: 'Shops & Malls',
     iconName: 'ShoppingBag',
     query: 'супермаркет, торговый центр, магазин продуктов',
   },
@@ -351,9 +359,11 @@ export function getYandexMapsExploreUrl(
   lng: number,
   category: InfrastructureCategory
 ): string {
+  const safeLat = Number.isFinite(Number(lat)) ? Number(lat) : 59.955;
+  const safeLng = Number.isFinite(Number(lng)) ? Number(lng) : 30.315;
   const item = INFRASTRUCTURE_CATEGORIES.find((c) => c.id === category);
   const query = item ? item.query : 'инфраструктура';
-  return `https://yandex.ru/maps/?ll=${lng.toFixed(6)},${lat.toFixed(6)}&z=16&text=${encodeURIComponent(
+  return `https://yandex.ru/maps/?ll=${safeLng.toFixed(6)},${safeLat.toFixed(6)}&z=16&text=${encodeURIComponent(
     query
   )}`;
 }
@@ -362,8 +372,10 @@ export function getYandexMapsExploreUrl(
  * Builds a direct pin URL to open the exact property coordinates on Yandex Maps.
  */
 export function getYandexMapsPinUrl(lat: number, lng: number, title?: string): string {
-  const textParam = title ? `&text=${encodeURIComponent(title)}` : '';
-  return `https://yandex.ru/maps/?ll=${lng.toFixed(6)},${lat.toFixed(6)}&z=16&pt=${lng.toFixed(
+  const safeLat = Number.isFinite(Number(lat)) ? Number(lat) : 59.955;
+  const safeLng = Number.isFinite(Number(lng)) ? Number(lng) : 30.315;
+  const textParam = title ? `&text=${encodeURIComponent(String(title))}` : '';
+  return `https://yandex.ru/maps/?ll=${safeLng.toFixed(6)},${safeLat.toFixed(6)}&z=16&pt=${safeLng.toFixed(
     6
-  )},${lat.toFixed(6)},pm2rdm${textParam}`;
+  )},${safeLat.toFixed(6)},pm2rdm${textParam}`;
 }

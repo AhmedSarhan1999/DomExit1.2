@@ -76,8 +76,10 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            aria-label={language === 'ru' ? 'Закрыть' : 'Close'}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -129,13 +131,13 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
           </label>
           <div className="flex flex-wrap gap-1.5">
             {[
-              { id: 'studio', label: 'Студия' },
-              { id: '1-room', label: '1-комн.' },
-              { id: '2-room', label: '2-комн.' },
-              { id: '3-room', label: '3-комн.' },
-              { id: 'euro', label: 'Евро-формат' },
-              { id: 'apart', label: 'Апартаменты' },
-              { id: 'house', label: 'Дом ИЖС' },
+              { id: 'studio', label: language === 'ru' ? 'Студия' : 'Studio' },
+              { id: '1-room', label: language === 'ru' ? '1-комн.' : '1-BR' },
+              { id: '2-room', label: language === 'ru' ? '2-комн.' : '2-BR' },
+              { id: '3-room', label: language === 'ru' ? '3-комн.' : '3-BR' },
+              { id: 'euro', label: language === 'ru' ? 'Евро-формат' : 'Euro-layout' },
+              { id: 'apart', label: language === 'ru' ? 'Апартаменты' : 'Apartments' },
+              { id: 'house', label: language === 'ru' ? 'Дом ИЖС' : 'Private House' },
             ].map((room) => {
               const checked = selectedRooms.includes(room.id);
               return (
@@ -143,7 +145,7 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
                   key={room.id}
                   type="button"
                   onClick={() => toggleRoom(room.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                  className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
                     checked
                       ? 'bg-emerald-600 text-white font-bold shadow-xs'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -164,16 +166,16 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
-              { id: '1.5m', label: 'До 1.5 млн ₽' },
-              { id: '3m', label: 'До 3 млн ₽' },
-              { id: '5m', label: 'До 5 млн ₽' },
-              { id: 'more5m', label: 'Более 5 млн ₽' },
+              { id: '1.5m', label: language === 'ru' ? 'До 1.5 млн ₽' : 'Up to 1.5M ₽' },
+              { id: '3m', label: language === 'ru' ? 'До 3 млн ₽' : 'Up to 3M ₽' },
+              { id: '5m', label: language === 'ru' ? 'До 5 млн ₽' : 'Up to 5M ₽' },
+              { id: 'more5m', label: language === 'ru' ? 'Более 5 млн ₽' : 'Over 5M ₽' },
             ].map((cash) => (
               <button
                 key={cash.id}
                 type="button"
                 onClick={() => setSelectedCash(cash.id)}
-                className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all text-center ${
+                className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-all text-center ${
                   selectedCash === cash.id
                     ? 'bg-emerald-600 text-white font-bold shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -193,16 +195,16 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
           </label>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
-              { id: '50k', label: 'До 50 000 ₽' },
-              { id: '85k', label: 'До 85 000 ₽' },
-              { id: '120k', label: 'До 120 000 ₽' },
-              { id: 'any', label: 'Любой' },
+              { id: '50k', label: language === 'ru' ? 'До 50 000 ₽' : 'Up to 50k ₽' },
+              { id: '85k', label: language === 'ru' ? 'До 85 000 ₽' : 'Up to 85k ₽' },
+              { id: '120k', label: language === 'ru' ? 'До 120 000 ₽' : 'Up to 120k ₽' },
+              { id: 'any', label: language === 'ru' ? 'Любой' : 'Any' },
             ].map((m) => (
               <button
                 key={m.id}
                 type="button"
                 onClick={() => setSelectedMonthly(m.id)}
-                className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all text-center ${
+                className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-semibold transition-all text-center ${
                   selectedMonthly === m.id
                     ? 'bg-emerald-600 text-white font-bold shadow-xs'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -219,14 +221,14 @@ export const QuickMatchModal: React.FC<QuickMatchModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+            className="min-h-[44px] px-3 text-xs font-semibold text-slate-500 hover:text-slate-800"
           >
             {language === 'ru' ? 'Отмена' : 'Cancel'}
           </button>
           <button
             type="button"
             onClick={handleSubmit}
-            className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center space-x-2"
+            className="min-h-[44px] px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center space-x-2"
           >
             <Check className="w-4 h-4 stroke-[3]" />
             <span>{language === 'ru' ? 'Показать подходящие лоты' : 'Show Matching Lots'}</span>

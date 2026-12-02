@@ -29,7 +29,7 @@ export const RUSSIAN_REGIONS: RussianRegionConfig[] = [
     labelRu: 'Санкт-Петербург и Ленинградская область',
     labelEn: 'Saint Petersburg & Leningrad Oblast',
     shortLabelRu: 'Санкт-Петербург и ЛО',
-    shortLabelEn: 'St. Petersburg',
+    shortLabelEn: 'Saint Petersburg',
     center: { lat: 59.955, lng: 30.315 },
     defaultZoom: 11,
     majorDevelopers: ['Setl Group', 'Группа ЛСР', 'ЦДС', 'КВС', 'Эталон', 'Главстрой СПб'],
@@ -474,12 +474,14 @@ export function getDistrictsForRegion(code: string): DistrictGeoConfig[] {
   return getRegionByCode(code).districts;
 }
 
-export function getDistrictGeo(cityCode: string, districtName: string): DistrictGeoConfig {
+export function getDistrictGeo(cityCode: string, districtName?: string | null): DistrictGeoConfig {
   const region = getRegionByCode(cityCode);
+  const safeDist = String(districtName ?? '').trim().toLowerCase();
+  if (!safeDist) return region.districts[0];
   const exact = region.districts.find(
     (d) =>
-      d.nameRu.toLowerCase() === districtName.toLowerCase() ||
-      districtName.toLowerCase().includes(d.nameRu.split(' ')[0].toLowerCase())
+      d.nameRu.toLowerCase() === safeDist ||
+      safeDist.includes(d.nameRu.split(' ')[0].toLowerCase())
   );
   return exact || region.districts[0];
 }
@@ -500,40 +502,61 @@ export interface ResolvedLotGeo {
  * for any lot (whether seeded or dynamically submitted via /sellers).
  */
 export function resolveLotGeoDetails(lot: Lot): ResolvedLotGeo {
-  const region = getRegionByCode(lot.city);
-  const districtGeo = getDistrictGeo(lot.city, lot.district);
+  const region = getRegionByCode(String(lot?.city ?? 'spb'));
+  const districtGeo = getDistrictGeo(String(lot?.city ?? 'spb'), lot?.district);
 
   // Small deterministic jitter based on lotCode so multiple lots in the same district don't overlap on the exact pixel
-  const hashNum = String(lot.lotCode || lot.id || 'LOT')
+  const hashNum = String(lot?.lotCode || lot?.id || 'LOT')
     .split('')
     .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const latOffset = ((hashNum % 19) - 9) * 0.0014;
   const lngOffset = (((hashNum * 7) % 19) - 9) * 0.0018;
 
-  const coordinates = lot.coordinates || {
-    lat: Number((districtGeo.coordinates.lat + latOffset).toFixed(5)),
-    lng: Number((districtGeo.coordinates.lng + lngOffset).toFixed(5)),
-  };
+  const rawLat = Number(lot?.coordinates?.lat);
+  const rawLng = Number(lot?.coordinates?.lng);
+  const coordinates =
+    Number.isFinite(rawLat) && Number.isFinite(rawLng)
+      ? { lat: rawLat, lng: rawLng }
+      : {
+          lat: Number((districtGeo.coordinates.lat + latOffset).toFixed(5)),
+          lng: Number((districtGeo.coordinates.lng + lngOffset).toFixed(5)),
+        };
 
-  const streetAddress = lot.streetAddress || districtGeo.defaultStreetRu;
-  const ceilingHeightM = lot.ceilingHeightM || (lot.dduContractPrice / Math.max(lot.areaM2, 20) > 320000 ? 3.05 : 2.78);
-  const districtAvgPricePerM2 = lot.districtAvgPricePerM2 || districtGeo.avgMarketPricePerM2;
+  const streetAddress = String(lot?.streetAddress || districtGeo.defaultStreetRu || '');
+  const areaM2 = Number.isFinite(Number(lot?.areaM2)) && Number(lot?.areaM2) > 0 ? Number(lot.areaM2) : 45;
+  const dduPrice = Number.isFinite(Number(lot?.dduContractPrice)) && Number(lot?.dduContractPrice) > 0 ? Number(lot.dduContractPrice) : 0;
+  const rawCeiling = Number(lot?.ceilingHeightM);
+  const ceilingHeightM =
+    Number.isFinite(rawCeiling) && rawCeiling > 0
+      ? rawCeiling
+      : dduPrice / Math.max(areaM2, 20) > 320000
+      ? 3.05
+      : 2.78;
+  const rawAvgPrice = Number(lot?.districtAvgPricePerM2);
+  const districtAvgPricePerM2 =
+    Number.isFinite(rawAvgPrice) && rawAvgPrice > 0 ? rawAvgPrice : districtGeo.avgMarketPricePerM2;
   const metroStations =
-    lot.metroStations && lot.metroStations.length > 0 ? lot.metroStations : districtGeo.metroStations;
+    Array.isArray(lot?.metroStations) && lot.metroStations.length > 0
+      ? lot.metroStations
+      : districtGeo.metroStations;
 
-  const rawMonthly = Math.round((lot.areaM2 * districtGeo.avgMonthlyRentPerM2) / 1000) * 1000;
-  const longTermMonthlyRub = Math.max(35000, rawMonthly);
-  const rawDaily = Math.round((lot.areaM2 * districtGeo.avgDailyRentPerM2) / 100) * 100;
-  const shortTermDailyRub = Math.max(2800, rawDaily);
-  const estimatedAnnualYieldPercent = Number(
-    (((longTermMonthlyRub * 12) / Math.max(lot.dduContractPrice, 1)) * 100).toFixed(1)
-  );
+  const rawMonthly = Math.round((areaM2 * districtGeo.avgMonthlyRentPerM2) / 1000) * 1000;
+  const longTermMonthlyRub = Number.isFinite(rawMonthly) ? Math.max(35000, rawMonthly) : 35000;
+  const rawDaily = Math.round((areaM2 * districtGeo.avgDailyRentPerM2) / 100) * 100;
+  const shortTermDailyRub = Number.isFinite(rawDaily) ? Math.max(2800, rawDaily) : 2800;
+  const rawYield = Number((((longTermMonthlyRub * 12) / Math.max(dduPrice, 1)) * 100).toFixed(1));
+  const estimatedAnnualYieldPercent = Number.isFinite(rawYield) ? rawYield : 0;
 
-  const rentalPotential: RentalPotentialInfo = lot.rentalPotential || {
-    longTermMonthlyRub,
-    shortTermDailyRub,
-    estimatedAnnualYieldPercent,
-  };
+  const rentalPotential: RentalPotentialInfo =
+    lot?.rentalPotential &&
+    Number.isFinite(Number(lot.rentalPotential.longTermMonthlyRub)) &&
+    Number.isFinite(Number(lot.rentalPotential.shortTermDailyRub))
+      ? lot.rentalPotential
+      : {
+          longTermMonthlyRub,
+          shortTermDailyRub,
+          estimatedAnnualYieldPercent,
+        };
 
   return {
     region,

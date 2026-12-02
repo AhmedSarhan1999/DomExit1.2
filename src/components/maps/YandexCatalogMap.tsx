@@ -28,13 +28,13 @@ interface YandexCatalogMapProps {
   onSelectCity?: (cityCode: string) => void;
 }
 
-function formatCompactMillions(amount: number, lang: string): string {
-  const safeAmount = Number(amount || 0);
+function formatCompactMillions(amount: number | undefined | null, lang: string): string {
+  const safeAmount = Number(amount ?? 0);
   const millions = Number.isFinite(safeAmount) ? safeAmount / 1_000_000 : 0;
   const formatted =
     millions >= 10
       ? millions.toFixed(1)
-      : String(millions.toFixed(2) || '0').replace(/\.?0+$/, '');
+      : String(millions.toFixed(2) ?? '0').replace(/\.?0+$/, '');
   return lang === 'ru' ? `${formatted} млн ₽` : `${formatted}M ₽`;
 }
 
@@ -42,7 +42,7 @@ function formatLotRoomsLabel(rooms: unknown, lang: string): string {
   const raw = String(rooms ?? '').trim();
   if (!raw) return lang === 'ru' ? 'Квартира / ДДУ' : 'Unit / DDU';
   if (raw === 'studio') return lang === 'ru' ? 'Студия' : 'Studio';
-  const count = raw.replace('-room', '');
+  const count = String(raw).replace('-room', '');
   return lang === 'ru' ? `${count}-комн.` : `${count}-room`;
 }
 
@@ -124,7 +124,9 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
         console.warn('[YandexCatalogMap] Failed to load Yandex Maps v3:', err);
         setLoadError(
           err?.message ||
-            'Не удалось загрузить интерактивную карту Яндекс. Доступен автономный режим гео-каталога.'
+            (language === 'ru'
+              ? 'Не удалось загрузить интерактивную карту Яндекс. Доступен автономный режим гео-каталога.'
+              : 'Failed to load Yandex interactive map. Offline geo-catalog mode is active.')
         );
       }
     }
@@ -185,7 +187,9 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
 
     // Create marker for each lot
     lots.forEach((lot) => {
+      if (!lot) return;
       const geo = resolveLotGeoDetails(lot);
+      if (!Number.isFinite(geo.coordinates.lat) || !Number.isFinite(geo.coordinates.lng)) return;
       const isSelected = selectedLot?.lotCode === lot.lotCode;
       const priceText = formatCompactMillions(lot.cashPaidBySeller, language);
 
@@ -206,7 +210,7 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
           background: ${isSelected ? '#059669' : '#0f172a'};
           color: #ffffff;
           font-family: ui-sans-serif, system-ui, sans-serif;
-          font-size: 11px;
+          font-size: 12px;
           font-weight: 800;
           border: 2px solid ${isSelected ? '#34d399' : '#e2e8f0'};
           box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
@@ -268,7 +272,7 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
                 : 'text-slate-300 hover:text-white hover:bg-slate-800'
             }`}
           >
-            {language === 'ru' ? 'СПб' : 'SPb'}
+            {language === 'ru' ? 'СПб' : 'Saint Petersburg'}
           </button>
           <button
             type="button"
@@ -302,7 +306,11 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
                     : 'Interactive map unavailable — property list by complex'}
                 </h4>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  В подборке: <strong>{lots.length}</strong> проверенных лотов. Нажмите на объект, чтобы открыть карточку или Яндекс.Карты.
+                  {language === 'ru' ? (
+                    <>В подборке: <strong>{lots.length}</strong> проверенных лотов. Нажмите на объект, чтобы открыть карточку или Яндекс.Карты.</>
+                  ) : (
+                    <>Selection: <strong>{lots.length}</strong> verified units. Click any unit to open details or Yandex Maps.</>
+                  )}
                 </p>
               </div>
             </div>
@@ -411,10 +419,10 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
             />
             <div className="flex-1 min-w-0 space-y-1">
               <h4 className="font-extrabold text-sm text-slate-950 leading-snug break-words">
-                {selectedLot.complexName}
+                {String(selectedLot.complexName ?? (language === 'ru' ? 'Объект DomExit' : 'DomExit Unit'))}
               </h4>
               <p className="text-xs text-slate-500 leading-snug break-words">
-                {selectedLot.developer} • {selectedLot.deliveryDate}
+                {String(selectedLot.developer ?? '—')} • {String(selectedLot.deliveryDate ?? '—')}
               </p>
 
               <div className="pt-1">
@@ -432,7 +440,7 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
             <div className="flex items-center space-x-1.5 text-slate-600 min-w-0">
               <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="break-words">
-                {selectedLot.areaM2} м² • {formatLotRoomsLabel(selectedLot.rooms, language)}
+                {Number.isFinite(Number(selectedLot.areaM2)) ? selectedLot.areaM2 : '—'} {language === 'ru' ? 'м²' : 'm²'} • {formatLotRoomsLabel(selectedLot.rooms, language)}
               </span>
             </div>
 

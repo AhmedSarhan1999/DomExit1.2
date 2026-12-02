@@ -21,8 +21,9 @@ export function formatNumberClean(amount: number | undefined | null): string {
   }).format(amount);
 }
 
-export function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
+export function formatPercent(value: number | undefined | null): string {
+  const n = Number(value);
+  return Number.isFinite(n) ? `${n.toFixed(1)}%` : '0.0%';
 }
 
 /**
@@ -50,7 +51,7 @@ export function pluralizeEn(n: number, singular: string, plural?: string): strin
  */
 export function stripComplexPrefix(name: string | undefined | null): string {
   if (!name) return '';
-  let clean = String(name).trim();
+  let clean = String(name ?? '').trim();
   // Collapse repeated ЖК prefix (e.g. `ЖК «ЖК «Чистое Небо»»` -> `ЖК «Чистое Небо»`)
   clean = clean.replace(/^ЖК\s*[«"]\s*ЖК\s*[«"]([^»"]+)[»"]\s*[»"]$/i, 'ЖК «$1»');
   clean = clean.replace(/^(ЖК\s+){2,}/i, 'ЖК ');
@@ -70,8 +71,8 @@ export function roundRateClean(val: number | undefined | null, decimals = 3): nu
  * Removes any markdown or latex math artifacts like $\ge 50\%$
  * and formats clean professional Russian legal/banking text
  */
-export function cleanMathText(input: string): string {
-  return input
+export function cleanMathText(input: string | undefined | null): string {
+  return String(input ?? '')
     .replace(/\$\\ge\s*(\d+)%\$/g, 'Требуется не менее $1% (≥ $1%)')
     .replace(/\$\\le\s*(\d+)%\$/g, 'Не более $1% (≤ $1%)')
     .replace(/\\ge/g, '≥')
@@ -86,7 +87,7 @@ export function cleanMathText(input: string): string {
  */
 export function normalizeDeveloperName(name: string | undefined | null): string {
   if (!name) return '';
-  let s = name.toLowerCase().replace(/ё/g, 'е').trim();
+  let s = String(name ?? '').toLowerCase().replace(/ё/g, 'е').trim();
   s = s.replace(/[«»"'`,\.\-\(\)\/]/g, ' ');
 
   const legalTokens = [

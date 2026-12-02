@@ -49,7 +49,7 @@ const STAGE_INDEX_MAP: Record<DealTrack['stage'], number> = {
 };
 
 export const ClientTrackerPage: React.FC = () => {
-  const { dealId } = useParams<{ dealId: string }>();
+  const { dealId, token } = useParams<{ dealId?: string; token?: string }>();
   const { language } = useLanguage();
   const { user, openAuthModal } = useAuth();
   const { channels } = usePublicChannelsStore();
@@ -65,7 +65,7 @@ export const ClientTrackerPage: React.FC = () => {
 
   const loadTracker = async () => {
     setLoading(true);
-    const targetId = dealId || user?.activeDealId;
+    const targetId = dealId || token || user?.activeDealId;
     if (!targetId) {
       setDeal(null);
       setLot(null);
@@ -239,16 +239,20 @@ export const ClientTrackerPage: React.FC = () => {
           <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
             <AlertCircle className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-black text-slate-900">Сделка не найдена</h2>
+          <h2 className="text-xl font-black text-slate-900">
+            {language === 'ru' ? 'Сделка не найдена' : 'Deal Not Found'}
+          </h2>
           <p className="text-xs text-slate-500">
-            Запрошенный идентификатор сделки отсутствует в реестре или был архивирован.
+            {language === 'ru'
+              ? 'Запрошенный идентификатор сделки отсутствует в реестре или был архивирован.'
+              : 'The requested deal ID was not found in the registry or has been archived.'}
           </p>
           <Link
             to="/portal"
-            className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] inline-flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Вернуться в личный кабинет</span>
+            <span>{language === 'ru' ? 'Вернуться в личный кабинет' : 'Back to Client Portal'}</span>
           </Link>
         </div>
       </div>
@@ -268,33 +272,43 @@ export const ClientTrackerPage: React.FC = () => {
 
           <div className="space-y-2">
             <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20 text-xs font-bold uppercase tracking-widest inline-block">
-              Защищенный контур
+              {language === 'ru' ? 'Защищенный контур' : 'Protected Perimeter'}
             </span>
             <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              Доступ к сделке ограничен
+              {language === 'ru' ? 'Доступ к сделке ограничен' : 'Deal Access Restricted'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Карточка сделки <span className="text-white font-mono font-bold">{deal.dealId}</span> содержит конфиденциальные персональные данные сторон, сумму договора ДДУ и банковские реквизиты эскроу.
+              {language === 'ru' ? (
+                <>Карточка сделки <span className="text-white font-mono font-bold">{deal.dealId}</span> содержит конфиденциальные персональные данные сторон, сумму договора ДДУ и банковские реквизиты эскроу.</>
+              ) : (
+                <>Deal <span className="text-white font-mono font-bold">{deal.dealId}</span> contains confidential party data, DDU contract price, and bank escrow details.</>
+              )}
             </p>
           </div>
 
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => openAuthModal('Авторизуйтесь для доступа к материалам сделки')}
-              className="w-full px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-2 shadow-lg transition-all cursor-pointer"
+              onClick={() =>
+                openAuthModal(
+                  language === 'ru'
+                    ? 'Авторизуйтесь для доступа к материалам сделки'
+                    : 'Sign in to access deal materials'
+                )
+              }
+              className="w-full min-h-[44px] px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-2 shadow-lg transition-all cursor-pointer"
             >
-              <span>Авторизоваться как участник сделки</span>
+              <span>{language === 'ru' ? 'Авторизоваться как участник сделки' : 'Sign In as Deal Participant'}</span>
             </button>
           </div>
 
           <div>
             <Link
               to="/portal"
-              className="inline-flex items-center space-x-2 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
+              className="min-h-[44px] inline-flex items-center space-x-2 text-xs font-semibold text-slate-400 hover:text-white transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Перейти в личный кабинет</span>
+              <span>{language === 'ru' ? 'Перейти в личный кабинет' : 'Go to Client Portal'}</span>
             </Link>
           </div>
         </div>
@@ -345,24 +359,28 @@ export const ClientTrackerPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Юридическая проверка пройдена</span>
+                <span>{language === 'ru' ? 'Юридическая проверка пройдена' : 'Legal Audit Passed'}</span>
               </span>
               <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-xs font-bold">
                 <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
-                <span>Эскроу-банк: {lot?.escrowBank ? `ПАО ${lot.escrowBank}` : 'Согласован'}</span>
+                <span>
+                  {language === 'ru' ? 'Эскроу-банк:' : 'Escrow Bank:'}{' '}
+                  {lot?.escrowBank ? (language === 'ru' ? `ПАО ${lot.escrowBank}` : lot.escrowBank) : (language === 'ru' ? 'Согласован' : 'Approved')}
+                </span>
               </span>
             </div>
 
             <h1 className="text-xl sm:text-2xl font-black text-slate-950">
-              Трекер чистого выхода: {lot?.complexName || deal?.lotTitle || 'Объект ДДУ'} (Лот #{targetLotCode})
+              {language === 'ru' ? 'Трекер чистого выхода:' : 'Clean Exit Tracker:'}{' '}
+              {lot?.complexName || deal?.lotTitle || (language === 'ru' ? 'Объект ДДУ' : 'DDU Unit')} ({language === 'ru' ? 'Лот' : 'Lot'} #{targetLotCode})
             </h1>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl">
-                Сумма возврата: {formatRubles(sellerPayout)}
+                {language === 'ru' ? 'Сумма возврата:' : 'Capital Return:'} {formatRubles(sellerPayout)}
               </span>
               <span className="text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1 rounded-xl">
-                0 ₽ комиссия продавца (100% возврат)
+                {language === 'ru' ? '0 ₽ комиссия продавца (100% возврат)' : '0 ₽ Seller Fee (100% Return)'}
               </span>
             </div>
           </div>
@@ -444,20 +462,22 @@ export const ClientTrackerPage: React.FC = () => {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <h2 className="font-bold text-slate-900 uppercase tracking-wider text-sm">
-                Статус сделки в реальном времени
+                {language === 'ru' ? 'Статус сделки в реальном времени' : 'Live Deal Status'}
               </h2>
               <span className="font-bold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-lg">
-                Прогресс: {progressPercent}% • Этап {activeStageNum} из 5
+                {language === 'ru'
+                  ? `Прогресс: ${progressPercent}% • Этап ${activeStageNum} из 5`
+                  : `Progress: ${progressPercent}% • Stage ${activeStageNum} of 5`}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
               {[
-                { num: 1, title: '1. Оценка ДДУ', sub: '100% возврат' },
-                { num: 2, title: '2. Правовой аудит', sub: '5 разделов 214-ФЗ' },
-                { num: 3, title: '3. Упаковка лота', sub: 'Публикация в реестре' },
-                { num: 4, title: '4. Подбор покупателя', sub: `${offers.length} офферов` },
-                { num: 5, title: '5. Аккредитив и ЕГРН', sub: 'Выплата кэша' },
+                { num: 1, title: language === 'ru' ? '1. Оценка ДДУ' : '1. DDU Valuation', sub: language === 'ru' ? '100% возврат' : '100% return' },
+                { num: 2, title: language === 'ru' ? '2. Правовой аудит' : '2. Legal Audit', sub: language === 'ru' ? '5 разделов 214-ФЗ' : '5 axes 214-FZ' },
+                { num: 3, title: language === 'ru' ? '3. Упаковка лота' : '3. Lot Packaging', sub: language === 'ru' ? 'Публикация в реестре' : 'Registry listing' },
+                { num: 4, title: language === 'ru' ? '4. Подбор покупателя' : '4. Buyer Matching', sub: language === 'ru' ? `${offers.length} офферов` : `${offers.length} offers` },
+                { num: 5, title: language === 'ru' ? '5. Аккредитив и ЕГРН' : '5. Escrow & EGRN', sub: language === 'ru' ? 'Выплата кэша' : 'Cash release' },
               ].map((st) => {
                 const isDone = deal?.stage === 'completed' || st.num < activeStageNum;
                 const isCurrent = deal?.stage !== 'completed' && st.num === activeStageNum;
@@ -682,19 +702,19 @@ export const ClientTrackerPage: React.FC = () => {
               <div className="space-y-0.5">
                 <h3 className="font-bold text-sm text-slate-900 flex items-center space-x-1.5">
                   <FolderLock className="w-4 h-4 text-emerald-600" />
-                  <span>Документы по объекту сделки</span>
+                  <span>{language === 'ru' ? 'Документы по объекту сделки' : 'Deal Documents Vault'}</span>
                 </h3>
                 <span className="text-xs text-slate-500">
-                  Загружено документов: {docs.length}
+                  {language === 'ru' ? `Загружено документов: ${docs.length}` : `Uploaded documents: ${docs.length}`}
                 </span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsVaultOpen(true)}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-1.5 cursor-pointer shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Управление документами</span>
+                <span>{language === 'ru' ? 'Управление документами' : 'Manage Documents'}</span>
               </button>
             </div>
 
@@ -754,24 +774,32 @@ export const ClientTrackerPage: React.FC = () => {
           {/* Right: Benefit Summary & Analytics */}
           <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-7 shadow-sm space-y-4">
             <h3 className="font-bold text-sm text-slate-900 pb-3 border-b border-slate-100">
-              Финансовая сводка чистого выхода
+              {language === 'ru' ? 'Финансовая сводка чистого выхода' : 'Clean Exit Financial Summary'}
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl space-y-0.5">
-                <span className="text-xs text-emerald-800 font-bold block">СУММА К ВЫПЛАТЕ НА РУКИ:</span>
+                <span className="text-xs text-emerald-800 font-bold block">
+                  {language === 'ru' ? 'СУММА К ВЫПЛАТЕ НА РУКИ:' : 'NET CASH PAYOUT:'}
+                </span>
                 <span className="text-xl font-black text-emerald-700 block">
                   {formatRubles(sellerPayout)}
                 </span>
-                <span className="text-xs text-emerald-800/80 block">100% возврат вложенных средств</span>
+                <span className="text-xs text-emerald-800/80 block">
+                  {language === 'ru' ? '100% возврат вложенных средств' : '100% return of paid-in capital'}
+                </span>
               </div>
 
               <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-0.5">
-                <span className="text-xs text-amber-800 font-bold block">ПРЕДОТВРАЩЕННЫЙ УБЫТОК:</span>
+                <span className="text-xs text-amber-800 font-bold block">
+                  {language === 'ru' ? 'ПРЕДОТВРАЩЕННЫЙ УБЫТОК:' : 'PENALTY AVOIDED:'}
+                </span>
                 <span className="text-xl font-black text-amber-700 block">
                   +{formatRubles(estimatedPenaltySaved)}
                 </span>
-                <span className="text-xs text-amber-800/80 block">Штраф девелопера при расторжении</span>
+                <span className="text-xs text-amber-800/80 block">
+                  {language === 'ru' ? 'Штраф девелопера при расторжении' : 'Developer cancellation penalty'}
+                </span>
               </div>
             </div>
 

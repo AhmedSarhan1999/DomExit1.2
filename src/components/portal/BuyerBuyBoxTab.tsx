@@ -25,6 +25,7 @@ import {
 import { apiClient } from '../../services/apiClient';
 import { formatRubles } from '../../utils/formatters';
 import { sanitizeDigitsOnly } from '../../utils/validators';
+import { useLanguage } from '../../i18n/LanguageContext';
 import { BuyerBuyBox, BuyBoxTier, BuyBoxPaymentMethod, BuyerApplication, TierVerificationRequest } from '../../types';
 import { RUSSIAN_REGIONS } from '../../data/russianGeography';
 import { PepSignatureModal } from '../legal/PepSignatureModal';
@@ -55,6 +56,7 @@ const DEFAULT_BUY_BOX: Partial<BuyerBuyBox> = {
 };
 
 export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
+  const { language } = useLanguage();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [buyBox, setBuyBox] = useState<Partial<BuyerBuyBox>>(DEFAULT_BUY_BOX);
@@ -281,7 +283,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
           <button
             type="button"
             onClick={() => setShowRulesGuide(!showRulesGuide)}
-            className="text-xs font-bold text-amber-900 hover:text-amber-950 underline underline-offset-4 cursor-pointer shrink-0 self-start sm:self-auto"
+            className="min-h-[44px] inline-flex items-center text-xs font-bold text-amber-900 hover:text-amber-950 underline underline-offset-4 cursor-pointer shrink-0 self-start sm:self-auto"
           >
             {showRulesGuide ? 'Скрыть регламент' : 'Правила рангов и SLA'}
           </button>
@@ -325,7 +327,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
           <button
             type="button"
             onClick={() => setTierModalOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
           >
             <UploadCloud className="w-4 h-4" />
             <span>Подать заявку повторно</span>
@@ -350,17 +352,17 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
             <button
               type="button"
               onClick={() => setShowRulesGuide(!showRulesGuide)}
-              className="px-3 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs transition-colors cursor-pointer"
+              className="min-h-[44px] px-3 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-bold text-xs transition-colors cursor-pointer"
             >
-              Регламент
+              {language === 'ru' ? 'Регламент' : 'Rules'}
             </button>
             <button
               type="button"
               onClick={() => setTierModalOpen(true)}
-              className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer"
             >
               <Award className="w-4 h-4" />
-              <span>Подать заявку на Gold</span>
+              <span>{language === 'ru' ? 'Подать заявку на Gold' : 'Apply for Gold'}</span>
             </button>
           </div>
         </div>
@@ -453,7 +455,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               setSelectedLotForNda(priority1App.lotCode);
               setNdaModalOpen(true);
             }}
-            className="px-5 py-3 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white font-black text-xs shadow-md transition-all flex items-center space-x-2 shrink-0 cursor-pointer"
+            className="min-h-[44px] px-5 py-3 rounded-2xl bg-slate-950 hover:bg-slate-900 text-white font-black text-xs shadow-md transition-all flex items-center space-x-2 shrink-0 cursor-pointer"
           >
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             <span>Подписать ПЭП NDA (63-ФЗ)</span>
@@ -566,24 +568,24 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
               <button
                 type="button"
                 onClick={() => toggleDealTrack('ddu_cession')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                   (buyBox.dealTracks || []).includes('ddu_cession')
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                ДДУ / Переуступка (214-ФЗ)
+                {language === 'ru' ? 'ДДУ / Переуступка (214-ФЗ)' : 'DDU Assignment (214-FZ)'}
               </button>
               <button
                 type="button"
                 onClick={() => toggleDealTrack('secondary_dkp')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                   (buyBox.dealTracks || []).includes('secondary_dkp')
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                Вторичное жилье (ДКП)
+                {language === 'ru' ? 'Вторичное жилье (ДКП)' : 'Resale (SPA)'}
               </button>
             </div>
           </div>
@@ -607,7 +609,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                     key={r.code}
                     type="button"
                     onClick={() => toggleRoom(r.code)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    className={`min-h-[44px] min-w-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -634,7 +636,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                   paymentMethod: e.target.value as BuyBoxPaymentMethod,
                 }))
               }
-              className="w-full min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className="w-full min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-sm font-bold text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
             >
               <option value="cash_100">100% свои средства (Кэш / аккредитив)</option>
               <option value="family_mortgage_approved">Семейная ипотека (одобрена, ПВ 20%+)</option>
@@ -670,7 +672,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                   maxBudgetRub: digits ? Number(digits) : 0,
                 }));
               }}
-              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-xs font-bold font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-sm font-bold font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
             />
           </div>
 
@@ -702,22 +704,22 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
           </div>
         </div>
 
-        <div className="flex justify-end pt-2">
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
-          >
-            {saving ? (
-              <span>Сохранение...</span>
-            ) : (
-              <>
-                <Save className="w-4 h-4" />
-                <span>Сохранить критерии Buy-Box</span>
-              </>
-            )}
-          </button>
-        </div>
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+            >
+              {saving ? (
+                <span>{language === 'ru' ? 'Сохранение...' : 'Saving...'}</span>
+              ) : (
+                <>
+                  <Save className="w-4 h-4" />
+                  <span>{language === 'ru' ? 'Сохранить критерии Buy-Box' : 'Save Buy-Box Criteria'}</span>
+                </>
+              )}
+            </button>
+          </div>
       </form>
 
       {/* 5. MATCHED CLOSED LOTS SECTION */}

@@ -13,6 +13,7 @@ export interface SeoMetaProps {
   noindex?: boolean;
   ogType?: 'website' | 'article';
   jsonLd?: Record<string, any>;
+  enabled?: boolean;
 }
 
 const DEFAULT_BASE_URL = 'https://domexit.ru';
@@ -25,10 +26,12 @@ export function useSeoMeta({
   noindex = false,
   ogType = 'website',
   jsonLd,
+  enabled = true,
 }: SeoMetaProps) {
   const jsonLdSerialized = jsonLd ? JSON.stringify(jsonLd) : '';
 
   useEffect(() => {
+    if (!enabled) return;
     const originalTitle = document.title;
     document.title = title;
 
@@ -99,5 +102,5 @@ export function useSeoMeta({
         if (robots) robots.remove();
       }
     };
-  }, [title, description, canonicalPath, canonicalUrl, noindex, ogType, jsonLdSerialized]);
+  }, [title, description, canonicalPath, canonicalUrl, noindex, ogType, jsonLdSerialized, enabled]);
 }

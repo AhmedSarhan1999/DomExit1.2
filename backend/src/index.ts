@@ -27,6 +27,15 @@ import { setRuntimeIamToken } from './lib/runtimeIam.js';
 
 let cachedHtmlEntry: { html: string; bucket: string; fetchedAt: number } | null = null;
 
+function isSpaHtmlSubpath(p: string): boolean {
+  if (p === '/' || p === '/index.html') return true;
+  if (p === '/api' || p.startsWith('/api/') || p === '/health' || p === '/sitemap.xml') return false;
+  if (/\.(js|mjs|cjs|css|map|png|jpg|jpeg|gif|webp|avif|svg|ico|woff|woff2|ttf|eot|pdf|zip|tar|gz|php|env|bak|sql|xml|txt|json)$/i.test(p)) {
+    return false;
+  }
+  return true;
+}
+
 async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any): Promise<YcHttpResponse> {
   const webBucket =
     process.env.S3_WEB_BUCKET ||
@@ -82,6 +91,8 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
   if (path.includes('{proxy+}') || path.includes('{') || !path) {
     if (event.params?.proxy) {
       path = `/api/${event.params.proxy}`;
+    } else if (event.params?.file) {
+      path = `/${String(event.params.file).replace(/^\/+/, '')}`;
     } else if (event.url) {
       path = event.url;
     }
@@ -99,9 +110,9 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
     return {
       statusCode: 404,
       headers: {
+        ...MANDATORY_SECURITY_HEADERS,
         'Content-Type': 'text/plain; charset=utf-8',
         'Cache-Control': 'no-store, no-cache, must-revalidate',
-        'X-Content-Type-Options': 'nosniff',
       },
       body: '404 Not Found',
       isBase64Encoded: false,
@@ -116,8 +127,8 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
   let response: YcHttpResponse;
 
   try {
-    // 0. Root HTML with strict HTTP security headers
-    if ((path === '/' || path === '/index.html') && method === 'GET') {
+    // 0. Root HTML & all public SPA subpaths with strict HTTP security headers (BUG-203, 403)
+    if (method === 'GET' && isSpaHtmlSubpath(path)) {
       response = await serveRootHtmlWithHeaders(event, cfg);
     }
     // 1. Health Check

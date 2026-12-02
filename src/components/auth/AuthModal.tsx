@@ -283,14 +283,15 @@ export const AuthModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-xs animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
+      <div className="flex min-h-full items-center justify-center p-3 sm:p-4">
       <div
         ref={dialogRef}
-        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] overflow-y-auto"
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden my-auto"
       >
         
         {/* Top Accent Gradient & Sticky 44x44px Close Button */}
@@ -678,7 +679,7 @@ export const AuthModal: React.FC = () => {
               </div>
             )}
 
-            <div className={mode === 'register' ? 'sticky bottom-0 z-10 bg-white/95 backdrop-blur-xs pt-3 pb-1 border-t border-slate-100' : ''}>
+            <div className={mode === 'register' ? 'pt-3 pb-1 border-t border-slate-100' : ''}>
               <button
                 type="submit"
                 disabled={loading}
@@ -711,6 +712,7 @@ export const AuthModal: React.FC = () => {
 
         </div>
 
+      </div>
       </div>
     </div>
   );

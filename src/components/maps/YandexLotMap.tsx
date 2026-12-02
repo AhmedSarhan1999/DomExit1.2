@@ -11,6 +11,7 @@ import {
   Navigation,
 } from 'lucide-react';
 import { Lot, MetroStationInfo } from '../../types';
+import { useLanguage } from '../../i18n/LanguageContext';
 import {
   loadYandexMapsScript,
   getYandexMapsExploreUrl,
@@ -36,6 +37,11 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
   metroStations = [],
   isSafeRadius = false,
 }) => {
+  const { language } = useLanguage();
+  const safeLat = Number.isFinite(Number(lat)) ? Number(lat) : 59.955;
+  const safeLng = Number.isFinite(Number(lng)) ? Number(lng) : 30.315;
+  const safeComplex = String(complexName ?? '').replace(/[<>]/g, '');
+  const safeAddress = String(streetAddress ?? '').replace(/[<>]/g, '');
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -65,7 +71,7 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
 
         const map = new YMap(mapContainerRef.current, {
           location: {
-            center: [lng, lat],
+            center: [safeLng, safeLat],
             zoom: isSafeRadius ? 14 : 15,
           },
         });
@@ -93,11 +99,11 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
               box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.45);
               white-space: nowrap;
               font-family: ui-sans-serif, system-ui, sans-serif;
-              font-size: 11px;
+              font-size: 12px;
               font-weight: 800;
             ">
               <span style="color: #38bdf8;">🛡️</span>
-              <span>Безопасный радиус дома</span>
+              <span>${language === 'ru' ? 'Безопасный радиус дома' : 'Safe building radius'}</span>
             </div>
           `;
         } else {
@@ -115,15 +121,15 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
               white-space: nowrap;
               font-family: ui-sans-serif, system-ui, sans-serif;
             ">
-              <span style="font-weight: 800; font-size: 12px; color: #34d399;">${complexName}</span>
-              <span style="font-size: 10px; opacity: 0.85;">${streetAddress}</span>
+              <span style="font-weight: 800; font-size: 12px; color: #34d399;">${safeComplex}</span>
+              <span style="font-size: 12px; opacity: 0.85;">${safeAddress}</span>
             </div>
           `;
         }
 
         const marker = new YMapMarker(
           {
-            coordinates: [lng, lat],
+            coordinates: [safeLng, safeLat],
           },
           pinEl
         );
@@ -132,7 +138,10 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
         mapInstanceRef.current = map;
       } catch (err: any) {
         console.warn('[YandexLotMap] Failed to load Yandex Maps v3:', err);
-        setLoadError(err?.message || 'Интерактивная карта Яндекс недоступна');
+        setLoadError(
+          err?.message ||
+            (language === 'ru' ? 'Интерактивная карта Яндекс недоступна' : 'Yandex interactive map unavailable')
+        );
       }
     }
 
@@ -147,7 +156,7 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
         mapInstanceRef.current = null;
       }
     };
-  }, [lat, lng, complexName, streetAddress, isSafeRadius]);
+  }, [safeLat, safeLng, safeComplex, safeAddress, isSafeRadius, language]);
 
   const renderCategoryIcon = (iconName: string) => {
     switch (iconName) {
@@ -182,7 +191,7 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
             {isSafeRadius && (
               <span className="px-3 py-1 rounded-full bg-sky-900/60 border border-sky-400/30 text-sky-300 text-xs font-bold flex items-center gap-1.5 mb-3">
                 <Shield className="w-3.5 h-3.5" />
-                <span>Безопасный радиус дома (152-ФЗ)</span>
+                <span>{language === 'ru' ? 'Безопасный радиус дома (152-ФЗ)' : 'Safe building radius (152-FZ)'}</span>
               </span>
             )}
           </div>
@@ -191,12 +200,12 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
         {/* Floating Open on Yandex Maps Pill */}
         <div className="absolute top-3.5 right-3.5 z-10">
           <a
-            href={getYandexMapsPinUrl(lat, lng, `${complexName}, ${streetAddress}`)}
+            href={getYandexMapsPinUrl(safeLat, safeLng, `${safeComplex}, ${safeAddress}`)}
             target="_blank"
             rel="noopener noreferrer"
-            className="px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-900 text-white border border-slate-700 backdrop-blur-md text-xs font-bold shadow-lg transition-all flex items-center space-x-1.5"
+            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-900 text-white border border-slate-700 backdrop-blur-md text-xs font-bold shadow-lg transition-all flex items-center space-x-1.5"
           >
-            <span>Открыть на Яндекс.Картах</span>
+            <span>{language === 'ru' ? 'Открыть на Яндекс.Картах' : 'Open on Yandex Maps'}</span>
             <ExternalLink className="w-3.5 h-3.5 text-emerald-400" />
           </a>
         </div>
@@ -205,7 +214,7 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
         {isSafeRadius && !loadError && (
           <div className="absolute bottom-3 left-3 z-10 px-3 py-1.5 rounded-xl bg-slate-900/90 text-white border border-sky-400/40 text-xs font-bold shadow-md flex items-center space-x-1.5">
             <Shield className="w-3.5 h-3.5 text-sky-400" />
-            <span>Безопасный радиус дома (152-ФЗ)</span>
+            <span>{language === 'ru' ? 'Безопасный радиус дома (152-ФЗ)' : 'Safe building radius (152-FZ)'}</span>
           </div>
         )}
       </div>
@@ -215,24 +224,24 @@ export const YandexLotMap: React.FC<YandexLotMapProps> = ({
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold text-slate-700 flex items-center gap-1.5">
             <Navigation className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Инфраструктура рядом на Яндекс.Картах:</span>
+            <span>{language === 'ru' ? 'Инфраструктура рядом на Яндекс.Картах:' : 'Nearby infrastructure on Yandex Maps:'}</span>
           </span>
-          <span className="text-xs text-slate-400">Быстрый поиск в 1 клик</span>
+          <span className="text-xs text-slate-400">{language === 'ru' ? 'Быстрый поиск в 1 клик' : '1-click quick search'}</span>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {INFRASTRUCTURE_CATEGORIES.map((cat) => (
             <a
               key={cat.id}
-              href={getYandexMapsExploreUrl(lat, lng, cat.id)}
+              href={getYandexMapsExploreUrl(safeLat, safeLng, cat.id)}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-bold text-slate-700 hover:text-emerald-900 transition-all flex items-center space-x-1.5 shadow-2xs group"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-slate-200 hover:border-emerald-300 text-xs font-bold text-slate-700 hover:text-emerald-900 transition-all flex items-center space-x-1.5 shadow-2xs group"
             >
               <span className="text-slate-500 group-hover:text-emerald-600 transition-colors">
                 {renderCategoryIcon(cat.iconName)}
               </span>
-              <span>{cat.labelRu}</span>
+              <span>{language === 'ru' ? cat.labelRu : cat.labelEn}</span>
               <ExternalLink className="w-3 h-3 text-slate-300 group-hover:text-emerald-500 transition-colors" />
             </a>
           ))}

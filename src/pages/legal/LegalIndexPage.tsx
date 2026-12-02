@@ -16,15 +16,22 @@ import {
   LockKeyhole,
 } from 'lucide-react';
 import { LegalDocument, LegalSettings } from '../../types/legal';
-import { LegalRepository, substituteLegalVariables } from '../../dal/repositories/LegalRepository';
+import { LegalRepository, substituteLegalVariables, getLocalizedLegalDoc } from '../../dal/repositories/LegalRepository';
 import { interpolateCompanyTemplates } from '../../config/companyProfile';
 import { useSeoMeta } from '../../hooks/useSeoMeta';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export const LegalIndexPage: React.FC = () => {
+  const { language } = useLanguage();
   useSeoMeta({
-    title: 'Правовая документация 152-ФЗ, 149-ФЗ и 63-ФЗ | DomExit',
+    title:
+      language === 'ru'
+        ? 'Правовая документация 152-ФЗ, 149-ФЗ и 63-ФЗ | DomExit'
+        : 'Legal Documentation & Compliance Registry (152-FZ / 214-FZ) | DomExit',
     description:
-      'Официальные регламенты платформы DomExit: пользовательское соглашение, политика конфиденциальности, согласия ПДн и реквизиты оператора.',
+      language === 'ru'
+        ? 'Официальные регламенты платформы DomExit: пользовательское соглашение, политика конфиденциальности, согласия ПДн и реквизиты оператора.'
+        : 'Official DomExit platform regulations: Terms of Service, Privacy Policy, Data Consents, and Operator Requisites.',
     canonicalPath: '/legal',
   });
   const [documents, setDocuments] = useState<LegalDocument[]>([]);
@@ -54,12 +61,12 @@ export const LegalIndexPage: React.FC = () => {
   }, []);
 
   const categories = [
-    { id: 'all', label: 'Все документы' },
-    { id: 'section_1', label: '1. Базовые регламенты (1.1–1.5)' },
-    { id: 'section_2', label: '2. Сделки и оферты ДДУ (2.1–2.5)' },
-    { id: 'section_3', label: '3. Персональные данные 152-ФЗ (3.1–3.7)' },
-    { id: 'section_4', label: '4. Партнерские модули B2B (4.1–4.5)' },
-    { id: 'section_5_6', label: '5–6. Комплаенс и реквизиты (5.1–6.1)' },
+    { id: 'all', label: language === 'ru' ? 'Все документы' : 'All Documents' },
+    { id: 'section_1', label: language === 'ru' ? '1. Базовые регламенты (1.1–1.5)' : '1. Core Regulations (1.1–1.5)' },
+    { id: 'section_2', label: language === 'ru' ? '2. Сделки и оферты ДДУ (2.1–2.5)' : '2. DDU Deals & Offers (2.1–2.5)' },
+    { id: 'section_3', label: language === 'ru' ? '3. Персональные данные 152-ФЗ (3.1–3.7)' : '3. Personal Data 152-FZ (3.1–3.7)' },
+    { id: 'section_4', label: language === 'ru' ? '4. Партнерские модули B2B (4.1–4.5)' : '4. B2B Partner Modules (4.1–4.5)' },
+    { id: 'section_5_6', label: language === 'ru' ? '5–6. Комплаенс и реквизиты (5.1–6.1)' : '5–6. Compliance & Requisites (5.1–6.1)' },
   ];
 
   function matchesCategory(doc: LegalDocument, catId: string): boolean {
@@ -78,6 +85,7 @@ export const LegalIndexPage: React.FC = () => {
   }
 
   const filteredDocs = documents
+    .map((d) => getLocalizedLegalDoc(d, language))
     .filter((doc) => {
       if (!matchesCategory(doc, selectedCategory)) return false;
       if (!searchQuery) return true;
@@ -106,27 +114,29 @@ export const LegalIndexPage: React.FC = () => {
               <div>
                 <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
-                    Правовая безопасность сделок по 214-ФЗ
+                    {language === 'ru' ? 'Правовая безопасность сделок по 214-ФЗ' : '214-FZ Legal Compliance'}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                    Реестр 2026 г.
+                    {language === 'ru' ? 'Реестр 2026 г.' : '2026 Registry'}
                   </span>
                 </div>
                 <h1 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight mt-1">
-                  Правовой центр и реестр документов DomExit
+                  {language === 'ru' ? 'Правовой центр и реестр документов DomExit' : 'DomExit Legal Center & Document Registry'}
                 </h1>
                 <p className="text-sm text-slate-600 max-w-3xl mt-1.5 leading-relaxed">
-                  Официальный реестр действующей нормативно-правовой документации, политик конфиденциальности, согласий на обработку данных и регламентов безопасных расчетов.
+                  {language === 'ru'
+                    ? 'Официальный реестр действующей нормативно-правовой документации, политик конфиденциальности, согласий на обработку данных и регламентов безопасных расчетов.'
+                    : 'Official registry of active regulatory documentation, privacy policies, personal data consents, and safe settlement regulations.'}
                 </p>
               </div>
             </div>
 
             <Link
               to="/legal/archive"
-              className="px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-2 shadow-md transition-all shrink-0 cursor-pointer self-start md:self-auto"
+              className="min-h-[44px] px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-2 shadow-md transition-all shrink-0 cursor-pointer self-start md:self-auto"
             >
               <History className="w-4 h-4 text-emerald-400" />
-              <span>Архив редакций (SHA-256)</span>
+              <span>{language === 'ru' ? 'Архив редакций (SHA-256)' : 'Version Archive (SHA-256)'}</span>
             </Link>
           </div>
 
@@ -175,10 +185,10 @@ export const LegalIndexPage: React.FC = () => {
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
               <input
                 type="text"
-                placeholder="Поиск по названию или закону..."
+                placeholder={language === 'ru' ? 'Поиск по названию или закону...' : 'Search by title or law...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                className="w-full min-h-[44px] pl-9 pr-4 py-2 rounded-xl border border-slate-200 text-base md:text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
@@ -259,9 +269,9 @@ export const LegalIndexPage: React.FC = () => {
 
                     <Link
                       to={`/legal/${doc.slug}`}
-                      className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center space-x-1 shadow-xs transition-all cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center space-x-1 shadow-xs transition-all cursor-pointer"
                     >
-                      <span>Читать</span>
+                      <span>{language === 'ru' ? 'Читать' : 'Read'}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>

@@ -634,10 +634,12 @@ export const ClientPortalPage: React.FC = () => {
               </div>
               <div className="space-y-0.5">
                 <h4 className="text-xs font-bold text-slate-900">
-                  Вход настроен через Яндекс ID
+                  {language === 'ru' ? 'Вход настроен через Яндекс ID' : 'Signed in via Yandex ID'}
                 </h4>
                 <p className="text-xs text-slate-600">
-                  Задайте пароль, чтобы иметь возможность входить в DomExit не только через Яндекс ID, но и по адресу Email.
+                  {language === 'ru'
+                    ? 'Задайте пароль, чтобы иметь возможность входить в DomExit не только через Яндекс ID, но и по адресу Email.'
+                    : 'Set a password so you can sign in to DomExit with your Email in addition to Yandex ID.'}
                 </p>
               </div>
             </div>
@@ -645,9 +647,9 @@ export const ClientPortalPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsSetPasswordModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
               >
-                Задать пароль
+                {language === 'ru' ? 'Задать пароль' : 'Set Password'}
               </button>
               <button
                 type="button"
@@ -655,8 +657,9 @@ export const ClientPortalPage: React.FC = () => {
                   setIsPasswordBannerDismissed(true);
                   sessionStorage.setItem('domexit_dismiss_pwd_banner', '1');
                 }}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-200/50 transition-colors cursor-pointer"
-                title="Скрыть"
+                aria-label={language === 'ru' ? 'Скрыть' : 'Dismiss'}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-200/50 transition-colors cursor-pointer"
+                title={language === 'ru' ? 'Скрыть' : 'Dismiss'}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -675,7 +678,8 @@ export const ClientPortalPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActionNotice(null)}
-              className="text-emerald-700 hover:text-emerald-950 cursor-pointer"
+              aria-label={language === 'ru' ? 'Закрыть' : 'Close'}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-emerald-700 hover:text-emerald-950 cursor-pointer shrink-0"
             >
               ✕
             </button>
@@ -934,10 +938,10 @@ export const ClientPortalPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => downloadPepCertificate(sig)}
-                              className="min-h-[40px] inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs cursor-pointer"
+                              className="min-h-[44px] inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />
-                              <span>Скачать</span>
+                              <span>{language === 'ru' ? 'Скачать' : 'Download'}</span>
                             </button>
                           </td>
                         </tr>

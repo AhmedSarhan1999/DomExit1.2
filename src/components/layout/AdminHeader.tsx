@@ -71,6 +71,14 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ title, subtitle }) => 
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+            {language === 'en' && (
+              <span
+                data-testid="admin-ru-regulatory-badge"
+                className="inline-flex items-center px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs font-bold whitespace-nowrap"
+              >
+                Russian Regulatory Interface (RU)
+              </span>
+            )}
             {/* Clean Platform Service Status Indicator */}
             <button
               type="button"

@@ -16,7 +16,8 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { LegalDocument, LegalRevision, LegalSettings } from '../../types/legal';
-import { substituteLegalVariables } from '../../dal/repositories/LegalRepository';
+import { substituteLegalVariables, getLocalizedLegalDoc, getLocalizedLegalBody } from '../../dal/repositories/LegalRepository';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface SmartLegalDocumentViewProps {
   document: LegalDocument;
@@ -37,15 +38,18 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
   settings,
   isHistoricalSnapshot = false,
 }) => {
+  const { language } = useLanguage();
+  const localizedDoc = getLocalizedLegalDoc(document, language);
   const [copiedHash, setCopiedHash] = useState(false);
   const [activeSectionId, setActiveSectionId] = useState<string>('');
   const [sections, setSections] = useState<ParsedSection[]>([]);
 
   // Substitute tags into raw content or use frozen rendered_snapshot (always interpolate any residual {{company.*}})
+  const rawOrSnapshot = isHistoricalSnapshot
+    ? revision.rendered_snapshot || revision.raw_content
+    : revision.raw_content || revision.rendered_snapshot;
   const renderedText = substituteLegalVariables(
-    isHistoricalSnapshot
-      ? revision.rendered_snapshot || revision.raw_content
-      : revision.raw_content || revision.rendered_snapshot,
+    isHistoricalSnapshot ? rawOrSnapshot : getLocalizedLegalBody(localizedDoc.slug, rawOrSnapshot, language),
     settings
   );
 
@@ -299,36 +303,36 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
         {/* Top Breadcrumb & Action Toolbar (Hidden on print) */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs print:hidden">
           <div className="flex items-center space-x-2 text-slate-500 flex-wrap">
-            <Link to="/" className="hover:text-emerald-700 flex items-center space-x-1 font-medium">
+            <Link to="/" className="min-h-[44px] hover:text-emerald-700 flex items-center space-x-1 font-medium">
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Главная</span>
+              <span>{language === 'ru' ? 'Главная' : 'Home'}</span>
             </Link>
             <span>/</span>
-            <Link to="/legal" className="hover:text-emerald-700 font-medium">
-              Правовой центр
+            <Link to="/legal" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 font-medium">
+              {language === 'ru' ? 'Правовой центр' : 'Legal Center'}
             </Link>
             <span>/</span>
             <span className="text-slate-800 font-bold truncate max-w-xs sm:max-w-md">
-              {document.short_title || document.title}
+              {localizedDoc.short_title || localizedDoc.title}
             </span>
           </div>
 
           <div className="flex items-center space-x-2 shrink-0">
             <Link
               to="/legal/archive"
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold flex items-center space-x-1.5 shadow-2xs transition-colors"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold flex items-center space-x-1.5 shadow-2xs transition-colors"
             >
               <History className="w-3.5 h-3.5 text-indigo-600" />
-              <span>Реестр архивных редакций</span>
+              <span>{language === 'ru' ? 'Реестр архивных редакций' : 'Version Archive'}</span>
             </Link>
 
             <button
               type="button"
               onClick={handlePrint}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center space-x-1.5 shadow-xs transition-colors cursor-pointer"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold flex items-center space-x-1.5 shadow-xs transition-colors cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Скачать / Печать PDF</span>
+              <span>{language === 'ru' ? 'Скачать / Печать PDF' : 'Download / Print PDF'}</span>
             </button>
           </div>
         </div>
@@ -368,17 +372,17 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
             <div className="space-y-2">
               <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-black uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  {document.subtitle_badge}
+                  {localizedDoc.subtitle_badge}
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                  Код: {document.code}
+                  {language === 'ru' ? 'Код:' : 'Code:'} {localizedDoc.code}
                 </span>
                 <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono">
-                  Редакция {revision.version_number}
+                  {language === 'ru' ? 'Редакция' : 'Rev.'} {revision.version_number}
                 </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-snug">
-                {document.title}
+                {localizedDoc.title}
               </h1>
             </div>
 
@@ -422,8 +426,8 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
                 <span className="text-slate-800">{settings.legal_address}</span>
               </div>
               <div>
-                <span className="text-slate-500 block text-xs">Правовое основание:</span>
-                <span className="text-emerald-800 font-semibold">{document.legal_basis}</span>
+                <span className="text-slate-500 block text-xs">{language === 'ru' ? 'Правовое основание:' : 'Legal Basis:'}</span>
+                <span className="text-emerald-800 font-semibold">{localizedDoc.legal_basis}</span>
               </div>
             </div>
 
@@ -457,14 +461,14 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
           </div>
 
           {/* Summary Box (if present) */}
-          {document.summary_box_items && document.summary_box_items.length > 0 && (
+          {localizedDoc.summary_box_items && localizedDoc.summary_box_items.length > 0 && (
             <div className="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-4 sm:p-5 space-y-2.5 text-xs text-emerald-950">
               <div className="font-black text-sm flex items-center space-x-2 text-emerald-900">
                 <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                <span>{document.summary_box_title || 'Ключевые условия:'}</span>
+                <span>{localizedDoc.summary_box_title || (language === 'ru' ? 'Ключевые условия:' : 'Key Terms:')}</span>
               </div>
               <ul className="list-disc pl-5 space-y-1 leading-relaxed">
-                {document.summary_box_items.map((item, idx) => (
+                {localizedDoc.summary_box_items.map((item, idx) => (
                   <li key={idx}>{substituteLegalVariables(item, settings)}</li>
                 ))}
               </ul>

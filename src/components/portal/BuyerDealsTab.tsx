@@ -716,7 +716,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onOpenCuratorChat(app.lotCode, linkedDeal?.dealId || '')}
-                            className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-1.5 cursor-pointer"
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-1.5 cursor-pointer"
                           >
                             <MessageSquare className="w-3.5 h-3.5 text-emerald-400" />
                             <span>Чат с куратором</span>
@@ -724,7 +724,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                           {curatorPhoneHref && (
                             <a
                               href={curatorPhoneHref}
-                              className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center space-x-1.5"
+                              className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs flex items-center space-x-1.5"
                             >
                               <Phone className="w-3.5 h-3.5 text-emerald-600" />
                               <span>{cleanPhone}</span>
@@ -734,7 +734,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                             href={curatorTelegramHref}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-1.5"
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-1.5"
                           >
                             <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
                             <span>Telegram</span>
@@ -744,7 +744,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                               href={curatorMaxHref}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-xs flex items-center space-x-1.5"
+                              className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-xs flex items-center space-x-1.5"
                             >
                               <MessageSquare className="w-3.5 h-3.5 text-indigo-600" />
                               <span>MAX</span>
@@ -759,7 +759,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                                 ? 'Открыть документы сделки (ДДУ и закрытие)'
                                 : 'Сначала подпишите NDA и Оферту 2.5% (ПЭП 63-ФЗ)'
                             }
-                            className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 border ${
+                            className={`min-h-[44px] px-3 py-2 rounded-xl font-bold text-xs flex items-center space-x-1.5 border ${
                               bothPepSigned
                                 ? 'bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border-indigo-200 cursor-pointer'
                                 : 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'

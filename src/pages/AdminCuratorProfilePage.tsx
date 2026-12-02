@@ -333,7 +333,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                   <span className="text-xs font-bold text-slate-800 block">
                     Профессиональная фотография
                   </span>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Загружается в S3 (WebP) и отображается покупателям и продавцам
                   </p>
                   <label className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 shadow-xs cursor-pointer">
@@ -395,6 +395,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                   <label className="block font-bold text-slate-700 mb-1">Прямой телефон РФ:</label>
                   <input
                     type="tel"
+                    autoComplete="tel"
                     placeholder="+7 (XXX) XXX-XX-XX"
                     value={phone}
                     onChange={(e) => setPhone(formatRussianPhoneInput(e.target.value))}
@@ -475,6 +476,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                     <input
                       type={showCurrentPass ? 'text' : 'password'}
                       required
+                      autoComplete="current-password"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       placeholder="••••••••"
@@ -499,6 +501,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                       <input
                         type={showNewPass ? 'text' : 'password'}
                         required
+                        autoComplete="new-password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder="••••••••"
@@ -522,6 +525,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                       <input
                         type={showConfirmPass ? 'text' : 'password'}
                         required
+                        autoComplete="new-password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="••••••••"
@@ -556,10 +560,10 @@ export const AdminCuratorProfilePage: React.FC = () => {
             <div className="lg:col-span-5 space-y-5">
               <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-xs space-y-4">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
                     ПРЕДВАРИТЕЛЬНЫЙ ПРОСМОТР
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
                     Как видит клиент
                   </span>
                 </div>
@@ -580,7 +584,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+                      <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 block">
                         ПЕРСОНАЛЬНЫЙ КУРАТОР ОБЪЕКТА
                       </span>
                       <h4 className="text-base font-black text-white">{name}</h4>
@@ -598,7 +602,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                         href={`https://t.me/${telegram.replace(/^@+/, '').trim()}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[11px] flex items-center justify-center space-x-1 transition-colors shadow-sm"
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs flex items-center justify-center space-x-1 transition-colors shadow-sm"
                       >
                         <Send className="w-3 h-3" />
                         <span>Telegram</span>
@@ -607,7 +611,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                     {phone.trim() && (
                       <a
                         href={`tel:${phone.replace(/[^\d+]/g, '')}`}
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center justify-center space-x-1 transition-colors shadow-sm"
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center space-x-1 transition-colors shadow-sm"
                       >
                         <Phone className="w-3 h-3" />
                         <span>Позвонить</span>
@@ -622,10 +626,10 @@ export const AdminCuratorProfilePage: React.FC = () => {
                         }
                         target="_blank"
                         rel="noreferrer"
-                        className="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-[11px] flex items-center justify-center space-x-1 transition-colors shadow-sm"
+                        className="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center justify-center space-x-1 transition-colors shadow-sm"
                         title="Открыть профиль в приложении MAX"
                       >
-                        <span className="w-3.5 h-3.5 rounded bg-white text-indigo-700 text-[8px] font-black flex items-center justify-center">
+                        <span className="w-4 h-4 rounded bg-white text-indigo-700 text-xs font-black flex items-center justify-center">
                           M
                         </span>
                         <span>MAX</span>
@@ -637,19 +641,19 @@ export const AdminCuratorProfilePage: React.FC = () => {
                 {/* Live Curator Metrics (0/real data, no mocks) */}
                 <div className="grid grid-cols-3 gap-2 text-center text-xs pt-1">
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="text-slate-500 text-[10px] block">В работе:</span>
+                    <span className="text-slate-500 text-xs block">В работе:</span>
                     <strong className="text-sm font-bold text-slate-900">
                       {liveStats.active} лот(ов)
                     </strong>
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="text-slate-500 text-[10px] block">Закрыто:</span>
+                    <span className="text-slate-500 text-xs block">Закрыто:</span>
                     <strong className="text-sm font-bold text-emerald-700">
                       {liveStats.closed} сдел.
                     </strong>
                   </div>
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="text-slate-500 text-[10px] block">Ср. срок:</span>
+                    <span className="text-slate-500 text-xs block">Ср. срок:</span>
                     <strong className="text-sm font-bold text-slate-900">
                       {liveStats.avgDays}
                     </strong>
@@ -658,7 +662,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
 
                 {/* Telegram OS Binding */}
                 <div className="pt-2 space-y-2 border-t border-slate-100">
-                  <div className="text-[11px] text-slate-600">
+                  <div className="text-xs text-slate-600">
                     {isOwner
                       ? 'Роль Владелец: вы получаете общеплатформенные уведомления (новые заявки продавцов, Gold-верификация, B2B партнёры, эскалации SLA и инциденты безопасности).'
                       : 'Роль Куратор: вы получаете мгновенные уведомления строго по закреплённым за вами объектам и сделкам (сообщения клиентов, ПЭП, задачи).'}

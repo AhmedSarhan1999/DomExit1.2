@@ -346,11 +346,11 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                   <button
                     type="button"
                     onClick={() => onCancelSellerRequest(activeSellerLot.lotCode)}
-                    className="px-2.5 py-0.5 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer flex items-center space-x-1"
-                    title="Отозвать заявку и удалить черновик"
+                    className="min-h-[44px] px-3.5 py-2 rounded-full border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer inline-flex items-center space-x-1.5"
+                    title={language === 'ru' ? 'Отозвать заявку и удалить черновик' : 'Withdraw request & delete draft'}
                   >
-                    <Trash2 className="w-3 h-3" />
-                    <span>Отозвать заявку / Удалить</span>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{language === 'ru' ? 'Отозвать заявку / Удалить' : 'Withdraw Request'}</span>
                   </button>
                 )}
               </div>
@@ -707,18 +707,20 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                             mode: 'view',
                           })
                         }
-                        className="text-indigo-700 hover:text-indigo-900 font-bold flex items-center space-x-1 shrink-0 cursor-pointer"
-                        title="Предпросмотр"
+                        aria-label={language === 'ru' ? 'Предпросмотр' : 'Preview'}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-indigo-700 hover:text-indigo-900 hover:bg-indigo-50 font-bold shrink-0 cursor-pointer"
+                        title={language === 'ru' ? 'Предпросмотр' : 'Preview'}
                       >
-                        <Eye className="w-3.5 h-3.5" />
+                        <Eye className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => StorageService.downloadDocument(doc)}
-                        className="text-emerald-700 hover:text-emerald-900 font-bold flex items-center space-x-1 shrink-0 cursor-pointer"
-                        title="Скачать"
+                        aria-label={language === 'ru' ? 'Скачать' : 'Download'}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 font-bold shrink-0 cursor-pointer"
+                        title={language === 'ru' ? 'Скачать' : 'Download'}
                       >
-                        <Download className="w-3.5 h-3.5" />
+                        <Download className="w-4 h-4" />
                       </button>
                     </div>
                   </div>

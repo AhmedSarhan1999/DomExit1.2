@@ -84,14 +84,16 @@ export const BankSettlementAssistant: React.FC<BankSettlementAssistantProps> = (
   onSelectMethod,
 }) => {
   const [selectedMethodId, setSelectedMethodId] = useState<string>('sbr');
-  const [customPrice, setCustomPrice] = useState<number>(dealPriceRub);
+  const safePrice = Number.isFinite(Number(dealPriceRub)) ? Number(dealPriceRub) : 0;
+  const [customPrice, setCustomPrice] = useState<number>(safePrice);
 
   useEffect(() => {
-    setCustomPrice(dealPriceRub);
+    setCustomPrice(Number.isFinite(Number(dealPriceRub)) ? Number(dealPriceRub) : 0);
   }, [dealPriceRub]);
 
   const selectedMethod = METHODS.find((m) => m.id === selectedMethodId) || METHODS[0];
-  const cost = selectedMethod.calcCost(customPrice);
+  const rawCost = selectedMethod.calcCost(customPrice);
+  const cost = Number.isFinite(rawCost) ? rawCost : 0;
 
   const handleSelect = (id: string) => {
     setSelectedMethodId(id);
@@ -134,7 +136,8 @@ export const BankSettlementAssistant: React.FC<BankSettlementAssistantProps> = (
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {METHODS.map((method) => {
           const isSelected = method.id === selectedMethodId;
-          const estCost = method.calcCost(customPrice);
+          const rawEst = method.calcCost(customPrice);
+          const estCost = Number.isFinite(rawEst) ? rawEst : 0;
 
           return (
             <button

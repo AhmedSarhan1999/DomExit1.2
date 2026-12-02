@@ -330,20 +330,28 @@ export const LotDetailsPage: React.FC = () => {
 
   const todayDevPrice = finiteNum(lot.todayDeveloperPrice, 0);
   const dduPrice = finiteNum(lot.dduContractPrice, 0);
-  const lotArea = Math.max(finiteNum(lot.areaM2, 1), 1);
+  const lotAreaRaw = finiteNum(lot.areaM2, 0);
+  const lotArea = lotAreaRaw > 0 ? lotAreaRaw : 1;
   const cashPaid = finiteNum(lot.cashPaidBySeller, 0);
   const commission = finiteNum(lot.serviceCommissionRub, 0);
+  const remainingDebt = finiteNum(lot.remainingInstallmentDebt, 0);
+  const devLabel = String(lot.developer ?? '').trim();
+  const districtLabel = String(lot.district ?? '').trim();
+  const escrowBankLabel = String(lot.escrowBank ?? '').trim();
+  const deliveryDateLabel = String(lot.deliveryDate ?? '').trim() || '—';
+  const readinessPct = finiteNum(lot.constructionReadinessPercent, 0);
 
   const isConsentPaidByBuyer = lot.developerConsentPolicy === 'paid_by_buyer';
   const consentFee = isConsentPaidByBuyer ? finiteNum(lot.developerConsentFeeRub, 0) : 0;
   const grossSavingsRub = todayDevPrice > 0 && dduPrice > 0 ? Math.max(0, todayDevPrice - dduPrice) : 0;
   const buyerNetSavings = Math.max(0, grossSavingsRub - consentFee);
-  const savingsRub = buyerNetSavings;
-  const savingsPercent = todayDevPrice > 0 ? (buyerNetSavings / todayDevPrice) * 100 : finiteNum(lot.discountPercent, 0);
-  const dduPricePerM2 = Math.round(dduPrice / lotArea);
-  const devPricePerM2 = Math.round(todayDevPrice / lotArea);
-  const savingsPerM2 = Math.max(0, devPricePerM2 - dduPricePerM2);
-  const totalFirstPaymentDeal = cashPaid + commission + consentFee;
+  const savingsRub = Number.isFinite(buyerNetSavings) ? buyerNetSavings : 0;
+  const rawSavingsPct = todayDevPrice > 0 ? (buyerNetSavings / todayDevPrice) * 100 : finiteNum(lot.discountPercent, 0);
+  const savingsPercent = Number.isFinite(rawSavingsPct) ? rawSavingsPct : 0;
+  const dduPricePerM2 = lotAreaRaw > 0 && dduPrice > 0 ? Math.round(dduPrice / lotArea) : 0;
+  const devPricePerM2 = lotAreaRaw > 0 && todayDevPrice > 0 ? Math.round(todayDevPrice / lotArea) : 0;
+  const savingsPerM2 = devPricePerM2 > 0 && dduPricePerM2 > 0 ? Math.max(0, devPricePerM2 - dduPricePerM2) : 0;
+  const totalFirstPaymentDeal = Math.max(0, cashPaid + commission + consentFee);
   const favorited = isFavorite(lot.lotCode);
   const isQueuePaused = (lot.dropConfig?.waveStatus as string) === 'paused';
   const isLotInDeal =
@@ -386,32 +394,47 @@ export const LotDetailsPage: React.FC = () => {
   const dailyRentPercent = roundRateClean(districtYield?.dailyRentPercentOfMarket ?? 0.05, 3);
   const annualGrowthPercent = roundRateClean(districtYield?.annualGrowthPercent ?? 11.5, 2);
 
-  const computedLongTermMonthlyRub = Math.round(
-    todayDevPrice * (monthlyRentPercent / 100)
-  );
-  const computedShortTermDailyRub = Math.round(
-    todayDevPrice * (dailyRentPercent / 100)
-  );
+  const computedLongTermMonthlyRub = Number.isFinite(todayDevPrice * (monthlyRentPercent / 100))
+    ? Math.round(todayDevPrice * (monthlyRentPercent / 100))
+    : 0;
+  const computedShortTermDailyRub = Number.isFinite(todayDevPrice * (dailyRentPercent / 100))
+    ? Math.round(todayDevPrice * (dailyRentPercent / 100))
+    : 0;
   // Strictly relative to actual DomExit DDU purchase price (NOT developer price):
-  const computedAnnualRentalYieldPercent = roundRateClean(
-    ((computedLongTermMonthlyRub * 12) / Math.max(dduPrice, 1)) * 100,
-    2
-  );
+  const computedAnnualRentalYieldPercent =
+    dduPrice > 0
+      ? roundRateClean(((computedLongTermMonthlyRub * 12) / dduPrice) * 100, 2)
+      : 0;
   // Instant Equity Growth relative to DDU purchase price:
-  const instantEquityGrowthPercent = roundRateClean(
-    ((todayDevPrice - dduPrice) / Math.max(dduPrice, 1)) * 100,
-    1
-  );
+  const instantEquityGrowthPercent =
+    dduPrice > 0 && todayDevPrice > dduPrice
+      ? roundRateClean(((todayDevPrice - dduPrice) / dduPrice) * 100, 1)
+      : 0;
   // 3-Year and 5-Year Capital Growth Forecast:
   const growthFactor = 1 + annualGrowthPercent / 100;
-  const projectedPrice3Years = Math.round(todayDevPrice * Math.pow(growthFactor, 3));
-  const projectedPrice5Years = Math.round(todayDevPrice * Math.pow(growthFactor, 5));
+  const projectedPrice3Years = Number.isFinite(todayDevPrice * Math.pow(growthFactor, 3))
+    ? Math.round(todayDevPrice * Math.pow(growthFactor, 3))
+    : 0;
+  const projectedPrice5Years = Number.isFinite(todayDevPrice * Math.pow(growthFactor, 5))
+    ? Math.round(todayDevPrice * Math.pow(growthFactor, 5))
+    : 0;
   const projectedGain3Years = Math.max(0, projectedPrice3Years - dduPrice);
   const projectedGain5Years = Math.max(0, projectedPrice5Years - dduPrice);
 
+  const floorNum = finiteNum(lot.floor, 0);
+  const totalFloorsNum = finiteNum(lot.totalFloors, 0);
+  const floorRangeStr = String(lot.ownerDossier?.floorRangeDisplay || lot.floorRange || '').trim();
   const maskedFloorText = lot.ownerDossier?.hideExactFloor
-    ? `${lot.ownerDossier.floorRangeDisplay} (из ${lot.totalFloors})`
-    : `${lot.floor} из ${lot.totalFloors}`;
+    ? floorRangeStr
+      ? totalFloorsNum > 0
+        ? `${floorRangeStr} (${language === 'ru' ? 'из' : 'of'} ${totalFloorsNum})`
+        : floorRangeStr
+      : '—'
+    : floorNum > 0 && totalFloorsNum > 0
+    ? `${floorNum} ${language === 'ru' ? 'из' : 'of'} ${totalFloorsNum}`
+    : floorNum > 0
+    ? String(floorNum)
+    : '—';
 
   const roomsStr = String(lot.rooms || '1-room');
   const roomsLabel =
@@ -420,8 +443,8 @@ export const LotDetailsPage: React.FC = () => {
         ? 'Студия'
         : 'Studio'
       : language === 'ru'
-      ? `${roomsStr.replace('-room', '')}-комнатная`
-      : `${roomsStr}`;
+      ? `${String(roomsStr).replace('-room', '')}-комнатная`
+      : `${String(roomsStr).replace('-room', '')}-BR`;
 
   const similarDistrictUrl = `/opportunities?city=${encodeURIComponent(
     String(lot.city || '')
@@ -439,7 +462,7 @@ export const LotDetailsPage: React.FC = () => {
         (lot as any).sellerId === user.id ||
         (user.email && safeLower((lot as any).sellerEmail) === safeLower(user.email)))
   );
-  const mobilePrimaryPrice = lot.cashPaidBySeller || lot.dduContractPrice || 0;
+  const mobilePrimaryPrice = finiteNum(lot.cashPaidBySeller, 0) || finiteNum(lot.dduContractPrice, 0);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-20">
@@ -452,7 +475,7 @@ export const LotDetailsPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Link
                 to="/opportunities"
-                className="inline-flex items-center space-x-1.5 font-bold text-slate-600 hover:text-emerald-700 transition-colors"
+                className="min-h-[44px] inline-flex items-center space-x-1.5 font-bold text-slate-600 hover:text-emerald-700 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>{language === 'ru' ? 'Каталог РФ' : 'Catalog'}</span>
@@ -460,16 +483,16 @@ export const LotDetailsPage: React.FC = () => {
               <span className="text-slate-300">/</span>
               <Link
                 to={`/opportunities?city=${lot.city}`}
-                className="font-semibold text-slate-600 hover:text-emerald-700"
+                className="min-h-[44px] inline-flex items-center font-semibold text-slate-600 hover:text-emerald-700"
               >
                 {language === 'ru' ? geo.region.shortLabelRu : geo.region.shortLabelEn}
               </Link>
               <span className="text-slate-300">/</span>
               <Link
                 to={similarDistrictUrl}
-                className="font-semibold text-emerald-700 hover:underline"
+                className="min-h-[44px] inline-flex items-center font-semibold text-emerald-700 hover:underline"
               >
-                {lot.district}
+                {districtLabel || '—'}
               </Link>
             </div>
 
@@ -482,22 +505,22 @@ export const LotDetailsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleShare}
-                aria-label="Поделиться ссылкой на объект"
-                className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
-                title="Поделиться"
+                aria-label={language === 'ru' ? 'Поделиться ссылкой на объект' : 'Share unit link'}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
+                title={language === 'ru' ? 'Поделиться' : 'Share'}
               >
                 <Share2 className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => toggleFavorite(lot.lotCode)}
-                aria-label={favorited ? 'Убрать объект из избранного' : 'Добавить объект в избранное'}
-                className={`p-2 rounded-xl border transition-all ${
+                aria-label={favorited ? (language === 'ru' ? 'Убрать объект из избранного' : 'Remove from favorites') : (language === 'ru' ? 'Добавить объект в избранное' : 'Add to favorites')}
+                className={`min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl border transition-all ${
                   favorited
                     ? 'bg-rose-50 border-rose-200 text-rose-600'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-100'
                 }`}
-                title="В избранное"
+                title={language === 'ru' ? 'В избранное' : 'Favorite'}
               >
                 <Heart className={`w-4 h-4 ${favorited ? 'fill-rose-500 text-rose-500' : ''}`} />
               </button>
@@ -559,12 +582,12 @@ export const LotDetailsPage: React.FC = () => {
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-950 tracking-tight">
-              {stripComplexPrefix(lot.complexName)} — {roomsLabel} {lot.areaM2} {language === 'ru' ? 'м²' : 'm²'}
+              {stripComplexPrefix(lot.complexName)} — {roomsLabel} {lotAreaRaw > 0 ? `${lotAreaRaw} ${language === 'ru' ? 'м²' : 'm²'}` : ''}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 flex flex-wrap items-center gap-2">
               <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
-                {language === 'ru' ? geo.region.labelRu : geo.region.labelEn} • {lot.district} • {geo.streetAddress}
+                {[language === 'ru' ? geo.region.labelRu : geo.region.labelEn, districtLabel, geo.streetAddress].filter(Boolean).join(' • ')}
               </span>
             </p>
 
@@ -631,12 +654,16 @@ export const LotDetailsPage: React.FC = () => {
                   <span className="text-xs text-slate-500 max-w-sm">
                     Куратор готовит визуализацию, рендеры и планировки объекта для публикации в каталоге.
                   </span>
-                  <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-white/95 text-slate-800 border border-slate-200/60 shadow-xs backdrop-blur-md text-xs font-bold">
-                    {lot.constructionReadinessPercent}% готовности корпуса
-                  </span>
-                  <span className="absolute top-4 right-4 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-bold backdrop-blur-md">
-                    {lot.developer}
-                  </span>
+                  {readinessPct > 0 && (
+                    <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-white/95 text-slate-800 border border-slate-200/60 shadow-xs backdrop-blur-md text-xs font-bold">
+                      {readinessPct}% {language === 'ru' ? 'готовности корпуса' : 'construction ready'}
+                    </span>
+                  )}
+                  {devLabel && (
+                    <span className="absolute top-4 right-4 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-bold backdrop-blur-md">
+                      {devLabel}
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div className="relative h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 aspect-[16/10]">
@@ -648,12 +675,16 @@ export const LotDetailsPage: React.FC = () => {
                     fetchPriority="high"
                     decoding="async"
                   />
-                  <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-white/95 text-slate-800 border border-slate-200/60 shadow-xs backdrop-blur-md text-xs font-bold">
-                    {lot.constructionReadinessPercent}% готовности корпуса
-                  </span>
-                  <span className="absolute top-4 right-4 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-bold backdrop-blur-md">
-                    {lot.developer}
-                  </span>
+                  {readinessPct > 0 && (
+                    <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-white/95 text-slate-800 border border-slate-200/60 shadow-xs backdrop-blur-md text-xs font-bold">
+                      {readinessPct}% {language === 'ru' ? 'готовности корпуса' : 'construction ready'}
+                    </span>
+                  )}
+                  {devLabel && (
+                    <span className="absolute top-4 right-4 px-3 py-1 rounded-full bg-slate-900/85 text-white text-xs font-bold backdrop-blur-md">
+                      {devLabel}
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -761,7 +792,7 @@ export const LotDetailsPage: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block">{language === 'ru' ? 'Общая площадь:' : 'Total Area:'}</span>
                   <span className="font-bold text-slate-900 text-sm mt-0.5 block">
-                    {lot.areaM2} {language === 'ru' ? 'м²' : 'm²'}
+                    {lotAreaRaw > 0 ? `${lotAreaRaw} ${language === 'ru' ? 'м²' : 'm²'}` : '—'}
                   </span>
                 </div>
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100">
@@ -771,26 +802,26 @@ export const LotDetailsPage: React.FC = () => {
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block">{language === 'ru' ? 'Высота потолков:' : 'Ceiling Height:'}</span>
                   <span className="font-bold text-slate-900 text-sm mt-0.5 block">
-                    {geo.ceilingHeightM} {language === 'ru' ? 'м' : 'm'}
+                    {Number.isFinite(geo.ceilingHeightM) ? `${geo.ceilingHeightM} ${language === 'ru' ? 'м' : 'm'}` : '—'}
                   </span>
                 </div>
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block">{language === 'ru' ? 'Застройщик:' : 'Developer:'}</span>
-                  <span className="font-bold text-slate-900 text-sm mt-0.5 block truncate">{lot.developer}</span>
+                  <span className="font-bold text-slate-900 text-sm mt-0.5 block truncate">{devLabel || '—'}</span>
                 </div>
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block">{language === 'ru' ? 'Банк эскроу-счета:' : 'Escrow Bank:'}</span>
                   <span className="font-bold text-emerald-700 text-sm mt-0.5 block">
-                    {language === 'ru' ? `ПАО ${lot.escrowBank}` : lot.escrowBank}
+                    {escrowBankLabel ? (language === 'ru' ? `ПАО ${escrowBankLabel}` : escrowBankLabel) : '—'}
                   </span>
                 </div>
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block">{language === 'ru' ? 'Готовность корпуса:' : 'Readiness:'}</span>
-                  <span className="font-bold text-slate-900 text-sm mt-0.5 block">{lot.constructionReadinessPercent}%</span>
+                  <span className="font-bold text-slate-900 text-sm mt-0.5 block">{readinessPct > 0 ? `${readinessPct}%` : '—'}</span>
                 </div>
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block">{language === 'ru' ? 'Срок ввода по ДДУ:' : 'Delivery Date:'}</span>
-                  <span className="font-bold text-slate-900 text-sm mt-0.5 block">{lot.deliveryDate}</span>
+                  <span className="font-bold text-slate-900 text-sm mt-0.5 block">{deliveryDateLabel}</span>
                 </div>
               </div>
             </div>
@@ -1033,15 +1064,25 @@ export const LotDetailsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setAccordionDevOpen(!accordionDevOpen)}
-                    className="w-full p-4 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-900 transition-colors"
+                    className="w-full min-h-[44px] p-4 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-900 transition-colors"
                   >
-                    <span>Протокол проверки девелопера ({lot.developer})</span>
+                    <span>
+                      {language === 'ru'
+                        ? devLabel
+                          ? `Протокол проверки девелопера (${devLabel})`
+                          : 'Протокол проверки девелопера'
+                        : devLabel
+                        ? `Developer Verification Protocol (${devLabel})`
+                        : 'Developer Verification Protocol'}
+                    </span>
                     {accordionDevOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
                   {accordionDevOpen && (
                     <div className="p-4 text-xs text-slate-600 bg-white border-t border-slate-200 space-y-2">
                       <p>
-                        Девелопер проекта: {lot.developer} ({geo.region.shortLabelRu}). Проектное финансирование и эскроу-счета обслуживаются в ПАО {lot.escrowBank}. Нарушений графика строительства не зафиксировано.
+                        {language === 'ru'
+                          ? `Девелопер проекта: ${devLabel || 'аккредитованный застройщик'} (${geo.region.shortLabelRu}).${escrowBankLabel ? ` Проектное финансирование и эскроу-счета обслуживаются в ПАО ${escrowBankLabel}.` : ''} Нарушений графика строительства не зафиксировано.`
+                          : `Project developer: ${devLabel || 'accredited developer'} (${geo.region.shortLabelEn}).${escrowBankLabel ? ` Project financing and escrow accounts are serviced by ${escrowBankLabel}.` : ''} No construction schedule delays recorded.`}
                       </p>
                     </div>
                   )}
@@ -1051,15 +1092,17 @@ export const LotDetailsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setAccordionLawOpen(!accordionLawOpen)}
-                    className="w-full p-4 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-900 transition-colors"
+                    className="w-full min-h-[44px] p-4 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-slate-900 transition-colors"
                   >
-                    <span>Правовой анализ договора ДДУ</span>
+                    <span>{language === 'ru' ? 'Правовой анализ договора ДДУ' : 'DDU Contract Legal Analysis'}</span>
                     {accordionLawOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
                   {accordionLawOpen && (
                     <div className="p-4 text-xs text-slate-600 bg-white border-t border-slate-200 space-y-2">
                       <p>
-                        Уступка прав требований по ДДУ оформляется одновременно с переводом остатка долга ({formatRubles(lot.remainingInstallmentDebt)}) на нового участника долевого строительства с официальным трехсторонним согласием {lot.developer}.
+                        {language === 'ru'
+                          ? `Уступка прав требований по ДДУ оформляется одновременно с переводом остатка долга (${formatRubles(remainingDebt)}) на нового участника долевого строительства${devLabel ? ` с официальным трехсторонним согласием ${devLabel}` : ''}.`
+                          : `DDU assignment is executed simultaneously with transferring the remaining debt (${formatRubles(remainingDebt)}) to the new participant${devLabel ? ` with official three-party consent from ${devLabel}` : ''}.`}
                       </p>
                     </div>
                   )}
@@ -1489,8 +1532,8 @@ export const LotDetailsPage: React.FC = () => {
                 simRoomsStr === 'studio'
                   ? language === 'ru' ? 'Студия' : 'Studio'
                   : language === 'ru'
-                  ? `${simRoomsStr.replace('-room', '')}-комн.`
-                  : `${simRoomsStr.replace('-room', '')}-BR`;
+                  ? `${String(simRoomsStr).replace('-room', '')}-комн.`
+                  : `${String(simRoomsStr).replace('-room', '')}-BR`;
               return (
                 <div
                   key={sim.lotCode}
@@ -1644,11 +1687,13 @@ export const LotDetailsPage: React.FC = () => {
       )}
 
       {/* Mobile Sticky Bottom CTA Bar (<md) */}
-      <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2.5 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
+      <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 p-3 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
           <div className="min-w-0">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block leading-none">
-              {lot.cashPaidBySeller ? 'Наличными продавцу' : 'Цена по ДДУ'}
+              {lot.cashPaidBySeller
+                ? language === 'ru' ? 'Наличными продавцу' : 'Cash to seller'
+                : language === 'ru' ? 'Цена по ДДУ' : 'DDU price'}
             </span>
             <span className="text-base font-black text-slate-950 font-mono whitespace-nowrap">
               {formatRubles(mobilePrimaryPrice)}
@@ -1662,7 +1707,7 @@ export const LotDetailsPage: React.FC = () => {
               className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
             >
               <MessageSquare className="w-4 h-4 text-emerald-400" />
-              <span>Чат с куратором</span>
+              <span>{language === 'ru' ? 'Чат с куратором' : 'Curator Chat'}</span>
             </button>
           ) : lot.dropConfig?.mode === 'staged_drop' ? (
             <div className="flex items-center gap-2 shrink-0">
@@ -1671,7 +1716,9 @@ export const LotDetailsPage: React.FC = () => {
                 onClick={() => {
                   if (!user) {
                     openAuthModal(
-                      'Авторизуйтесь для подписания NDA (ПЭП 63-ФЗ)',
+                      language === 'ru'
+                        ? 'Авторизуйтесь для подписания NDA (ПЭП 63-ФЗ)'
+                        : 'Sign in to sign NDA (63-FZ)',
                       () => setIsNdaModalOpen(true)
                     );
                     return;
@@ -1680,7 +1727,7 @@ export const LotDetailsPage: React.FC = () => {
                 }}
                 className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0 cursor-pointer"
               >
-                Подписать ПЭП
+                {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
               </button>
               <button
                 type="button"
@@ -1690,7 +1737,7 @@ export const LotDetailsPage: React.FC = () => {
                 }}
                 className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center space-x-1 shrink-0 cursor-pointer shadow-sm"
               >
-                <span>Подать заявку</span>
+                <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -1700,7 +1747,7 @@ export const LotDetailsPage: React.FC = () => {
               onClick={handleOpenBooking}
               className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
             >
-              <span>Подать заявку</span>
+              <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           )}

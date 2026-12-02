@@ -1,20 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { LegalDocument, LegalRevision, LegalSettings } from '../../types/legal';
-import { LegalRepository } from '../../dal/repositories/LegalRepository';
+import { LegalRepository, getLocalizedLegalDoc } from '../../dal/repositories/LegalRepository';
 import { SmartLegalDocumentView } from '../../components/legal/SmartLegalDocumentView';
 import { FileText, ArrowLeft, Loader2 } from 'lucide-react';
 import { useSeoMeta } from '../../hooks/useSeoMeta';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export const LegalDocumentReaderPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+  const { language } = useLanguage();
 
   const [doc, setDoc] = useState<LegalDocument | null>(null);
+  const localizedDoc = doc ? getLocalizedLegalDoc(doc, language) : null;
 
   useSeoMeta({
-    title: doc?.title ? `${doc.title} | DomExit` : 'Правовой документ | DomExit',
-    description: doc?.legal_basis || doc?.short_title,
+    title: localizedDoc?.title
+      ? `${localizedDoc.title} | DomExit`
+      : language === 'ru'
+      ? 'Правовой документ | DomExit'
+      : 'Legal Document | DomExit',
+    description: localizedDoc?.legal_basis || localizedDoc?.short_title,
     canonicalPath: slug ? `/legal/${slug}` : '/legal',
   });
   const [revision, setRevision] = useState<LegalRevision | null>(null);
@@ -96,7 +103,7 @@ export const LegalDocumentReaderPage: React.FC = () => {
 
   return (
     <SmartLegalDocumentView
-      document={doc}
+      document={localizedDoc || doc}
       revision={revision}
       settings={settings}
       isHistoricalSnapshot={false}

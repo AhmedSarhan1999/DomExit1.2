@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useLanguage } from '../../i18n/LanguageContext';
 import { apiClient } from '../../services/apiClient';
 import { usePublicChannelsStore } from '../../stores/usePublicChannelsStore';
 import {
@@ -46,6 +47,7 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
   onLinkComplete,
 }) => {
   const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
+  const { language } = useLanguage();
   const { channels } = usePublicChannelsStore();
 
   const [loading, setLoading] = useState(true);
@@ -294,18 +296,22 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
               {linked ? (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                  <span>{telegramUsername ? `@${telegramUsername}` : 'Подключен'}</span>
+                  <span>{telegramUsername ? `@${telegramUsername}` : (language === 'ru' ? 'Подключен' : 'Connected')}</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                  Не подключен
+                  {language === 'ru' ? 'Не подключен' : 'Not connected'}
                 </span>
               )}
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               {linked
-                ? 'Мгновенные статусы сделок и прямая связь с куратором в Telegram'
-                : 'Подключите Telegram для получения статусов проверки и уведомлений'}
+                ? language === 'ru'
+                  ? 'Мгновенные статусы сделок и прямая связь с куратором в Telegram'
+                  : 'Instant deal statuses and direct curator chat in Telegram'
+                : language === 'ru'
+                ? 'Подключите Telegram для получения статусов проверки и уведомлений'
+                : 'Connect Telegram for audit updates and notifications'}
             </p>
           </div>
         </div>
@@ -319,7 +325,7 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
                 rel="noopener noreferrer"
                 className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-sky-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               >
-                <span>Диалог с ботом</span>
+                <span>{language === 'ru' ? 'Диалог с ботом' : 'Open Bot'}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             ) : null
@@ -331,7 +337,11 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
               className="min-h-[44px] px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5 -rotate-12" />
-              <span>{connecting ? 'Генерация...' : 'Подключить Telegram'}</span>
+              <span>
+                {connecting
+                  ? language === 'ru' ? 'Генерация...' : 'Generating...'
+                  : language === 'ru' ? 'Подключить Telegram' : 'Connect Telegram'}
+              </span>
             </button>
           )}
         </div>
@@ -561,7 +571,7 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
             type="button"
             onClick={handleStartConnect}
             disabled={connecting}
-            className="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-50"
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-50"
           >
             <Send className="w-4 h-4 -rotate-12 translate-x-0.5" />
             <span>{connecting ? 'Генерация защищенной ссылки...' : 'Подключить Telegram'}</span>

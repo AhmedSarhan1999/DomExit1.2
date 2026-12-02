@@ -91,7 +91,8 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
   };
 
   return (
-    <section className="bg-white text-slate-900 pt-8 pb-8 border-b border-slate-200/80">
+    <>
+    <section className="bg-white text-slate-900 pt-8 pb-6">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center space-x-4">
@@ -204,13 +205,16 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
             </button>
           </div>
         </div>
+      </div>
+    </section>
 
-        {/* Dynamic Portal Tabs */}
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 pt-2">
+    {/* Dynamic Portal Tabs (Sticky below navbar on mobile <md) */}
+    <div className="domexit-portal-tabs sticky top-[56px] md:static z-20 bg-white border-b border-slate-200 shadow-2xs md:shadow-none">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-1 overflow-x-auto flex-nowrap md:flex-wrap">
           <button
             type="button"
             onClick={() => onSelectTab('buybox')}
-            className={`min-h-[44px] pb-3 pt-2 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer ${
+            className={`min-h-[44px] pb-3 pt-2.5 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'buybox'
                 ? 'border-indigo-600 text-indigo-700'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -225,7 +229,7 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('buyer')}
-            className={`min-h-[44px] pb-3 pt-2 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer ${
+            className={`min-h-[44px] pb-3 pt-2.5 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'buyer'
                 ? 'border-sky-600 text-sky-700'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -240,7 +244,7 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('seller')}
-            className={`min-h-[44px] pb-3 pt-2 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer ${
+            className={`min-h-[44px] pb-3 pt-2.5 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'seller'
                 ? 'border-emerald-600 text-emerald-700'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -255,7 +259,7 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('favorites')}
-            className={`min-h-[44px] pb-3 pt-2 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer ${
+            className={`min-h-[44px] pb-3 pt-2.5 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'favorites'
                 ? 'border-rose-600 text-rose-700'
                 : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -273,7 +277,7 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('partner')}
-              className={`min-h-[44px] pb-3 pt-2 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer ${
+              className={`min-h-[44px] pb-3 pt-2.5 px-3 sm:px-4 text-xs font-bold border-b-2 transition-all flex items-center space-x-2 cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'partner'
                   ? 'border-emerald-600 text-emerald-700'
                   : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -291,13 +295,13 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('consents')}
-              className="min-h-[44px] pb-3 pt-2 px-3 sm:px-4 text-xs font-bold border-b-2 border-emerald-600 text-emerald-700 flex items-center space-x-2 cursor-pointer"
+              className="min-h-[44px] pb-3 pt-2.5 px-3 sm:px-4 text-xs font-bold border-b-2 border-emerald-600 text-emerald-700 flex items-center space-x-2 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <span>152-ФЗ Согласия</span>
+              <span>{language === 'ru' ? '152-ФЗ Согласия' : '152-FZ Consents'}</span>
             </button>
           )}
-        </div>
       </div>
-    </section>
+    </div>
+    </>
   );
 };

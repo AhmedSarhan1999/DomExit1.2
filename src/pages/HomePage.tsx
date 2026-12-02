@@ -24,11 +24,12 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 
-export const HomePage: React.FC = () => {
+export const HomePage: React.FC<{ skipSeoMeta?: boolean }> = ({ skipSeoMeta = false }) => {
   const { language, t } = useLanguage();
   const marketSettings = useMarketSettings();
 
   useSeoMeta({
+    enabled: !skipSeoMeta,
     title:
       language === 'ru'
         ? 'DomExit — Безопасный выход из ДДУ и рассрочек без наценки'
@@ -544,7 +545,7 @@ export const HomePage: React.FC = () => {
 
             <Link
               to="/opportunities"
-              className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center space-x-1"
+              className="min-h-[44px] inline-flex items-center text-xs font-bold text-emerald-700 hover:text-emerald-800 space-x-1"
             >
               <span>{language === 'ru' ? 'Все лоты в каталоге' : 'All units in catalog'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -605,7 +606,7 @@ export const HomePage: React.FC = () => {
                   </div>
                   <Link
                     to={`/opportunities/${lot.lotCode}`}
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                    className="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
                   >
                     <span>{language === 'ru' ? 'Подробнее о лоте' : 'View Lot Details'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -651,7 +652,7 @@ export const HomePage: React.FC = () => {
                   </div>
                   <Link
                     to="/opportunities"
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                    className="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
                   >
                     <span>{language === 'ru' ? 'Смотреть объекты в каталоге' : 'View Catalog Properties'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -694,7 +695,7 @@ export const HomePage: React.FC = () => {
                   </div>
                   <Link
                     to="/opportunities"
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                    className="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
                   >
                     <span>{language === 'ru' ? 'Смотреть объекты в каталоге' : 'View Catalog Properties'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -737,7 +738,7 @@ export const HomePage: React.FC = () => {
                   </div>
                   <Link
                     to="/opportunities"
-                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                    className="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
                   >
                     <span>{language === 'ru' ? 'Смотреть объекты в каталоге' : 'View Catalog Properties'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />

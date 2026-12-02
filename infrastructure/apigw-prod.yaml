@@ -92,6 +92,33 @@ paths:
         bucket: domexit-web-prod
         object: favicon.svg
         service_account_id: aje70eogmpm04c84rsnl
+  /logo-mark.svg:
+    get:
+      summary: Site logo mark SVG
+      operationId: logoMarkSvg
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: domexit-web-prod
+        object: logo-mark.svg
+        service_account_id: aje70eogmpm04c84rsnl
+  /icons.svg:
+    get:
+      summary: Site icon sprite SVG
+      operationId: iconsSvg
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: domexit-web-prod
+        object: icons.svg
+        service_account_id: aje70eogmpm04c84rsnl
+  /yandex_863365d0efe2c1c8.html:
+    get:
+      summary: Yandex Webmaster verification file
+      operationId: yandexVerificationHtml
+      x-yc-apigateway-integration:
+        type: object_storage
+        bucket: domexit-web-prod
+        object: yandex_863365d0efe2c1c8.html
+        service_account_id: aje70eogmpm04c84rsnl
   /.env:
     get:
       summary: Block sensitive .env file probe
@@ -162,8 +189,8 @@ paths:
         service_account_id: aje70eogmpm04c84rsnl
   /{file+}:
     get:
-      summary: Web Static SPA Fallback
-      operationId: webStatic
+      summary: SPA Public Subpaths (via backend with strict HTTP security headers)
+      operationId: spaSubpaths
       parameters:
         - name: file
           in: path
@@ -171,8 +198,6 @@ paths:
           schema:
             type: string
       x-yc-apigateway-integration:
-        type: object_storage
-        bucket: domexit-web-prod
-        object: '{file}'
-        error_object: index.html
+        type: cloud_functions
+        function_id: d4eouspb2d0s8dfguf1h
         service_account_id: aje70eogmpm04c84rsnl

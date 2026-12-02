@@ -35,7 +35,61 @@ import {
   ChevronRight,
   PlusCircle,
   Loader2,
+  AlertTriangle,
 } from 'lucide-react';
+
+interface CatalogMapBoundaryProps {
+  language: string;
+  onSwitchToGrid: () => void;
+  children: React.ReactNode;
+}
+
+class CatalogMapErrorBoundary extends React.Component<
+  CatalogMapBoundaryProps,
+  { hasError: boolean }
+> {
+  public state = { hasError: false };
+
+  public static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  public componentDidCatch(error: Error): void {
+    console.error('[CatalogMapErrorBoundary] Map render error:', error);
+  }
+
+  public render(): React.ReactNode {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[400px] rounded-3xl border border-slate-200 bg-white p-8 flex flex-col items-center justify-center text-center space-y-4 shadow-xs">
+          <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <div className="space-y-1 max-w-md">
+            <h3 className="text-base font-black text-slate-900">
+              {this.props.language === 'ru'
+                ? 'Не удалось отобразить интерактивную карту'
+                : 'Could not display interactive map'}
+            </h3>
+            <p className="text-xs text-slate-600">
+              {this.props.language === 'ru'
+                ? 'Вы можете вернуться к просмотру каталога в виде карточек — все фильтры и объекты сохранены.'
+                : 'You can switch back to the grid view — all filters and properties are preserved.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={this.props.onSwitchToGrid}
+            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer transition-colors"
+          >
+            {this.props.language === 'ru' ? 'Переключить на вид сеткой' : 'Switch to Grid View'}
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export const OpportunitiesPage: React.FC = () => {
   const { language } = useLanguage();
@@ -554,17 +608,17 @@ export const OpportunitiesPage: React.FC = () => {
               }
               value={searchQuery}
               onChange={handleSearchChange}
-              className="w-full pl-12 pr-4 py-3.5 rounded-2xl border border-slate-300 bg-white text-xs sm:text-sm font-medium shadow-xs focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[44px] pl-12 pr-4 py-3 rounded-2xl border border-slate-300 bg-white text-base md:text-sm font-medium shadow-xs focus:outline-none focus:border-emerald-500"
             />
           </div>
 
-          {/* City / Region Dropdown */}
-          <div className="relative lg:col-span-2">
+          {/* City / Region Dropdown (Desktop >=md; mobile uses Filter Sheet) */}
+          <div className="hidden md:block relative lg:col-span-2">
             <MapPin className="w-4 h-4 text-emerald-600 absolute left-3.5 top-4 pointer-events-none" />
             <select
               value={selectedCity}
               onChange={(e) => handleCityChange(e.target.value)}
-              className="w-full pl-9 pr-3 py-3.5 rounded-2xl border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[44px] pl-9 pr-3 py-3 rounded-2xl border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500"
             >
               <option value="all">
                 {language === 'ru' ? 'Все регионы РФ (7)' : 'All Regions (7)'}
@@ -577,13 +631,13 @@ export const OpportunitiesPage: React.FC = () => {
             </select>
           </div>
 
-          {/* Dynamic District Dropdown */}
-          <div className="lg:col-span-2">
+          {/* Dynamic District Dropdown (Desktop >=md; mobile uses Filter Sheet) */}
+          <div className="hidden md:block lg:col-span-2">
             <select
               value={selectedDistrict}
               onChange={(e) => handleDistrictChange(e.target.value)}
               disabled={selectedCity === 'all'}
-              className="w-full px-3.5 py-3.5 rounded-2xl border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+              className="w-full min-h-[44px] px-3.5 py-3 rounded-2xl border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
             >
               <option value="all">
                 {selectedCity === 'all'
@@ -642,7 +696,7 @@ export const OpportunitiesPage: React.FC = () => {
             </span>
             {selectedCity !== 'all' && (
               <span className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 font-semibold text-slate-800">
-                {getRegionByCode(selectedCity).labelRu}
+                {language === 'ru' ? getRegionByCode(selectedCity).labelRu : getRegionByCode(selectedCity).labelEn}
               </span>
             )}
             {selectedDistrict !== 'all' && (
@@ -660,8 +714,8 @@ export const OpportunitiesPage: React.FC = () => {
           </div>
         )}
 
-        {/* Popular Regions & Developers Quick Row */}
-        <div className="flex items-center space-x-2 text-xs text-slate-500 overflow-x-auto pb-1">
+        {/* Popular Regions & Developers Quick Row (Desktop >=md; mobile uses Filter Sheet) */}
+        <div className="hidden md:flex items-center space-x-2 text-xs text-slate-500 overflow-x-auto pb-1">
           <span className="font-semibold text-slate-700 shrink-0">
             {language === 'ru' ? 'Быстрый переход:' : 'Quick Jump:'}
           </span>
@@ -794,8 +848,8 @@ export const OpportunitiesPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Quick Filter Category Pills */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Quick Filter Category Pills (Desktop >=md; mobile uses Filter Sheet) */}
+        <div className="hidden md:flex flex-wrap items-center gap-2">
           {[
             { id: 'all', label: language === 'ru' ? 'Все категории' : 'All Categories', icon: null },
             { id: 'urgent', label: language === 'ru' ? '🔥 Срочный выход / Торг' : '🔥 Urgent Exit', icon: Flame },
@@ -833,6 +887,10 @@ export const OpportunitiesPage: React.FC = () => {
             setSelectedCity(city);
             setSelectedDistrict(district);
           }}
+          activeQuickFilter={activeQuickFilter}
+          onQuickFilterChange={(key) => setActiveQuickFilter(key)}
+          statusFilter={statusFilter}
+          onStatusFilterChange={(st) => setStatusFilter(st)}
         />
 
         {/* 3. Main Content: Grid View OR Interactive Map View */}
@@ -864,7 +922,7 @@ export const OpportunitiesPage: React.FC = () => {
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                 <Link
                   to="/sellers"
-                  className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md shadow-emerald-600/20 transition-all inline-flex items-center justify-center gap-2"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md shadow-emerald-600/20 transition-all inline-flex items-center justify-center gap-2"
                 >
                   <Building className="w-4 h-4" />
                   <span>{language === 'ru' ? 'Подать заявку на безопасный выход' : 'Submit Seller Exit Request'}</span>
@@ -872,7 +930,7 @@ export const OpportunitiesPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsQuickMatchOpen(true)}
-                  className="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 text-emerald-400" />
                   <span>{language === 'ru' ? 'Запросить подбор встречного лота' : 'Request Custom Buy-Box Match'}</span>
@@ -904,11 +962,16 @@ export const OpportunitiesPage: React.FC = () => {
           )
         ) : viewMode === 'map' ? (
           <div className="py-2">
-            <YandexCatalogMap
-              lots={allRegistryLots.length > 0 ? filteredRegistryByStatus : displayedLots}
-              selectedCity={selectedCity}
-              onSelectCity={(cityCode) => handleCityChange(cityCode)}
-            />
+            <CatalogMapErrorBoundary
+              language={language}
+              onSwitchToGrid={() => handleViewModeChange('grid')}
+            >
+              <YandexCatalogMap
+                lots={allRegistryLots.length > 0 ? filteredRegistryByStatus : displayedLots}
+                selectedCity={selectedCity}
+                onSelectCity={(cityCode) => handleCityChange(cityCode)}
+              />
+            </CatalogMapErrorBoundary>
           </div>
         ) : (
           <>
