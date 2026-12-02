@@ -199,7 +199,10 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   const isGoldWave = dropConfig.waveStatus === 'gold_wave';
   const isPausedWave = (dropConfig.waveStatus as string) === 'paused';
   const isQueuePausedOrClosed =
-    lot.status === 'in_deal' || lot.status === 'closed' || isPausedWave;
+    lot.status === 'in_deal' ||
+    lot.status === 'closed' ||
+    lot.isPublished === false ||
+    isPausedWave;
   const isCapped = dropConfig.waveStatus === 'capped_closed' || remainingSeats <= 0;
   const isExpired = dropConfig.waveStatus === 'expired_closed';
   const isGoldRestricted = isGoldWave && userTier !== 'gold';
@@ -409,10 +412,8 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 ? '🏆 СДЕЛКА ЗАВЕРШЕНА'
                 : isActiveWinner
                 ? '👑 ВЫ — ПОБЕДИТЕЛЬ ОТБОРА'
-                : lot.status === 'closed'
-                ? '✓ ЛОТ ПРОДАН'
-                : lot.status === 'in_deal'
-                ? '🔒 ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ'
+                : lot.status === 'closed' || lot.status === 'in_deal' || lot.isPublished === false
+                ? '🔒 ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
                 : isPausedWave
                 ? '⏸ ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
                 : isGoldWave
@@ -650,25 +651,26 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             )}
           </div>
         </div>
-      ) : lot.status === 'closed' ? (
-        <div className="p-4 bg-slate-100 border border-slate-200 rounded-2xl text-xs text-slate-800 space-y-1">
-          <div className="font-bold flex items-center space-x-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>✓ Сделка по объекту завершена</span>
+      ) : lot.status === 'closed' || lot.status === 'in_deal' || lot.isPublished === false ? (
+        <div className="space-y-2.5">
+          <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">
+            <div className="font-bold flex items-center space-x-1.5">
+              <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН</span>
+            </div>
+            <p className="text-xs text-amber-800">
+              {lot.status === 'closed'
+                ? 'Объект продан, права требования зарегистрированы в Росреестре.'
+                : 'Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.'}
+            </p>
           </div>
-          <p className="text-xs text-slate-600">
-            Объект продан, права требования зарегистрированы в Росреестре.
-          </p>
-        </div>
-      ) : lot.status === 'in_deal' ? (
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">
-          <div className="font-bold flex items-center space-x-1.5">
-            <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>Объект в активной сделке — приём новых заявок приостановлен</span>
-          </div>
-          <p className="text-xs text-amber-800">
-            Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.
-          </p>
+          <button
+            type="button"
+            disabled
+            className="w-full py-3.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed"
+          >
+            Приём заявок приостановлен
+          </button>
         </div>
       ) : isPausedWave ? (
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">

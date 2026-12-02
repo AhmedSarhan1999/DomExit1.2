@@ -33,7 +33,9 @@ export function isValidRussianPhone(phone: string): boolean {
     return false;
   }
   const nationalDigits = trimmed.replace(/\D/g, '').slice(1);
-  return !/^(\d)\1{9}$/.test(nationalDigits);
+  if (/^(\d)\1{9}$/.test(nationalDigits)) return false;
+  if (/^(\d)\1{6}$/.test(nationalDigits.slice(3))) return false;
+  return true;
 }
 
 /**

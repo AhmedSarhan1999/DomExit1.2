@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { isValidLotRecord } from '../utils/lotGuards';
@@ -60,6 +60,8 @@ export const AdminPackagingPage: React.FC = () => {
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
   const [missingPublishFields, setMissingPublishFields] = useState<Set<string>>(new Set());
+  const [isPublishing, setIsPublishing] = useState<boolean>(false);
+  const publishLockRef = useRef<boolean>(false);
 
   // 152-FZ Privacy & Floor
   const [hideFloor, setHideFloor] = useState<boolean>(true);
@@ -566,7 +568,7 @@ export const AdminPackagingPage: React.FC = () => {
   const hasAssignedCurator = Boolean(lot?.assignedEmployeeId || lot?.assignedCuratorId);
 
   const handlePublishOpenCatalog = async () => {
-    if (!lot) return;
+    if (!lot || publishLockRef.current || isPublishing) return;
     setPublishError(null);
     setNotificationMsg(null);
 
@@ -610,6 +612,8 @@ export const AdminPackagingPage: React.FC = () => {
     }
     setMissingPublishFields(new Set());
 
+    publishLockRef.current = true;
+    setIsPublishing(true);
     try {
       const result = await LotsRepository.publishToOpenCatalog(
         lot.lotCode,
@@ -636,6 +640,9 @@ export const AdminPackagingPage: React.FC = () => {
       );
       setPublishError(errMsg);
       setTimeout(() => setPublishError(null), 10000);
+    } finally {
+      publishLockRef.current = false;
+      setIsPublishing(false);
     }
   };
 
@@ -800,8 +807,9 @@ export const AdminPackagingPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    disabled={isPublishing}
                     onClick={handlePublishOpenCatalog}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer ${
+                    className={`px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait ${
                       hasAssignedCurator
                         ? 'bg-slate-900 hover:bg-slate-800 text-white'
                         : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
@@ -813,7 +821,7 @@ export const AdminPackagingPage: React.FC = () => {
                     }
                   >
                     <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Опубликовать в открытом каталоге</span>
+                    <span>{isPublishing ? 'Публикация...' : 'Опубликовать в открытом каталоге'}</span>
                   </button>
                 </div>
               </div>

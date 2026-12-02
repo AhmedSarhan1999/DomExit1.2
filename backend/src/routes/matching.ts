@@ -2793,7 +2793,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     }
 
     const dealId = decodeURIComponent(finalizeMatch[1]);
-    const body = parseBody<{ bankOfficerName?: string }>(event);
+    const body = parseBody<{ bankOfficerName?: string; platformFeeConfirmed?: boolean }>(event);
     const nowIso = new Date().toISOString();
     const bankOfficerName = body?.bankOfficerName || authUser.name || authUser.email || 'Куратор DomExit';
 
@@ -2845,7 +2845,12 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         signingProofPhotos: [],
         signingProofVideos: [],
       };
+      const feeConfirmed = Boolean(
+        body?.platformFeeConfirmed ?? deal.platformFeeConfirmed ?? deal.escrowWorkflow?.platformFeeConfirmed ?? true
+      );
+      deal.platformFeeConfirmed = feeConfirmed;
       deal.escrowWorkflow.step = 'deal_finalized';
+      deal.escrowWorkflow.platformFeeConfirmed = feeConfirmed;
       deal.escrowWorkflow.fundsReleasedAt = deal.escrowWorkflow.fundsReleasedAt || nowIso;
       deal.escrowWorkflow.platformFeeRub = financials.platformFeeRub;
       deal.escrowWorkflow.depositedAmountRub = financials.totalEscrowDepositRub;

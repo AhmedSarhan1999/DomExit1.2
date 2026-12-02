@@ -10,7 +10,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { SELLER_MANDATORY_DOC_SLOTS, StorageService } from '../../dal/StorageService';
+import { SELLER_MANDATORY_DOC_SLOTS, StorageService, isPaymentProofCategory } from '../../dal/StorageService';
 import { ConsentCheckboxes, ConsentState } from '../compliance/ConsentCheckboxes';
 import { DocumentCategory, DocumentMetadata, PropertyDealTrack } from '../../types';
 
@@ -20,6 +20,9 @@ export interface SellerStepDocumentsProps {
   step3Error: string | null;
   vaultDocs: DocumentMetadata[];
   onOpenVault: () => void;
+  uploadingDocSlot: DocumentCategory | null;
+  slotErrors: Record<string, string>;
+  onUploadSlotDocument: (file: File, category: DocumentCategory, categoryLabelRu: string) => Promise<void>;
   uploadedPhotos: string[];
   isUploadingPhoto: boolean;
   onAddCustomPhoto: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -80,6 +83,9 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
   step3Error,
   vaultDocs,
   onOpenVault,
+  uploadingDocSlot,
+  slotErrors,
+  onUploadSlotDocument,
   uploadedPhotos,
   isUploadingPhoto,
   onAddCustomPhoto,
@@ -94,10 +100,16 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
   const { language } = useLanguage();
   const isSecondary = dealTrack === 'secondary_dkp';
 
+  const matchesSlotCategory = (doc: DocumentMetadata, slotCat: DocumentCategory): boolean => {
+    const docCat = doc.docCategory || doc.category;
+    if (docCat === slotCat) return true;
+    return isPaymentProofCategory(slotCat) && isPaymentProofCategory(docCat);
+  };
+
   const docSlots = isSecondary ? SECONDARY_MANDATORY_DOC_SLOTS : SELLER_MANDATORY_DOC_SLOTS;
   const mandatorySlots = docSlots.filter((s) => s.required);
   const mandatoryUploadedCount = mandatorySlots.filter((slot) =>
-    vaultDocs.some((d) => d.category === slot.category && d.status !== 'rejected')
+    vaultDocs.some((d) => matchesSlotCategory(d, slot.category) && d.status !== 'rejected')
   ).length;
 
   return (
@@ -150,12 +162,18 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
       {/* Live Checklist of Seller Documents */}
       <div className="space-y-2.5">
         {docSlots.map((slot) => {
-          const found = vaultDocs.find((d) => d.category === slot.category);
+          const found = vaultDocs.find((d) => matchesSlotCategory(d, slot.category) && d.status !== 'rejected')
+            || vaultDocs.find((d) => matchesSlotCategory(d, slot.category));
+          const isUploadingThisSlot = uploadingDocSlot === slot.category;
+          const slotErr = slotErrors[slot.category];
           return (
             <div
               key={slot.category}
+              data-doc-slot-card={slot.category}
               className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
-                found
+                slotErr
+                  ? 'bg-rose-50/40 border-rose-300'
+                  : found
                   ? 'bg-emerald-50/50 border-emerald-200'
                   : 'bg-white border-slate-200'
               }`}
@@ -169,6 +187,11 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
                 <div>
                   <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
                     <span>{slot.titleRu}</span>
+                    {found && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold">
+                        Загружено
+                      </span>
+                    )}
                     {!slot.required && (
                       <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold">
                         {slot.category === 'sfr_maternal_cap' ? 'Опционально — если есть дети' : 'Опционально'}
@@ -177,16 +200,22 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
                   </div>
                   {found ? (
                     <div className="text-xs font-mono text-emerald-800 mt-0.5">
-                      ✓ {found.name} ({(found.sizeBytes / 1024).toFixed(1)} КБ • На проверке)
+                      ✓ {found.name} ({(found.sizeBytes / 1024).toFixed(1)} КБ • Загружено)
                     </div>
                   ) : (
                     <div className="text-xs text-slate-500">{slot.hintRu}</div>
+                  )}
+                  {slotErr && (
+                    <p role="alert" className="text-xs text-red-600 font-semibold mt-1 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{slotErr}</span>
+                    </p>
                   )}
                 </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                {found ? (
+                {found && (
                   <>
                     <button
                       type="button"
@@ -205,15 +234,45 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
                       <span>Просмотр</span>
                     </button>
                   </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenVault}
-                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
-                  >
-                    Загрузить →
-                  </button>
                 )}
+                <label
+                  className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center space-x-1.5 cursor-pointer transition-colors ${
+                    isUploadingThisSlot
+                      ? 'bg-slate-200 text-slate-500 cursor-wait'
+                      : found
+                      ? 'bg-white border border-slate-300 hover:bg-slate-50 text-slate-700'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  }`}
+                >
+                  {isUploadingThisSlot ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Загрузка...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{found ? 'Заменить' : 'Загрузить →'}</span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                    className="hidden"
+                    data-doc-slot={slot.category}
+                    disabled={isUploadingThisSlot}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      try {
+                        if (f) {
+                          await onUploadSlotDocument(f, slot.category, slot.titleRu);
+                        }
+                      } finally {
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+                </label>
               </div>
             </div>
           );

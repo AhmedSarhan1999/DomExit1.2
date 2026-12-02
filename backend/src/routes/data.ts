@@ -3285,6 +3285,9 @@ export async function handleData(
 
       // Deals creation & update invariants + 6-step closing room gates (BUG-064, 065, 239, 319, 329, 330, 337)
       if (collection === 'deals') {
+        if (method === 'POST' && payloadToSave.route === undefined && itemToSave.route === undefined) {
+          itemToSave.route = 'ddu_assignment';
+        }
         const dealStateCheck = validateDealMutation({
           method,
           rawPayload: payloadToSave,
@@ -3399,6 +3402,17 @@ export async function handleData(
 
           itemToSave.lotId = targetLot.id || itemToSave.lotId;
           itemToSave.lotCode = canonicalCode;
+        }
+
+        if (itemToSave.platformFeeConfirmed !== undefined) {
+          const feeVal = Boolean(itemToSave.platformFeeConfirmed);
+          itemToSave.platformFeeConfirmed = feeVal;
+          itemToSave.escrowWorkflow = {
+            ...(itemToSave.escrowWorkflow || {}),
+            platformFeeConfirmed: feeVal,
+          };
+        } else if (itemToSave.escrowWorkflow?.platformFeeConfirmed !== undefined) {
+          itemToSave.platformFeeConfirmed = Boolean(itemToSave.escrowWorkflow.platformFeeConfirmed);
         }
 
         if (isUpdate && existingRecord) {

@@ -8,7 +8,8 @@ import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { MarketSettingsRepository } from '../dal/repositories/MarketSettingsRepository';
 import { DevelopersRepository } from '../dal/repositories/DevelopersRepository';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
-import { StorageService } from '../dal/StorageService';
+import { StorageService, isPaymentProofCategory } from '../dal/StorageService';
+import { showErrorToast, showSuccessToast } from '../utils/globalToast';
 import { validateFileSignature } from '../utils/fileSignatureValidator';
 import { DocumentVaultModal } from '../components/documents/DocumentVaultModal';
 import {
@@ -38,7 +39,7 @@ import { usePublicChannelsStore } from '../stores/usePublicChannelsStore';
 import { ConsentState } from '../components/compliance/ConsentCheckboxes';
 import { UserConsentsRepository } from '../dal/repositories/UserConsentsRepository';
 import { optimizeImageFile } from '../utils/imageOptimizer';
-import { AccreditedDeveloper, DocumentMetadata, Lot, RussianCityCode, PropertyDealTrack } from '../types';
+import { AccreditedDeveloper, DocumentCategory, DocumentMetadata, Lot, RussianCityCode, PropertyDealTrack } from '../types';
 import { DEFAULT_SETTLEMENT_BANKS } from '../data/russianBanks';
 import {
   ShieldCheck,
@@ -208,6 +209,8 @@ export const SellersPage: React.FC = () => {
   // Step 3 Cloud Document Vault & Photos
   const [isVaultOpen, setIsVaultOpen] = useState<boolean>(false);
   const [vaultDocs, setVaultDocs] = useState<DocumentMetadata[]>([]);
+  const [uploadingDocSlot, setUploadingDocSlot] = useState<DocumentCategory | null>(null);
+  const [slotErrors, setSlotErrors] = useState<Record<string, string>>({});
   const [uploadedPhotos, setUploadedPhotos] = useState<string[]>([]);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false);
   const [photoNeedsAuth, setPhotoNeedsAuth] = useState<boolean>(false);
@@ -419,29 +422,28 @@ export const SellersPage: React.FC = () => {
     setStep2Error(null);
 
     const nameCheck = validateTextEntityName(sellerName, 'ФИО дольщика');
-    if (!nameCheck.valid) {
-      markTouched('sellerName');
-      setStep2Error(language === 'ru' ? nameCheck.messageRu! : nameCheck.messageEn!);
-      focusSellerField('sellerName');
-      return;
-    }
-
-    if (!isValidRussianPhone(sellerPhone)) {
-      markTouched('sellerPhone');
-      setStep2Error(
-        language === 'ru'
-          ? 'Введите телефон в едином российском формате: +7 (XXX) XXX-XX-XX (без фиктивных кодов 000).'
-          : 'Phone must match Russian standard: +7 (XXX) XXX-XX-XX.'
-      );
-      focusSellerField('sellerPhone');
-      return;
-    }
-
+    const phoneValid = isValidRussianPhone(sellerPhone);
     const rightHolderCheck = validateRightHolderInn(sellerInn, false);
-    if (!rightHolderCheck.valid) {
-      markTouched('sellerInn');
-      setStep2Error(language === 'ru' ? rightHolderCheck.messageRu! : rightHolderCheck.messageEn!);
-      focusSellerField('sellerInn');
+
+    if (!nameCheck.valid || !phoneValid || !rightHolderCheck.valid) {
+      if (!nameCheck.valid) markTouched('sellerName');
+      if (!phoneValid) markTouched('sellerPhone');
+      if (!rightHolderCheck.valid) markTouched('sellerInn');
+
+      if (!nameCheck.valid) {
+        setStep2Error(language === 'ru' ? nameCheck.messageRu! : nameCheck.messageEn!);
+        focusSellerField('sellerName');
+      } else if (!phoneValid) {
+        setStep2Error(
+          language === 'ru'
+            ? 'Введите корректный телефон РФ в формате +7 (XXX) XXX-XX-XX (без фиктивных кодов 000 и повторяющихся цифр).'
+            : 'Phone must match Russian standard: +7 (XXX) XXX-XX-XX.'
+        );
+        focusSellerField('sellerPhone');
+      } else {
+        setStep2Error(language === 'ru' ? rightHolderCheck.messageRu! : rightHolderCheck.messageEn!);
+        focusSellerField('sellerInn');
+      }
       return;
     }
 
@@ -454,6 +456,79 @@ export const SellersPage: React.FC = () => {
     const existingDocs = await StorageService.getDocumentsByEntity('lot', draftLotCode);
     setVaultDocs(existingDocs);
     setCurrentStep(3);
+  };
+
+  const handleUploadSlotDocument = async (
+    file: File,
+    category: DocumentCategory,
+    categoryLabelRu: string
+  ) => {
+    setStep3Error(null);
+    setSlotErrors((prev) => {
+      if (!prev[category]) return prev;
+      const next = { ...prev };
+      delete next[category];
+      return next;
+    });
+    setPhotoNeedsAuth(false);
+
+    if (!user) {
+      try {
+        sessionStorage.setItem(
+          'domexit_seller_draft',
+          JSON.stringify({ draftLotCode, complexName, developerName, dduCode, sellerName, sellerPhone, sellerInn, currentStep: 3 })
+        );
+      } catch {}
+      const authMsg = 'Войдите в аккаунт для защищённой загрузки документов.';
+      setPhotoNeedsAuth(true);
+      setStep3Error(authMsg);
+      setSlotErrors((prev) => ({ ...prev, [category]: authMsg }));
+      showErrorToast(authMsg);
+      openAuthModal(authMsg);
+      return;
+    }
+
+    setUploadingDocSlot(category);
+    try {
+      const uploadedDoc = await StorageService.uploadDocument({
+        file,
+        uploadedByUid: user.id || 'usr-seller',
+        clientCode: user.clientCode || '',
+        entityType: 'lot',
+        entityId: draftLotCode,
+        isDraft: true,
+        category,
+        docCategory: category,
+        categoryLabelRu,
+      });
+      setVaultDocs((prev) => {
+        const filtered = prev.filter((d) => {
+          if (d.id === uploadedDoc.id) return false;
+          if (d.status === 'rejected') return true;
+          const dCat = d.docCategory || d.category;
+          if (dCat === category) return false;
+          if (isPaymentProofCategory(category) && isPaymentProofCategory(dCat)) return false;
+          return true;
+        });
+        return [...filtered, uploadedDoc];
+      });
+      showSuccessToast(`Документ «${file.name}» загружен`);
+    } catch (err: any) {
+      console.error('[SellersPage] Failed to upload slot document:', err);
+      const status = err?.status || err?.statusCode;
+      const msg =
+        status === 401 || String(err?.message || '').includes('авторизац')
+          ? 'Войдите в аккаунт для защищённой загрузки документов.'
+          : showErrorToast(err, 'Ошибка загрузки документа в хранилище');
+      if (status === 401 || String(err?.message || '').includes('авторизац')) {
+        setPhotoNeedsAuth(true);
+        showErrorToast(msg);
+      }
+      setStep3Error(msg);
+      setSlotErrors((prev) => ({ ...prev, [category]: msg }));
+    } finally {
+      setUploadingDocSlot(null);
+    }
   };
 
   const handleAddCustomPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -616,7 +691,7 @@ export const SellersPage: React.FC = () => {
             sellerUploadedPhotos: uploadedPhotos,
             matCapitalUsed: !isSecondary ? false : secondaryMatkapOrKids === 'yes',
             referredByPartnerCode: partnerRefCode.trim() || undefined,
-            idempotencyKey: `seller-${draftLotCode}-${activeUser.id}-${Date.now()}`,
+            idempotencyKey: `seller-${draftLotCode}-${activeUser.id}`,
           });
 
           if (!isSecondary && isAddingNewDeveloper) {
@@ -742,20 +817,26 @@ export const SellersPage: React.FC = () => {
       <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
         <div className="bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-8 space-y-8">
           <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase tracking-wider">
-              <span>
-                {language === 'ru'
-                  ? `Шаг ${currentStep} из 4: ${
-                      currentStep === 1
-                        ? 'География, параметры объекта ДДУ и финансовый расчет'
-                        : currentStep === 2
-                        ? 'Верификация дольщика (ФИО, телефон РФ, ИНН)'
-                        : currentStep === 3
-                        ? 'Защищенное хранилище документов сделки'
-                        : 'Заявка зарегистрирована в реестре сделок'
-                    }`
-                  : `Step ${currentStep} of 4`}
-              </span>
+            <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider flex-wrap">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span
+                  data-testid="seller-step-badge"
+                  className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 font-black text-xs normal-case tracking-normal"
+                >
+                  {language === 'ru' ? `Шаг ${currentStep} из 4` : `Step ${currentStep} of 4`}
+                </span>
+                <span>
+                  {language === 'ru'
+                    ? currentStep === 1
+                      ? 'География, параметры объекта ДДУ и финансовый расчет'
+                      : currentStep === 2
+                      ? 'Верификация дольщика (ФИО, телефон РФ, ИНН)'
+                      : currentStep === 3
+                      ? 'Защищенное хранилище документов сделки'
+                      : 'Заявка зарегистрирована в реестре сделок'
+                    : `Step ${currentStep} of 4`}
+                </span>
+              </div>
               <span className="text-emerald-600 font-extrabold">{currentStep * 25}%</span>
             </div>
 
@@ -977,6 +1058,9 @@ export const SellersPage: React.FC = () => {
               step3Error={step3Error}
               vaultDocs={vaultDocs}
               onOpenVault={() => setIsVaultOpen(true)}
+              uploadingDocSlot={uploadingDocSlot}
+              slotErrors={slotErrors}
+              onUploadSlotDocument={handleUploadSlotDocument}
               uploadedPhotos={uploadedPhotos}
               isUploadingPhoto={isUploadingPhoto}
               onAddCustomPhoto={handleAddCustomPhoto}

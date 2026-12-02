@@ -42,7 +42,8 @@ export async function fetchLotPepSignatures(
   ydb: any,
   lotCode: string,
   dealId?: string,
-  buyerId?: string
+  buyerId?: string,
+  sellerId?: string
 ): Promise<any[]> {
   const targetLot = String(lotCode || '').trim().toUpperCase();
   const targetDeal = String(dealId || '').trim();
@@ -92,6 +93,19 @@ export async function fetchLotPepSignatures(
         .catch(() => [])
     );
   }
+  if (sellerId && sellerId !== buyerId) {
+    queries.push(
+      ydb
+        .queryAllByIndex({
+          tableName: 'pep_signatures',
+          indexName: 'userId-signedAt-index',
+          hashKey: 'userId',
+          hashValue: String(sellerId),
+          limit: 100,
+        })
+        .catch(() => [])
+    );
+  }
 
   const chunks = await Promise.all(queries);
   const dedup = new Map<string, any>();
@@ -104,22 +118,9 @@ export async function fetchLotPepSignatures(
 }
 
 function hasValidLegalClearance(deal: Record<string, any>, lot?: Record<string, any> | null): boolean {
-  if (deal?.fsspClear === true && deal?.efrsbClear === true) {
-    return true;
-  }
-  if (!lot) return false;
-  const isApprovedLot =
-    lot.isVerified === true ||
-    lot.approvalStatus === 'approved' ||
-    lot.approvalStatus === 'approved_for_packaging';
-  if (!isApprovedLot) return false;
-
-  const radar = Array.isArray(lot.legalRadarChecks) ? lot.legalRadarChecks : [];
-  if (radar.length === 0) return true;
-  const fssp = radar.find((r: any) => (r.registryId || r.registry) === 'fssp');
-  const fedresurs = radar.find((r: any) => (r.registryId || r.registry) === 'fedresurs');
-  const isCleanStatus = (st: unknown) => ['clean', 'clear', 'attention', 'warning'].includes(String(st || ''));
-  return (!fssp || isCleanStatus(fssp.status)) && (!fedresurs || isCleanStatus(fedresurs.status));
+  const fsspClear = (deal?.fsspClear ?? lot?.fsspClear) === true;
+  const efrsbClear = (deal?.efrsbClear ?? lot?.efrsbClear) === true;
+  return fsspClear && efrsbClear;
 }
 
 export async function verifyClosingGates(params: {
@@ -164,15 +165,38 @@ export async function verifyClosingGates(params: {
   const targetLotCode = String(nextDeal.lotCode || existingDeal.lotCode || lot?.lotCode || '')
     .trim()
     .toUpperCase();
-  const buyerId = String(
-    nextDeal.buyerId || nextDeal.buyerUserId || existingDeal.buyerId || existingDeal.buyerUserId || ''
-  ).trim();
+  const resolvedLot =
+    lot ||
+    (targetLotCode
+      ? await ydb.getItem('lots', targetLotCode).catch(() => null)
+      : null);
+
+  const buyerIds = new Set(
+    [nextDeal.buyerId, nextDeal.buyerUserId, existingDeal.buyerId, existingDeal.buyerUserId]
+      .map((v) => String(v || '').trim())
+      .filter(Boolean)
+  );
+  const sellerIds = new Set(
+    [
+      nextDeal.sellerId,
+      nextDeal.sellerUserId,
+      existingDeal.sellerId,
+      existingDeal.sellerUserId,
+      resolvedLot?.sellerUserId,
+      resolvedLot?.sellerId,
+    ]
+      .map((v) => String(v || '').trim())
+      .filter(Boolean)
+  );
+  const buyerId = Array.from(buyerIds)[0] || '';
+  const sellerId = Array.from(sellerIds)[0] || '';
 
   const allSigs = await fetchLotPepSignatures(
     ydb,
     targetLotCode,
     existingDeal.dealId || existingDeal.id,
-    buyerId || undefined
+    buyerId || undefined,
+    sellerId || undefined
   );
 
   const signedLotSigs = allSigs.filter((s: any) => {
@@ -183,17 +207,21 @@ export async function verifyClosingGates(params: {
     return sigLot === targetLotCode || (targetDealCode && sigDeal === targetDealCode);
   });
 
-  const sellerConsentSigned = signedLotSigs.some((s: any) =>
-    SELLER_CONSENT_TYPES.has(String(s.documentType || '').trim())
-  );
-  const buyerNdaSigned = signedLotSigs.some(
-    (s: any) =>
-      NDA_TYPES.has(String(s.documentType || '').trim()) && (!buyerId || String(s.userId || '') === buyerId)
-  );
-  const buyerOfferSigned = signedLotSigs.some(
-    (s: any) =>
-      OFFER_TYPES.has(String(s.documentType || '').trim()) && (!buyerId || String(s.userId || '') === buyerId)
-  );
+  const sellerConsentSigned = signedLotSigs.some((s: any) => {
+    const docType = String(s.documentType || '').trim();
+    const sigUserId = String(s.userId || '').trim();
+    return SELLER_CONSENT_TYPES.has(docType) && sellerIds.size > 0 && sellerIds.has(sigUserId);
+  });
+  const buyerNdaSigned = signedLotSigs.some((s: any) => {
+    const docType = String(s.documentType || '').trim();
+    const sigUserId = String(s.userId || '').trim();
+    return NDA_TYPES.has(docType) && buyerIds.size > 0 && buyerIds.has(sigUserId);
+  });
+  const buyerOfferSigned = signedLotSigs.some((s: any) => {
+    const docType = String(s.documentType || '').trim();
+    const sigUserId = String(s.userId || '').trim();
+    return OFFER_TYPES.has(docType) && buyerIds.size > 0 && buyerIds.has(sigUserId);
+  });
 
   const signedCount =
     (buyerNdaSigned ? 1 : 0) + (buyerOfferSigned ? 1 : 0) + (sellerConsentSigned ? 1 : 0);
@@ -216,27 +244,39 @@ export async function verifyClosingGates(params: {
       };
     }
 
-    if (!sellerConsentSigned) {
-      return {
-        ok: false,
-        statusCode: 409,
-        code: 'CLOSING_GATE_SELLER_CONSENT_MISSING',
-        error: 'Ожидается подпись продавца (ПЭП 63-ФЗ — согласие на эксклюзивный выход). Переход заблокирован.',
-      };
-    }
-
     const ownerPaperOverride =
       !isFinalize &&
+      !attemptsFinalStage &&
       authUser?.role === 'owner' &&
       Boolean(nextEw.pepOverrideDocKey && String(nextEw.pepOverrideReason || '').trim());
 
-    if ((!buyerNdaSigned || !buyerOfferSigned) && !ownerPaperOverride) {
-      return {
-        ok: false,
-        statusCode: 409,
-        code: 'CLOSING_GATE_BUYER_SIGNATURES_MISSING',
-        error: 'Покупатель не подписал NDA и Оферту 2.5% (ПЭП 63-ФЗ). Переход по этапам закрытия заблокирован.',
-      };
+    if (attemptsFinalStage) {
+      if (!sellerConsentSigned || !buyerNdaSigned || !buyerOfferSigned) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'CLOSING_GATE_PARTY_SIGNATURES_MISSING',
+          error: 'Не все 3 подписи ПЭП (NDA покупателя, Оферта 2.5%, Согласие продавца) подписаны реальными сторонами сделки.',
+        };
+      }
+    } else {
+      if (!sellerConsentSigned) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'CLOSING_GATE_PARTY_SIGNATURES_MISSING',
+          error: 'Ожидается подпись продавца (ПЭП 63-ФЗ — согласие на эксклюзивный выход). Переход заблокирован.',
+        };
+      }
+
+      if ((!buyerNdaSigned || !buyerOfferSigned) && !ownerPaperOverride) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'CLOSING_GATE_PARTY_SIGNATURES_MISSING',
+          error: 'Покупатель не подписал NDA и Оферту 2.5% (ПЭП 63-ФЗ). Переход по этапам закрытия заблокирован.',
+        };
+      }
     }
   }
 
@@ -297,12 +337,6 @@ export async function verifyClosingGates(params: {
 
   // 4. Finalization Legal Clearance & Closing Proofs Gate (BUG-064, 065, 329)
   if (attemptsFinalStage) {
-    const resolvedLot =
-      lot ||
-      (targetLotCode
-        ? await ydb.getItem('lots', targetLotCode).catch(() => null)
-        : null);
-
     if (!hasValidLegalClearance(nextDeal, resolvedLot)) {
       return {
         ok: false,
@@ -367,8 +401,11 @@ export function computeServerLegalAuditIndex(params: {
       missingRecords.push('Не одобрен скан правоустанавливающего документа / ЕГРН (rosreestr_extract) в documents_vault');
     }
   } else {
-    const hasDdu = approvedLotDocs.some((d) => d.category === 'ddu_contract');
-    const hasDevCert = approvedLotDocs.some((d) => d.category === 'developer_payment_cert');
+    const hasDdu = approvedLotDocs.some((d) => (d.docCategory || d.category) === 'ddu_contract');
+    const hasDevCert = approvedLotDocs.some((d) => {
+      const cat = d.docCategory || d.category;
+      return cat === 'developer_payment_cert' || cat === 'payment_proof';
+    });
     if (hasDdu) approvedMandatoryDocsCount++;
     else missingRecords.push('Не одобрен скан договора ДДУ (ddu_contract) в documents_vault');
 

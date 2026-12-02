@@ -88,9 +88,9 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
             onChange={(e) => onSellerNameChange(e.target.value)}
             onBlur={() => markTouched('sellerName')}
             placeholder={language === 'ru' ? 'Например: Иванов Иван Иванович' : 'Full Name'}
-            className={`w-full px-4 py-3 rounded-xl border bg-white text-base sm:text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
+            className={`w-full px-4 py-3 rounded-xl border bg-white text-base md:text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
               touched['sellerName'] && !validateTextEntityName(sellerName, 'ФИО дольщика').valid
-                ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-600'
                 : 'border-slate-300 focus:border-emerald-500'
             }`}
           />
@@ -117,18 +117,18 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               onChange={(e) => onSellerPhoneChange(formatRussianPhoneInput(e.target.value))}
               onBlur={() => markTouched('sellerPhone')}
               placeholder="+7 (911) 409-44-12"
-              className={`w-full px-4 py-3 rounded-xl border bg-white text-base sm:text-sm font-mono font-bold focus:outline-none ${
+              className={`w-full px-4 py-3 rounded-xl border bg-white text-base md:text-sm font-mono font-bold focus:outline-none ${
                 isValidRussianPhone(sellerPhone)
                   ? 'border-emerald-400'
                   : touched['sellerPhone']
-                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-600'
                   : 'border-slate-300 focus:border-emerald-500'
               }`}
             />
             {touched['sellerPhone'] && !isValidRussianPhone(sellerPhone) && (
-              <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
+              <p role="alert" className="text-xs text-red-600 mt-1 flex items-center gap-1 font-semibold">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>Введите корректный номер РФ +7 (9XX) XXX-XX-XX (без фиктивных кодов 000).</span>
+                <span>Введите корректный номер РФ +7 (9XX) XXX-XX-XX (без фиктивных кодов 000 и повторяющихся цифр).</span>
               </p>
             )}
           </div>
@@ -151,11 +151,11 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               onChange={(e) => onSellerInnChange(sanitizeDigitsOnly(e.target.value, 12))}
               onBlur={() => markTouched('sellerInn')}
               placeholder="Например: 781432994102"
-              className={`w-full px-4 py-3 rounded-xl border bg-white text-base sm:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none ${
+              className={`w-full px-4 py-3 rounded-xl border bg-white text-base md:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none ${
                 validateRightHolderInn(sellerInn, false).valid
                   ? 'border-emerald-400'
                   : touched['sellerInn']
-                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-600'
                   : 'border-slate-300 focus:border-emerald-500'
               }`}
             />
@@ -197,7 +197,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               }
             }}
             placeholder="Например: PARTNER-SPB-12"
-            className={`w-full px-4 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold focus:outline-none ${
+            className={`w-full px-4 py-2.5 rounded-xl border text-base md:text-sm font-mono font-bold focus:outline-none ${
               isPartnerLocked
                 ? 'border-emerald-400 bg-emerald-50/50 text-emerald-950 cursor-not-allowed shadow-inner'
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'

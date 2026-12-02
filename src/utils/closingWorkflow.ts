@@ -93,3 +93,47 @@ export function getClosingProgressPercent(step?: string, signedPepCount?: number
   }
   return CLOSING_STEPS_6[num - 1]?.percent ?? 0;
 }
+
+const BUYER_NDA_DOC_TYPES = new Set(['nda_viewing_act', 'buyer_nda']);
+const BUYER_OFFER_DOC_TYPES = new Set(['buyer_reservation_terms', 'buyer_offer', 'application_offer']);
+const SELLER_CONSENT_DOC_TYPES = new Set(['seller_exclusive_consent', 'seller_consent']);
+
+export function filterPartyPepSignatures(
+  signatures: any[],
+  deal: { buyerId?: string; buyerUserId?: string; sellerId?: string; sellerUserId?: string } | null | undefined,
+  lot?: { sellerUserId?: string; sellerId?: string } | null
+): {
+  ndaSig: any | undefined;
+  offerSig: any | undefined;
+  sellerSig: any | undefined;
+  signedCount: number;
+} {
+  const buyerIds = new Set(
+    [deal?.buyerId, deal?.buyerUserId].map((v) => String(v || '').trim()).filter(Boolean)
+  );
+  const sellerIds = new Set(
+    [deal?.sellerId, deal?.sellerUserId, lot?.sellerUserId, lot?.sellerId]
+      .map((v) => String(v || '').trim())
+      .filter(Boolean)
+  );
+
+  const signed = (signatures || []).filter((s) => s && s.status === 'signed');
+  const ndaSig = signed.find((s) => {
+    const docType = String(s.documentType || '').trim();
+    const sigUserId = String(s.userId || '').trim();
+    return BUYER_NDA_DOC_TYPES.has(docType) && buyerIds.size > 0 && buyerIds.has(sigUserId);
+  });
+  const offerSig = signed.find((s) => {
+    const docType = String(s.documentType || '').trim();
+    const sigUserId = String(s.userId || '').trim();
+    return BUYER_OFFER_DOC_TYPES.has(docType) && buyerIds.size > 0 && buyerIds.has(sigUserId);
+  });
+  const sellerSig = signed.find((s) => {
+    const docType = String(s.documentType || '').trim();
+    const sigUserId = String(s.userId || '').trim();
+    return SELLER_CONSENT_DOC_TYPES.has(docType) && sellerIds.size > 0 && sellerIds.has(sigUserId);
+  });
+
+  const signedCount = (ndaSig ? 1 : 0) + (offerSig ? 1 : 0) + (sellerSig ? 1 : 0);
+  return { ndaSig, offerSig, sellerSig, signedCount };
+}

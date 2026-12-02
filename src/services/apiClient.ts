@@ -836,7 +836,7 @@ export const apiClient = {
         body: JSON.stringify(options || {}),
       }),
 
-    finalizeDeal: (dealId: string, bankOfficerName?: string) =>
+    finalizeDeal: (dealId: string, bankOfficerName?: string, platformFeeConfirmed?: boolean) =>
       request<{
         ok: boolean;
         deal: any;
@@ -845,7 +845,7 @@ export const apiClient = {
         unfrozenApplicationsCount: number;
       }>(`/api/matching/deals/${encodeURIComponent(dealId)}/finalize`, {
         method: 'POST',
-        body: JSON.stringify({ bankOfficerName }),
+        body: JSON.stringify({ bankOfficerName, platformFeeConfirmed }),
       }),
 
     createDealTask: (

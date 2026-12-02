@@ -22,6 +22,10 @@ async function computeSha256Hex(file: File): Promise<string> {
   }
 }
 
+export function isPaymentProofCategory(cat?: string): boolean {
+  return cat === 'payment_proof' || cat === 'developer_payment_cert';
+}
+
 export const SELLER_MANDATORY_DOC_SLOTS: Array<{
   category: DocumentCategory;
   titleRu: string;
@@ -39,7 +43,7 @@ export const SELLER_MANDATORY_DOC_SLOTS: Array<{
     required: true,
   },
   {
-    category: 'developer_payment_cert',
+    category: 'payment_proof',
     titleRu: '2. Справка об оплате от застройщика (Акт сверки расчётов)',
     titleEn: '2. Developer Payment Confirmation Certificate (Settlement Act)',
     hintRu: 'Официальная справка девелопера о фактически внесенной сумме и подтверждении взаиморасчетов',
@@ -78,10 +82,13 @@ class YandexS3CompatibleStorageService implements IStorageService {
       entityType,
       entityId,
       category,
+      docCategory,
       categoryLabelRu,
       bucket = DEFAULT_S3_BUCKET,
       isDraft,
     } = params;
+
+    const resolvedCategory: DocumentCategory = docCategory || category;
 
     // Strict Binary Magic Bytes & Size Limits Verification (DomExit Shield 3)
     const signatureCheck = await validateFileSignature(file);
@@ -98,7 +105,9 @@ class YandexS3CompatibleStorageService implements IStorageService {
       const duplicate = existingDocs.find(
         (d) =>
           d.status !== 'rejected' &&
-          d.category === category &&
+          (d.category === resolvedCategory ||
+            d.docCategory === resolvedCategory ||
+            (isPaymentProofCategory(resolvedCategory) && isPaymentProofCategory(d.docCategory || d.category))) &&
           (d.sha256Hash === sha256Hash || (d as any).fileSha256 === sha256Hash)
       );
       if (duplicate) {
@@ -151,8 +160,9 @@ class YandexS3CompatibleStorageService implements IStorageService {
     const metadata: DocumentMetadata = {
       id: docId,
       name: file.name,
-      category,
-      categoryLabelRu: categoryLabelRu || category,
+      category: resolvedCategory,
+      docCategory: resolvedCategory,
+      categoryLabelRu: categoryLabelRu || resolvedCategory,
       mimeType: contentType,
       sizeBytes: file.size,
       uploadedAt: nowIso,

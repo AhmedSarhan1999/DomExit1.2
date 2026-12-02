@@ -16,9 +16,10 @@ import {
   Lock,
 } from 'lucide-react';
 import { DocumentCategory, DocumentMetadata, DocumentReviewStatus } from '../../types';
-import { SELLER_MANDATORY_DOC_SLOTS, StorageService } from '../../dal/StorageService';
+import { SELLER_MANDATORY_DOC_SLOTS, StorageService, isPaymentProofCategory } from '../../dal/StorageService';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { showDownloadToast } from '../../utils/downloadManager';
+import { showErrorToast } from '../../utils/globalToast';
 import { openSignedDocument } from '../../utils/openSignedDocument';
 import { useModalHistory } from '../../hooks/useModalHistory';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -70,6 +71,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
   const [vaultScope, setVaultScope] = useState<'primary' | 'secondary'>('primary');
   const [loading, setLoading] = useState<boolean>(false);
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [additionalDocTitle, setAdditionalDocTitle] = useState<string>('');
   const [showAdditionalInput, setShowAdditionalInput] = useState<boolean>(false);
 
@@ -136,6 +138,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
     categoryLabelRu: string
   ) => {
     setUploadingSlot(category);
+    setUploadError(null);
     try {
       await StorageService.uploadDocument({
         file,
@@ -145,12 +148,15 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
         entityId,
         isDraft,
         category,
+        docCategory: category,
         categoryLabelRu,
       });
       await loadVaultDocuments();
     } catch (err: any) {
       console.error('[DocumentVaultModal] upload error:', err);
-      showDownloadToast('Ошибка загрузки файла в хранилище. Пожалуйста, повторите попытку.', 'error');
+      const errMsg = showErrorToast(err, 'Ошибка загрузки файла в хранилище. Пожалуйста, повторите попытку.');
+      setUploadError(errMsg);
+      showDownloadToast(errMsg, 'error');
     } finally {
       setUploadingSlot(null);
     }
@@ -238,13 +244,19 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
     }
   };
 
+  const matchesVaultSlot = (doc: DocumentMetadata, slotCat: DocumentCategory) => {
+    const docCat = doc.docCategory || doc.category;
+    if (docCat === slotCat) return true;
+    return isPaymentProofCategory(slotCat) && isPaymentProofCategory(docCat);
+  };
+
   const additionalDocs = documents.filter(
-    (d) => !SELLER_MANDATORY_DOC_SLOTS.some((slot) => slot.category === d.category)
+    (d) => !SELLER_MANDATORY_DOC_SLOTS.some((slot) => matchesVaultSlot(d, slot.category))
   );
 
   const mandatorySlots = SELLER_MANDATORY_DOC_SLOTS.filter((s) => s.required);
   const completedMandatoryCount = mandatorySlots.filter((slot) =>
-    documents.some((d) => d.category === slot.category && d.status !== 'rejected')
+    documents.some((d) => matchesVaultSlot(d, slot.category) && d.status !== 'rejected')
   ).length;
 
   return (
@@ -371,6 +383,11 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
           {vaultScope === 'primary' && (
           <>
           {/* Vault Progress Summary for Seller Mode */}
+          {uploadError && (
+            <div role="alert" className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-bold">
+              {uploadError}
+            </div>
+          )}
           {mode === 'seller' && (
             <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center space-x-3">
@@ -401,7 +418,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
           {mode === 'seller' && (
             <div className="space-y-3">
               {SELLER_MANDATORY_DOC_SLOTS.map((slot) => {
-                const slotDoc = documents.find((d) => d.category === slot.category);
+                const slotDoc = documents.find((d) => matchesVaultSlot(d, slot.category));
                 const isUploading = uploadingSlot === slot.category;
 
                 return (
@@ -479,10 +496,13 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
                           type="file"
                           accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,application/pdf,image/*"
                           className="hidden"
-                          onChange={(e) => {
+                          onChange={async (e) => {
                             const f = e.target.files?.[0];
-                            if (f) {
-                              handleUploadFile(f, slot.category, slot.titleRu);
+                            try {
+                              if (f) {
+                                await handleUploadFile(f, slot.category, slot.titleRu);
+                              }
+                            } finally {
                               e.target.value = '';
                             }
                           }}

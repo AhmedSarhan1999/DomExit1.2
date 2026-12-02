@@ -7,6 +7,7 @@ export interface UploadDocumentParams {
   entityType: DocumentMetadata['entityType'];
   entityId: string;
   category: DocumentCategory;
+  docCategory?: DocumentCategory;
   categoryLabelRu?: string;
   bucket?: string;
   isDraft?: boolean;

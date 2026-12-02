@@ -47,6 +47,7 @@ const DEAL_MUTABLE_PUT_KEYS: ReadonlyArray<keyof DealTrack | string> = [
   'rosreestrPackageNumber',
   'escrowNumber',
   'escrowWorkflow',
+  'platformFeeConfirmed',
   'actionItems',
   'partnerPayoutStatus',
   'partnerRewardRub',
@@ -318,9 +319,17 @@ export class DealsRepository {
     return deal;
   }
 
-  static async releaseEscrowFunds(dealId: string, bankOfficerName: string): Promise<DealTrack | null> {
+  static async releaseEscrowFunds(
+    dealId: string,
+    bankOfficerName: string,
+    platformFeeConfirmed = true
+  ): Promise<DealTrack | null> {
     try {
-      const res = await apiClient.matching.finalizeDeal(dealId, bankOfficerName);
+      const res = await apiClient.matching.finalizeDeal(
+        dealId,
+        bankOfficerName,
+        Boolean(platformFeeConfirmed)
+      );
       if (res?.ok && res.deal) {
         LotsRepository.invalidateLotCache(res.deal.lotCode);
         return res.deal as DealTrack;
@@ -338,7 +347,7 @@ export class DealsRepository {
 
     // Call server-side atomic finalization endpoint
     try {
-      await apiClient.matching.finalizeDeal(dealId, bankOfficerName);
+      await apiClient.matching.finalizeDeal(dealId, bankOfficerName, Boolean(platformFeeConfirmed));
     } catch (apiErr) {
       console.warn('[DealsRepository] finalizeDeal API call warning:', apiErr);
     }
@@ -346,6 +355,7 @@ export class DealsRepository {
     deal.settlementAmountRub = financials.settlementAmountRub;
     deal.commissionBaseRub = financials.commissionBaseRub;
     deal.sellerReturnRub = financials.settlementAmountRub;
+    (deal as any).platformFeeConfirmed = Boolean(platformFeeConfirmed);
     deal.escrowWorkflow = deal.escrowWorkflow || {
       step: 'deal_finalized',
       bankName: '',
@@ -355,6 +365,7 @@ export class DealsRepository {
       signingProofVideos: [],
     };
     deal.escrowWorkflow.step = 'deal_finalized';
+    deal.escrowWorkflow.platformFeeConfirmed = Boolean(platformFeeConfirmed);
     deal.escrowWorkflow.fundsReleasedAt = nowIso;
     deal.escrowWorkflow.platformFeeRub = financials.platformFeeRub;
     deal.escrowWorkflow.depositedAmountRub = financials.totalEscrowDepositRub;

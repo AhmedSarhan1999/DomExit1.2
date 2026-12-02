@@ -69,6 +69,11 @@ export interface CreatePropertyAndDealPayload {
 }
 
 export class PropertyLifecycleService {
+  private static inFlightCreations = new Map<
+    string,
+    Promise<{ lot: Lot; deal: DealTrack; request: SellerExitRequest }>
+  >();
+
   /**
    * Deterministic 1:1 Canonical Creation:
    * - lot.id === lotCode (e.g. "U-93579")
@@ -81,6 +86,26 @@ export class PropertyLifecycleService {
    * Atomically writes to lots, deals, and seller_requests. Rolls back completely on failure.
    */
   static async createPropertyAndDeal(payload: CreatePropertyAndDealPayload): Promise<{
+    lot: Lot;
+    deal: DealTrack;
+    request: SellerExitRequest;
+  }> {
+    const rawDraft = payload.draftLotCode?.trim().toUpperCase() || '';
+    if (rawDraft && this.inFlightCreations.has(rawDraft)) {
+      return this.inFlightCreations.get(rawDraft)!;
+    }
+
+    const run = this._createPropertyAndDealInternal(payload);
+    if (rawDraft) {
+      this.inFlightCreations.set(rawDraft, run);
+      run.finally(() => {
+        this.inFlightCreations.delete(rawDraft);
+      }).catch(() => {});
+    }
+    return run;
+  }
+
+  private static async _createPropertyAndDealInternal(payload: CreatePropertyAndDealPayload): Promise<{
     lot: Lot;
     deal: DealTrack;
     request: SellerExitRequest;

@@ -259,6 +259,7 @@ const DEAL_STAFF_MUTABLE_FIELDS = new Set<string>([
   'rosreestrPackageNumber',
   'escrowNumber',
   'escrowWorkflow',
+  'platformFeeConfirmed',
   'sbrDetails',
   'kuvdNumber',
   'spousalConsent',

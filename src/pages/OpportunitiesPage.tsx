@@ -135,15 +135,20 @@ export const OpportunitiesPage: React.FC = () => {
     if (quick === 'under3m') filterObj.maxCash = 3000000;
 
     try {
-      const [baseline, paginated] = await Promise.all([
+      const [baselineRes, paginatedRes] = await Promise.allSettled([
         LotsRepository.getAll({ status: 'all' }),
         LotsRepository.getPaginated(filterObj),
       ]);
-      setAllRegistryLots((baseline || []).filter((l) => isValidLotRecord(l) && !isTestNoiseLot(l)));
-      setLots((paginated.items || []).filter((l) => isValidLotRecord(l) && !isTestNoiseLot(l)));
-      setNextCursor(paginated.nextCursor);
-      setHasMore(paginated.hasMore);
-      setTotalMatching(paginated.totalMatching);
+      if (baselineRes.status === 'fulfilled') {
+        setAllRegistryLots((baselineRes.value || []).filter((l) => isValidLotRecord(l) && !isTestNoiseLot(l)));
+      }
+      if (paginatedRes.status === 'fulfilled') {
+        const paginated = paginatedRes.value;
+        setLots((paginated.items || []).filter((l) => isValidLotRecord(l) && !isTestNoiseLot(l)));
+        setNextCursor(paginated.nextCursor);
+        setHasMore(paginated.hasMore);
+        setTotalMatching(paginated.totalMatching);
+      }
     } catch (err) {
       console.error('[OpportunitiesPage] Failed to load lots:', err);
     } finally {
@@ -266,12 +271,27 @@ export const OpportunitiesPage: React.FC = () => {
     loadLots({}, '', 'all', 'all', 'all', 'all');
   };
 
+  const effectiveRegistryLots = useMemo(() => {
+    const map = new Map<string, Lot>();
+    for (const l of allRegistryLots) {
+      if (!isValidLotRecord(l) || isTestNoiseLot(l)) continue;
+      const key = String(l.lotCode || l.id || '').toUpperCase();
+      if (key) map.set(key, l);
+    }
+    for (const l of lots) {
+      if (!isValidLotRecord(l) || isTestNoiseLot(l)) continue;
+      const key = String(l.lotCode || l.id || '').toUpperCase();
+      if (key && !map.has(key)) map.set(key, l);
+    }
+    return Array.from(map.values());
+  }, [allRegistryLots, lots]);
+
   // Filter baseline array with all active search/city/district/quick/drawer filters so chips & Found count derive from the same filtered pool
   const filteredRegistryBase = useMemo(() => {
     const cleanQuery = safeLower(debouncedSearchQuery);
     const activeCity = selectedCity !== 'all' ? selectedCity : appliedFilters.city;
     const activeDist = safeLower(selectedDistrict !== 'all' ? selectedDistrict : appliedFilters.district);
-    return allRegistryLots.filter((l) => {
+    return effectiveRegistryLots.filter((l) => {
       if (!isValidLotRecord(l) || isTestNoiseLot(l)) return false;
       if (activeCity && activeCity !== 'all' && l.city !== activeCity) return false;
       if (activeDist && activeDist !== 'all' && safeLower(l.district) !== activeDist) return false;
@@ -331,7 +351,7 @@ export const OpportunitiesPage: React.FC = () => {
       }
       return true;
     });
-  }, [allRegistryLots, selectedCity, selectedDistrict, debouncedSearchQuery, activeQuickFilter, appliedFilters]);
+  }, [effectiveRegistryLots, selectedCity, selectedDistrict, debouncedSearchQuery, activeQuickFilter, appliedFilters]);
 
   const filteredRegistryByStatus = useMemo(() => {
     if (statusFilter === 'all') return filteredRegistryBase;
@@ -358,16 +378,20 @@ export const OpportunitiesPage: React.FC = () => {
     return lots;
   }, [allRegistryLots.length, hasClientOnlyFilter, filteredRegistryByStatus, lots, pageSize]);
 
-  // Live Registry Metrics (100% NaN-safe)
+  // Live Registry Metrics (100% NaN-safe, never 0 when lots are rendered)
   const registryMetrics = useMemo(() => {
-    const totalCount = filteredRegistryBase.length;
-    const availableCount = filteredRegistryBase.filter((l) => (l.status || 'available') === 'available').length;
-    const processingCount = filteredRegistryBase.filter((l) => l.status === 'processing' || l.status === 'in_deal').length;
-    const closedCount = filteredRegistryBase.filter((l) => l.status === 'closed').length;
-    const totalVolumeRub = filteredRegistryBase.reduce((acc, l) => acc + finiteNum(l.dduContractPrice, 0), 0);
+    const pool = filteredRegistryBase.length > 0 ? filteredRegistryBase : displayedLots;
+    const totalCount = pool.length;
+    const availableCount = pool.filter((l) => (l.status || 'available') === 'available').length;
+    const processingCount = pool.filter((l) => l.status === 'processing' || l.status === 'in_deal').length;
+    const closedCount = pool.filter((l) => l.status === 'closed' || (l.status as string) === 'sold').length;
+    const totalVolumeRub = pool.reduce(
+      (acc, l) => acc + finiteNum(l.dduContractPrice || l.cashPaidBySeller || (l as any).price, 0),
+      0
+    );
     const maxSavingsPct =
-      filteredRegistryBase.length > 0
-        ? filteredRegistryBase.reduce((max, l) => {
+      pool.length > 0
+        ? pool.reduce((max, l) => {
             const today = finiteNum(l.todayDeveloperPrice, 0);
             const ddu = finiteNum(l.dduContractPrice, 0);
             if (today <= 0 || ddu <= 0 || today <= ddu) return max;
@@ -384,10 +408,10 @@ export const OpportunitiesPage: React.FC = () => {
       totalVolumeMillions: Number.isFinite(volMillions) ? volMillions.toFixed(1) : '0.0',
       maxSavingsPct: Number.isFinite(maxSavingsPct) ? maxSavingsPct : 0,
     };
-  }, [filteredRegistryBase]);
+  }, [filteredRegistryBase, displayedLots]);
 
   const activeMatchingCount =
-    allRegistryLots.length > 0
+    effectiveRegistryLots.length > 0
       ? statusFilter === 'available'
         ? registryMetrics.availableCount
         : statusFilter === 'processing'

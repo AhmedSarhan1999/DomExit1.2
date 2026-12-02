@@ -412,26 +412,26 @@ export function validateDealMutation(params: {
 
   const rawRoute = rawPayload.route !== undefined ? rawPayload.route : mergedItem.route;
   if (rawRoute !== undefined && rawRoute !== null && String(rawRoute).trim() !== '') {
-    const routeStr = String(rawRoute).trim();
+    const routeStr = String(rawRoute).trim().toLowerCase();
     if (!DEAL_ROUTE_SET.has(routeStr)) {
       return {
         ok: false,
         statusCode: 400,
         code: 'INVALID_DEAL_ROUTE',
-        error: `Недопустимый трек/маршрут сделки (route): «${routeStr}»`,
+        error: `Недопустимый трек/маршрут сделки (route): «${String(rawRoute).trim()}»`,
       };
     }
   }
 
   const rawDealTrack = rawPayload.dealTrack !== undefined ? rawPayload.dealTrack : mergedItem.dealTrack;
   if (rawDealTrack !== undefined && rawDealTrack !== null && String(rawDealTrack).trim() !== '') {
-    const trackStr = String(rawDealTrack).trim();
+    const trackStr = String(rawDealTrack).trim().toLowerCase();
     if (!DEAL_ROUTE_SET.has(trackStr)) {
       return {
         ok: false,
         statusCode: 400,
         code: 'INVALID_DEAL_ROUTE',
-        error: `Недопустимый формат сделки (dealTrack): «${trackStr}»`,
+        error: `Недопустимый формат сделки (dealTrack): «${String(rawDealTrack).trim()}»`,
       };
     }
   }

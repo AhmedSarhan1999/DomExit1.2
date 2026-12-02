@@ -19,6 +19,7 @@ import { BankSettlementAssistant } from '../components/shared/BankSettlementAssi
 import { ClosingCommsAndTasksPanel } from '../components/closing/ClosingCommsAndTasksPanel';
 import {
   CLOSING_STEPS_6,
+  filterPartyPepSignatures,
   getClosingProgressPercent,
   normalizeClosingStepNum,
 } from '../utils/closingWorkflow';
@@ -127,7 +128,9 @@ export const AdminClosingPage: React.FC = () => {
         setKuvdInput(found.escrowWorkflow?.rosreestrKuvdNumber || '');
         setNotaryConfirmed(Boolean(found.escrowWorkflow?.notaryConsentConfirmed));
         setSellerPayoutConfirmed(Boolean(found.escrowWorkflow?.sellerPayoutConfirmed));
-        setPlatformFeeConfirmed(Boolean(found.escrowWorkflow?.platformFeeConfirmed));
+        setPlatformFeeConfirmed(
+          Boolean((found as any).platformFeeConfirmed ?? found.escrowWorkflow?.platformFeeConfirmed)
+        );
         setPepOverrideDocKey(found.escrowWorkflow?.pepOverrideDocKey || '');
         setPepOverrideReason(found.escrowWorkflow?.pepOverrideReason || '');
       }
@@ -264,7 +267,8 @@ export const AdminClosingPage: React.FC = () => {
     try {
       const updated = await DealsRepository.releaseEscrowFunds(
         deal.dealId,
-        `${operatorName} (Банковский контур)`
+        `${operatorName} (Банковский контур)`,
+        Boolean(platformFeeConfirmed)
       );
       if (updated) {
         setDeal(updated);
@@ -366,8 +370,9 @@ export const AdminClosingPage: React.FC = () => {
 
       const saved =
         (await DealsRepository.updatePatch(deal.id || deal.dealId, {
+          platformFeeConfirmed: Boolean(platformFeeConfirmed),
           escrowWorkflow: updatedEw,
-        })) || { ...deal, escrowWorkflow: updatedEw };
+        })) || { ...deal, platformFeeConfirmed: Boolean(platformFeeConfirmed), escrowWorkflow: updatedEw };
       setDeal(saved);
 
       const okMsg = `✓ Файл «${file.name}» загружен в S3 (${uploadedKey})!`;
@@ -439,8 +444,9 @@ export const AdminClosingPage: React.FC = () => {
 
       const saved =
         (await DealsRepository.updatePatch(deal.id || deal.dealId, {
+          platformFeeConfirmed: Boolean(platformFeeConfirmed),
           escrowWorkflow: updatedEw,
-        })) || { ...deal, escrowWorkflow: updatedEw };
+        })) || { ...deal, platformFeeConfirmed: Boolean(platformFeeConfirmed), escrowWorkflow: updatedEw };
       setDeal(saved);
       const okMsg = `✓ Документ «${file.name}» загружен в S3`;
       setNotificationMsg(okMsg);
@@ -481,8 +487,9 @@ export const AdminClosingPage: React.FC = () => {
       };
       const saved =
         (await DealsRepository.updatePatch(deal.id || deal.dealId, {
+          platformFeeConfirmed: Boolean(platformFeeConfirmed),
           escrowWorkflow: updatedEw,
-        })) || { ...deal, escrowWorkflow: updatedEw };
+        })) || { ...deal, platformFeeConfirmed: Boolean(platformFeeConfirmed), escrowWorkflow: updatedEw };
       setDeal(saved);
 
       if (nextStep === 'developer_consent' && pepOverrideDocKey && pepOverrideReason.trim()) {
@@ -510,16 +517,11 @@ export const AdminClosingPage: React.FC = () => {
     }
   };
 
-  const ndaSig = pepSignatures.find(
-    (s) => (s.documentType === 'nda_viewing_act' || s.documentType === 'buyer_nda') && s.status === 'signed'
+  const { ndaSig, offerSig, sellerSig, signedCount: signedPepCount } = filterPartyPepSignatures(
+    pepSignatures,
+    deal,
+    lot
   );
-  const offerSig = pepSignatures.find(
-    (s) => (s.documentType === 'buyer_reservation_terms' || s.documentType === 'buyer_offer') && s.status === 'signed'
-  );
-  const sellerSig = pepSignatures.find(
-    (s) => (s.documentType === 'seller_exclusive_consent' || s.documentType === 'seller_consent') && s.status === 'signed'
-  );
-  const signedPepCount = (ndaSig ? 1 : 0) + (offerSig ? 1 : 0) + (sellerSig ? 1 : 0);
 
   const currentStepNum = normalizeClosingStepNum(currentStep);
   const progressPercent =

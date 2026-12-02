@@ -250,6 +250,7 @@ export interface Lot {
 
 export type DocumentCategory =
   | 'ddu_contract'
+  | 'payment_proof'
   | 'developer_payment_cert'
   | 'sfr_maternal_cap'
   | 'bank_statement_origin'
@@ -275,6 +276,7 @@ export interface DocumentMetadata {
   entityType: 'seller_request' | 'lot' | 'buyer_application' | 'partner_application' | 'investor_application' | 'deal';
   entityId: string;
   category: DocumentCategory;
+  docCategory?: DocumentCategory;
   categoryLabelRu?: string;
   status: DocumentReviewStatus;
   rejectionReason?: string;

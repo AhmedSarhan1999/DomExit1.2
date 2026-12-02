@@ -239,13 +239,30 @@ export const LotDetailsPage: React.FC = () => {
   }, [lotCode]);
 
   useEffect(() => {
-    if (searchParams.get('action') === 'book' && user && lot && !loading) {
+    const isUnavailable =
+      !lot ||
+      lot.status === 'in_deal' ||
+      lot.status === 'processing' ||
+      lot.status === 'closed' ||
+      lot.isPublished === false ||
+      (lot.dropConfig?.waveStatus as string) === 'paused';
+    if (searchParams.get('action') === 'book' && user && !isUnavailable && !loading) {
       setIsBookingModalOpen(true);
     }
   }, [searchParams, user, lot, loading]);
 
   const handleOpenBooking = (e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (
+      !lot ||
+      lot.status === 'in_deal' ||
+      lot.status === 'processing' ||
+      lot.status === 'closed' ||
+      lot.isPublished === false ||
+      (lot.dropConfig?.waveStatus as string) === 'paused'
+    ) {
+      return;
+    }
     if (!user) {
       const targetLotCode = lot?.lotCode || lotCode || '';
       sessionStorage.setItem('domexit_return_url', `/opportunities/${targetLotCode}?action=book`);
@@ -330,7 +347,10 @@ export const LotDetailsPage: React.FC = () => {
   const favorited = isFavorite(lot.lotCode);
   const isQueuePaused = (lot.dropConfig?.waveStatus as string) === 'paused';
   const isLotInDeal =
-    lot.status === 'in_deal' || lot.status === 'processing' || isQueuePaused;
+    lot.status === 'in_deal' ||
+    lot.status === 'processing' ||
+    lot.isPublished === false ||
+    isQueuePaused;
   const lotStatus: 'available' | 'processing' | 'closed' =
     lot.status === 'closed'
       ? 'closed'
@@ -501,16 +521,14 @@ export const LotDetailsPage: React.FC = () => {
                 <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300">
                   <Clock className="w-3.5 h-3.5" />
                   <span>
-                    {isQueuePaused && lot.status !== 'in_deal'
-                      ? 'НОВЫЕ ЗАЯВКИ ПРИОСТАНОВЛЕНЫ'
-                      : `В СДЕЛКЕ (ЭТАП ${lot.currentStage || 3}/5 — ЭСКРОУ)`}
+                    ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН
                   </span>
                 </span>
               )}
               {lotStatus === 'closed' && (
                 <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>СДЕЛКА ЗАКРЫТА (ВНЕСЕН В РЕЕСТР)</span>
+                  <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН (СДЕЛКА ЗАКРЫТА)</span>
                 </span>
               )}
 
@@ -1284,20 +1302,25 @@ export const LotDetailsPage: React.FC = () => {
                 )}
 
                 {lotStatus === 'processing' && (!lot.dropConfig || lot.dropConfig.mode !== 'staged_drop') && (
-                  <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1.5">
-                    <div className="font-bold flex items-center space-x-1.5">
-                      <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>
+                  <div className="space-y-2.5">
+                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1.5">
+                      <div className="font-bold flex items-center space-x-1.5">
+                        <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН</span>
+                      </div>
+                      <p className="text-xs text-amber-800">
                         {isQueuePaused && lot.status !== 'in_deal'
-                          ? 'Новые заявки приостановлены'
-                          : 'Объект в активной сделке — приём новых заявок приостановлен'}
-                      </span>
+                          ? 'Приём новых заявок по данному объекту временно приостановлен куратором.'
+                          : `Приоритетный покупатель выбран и оформляет сделку с куратором (Этап ${lot.currentStage || 4}/5).`}
+                      </p>
                     </div>
-                    <p className="text-xs text-amber-800">
-                      {isQueuePaused && lot.status !== 'in_deal'
-                        ? 'Приём новых заявок по данному объекту временно приостановлен куратором.'
-                        : `Приоритетный покупатель выбран и оформляет сделку с куратором (Этап ${lot.currentStage || 4}/5).`}
-                    </p>
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-3.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed"
+                    >
+                      Приём заявок приостановлен
+                    </button>
                   </div>
                 )}
 
@@ -1306,12 +1329,19 @@ export const LotDetailsPage: React.FC = () => {
                     <div className="p-3 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-800">
                       <p className="font-bold flex items-center space-x-1.5">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>Сделка по объекту завершена</span>
+                        <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН</span>
                       </p>
                       <p className="text-xs text-slate-600 mt-1">
-                        Права требования зарегистрированы в Росреестре.
+                        Сделка по объекту завершена, права требования зарегистрированы в Росреестре.
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full py-3.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed"
+                    >
+                      Приём заявок приостановлен
+                    </button>
                   </div>
                 )}
               </div>

@@ -243,7 +243,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               onPaidAmountStrChange(contractPriceStr);
             }
           }}
-          className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-base sm:text-sm font-black text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner cursor-pointer"
+          className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-base md:text-sm font-black text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner cursor-pointer"
         >
           <option value="ddu_cession">
             Новостройка — переуступка по ДДУ / рассрочка (214-ФЗ)
@@ -273,7 +273,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-region"
             value={locationRegion}
             onChange={(e) => onRegionChange(e.target.value as RussianCityCode)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
           >
             {RUSSIAN_REGIONS.map((reg) => (
               <option key={reg.code} value={reg.code}>
@@ -291,7 +291,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-district"
             value={district}
             onChange={(e) => onDistrictChange(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
           >
             {regionDistricts.map((dist) => (
               <option key={dist.nameRu} value={dist.nameRu}>
@@ -332,7 +332,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={(e) => onMetroNameChange(e.target.value)}
             onBlur={() => markTouched('metroName')}
             placeholder="Например: Комендантский проспект"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
           />
         </div>
 
@@ -351,7 +351,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 value={metroTime}
                 onChange={(e) => onMetroTimeChange(sanitizeDigitsOnly(e.target.value, 2))}
                 placeholder="10"
-                className="w-full px-3 py-2.5 pr-8 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-mono font-bold text-slate-900 placeholder:text-slate-400 text-center focus:outline-none focus:border-emerald-500"
+                className="w-full px-3 py-2.5 pr-8 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-mono font-bold text-slate-900 placeholder:text-slate-400 text-center focus:outline-none focus:border-emerald-500"
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">
                 мин
@@ -421,7 +421,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                       if (matched?.inn) onDeveloperInnChange(matched.inn);
                     }
                   }}
-                  className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:border-emerald-500"
+                  className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-semibold text-slate-900 focus:outline-none focus:border-emerald-500"
                 >
                   {accreditedDevelopers.length === 0 ? (
                     <option value="" disabled>
@@ -507,7 +507,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     onChange={(e) => onDeveloperNameChange(e.target.value)}
                     onBlur={() => markTouched('developerName')}
                     placeholder="Например: СК «Северный Горизонт» или А101"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-xs font-semibold focus:outline-none ${
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-base md:text-sm font-semibold focus:outline-none ${
                       touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid
                         ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                         : 'border-slate-300 focus:border-emerald-500'
@@ -535,7 +535,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     onChange={(e) => onDeveloperInnChange(sanitizeDigitsOnly(e.target.value, 10))}
                     onBlur={() => markTouched('developerInn')}
                     placeholder="Например: 7813654901"
-                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-xs font-mono font-bold focus:outline-none ${
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-base md:text-sm font-mono font-bold focus:outline-none ${
                       touched['developerInn'] && !validateDeveloperInn(developerInn).valid
                         ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                         : 'border-slate-300 focus:border-emerald-500'
@@ -575,7 +575,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               onChange={(e) => onComplexNameChange(e.target.value)}
               onBlur={() => markTouched('complexName')}
               placeholder="Например: ЖК «Чистое Небо»"
-              className={`w-full px-4 py-3 rounded-xl border text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
+              className={`w-full px-4 py-3 rounded-xl border text-base md:text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
                 touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid
                   ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                   : 'border-slate-300 focus:border-emerald-500'
@@ -602,7 +602,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={(e) => onComplexNameChange(e.target.value)}
             onBlur={() => markTouched('complexName')}
             placeholder="Например: ЖК «Приморский квартал», дом старого фонда или ориентир"
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
           />
         </div>
       )}
@@ -626,7 +626,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={(e) => onDduCodeChange(e.target.value)}
             onBlur={() => markTouched('dduCode')}
             placeholder={isSecondary ? '78:34:0004123:4567' : 'Например: ДДУ-78/10566'}
-            className={`w-full px-3 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
+            className={`w-full px-3 py-2.5 rounded-xl border text-base md:text-sm font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
               touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid
                 ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                 : 'border-slate-300 focus:border-emerald-500'
@@ -647,7 +647,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-rooms"
             value={rooms}
             onChange={(e) => onRoomsChange(e.target.value as Lot['rooms'])}
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold focus:outline-none focus:border-emerald-500"
+            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold focus:outline-none focus:border-emerald-500"
           >
             <option value="studio">Студия</option>
             <option value="1-room">1-комн.</option>
@@ -673,7 +673,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             }
             onBlur={() => markTouched('areaM2')}
             placeholder="Например: 42.5"
-            className={`w-full px-3 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
+            className={`w-full px-3 py-2.5 rounded-xl border text-base md:text-sm font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
               touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500)
                 ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                 : 'border-slate-300 focus:border-emerald-500'
@@ -701,7 +701,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               value={floor}
               onChange={(e) => onFloorChange(sanitizeDigitsOnly(e.target.value, 3))}
               onBlur={() => markTouched('floor')}
-              className={`w-1/2 px-2.5 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none ${
+              className={`w-1/2 px-2.5 py-2.5 rounded-xl border text-base md:text-sm font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none ${
                 (touched['floor'] || touched['totalFloors']) &&
                 (!Number.isInteger(Number(floor)) || Number(floor) < 1 || Number(totalFloors) < Number(floor))
                   ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
@@ -718,7 +718,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               value={totalFloors}
               onChange={(e) => onTotalFloorsChange(sanitizeDigitsOnly(e.target.value, 3))}
               onBlur={() => markTouched('totalFloors')}
-              className="w-1/2 px-2.5 py-2.5 rounded-xl border border-slate-300 text-base sm:text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              className="w-1/2 px-2.5 py-2.5 rounded-xl border border-slate-300 text-base md:text-sm font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
               placeholder="24"
             />
           </div>
@@ -751,7 +751,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               }
             }}
             onBlur={() => markTouched('contractPrice')}
-            className={`w-full px-4 py-3 rounded-xl border text-base sm:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
+            className={`w-full px-4 py-3 rounded-xl border text-base md:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
               touched.contractPrice && financialValidation.contractErrorRu
                 ? 'border-rose-400 bg-rose-50/40 text-slate-900'
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
@@ -785,7 +785,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             placeholder={isSecondary ? 'Например: 10 200 000' : 'Например: 3 500 000'}
             onChange={(e) => onPaidAmountStrChange(sanitizeDigitsOnly(e.target.value, 10))}
             onBlur={() => markTouched('paidAmount')}
-            className={`w-full px-4 py-3 rounded-xl border text-base sm:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
+            className={`w-full px-4 py-3 rounded-xl border text-base md:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
               touched.paidAmount && financialValidation.paidErrorRu
                 ? 'border-rose-500 bg-rose-50/40 text-slate-900'
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
@@ -840,7 +840,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={(e) =>
               onTodayMarketPriceStrChange(sanitizeDigitsOnly(e.target.value, 10))
             }
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-base sm:text-xs font-mono font-semibold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-emerald-500"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-base md:text-sm font-mono font-semibold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-emerald-500"
           />
         </div>
 
@@ -852,7 +852,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-exit-route"
             value={exitRoute}
             onChange={(e) => onExitRouteChange(e.target.value as any)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold focus:outline-none focus:border-emerald-500"
           >
             {isSecondary ? (
               <>
@@ -1192,6 +1192,17 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           </p>
         )}
       </div>
+
+      {step1Error && (
+        <div
+          role="alert"
+          data-testid="step1-error-banner"
+          className="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold flex items-start space-x-2.5"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>{step1Error}</span>
+        </div>
+      )}
 
       <div className="pt-2">
         <button
