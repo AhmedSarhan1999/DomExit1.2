@@ -691,7 +691,8 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 
     const signatureRecord = {
       id: sigId,
-      documentType: canonicalDocType,
+      documentType: documentType,
+      canonicalDocumentType: canonicalDocType,
       requestedDocumentType: documentType,
       documentVersion: doc.documentVersion || '1.0',
       lotCode: canonicalLotCode,
@@ -758,13 +759,22 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 
     await writeServerAuditLog({
       actionType: 'pep_signed',
-      title: `Подписан документ ПЭП (63-ФЗ): ${doc.documentTitle}`,
+      category: 'pep',
+      actionLabel: 'Подписание ПЭП (63-ФЗ)',
+      userId: authUser.id,
+      actorRole: authUser.role,
+      title: `Подписание ПЭП (63-ФЗ): ${doc.documentTitle}`,
       description: `Объект #${canonicalLotCode}, канал: ${channelUsed}, номер подписи: ${sigId}.`,
       authUser,
       entityType: 'pep_signature',
       entityId: sigId,
       lotCode: canonicalLotCode,
-      payload: { documentType: canonicalDocType, requestedDocumentType: documentType, deliveryChannel: channelUsed },
+      payload: {
+        documentType,
+        canonicalDocumentType: canonicalDocType,
+        requestedDocumentType: documentType,
+        deliveryChannel: channelUsed,
+      },
     });
 
     // Record user consent in user_consents table
@@ -773,7 +783,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
         id: `consent-${sigId}`,
         userId: authUser.id,
         userEmail: authUser.email,
-        consentType: canonicalDocType,
+        consentType: documentType,
         lotCode: canonicalLotCode,
         signatureId: sigId,
         timestamp: nowIso,

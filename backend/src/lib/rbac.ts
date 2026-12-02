@@ -4,14 +4,22 @@
  */
 export function isEmployeeAssignedToRecord(
   authUser: { id?: string; userId?: string; role?: string; assignedEmployeeId?: string; email?: string } | null | undefined,
-  record: { assignedEmployeeId?: string; assignedCuratorId?: string; curator?: any; assignedEmployeeName?: string; assignedCuratorName?: string } | null | undefined
+  record: { assignedEmployeeId?: string; assignedCuratorId?: string; curatorId?: string; curator?: any; assignedEmployeeName?: string; assignedCuratorName?: string } | null | undefined
 ): boolean {
   if (!authUser) return false;
   if (authUser.role === 'owner') return true;
   if (authUser.role !== 'employee') return false;
 
-  const assignedEmp = String(record?.assignedEmployeeId || record?.assignedCuratorId || record?.curator?.id || '').trim();
-  if (!assignedEmp) return false;
+  const candidateIds = [
+    record?.assignedEmployeeId,
+    record?.assignedCuratorId,
+    record?.curatorId,
+    record?.curator?.id,
+  ]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean);
+
+  if (candidateIds.length === 0) return false;
 
   const staffIds = new Set(
     [authUser.id, authUser.userId, authUser.assignedEmployeeId]
@@ -25,11 +33,12 @@ export function isEmployeeAssignedToRecord(
     staffIds.add('emp-1');
   }
 
-  if (staffIds.has(assignedEmp)) return true;
-
-  const lowerAssigned = assignedEmp.toLowerCase();
-  for (const id of staffIds) {
-    if (id.toLowerCase() === lowerAssigned) return true;
+  for (const assignedEmp of candidateIds) {
+    if (staffIds.has(assignedEmp)) return true;
+    const lowerAssigned = assignedEmp.toLowerCase();
+    for (const id of staffIds) {
+      if (id.toLowerCase() === lowerAssigned) return true;
+    }
   }
 
   return false;
@@ -139,13 +148,14 @@ export async function getEmployeeAssignedScope(
   const assignedDealIds = new Set<string>();
   for (const d of rawDeals || []) {
     const lc = String(d.lotCode || d.lotId || '').trim().toUpperCase();
-    if (isEmployeeAssignedToRecord(authUser, d) || (lc && assignedLotCodes.has(lc))) {
+    const isLinkedToAssignedLot = Boolean(lc && assignedLotCodes.has(lc));
+    const isOrphanAssignedDeal = !lc && isEmployeeAssignedToRecord(authUser, d);
+    if (isLinkedToAssignedLot || isOrphanAssignedDeal) {
       if (d.id) {
         dealMap.set(d.id, d);
         assignedDealIds.add(String(d.id).trim().toUpperCase());
       }
       if (d.dealId) assignedDealIds.add(String(d.dealId).trim().toUpperCase());
-      if (lc) assignedLotCodes.add(lc);
     }
   }
 

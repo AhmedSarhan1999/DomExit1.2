@@ -810,6 +810,23 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         const alreadyApplied = Boolean(existingApp && isActiveApplication(existingApp));
 
         const cleanLot = toPublicLotDto(rawLot);
+        if (!isStaff) {
+          delete cleanLot.userId;
+          delete cleanLot.clientName;
+          delete cleanLot.buyerName;
+          delete cleanLot.buyerUserId;
+          delete cleanLot.buyerId;
+          delete cleanLot.buyerPhone;
+          delete cleanLot.buyerEmail;
+          delete cleanLot.sellerUserId;
+          delete cleanLot.sellerId;
+          delete cleanLot.sellerPhone;
+          delete cleanLot.sellerEmail;
+          delete cleanLot.sellerInn;
+          delete cleanLot.phone;
+          delete cleanLot.email;
+          cleanLot.sellerName = 'Продавец (верифицирован)';
+        }
 
         matches.push({
           lot: cleanLot,

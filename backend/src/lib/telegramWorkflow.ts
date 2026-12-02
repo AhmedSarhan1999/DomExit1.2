@@ -7,12 +7,19 @@ import { logger } from './logger.js';
 import { getConfig } from './config.js';
 
 export const STAGE_LABELS: Record<string, string> = {
+  draft: '📝 Черновик',
   intake_moderation: '📋 Первичный прием / Модерация',
+  pending_curator_assignment: '👤 Ожидает назначения куратора',
+  pending_legal_audit: '⚖️ Ожидает юр. аудита',
   legal_audit: '⚖️ Юридический аудит',
+  approved_for_packaging: '📦 Одобрен для упаковки',
   packaging: '📦 Упаковка и оценка',
+  available: '🟢 Активен в каталоге',
   active: '🟢 Активен в каталоге',
   reserved: '🔒 Бронь / Подбор покупателя',
+  in_deal: '🤝 В сделке / Бронь',
   deal_closing: '🏦 Сделка / Эскроу / Росреестр',
+  closed: '🏆 Успешно закрыта',
   sold: '🏆 Успешно закрыта',
   rejected: '⛔ Отклонено',
   cancelled: '🚫 Отменено',

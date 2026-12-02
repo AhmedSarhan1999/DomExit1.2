@@ -31,8 +31,48 @@ export const AUDIT_ACTION_TYPES = [
 
 export type AuditActionType = (typeof AUDIT_ACTION_TYPES)[number];
 
+export const CLIENT_AUDIT_ACTION_LABELS: Record<string, string> = {
+  lot_created: 'Создание объекта',
+  lot_updated: 'Обновление объекта',
+  lot_published: 'Публикация лота в каталоге',
+  packaging_published: 'Публикация лота в каталоге',
+  curator_assigned: 'Назначение куратора',
+  legal_approved: 'Юридическое одобрение',
+  legal_rejected: 'Юридическое отклонение',
+  doc_requested: 'Запрос дополнительных документов',
+  document_uploaded: 'Загрузка документа',
+  doc_uploaded: 'Загрузка документа',
+  buyer_applied: 'Подача заявки покупателя',
+  buyer_selected: 'Отбор покупателя',
+  deal_closed: 'Закрытие сделки / СБР',
+  escrow_transferred_to_bank: 'Передача сделки в банк (СБР)',
+  escrow_funds_deposited: 'Внесение средств на эскроу/СБР',
+  signing_proof_uploaded: 'Загрузка подтверждения подписания',
+  escrow_released: 'Раскрытие эскроу/СБР',
+  deal_cancelled_relisted: 'Отмена сделки и возврат лота',
+  pep_signed: 'Подписание ПЭП (63-ФЗ)',
+  pep_paper_override: 'Замена ПЭП бумажным носителем',
+  partner_submitted: 'Подача заявки партнёра',
+  partner_approved: 'Аккредитация партнёра',
+  partner_payout_confirmed: 'Выплата партнёрского вознаграждения',
+  developer_accreditation_submitted: 'Заявка на аккредитацию застройщика',
+  developer_accreditation_decided: 'Решение по аккредитации застройщика',
+  seller_request_submitted: 'Заявка продавца на выход',
+  seller_request_decided: 'Решение по заявке продавца',
+  employee_created: 'Создание сотрудника',
+  employee_updated: 'Обновление сотрудника',
+  market_settings_updated: 'Обновление макропараметров рынка',
+  company_profile_updated: 'Обновление реквизитов платформы',
+  ai_config_updated: 'Обновление конфигурации AI Lab',
+  client_portal_view: 'Просмотр клиентского портала',
+  ui_telemetry_event: 'Телеметрия интерфейса',
+};
+
 export interface WriteServerAuditLogParams {
   actionType: AuditActionType;
+  category?: string;
+  actionLabel?: string;
+  userId?: string;
   title: string;
   description: string;
   authUser?: UserProfile | null;
@@ -89,6 +129,9 @@ export async function writeServerAuditLog(params: WriteServerAuditLogParams): Pr
       timestamp: nowIso,
       actionType: params.actionType,
       action: params.actionType,
+      ...(params.category ? { category: params.category } : {}),
+      ...(params.actionLabel ? { actionLabel: params.actionLabel } : {}),
+      ...(params.userId ? { userId: params.userId } : {}),
       title: params.title,
       description: params.description,
       actorId: resolvedActorId,

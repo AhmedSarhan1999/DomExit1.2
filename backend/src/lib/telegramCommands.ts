@@ -15,7 +15,12 @@ import {
   handleConciergeMessage,
 } from '../modules/proptech-ai/ragConciergeService.js';
 
-export async function showMainMenu(chatId: string | number, binding: any, cfg: any): Promise<void> {
+export async function showMainMenu(
+  chatId: string | number,
+  binding: any,
+  cfg: any,
+  greetingPrefix?: string
+): Promise<void> {
   if (!binding) {
     await telegramClient.sendMessage({
       chat_id: chatId,
@@ -34,7 +39,8 @@ export async function showMainMenu(chatId: string | number, binding: any, cfg: a
   }
 
   const role = binding.role;
-  const menuText = `📋 <b>Главное меню [${role === 'owner' ? 'Владелец' : role === 'employee' ? 'Куратор' : 'Клиент'}]</b>`;
+  const menuHeader = `📋 <b>Главное меню [${role === 'owner' ? 'Владелец' : role === 'employee' ? 'Куратор' : 'Клиент'}]</b>`;
+  const menuText = greetingPrefix ? `${greetingPrefix}\n\n${menuHeader}` : menuHeader;
   const buttons: any[] = [];
 
   if (role === 'owner') {
@@ -103,21 +109,48 @@ export async function showStats(chatId: string | number, binding: any, ydb: any,
   const lots = await ydb.scanAll('lots', 500);
   const deals = await ydb.scanAll('deals', 500);
 
-  const activeCount = lots.filter((l: any) => l.status === 'active').length;
-  const reservedCount = lots.filter((l: any) => l.status === 'reserved').length;
-  const moderationCount = lots.filter((l: any) => l.status === 'intake_moderation' || !l.status).length;
-  const soldCount = lots.filter((l: any) => l.status === 'sold').length;
+  const INTAKE_AUDIT_PACKAGING_STATUSES = new Set([
+    'draft',
+    'intake_moderation',
+    'pending_curator_assignment',
+    'pending_legal_audit',
+    'legal_audit',
+    'approved_for_packaging',
+    'packaging',
+    'pending_owner_approval',
+    'approved_assigned',
+  ]);
+  const moderationCount = lots.filter(
+    (l: any) => !l.status || INTAKE_AUDIT_PACKAGING_STATUSES.has(String(l.status))
+  ).length;
+  const activeCount = lots.filter((l: any) => l.status === 'available').length;
+  const inDealCount = lots.filter((l: any) => l.status === 'in_deal').length;
+  const closedLotsCount = lots.filter((l: any) => ['closed', 'sold'].includes(String(l.status || ''))).length;
+
+  const TERMINAL_DEAL_STAGES = new Set(['completed', 'closed', 'cancelled', 'failed_audit']);
+  const TERMINAL_DEAL_STATUSES = new Set(['closed', 'cancelled', 'failed_audit', 'completed']);
+  const activeDealsCount = deals.filter(
+    (d: any) =>
+      !TERMINAL_DEAL_STAGES.has(String(d.stage || '')) &&
+      !TERMINAL_DEAL_STATUSES.has(String(d.status || ''))
+  ).length;
+  const closedDealsCount = deals.filter(
+    (d: any) =>
+      ['completed', 'closed'].includes(String(d.stage || '')) ||
+      ['closed', 'completed'].includes(String(d.status || ''))
+  ).length;
 
   const statsMsg = [
     `📊 <b>Оперативная сводка платформы DomExit</b>`,
     ``,
     `Всего объектов: <b>${lots.length}</b>`,
-    `• На модерации / приеме: <b>${moderationCount}</b>`,
+    `• На модерации / приеме / упаковке: <b>${moderationCount}</b>`,
     `• Активны в каталоге: <b>${activeCount}</b>`,
-    `• В процессе сделки / бронь: <b>${reservedCount}</b>`,
-    `• Успешно закрыто: <b>${soldCount}</b>`,
+    `• В процессе сделки / бронь: <b>${inDealCount}</b>`,
+    `• Успешно закрыто / продано: <b>${closedLotsCount}</b>`,
     ``,
-    `Активных сделок в работе: <b>${deals.length}</b>`,
+    `Активных сделок в работе: <b>${activeDealsCount}</b>`,
+    `Закрытых / завершённых сделок: <b>${closedDealsCount}</b>`,
   ].join('\n');
 
   await telegramClient.sendMessage({
@@ -616,6 +649,45 @@ export async function showDemand(
   });
 }
 
+async function resolveLinkedUserForChat(
+  chatId: string | number,
+  binding: any,
+  ydb: any
+): Promise<{ user: any | null; effectiveBinding: any | null }> {
+  let user: any = null;
+  try {
+    const matched = await ydb.findByField('users', 'telegramChatId', String(chatId));
+    if (Array.isArray(matched) && matched.length > 0) {
+      user = matched[0];
+    }
+  } catch {
+    // fallback below
+  }
+
+  if (!user && binding?.userId) {
+    try {
+      user = await ydb.getItem('users', binding.userId);
+    } catch {
+      user = null;
+    }
+  }
+
+  if (!user && !binding) {
+    return { user: null, effectiveBinding: null };
+  }
+
+  const effectiveBinding = {
+    ...(binding || {}),
+    chatId: String(chatId),
+    userId: user?.id || binding?.userId,
+    userEmail: user?.email || binding?.userEmail || '',
+    role: user?.role || binding?.role || 'client',
+    assignedEmployeeId: user?.assignedEmployeeId || binding?.assignedEmployeeId,
+  };
+
+  return { user, effectiveBinding };
+}
+
 export async function handleTelegramMessage(
   msg: any,
   binding: any,
@@ -797,7 +869,27 @@ export async function handleTelegramMessage(
       return;
     }
 
-    // Default /start without token
+    // Default /start without token: check linked user by telegramChatId FIRST
+    const { user: linkedUser, effectiveBinding } = await resolveLinkedUserForChat(chatId, binding, ydb);
+    if (effectiveBinding) {
+      const role = effectiveBinding.role || 'client';
+      const roleLabel = role === 'owner' ? 'Владелец' : role === 'employee' ? 'Куратор' : 'Клиент';
+      const displayName =
+        linkedUser?.name ||
+        [msg.from?.first_name, msg.from?.last_name].filter(Boolean).join(' ') ||
+        linkedUser?.email ||
+        effectiveBinding.userEmail ||
+        'Пользователь';
+
+      await showMainMenu(
+        chatId,
+        effectiveBinding,
+        cfg,
+        `👋 С возвращением, <b>${escapeHtml(displayName)}</b>! Ваша роль: <b>${roleLabel}</b>.`
+      );
+      return;
+    }
+
     await telegramClient.sendMessage({
       chat_id: chatId,
       text: [
@@ -1094,7 +1186,11 @@ export async function processTelegramUpdate(update: any, ydb: any, cfg: any): Pr
     if (update.callback_query) {
       const cq = update.callback_query;
       currentChatId = cq.message?.chat?.id || cq.from?.id;
-      const binding = currentChatId ? await findTelegramBindingByChat(currentChatId) : null;
+      let binding = currentChatId ? await findTelegramBindingByChat(currentChatId) : null;
+      if (!binding && currentChatId) {
+        const resolved = await resolveLinkedUserForChat(currentChatId, null, ydb);
+        binding = resolved.effectiveBinding;
+      }
       await handleTelegramCallback(cq, binding, ydb, cfg);
       return;
     }
@@ -1102,7 +1198,11 @@ export async function processTelegramUpdate(update: any, ydb: any, cfg: any): Pr
     if (update.message) {
       const msg = update.message;
       currentChatId = msg.chat?.id;
-      const binding = currentChatId ? await findTelegramBindingByChat(currentChatId) : null;
+      let binding = currentChatId ? await findTelegramBindingByChat(currentChatId) : null;
+      if (!binding && currentChatId) {
+        const resolved = await resolveLinkedUserForChat(currentChatId, null, ydb);
+        binding = resolved.effectiveBinding;
+      }
       await handleTelegramMessage(msg, binding, ydb, cfg);
       return;
     }

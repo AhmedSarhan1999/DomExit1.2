@@ -340,6 +340,23 @@ export function validateLotMutation(params: {
     if (mergedCheck) return mergedCheck;
   }
 
+  const mergedPrice = Number(
+    mergedItem.dduContractPrice ?? mergedItem.contractPriceRub ?? mergedItem.priceRub ?? mergedItem.price
+  );
+  if (Number.isFinite(mergedPrice) && mergedPrice > 0) {
+    for (const paidKey of ['cashPaidBySeller', 'paidAmountRub', 'paidBySellerRub'] as const) {
+      const val = mergedItem[paidKey];
+      if (val !== undefined && val !== null && Number.isFinite(Number(val)) && Number(val) > mergedPrice) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'INVALID_PRICE_RELATION',
+          error: `Внесенная продавцом сумма (${paidKey}) не может превышать цену договора`,
+        };
+      }
+    }
+  }
+
   const nextStatus = mergedItem.status ? String(mergedItem.status).trim() : '';
   if (nextStatus && !LOT_STATUS_SET.has(nextStatus)) {
     return {

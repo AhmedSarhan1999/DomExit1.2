@@ -72,6 +72,9 @@ const SYSTEM_READONLY_KEYS = new Set<string>([
   'viewsCount',
   'favoritesCount',
   'timestamp',
+  'antiBankruptcyIndex',
+  'lotCode',
+  'lotId',
 ]);
 
 const LOT_STAFF_MUTABLE_FIELDS = new Set<string>([
@@ -103,12 +106,14 @@ const LOT_STAFF_MUTABLE_FIELDS = new Set<string>([
   'dduContractPrice',
   'contractPriceRub',
   'contractPrice',
+  'priceRub',
   'price',
   'developerConsentFeeRub',
   'developerConsentPolicy',
   'contractTemplateRequirement',
   'cashPaidBySeller',
   'paidAmountRub',
+  'paidBySellerRub',
   'paidAmount',
   'sellerReturnRub',
   'remainingInstallmentDebt',
@@ -210,15 +215,19 @@ const LOT_SELLER_MUTABLE_FIELDS = new Set<string>([
 const LOT_KNOWN_READONLY_FIELDS = new Set<string>([
   ...SYSTEM_READONLY_KEYS,
   'lotCode',
+  'lotId',
   'sellerUserId',
   'sellerId',
   'ownerId',
+  'createdBy',
   'sellerClientCode',
   'sellerInn',
   'sellerName',
   'sellerPhone',
   'sellerEmail',
   'legalVerification',
+  'legalPassport',
+  'antiBankruptcyIndex',
 ]);
 
 const DEAL_STAFF_MUTABLE_FIELDS = new Set<string>([
@@ -432,8 +441,10 @@ const SELLER_REQ_STAFF_MUTABLE_FIELDS = new Set<string>([
   'exitRoute',
   'contractPriceRub',
   'dduContractPrice',
+  'priceRub',
   'paidAmountRub',
   'cashPaidBySeller',
+  'paidBySellerRub',
   'todayDeveloperPrice',
   'developer',
   'developerInn',
@@ -614,32 +625,40 @@ export function prepareWhitelistedUpdate(params: {
   const isStaff = isOwner || authUser?.role === 'employee';
 
   let mutableSet: Set<string> | null = null;
+  let staffMutableSet: Set<string> | null = null;
   let knownReadonlySet: Set<string> = SYSTEM_READONLY_KEYS;
 
   if (collection === 'lots') {
+    staffMutableSet = LOT_STAFF_MUTABLE_FIELDS;
     mutableSet = isStaff ? LOT_STAFF_MUTABLE_FIELDS : LOT_SELLER_MUTABLE_FIELDS;
     knownReadonlySet = LOT_KNOWN_READONLY_FIELDS;
   } else if (collection === 'deals') {
+    staffMutableSet = DEAL_STAFF_MUTABLE_FIELDS;
     mutableSet = isStaff ? DEAL_STAFF_MUTABLE_FIELDS : DEAL_PARTICIPANT_MUTABLE_FIELDS;
     knownReadonlySet = DEAL_KNOWN_READONLY_FIELDS;
   } else if (collection === 'partners' || collection === 'partner_applications') {
+    staffMutableSet = PARTNER_OWNER_MUTABLE_FIELDS;
     mutableSet = PARTNER_OWNER_MUTABLE_FIELDS;
     knownReadonlySet = PARTNER_KNOWN_READONLY_FIELDS;
   } else if (collection === 'buyer_applications') {
+    staffMutableSet = BUYER_APP_STAFF_MUTABLE_FIELDS;
     mutableSet = isStaff ? BUYER_APP_STAFF_MUTABLE_FIELDS : BUYER_APP_OWNER_CLIENT_MUTABLE_FIELDS;
     knownReadonlySet = BUYER_APP_KNOWN_READONLY_FIELDS;
   } else if (collection === 'seller_requests') {
+    staffMutableSet = SELLER_REQ_STAFF_MUTABLE_FIELDS;
     mutableSet = isStaff ? SELLER_REQ_STAFF_MUTABLE_FIELDS : SELLER_REQ_CLIENT_MUTABLE_FIELDS;
     knownReadonlySet = SELLER_REQ_KNOWN_READONLY_FIELDS;
   } else if (collection === 'users') {
+    staffMutableSet = USER_OWNER_MUTABLE_FIELDS;
     mutableSet = USER_OWNER_MUTABLE_FIELDS;
     knownReadonlySet = USER_KNOWN_READONLY_FIELDS;
   } else if (collection === 'market_settings') {
+    staffMutableSet = MARKET_SETTINGS_OWNER_MUTABLE_FIELDS;
     mutableSet = MARKET_SETTINGS_OWNER_MUTABLE_FIELDS;
     knownReadonlySet = new Set<string>([...SYSTEM_READONLY_KEYS, 'id']);
   }
 
-  if (!mutableSet) {
+  if (!mutableSet || !staffMutableSet) {
     // Non-strict legacy/auxiliary collections: preserve existing and reject blank `{ id }` only updates
     const nonMetaKeys = keys.filter((k) => k !== 'id' && k !== 'updatedAt' && payload[k] !== undefined);
     if (nonMetaKeys.length === 0) {
@@ -660,10 +679,13 @@ export function prepareWhitelistedUpdate(params: {
     };
   }
 
-  // Reject invented/unknown fields explicitly (BUG-508)
-  const unknownFields = keys.filter(
-    (k) => !mutableSet!.has(k) && !knownReadonlySet.has(k)
-  );
+  // Reject invented/unknown fields explicitly (BUG-508, BUG-227)
+  const allCollectionKnownFields = new Set<string>([
+    ...staffMutableSet,
+    ...knownReadonlySet,
+    ...SYSTEM_READONLY_KEYS,
+  ]);
+  const unknownFields = keys.filter((k) => !allCollectionKnownFields.has(k));
   if (unknownFields.length > 0) {
     return {
       ok: false,
@@ -673,16 +695,15 @@ export function prepareWhitelistedUpdate(params: {
     };
   }
 
-  // Extract only mutable fields explicitly allowed for caller role
+  // Extract only mutable fields explicitly allowed for caller role (stripping echoed read-only fields)
   const merged: Record<string, any> = { ...(existing || {}) };
   let appliedMutableCount = 0;
 
   for (const key of mutableSet) {
+    if (SYSTEM_READONLY_KEYS.has(key)) continue;
     if (Object.prototype.hasOwnProperty.call(payload, key) && payload[key] !== undefined) {
       merged[key] = payload[key];
-      if (!SYSTEM_READONLY_KEYS.has(key)) {
-        appliedMutableCount++;
-      }
+      appliedMutableCount++;
     }
   }
 
@@ -697,6 +718,150 @@ export function prepareWhitelistedUpdate(params: {
 
   merged.updatedAt = new Date().toISOString();
   return { ok: true, merged };
+}
+
+const CREATE_EXTRA_FIELDS: Record<string, readonly string[]> = {
+  lots: [
+    'title',
+    'code',
+    'housingComplex',
+    'developerName',
+    'metro',
+    'metroTime',
+    'metroAccessType',
+    'completionYear',
+    'completionQuarter',
+    'propertyType',
+    'livingArea',
+    'kitchenArea',
+    'renovation',
+    'oldPrice',
+    'currentPrice',
+    'discount',
+    'badges',
+    'region',
+    'floorsTotal',
+    'specs',
+    'phone',
+    'email',
+    'urgency',
+    'targetPrice',
+    'lotTitle',
+    'dduNumber',
+    'remainingDebtRub',
+    'matCapitalUsed',
+    'hideExactFloor',
+    'geoLat',
+    'geoLon',
+    'highlights',
+    'roomsCount',
+    'savingsPercent',
+    'thumbnailUrl',
+    'floorPlanUrl',
+    'priceRub',
+    'paidBySellerRub',
+    'createdBy',
+  ],
+  deals: [
+    'commissionRub',
+    'dduContractPrice',
+    'referredByPartnerId',
+    'referredByPartnerCode',
+    'escrowAccountNumber',
+    'buyerId',
+    'sellerId',
+  ],
+  seller_requests: [
+    'priceRub',
+    'paidBySellerRub',
+    'phone',
+    'email',
+    'urgency',
+    'targetPrice',
+    'title',
+    'address',
+    'metro',
+    'metroAccessType',
+    'area',
+    'price',
+    'dduContractPrice',
+    'cashPaidBySeller',
+  ],
+  buyer_applications: [
+    'offeredPrice',
+    'budget',
+    'price',
+    'comment',
+    'clientName',
+    'name',
+    'phone',
+    'email',
+    'dealId',
+  ],
+  partners: ['company', 'agencyName', 'strategy', 'budget', 'source', 'telegram', 'whatsapp', 'website', 'experienceYears'],
+  partner_applications: ['company', 'agencyName', 'strategy', 'budget', 'source', 'telegram', 'whatsapp', 'website', 'experienceYears'],
+  users: ['password', 'login', 'photoURL', 'acceptedLegalVersion', 'acceptedLegalAt', 'buyerTier'],
+  market_settings: ['keyRate', 'districtYields', 'cbrPenaltyFraction'],
+};
+
+/**
+ * Validates POST (create) payloads against strict per-collection allowlists (BUG-508).
+ * Rejects any invented/unknown field with 400 UNKNOWN_FIELD.
+ */
+export function validateWhitelistedCreate(params: {
+  collection: string;
+  payload: Record<string, any>;
+}): { ok: boolean; statusCode?: number; code?: string; error?: string } {
+  const { collection, payload } = params;
+  let allowedBase: Set<string> | null = null;
+  let readonlyBase: Set<string> = SYSTEM_READONLY_KEYS;
+
+  if (collection === 'lots') {
+    allowedBase = LOT_STAFF_MUTABLE_FIELDS;
+    readonlyBase = LOT_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'deals') {
+    allowedBase = DEAL_STAFF_MUTABLE_FIELDS;
+    readonlyBase = DEAL_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'partners' || collection === 'partner_applications') {
+    allowedBase = PARTNER_OWNER_MUTABLE_FIELDS;
+    readonlyBase = PARTNER_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'buyer_applications') {
+    allowedBase = BUYER_APP_STAFF_MUTABLE_FIELDS;
+    readonlyBase = BUYER_APP_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'seller_requests') {
+    allowedBase = SELLER_REQ_STAFF_MUTABLE_FIELDS;
+    readonlyBase = SELLER_REQ_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'users') {
+    allowedBase = USER_OWNER_MUTABLE_FIELDS;
+    readonlyBase = USER_KNOWN_READONLY_FIELDS;
+  } else if (collection === 'market_settings') {
+    allowedBase = MARKET_SETTINGS_OWNER_MUTABLE_FIELDS;
+    readonlyBase = new Set<string>([...SYSTEM_READONLY_KEYS, 'id']);
+  }
+
+  if (!allowedBase) {
+    return { ok: true };
+  }
+
+  const extras = CREATE_EXTRA_FIELDS[collection] || [];
+  const allowedCreateSet = new Set<string>([
+    ...allowedBase,
+    ...readonlyBase,
+    ...SYSTEM_READONLY_KEYS,
+    ...extras,
+  ]);
+
+  const unknownFields = Object.keys(payload || {}).filter((k) => !allowedCreateSet.has(k));
+  if (unknownFields.length > 0) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'UNKNOWN_FIELD',
+      error: `Недопустимые или несуществующие поля для ${collection}: ${unknownFields.join(', ')}`,
+    };
+  }
+
+  return { ok: true };
 }
 
 /**

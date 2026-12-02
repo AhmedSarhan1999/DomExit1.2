@@ -16,6 +16,7 @@ import { LegalPoliciesRepository } from '../dal/repositories/LegalPoliciesReposi
 import { StorageService } from '../dal/StorageService';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { FileManager } from '../utils/fileManager';
+import { pluralizeRu, pluralizeEn } from '../utils/formatters';
 import { PortalTabSkeleton } from '../components/shared/Skeletons';
 
 // Modals
@@ -804,7 +805,10 @@ export const ClientPortalPage: React.FC = () => {
               </h3>
             </div>
             <span className="text-xs text-slate-400 font-mono">
-              {signatures.length} {language === 'ru' ? 'документов' : 'documents'}
+              {signatures.length}{' '}
+              {language === 'ru'
+                ? pluralizeRu(signatures.length, ['документ', 'документа', 'документов'])
+                : pluralizeEn(signatures.length, 'document', 'documents')}
             </span>
           </div>
 

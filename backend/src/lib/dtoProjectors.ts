@@ -234,16 +234,39 @@ export function toScopedDealDto(
 
   const scoped = { ...deal };
 
-  // Never expose internal broker commissions & matching analytics to either client party
+  // Never expose internal broker commissions, matching analytics, or generic PII to either client party
   delete scoped.partnerId;
   delete scoped.partnerRefCode;
   delete scoped.partnerRewardRub;
   delete scoped.referredByPartnerId;
   delete scoped.referredByPartnerCode;
   delete scoped.partnerPayoutStatus;
+  delete scoped.userId;
+  delete scoped.uid;
+  delete scoped.clientName;
+  delete scoped.phone;
+  delete scoped.email;
+  delete scoped.clientPhone;
+  delete scoped.clientEmail;
+
+  if (scoped.escrowWorkflow && typeof scoped.escrowWorkflow === 'object') {
+    const ew = { ...scoped.escrowWorkflow };
+    delete ew.platformFeeRub;
+    delete ew.sellerName;
+    delete ew.buyerName;
+    delete ew.sellerPhone;
+    delete ew.buyerPhone;
+    delete ew.sellerEmail;
+    delete ew.buyerEmail;
+    delete ew.clientName;
+    delete ew.phone;
+    delete ew.email;
+    delete ew.userId;
+    scoped.escrowWorkflow = ew;
+  }
 
   if (isSeller && !isBuyer) {
-    scoped.buyerName = maskPersonNameInitial(deal.buyerName);
+    scoped.buyerName = 'Покупатель (верифицирован)';
     delete scoped.buyerUserId;
     delete scoped.buyerId;
     delete scoped.buyerPhone;
@@ -254,13 +277,8 @@ export function toScopedDealDto(
     delete scoped.efrsbClear;
     delete scoped.fsspClear;
     delete scoped.matchingCandidatesCount;
-    if (scoped.escrowWorkflow && typeof scoped.escrowWorkflow === 'object') {
-      const ew = { ...scoped.escrowWorkflow };
-      delete ew.platformFeeRub;
-      scoped.escrowWorkflow = ew;
-    }
   } else if (isBuyer && !isSeller) {
-    scoped.sellerName = maskPersonNameInitial(deal.sellerName);
+    scoped.sellerName = 'Продавец (верифицирован)';
     delete scoped.sellerUserId;
     delete scoped.sellerId;
     delete scoped.sellerPhone;

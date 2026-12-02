@@ -408,23 +408,37 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
             `Пользователь: <b>${escapeHtml(authUser.email)}</b>`,
           ].join('\n'),
         }),
-        new Promise<{ ok: false; description: string; timedOut: true }>((resolve) => {
+          new Promise<{ ok: false; description: string; timedOut: true }>((resolve) => {
           timeoutHandle = setTimeout(() => {
             resolve({
               ok: false,
               timedOut: true,
-              description: 'Не удалось доставить за 12 сек — проверьте доступность Telegram',
+              description: 'Не удалось доставить за 26 сек — проверьте доступность Telegram',
             });
-          }, 12_000);
+          }, 26_000);
         }),
       ]);
 
       if (!sendRes.ok) {
         const isTimeout = Boolean((sendRes as any).timedOut);
+        const netErr = (sendRes as any).networkError;
+        logger.warn('Telegram test delivery failed', {
+          event: 'TELEGRAM_TEST_FAIL',
+          meta: {
+            userId: authUser.id,
+            chatId: binding.chatId,
+            timedOut: isTimeout,
+            code: netErr?.code,
+            errno: netErr?.errno,
+            syscall: netErr?.syscall,
+            description: sendRes.description,
+          },
+        });
         const msg = isTimeout
-          ? 'Не удалось доставить за 12 сек — проверьте доступность Telegram'
+          ? 'Не удалось доставить за 26 сек — проверьте доступность Telegram'
           : sendRes.description || 'Не удалось доставить уведомление в Telegram';
         return json(event, isTimeout ? 504 : 502, {
+          ok: false,
           success: false,
           sent: false,
           error: msg,
@@ -433,6 +447,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       }
 
       return json(event, 200, {
+        ok: true,
         success: true,
         sent: true,
         message: 'Тестовое уведомление отправлено',

@@ -25,6 +25,7 @@ import {
   FORBIDDEN_CLIENT_PARTNER_FIELDS,
   generateServerRecordId,
   prepareWhitelistedUpdate,
+  validateWhitelistedCreate,
   saveRecordRevisionNonBlocking,
   lookupIdempotencyResponse,
   storeIdempotencyResponse,
@@ -36,7 +37,7 @@ import {
   getEmployeeAssignedScope,
 } from '../lib/rbac.js';
 import { validateArticleForPublish } from '../modules/proptech-ai/journalSeoService.js';
-import { writeServerAuditLog } from '../lib/auditLogger.js';
+import { writeServerAuditLog, CLIENT_AUDIT_ACTION_LABELS } from '../lib/auditLogger.js';
 import {
   toPublicLotDto,
   toScopedLotDto,
@@ -47,6 +48,26 @@ import {
 import { validateLotMutation, validateDealMutation } from '../lib/stateMachine.js';
 import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closingGates.js';
 import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/companyTemplateInterpolator.js';
+
+function isEmployeeOwnDraftLot(authUser: UserProfile | null, lot: Record<string, any> | null | undefined): boolean {
+  if (!authUser || !lot || authUser.role !== 'employee') return false;
+  const hasSellerRole =
+    authUser.activeRole === 'seller' ||
+    (Array.isArray(authUser.roles) && authUser.roles.includes('seller'));
+  if (!hasSellerRole) return false;
+
+  const isCreatorOrSeller =
+    lot.sellerUserId === authUser.id ||
+    lot.sellerId === authUser.id ||
+    lot.createdBy === authUser.id ||
+    lot.ownerId === authUser.id;
+  if (!isCreatorOrSeller) return false;
+
+  const st = String(lot.status || 'draft').trim();
+  const isDraftOrPreAssignment = ['draft', 'intake_moderation', 'pending_curator_assignment', ''].includes(st);
+  const isUnassigned = !lot.assignedEmployeeId && !lot.assignedCuratorId && !lot.curatorId;
+  return isDraftOrPreAssignment || isUnassigned;
+}
 
 export function isValidLotRecord(item: any): boolean {
   if (!item || typeof item !== 'object') return false;
@@ -733,10 +754,37 @@ export async function handleData(
     });
   }
 
+  if (collection === 'user_consent_logs' && method !== 'GET') {
+    return json(event, 405, {
+      error: 'Коллекция user_consent_logs является проекцией только для чтения (используйте user_consents)',
+      code: 'READ_ONLY_PROJECTION',
+    });
+  }
+
   const isPaginated = event.queryStringParameters?.paginated === '1';
 
   // --- GET Collection or Document ---
   if (method === 'GET') {
+    if (collection === 'user_consent_logs') {
+      if (!authUser) {
+        return json(event, 401, { error: 'Требуется авторизация' });
+      }
+      if (authUser.role !== 'owner') {
+        return json(event, 403, { error: 'Доступ к реестру согласий 152-ФЗ ограничен владельцем платформы (owner)' });
+      }
+      if (id) {
+        const item = await ydb.getItem('user_consents', id).catch(() => null);
+        if (!item) return json(event, 404, { error: 'Запись не найдена' });
+        return json(event, 200, { item });
+      }
+      const allConsents = ((await ydb.scanAll<any>('user_consents', 500).catch(() => [])) || []).sort(
+        (a: any, b: any) => String(b?.timestamp || b?.createdAt || '').localeCompare(String(a?.timestamp || a?.createdAt || ''))
+      );
+      if (isPaginated) {
+        return json(event, 200, applyPaginationAndFilters(allConsents, event.queryStringParameters));
+      }
+      return json(event, 200, { items: allConsents, total: allConsents.length });
+    }
     // 0. Unified Assignable & Public-Safe Curators List (Owner + real Employees from users & employees tables)
     if (collection === 'curators') {
       const isStaff = Boolean(authUser && (authUser.role === 'owner' || authUser.role === 'employee'));
@@ -892,6 +940,8 @@ export async function handleData(
         const q = event.queryStringParameters || {};
         const qOperatorId = q['operatorId']?.trim();
         const qLotCode = q['lotCode']?.trim().toUpperCase();
+        const qActionType = q['actionType']?.trim();
+        const qCategory = q['category']?.trim();
 
         let visibleLogs: any[] = [];
         if (ydb.isV2TablesEnabled()) {
@@ -914,8 +964,25 @@ export async function handleData(
               limit: 500,
             });
           } else {
-            // Read all audit_logs (supports both canonical partitionKey='AUDIT' and legacy rows)
-            visibleLogs = (await ydb.scanAll<any>('audit_logs', 1000)) || [];
+            // Query newest logs via partitionKey-timestamp-index and fallback to scanAll for legacy rows
+            const [byPartition, scanned] = await Promise.all([
+              ydb
+                .queryAllByIndex<any>({
+                  tableName: 'audit_logs',
+                  indexName: 'partitionKey-timestamp-index',
+                  hashKey: 'partitionKey',
+                  hashValue: 'AUDIT',
+                  scanIndexForward: false,
+                  limit: 1000,
+                })
+                .catch(() => []),
+              ydb.scanAll<any>('audit_logs', 1000).catch(() => []),
+            ]);
+            const mergedMap = new Map<string, any>();
+            for (const row of [...(byPartition || []), ...(scanned || [])]) {
+              if (row?.id) mergedMap.set(String(row.id), row);
+            }
+            visibleLogs = Array.from(mergedMap.values());
           }
         } else {
           visibleLogs = (await ydb.scanAll<any>('audit_logs', 1000)) || [];
@@ -963,6 +1030,24 @@ export async function handleData(
         }
         if (qLotCode) {
           visibleLogs = visibleLogs.filter((l: any) => String(l.lotCode || '').toUpperCase() === qLotCode);
+        }
+        if (qActionType || qCategory) {
+          visibleLogs = visibleLogs.filter((l: any) => {
+            if (qActionType === 'pep_signed' || qCategory === 'pep') {
+              return (
+                l.actionType === 'pep_signed' ||
+                l.category === 'pep' ||
+                String(l.actionLabel || l.title || '').includes('ПЭП')
+              );
+            }
+            if (qActionType && l.actionType !== qActionType && l.action !== qActionType) {
+              return false;
+            }
+            if (qCategory && l.category !== qCategory) {
+              return false;
+            }
+            return true;
+          });
         }
         if (isPaginated) {
           return json(event, 200, applyPaginationAndFilters(visibleLogs, event.queryStringParameters));
@@ -1234,11 +1319,27 @@ export async function handleData(
           const itemDealId = String(item.dealId || (collection === 'deals' ? item.id : '') || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
           const itemEntityId = String(item.entityId || '').trim().toUpperCase();
 
-          const isAssignedDocOrRecord =
-            isEmployeeAssignedToRecord(authUser, item) ||
-            (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
-            (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
-            (itemEntityId && (scope.assignedLotCodes.has(itemEntityId) || scope.assignedDealIds.has(itemEntityId)));
+          let isAssignedDocOrRecord = false;
+          if (collection === 'deals') {
+            isAssignedDocOrRecord = Boolean(
+              (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
+                (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
+                (!itemLotCode && isEmployeeAssignedToRecord(authUser, item))
+            );
+          } else if (collection === 'documents_vault') {
+            isAssignedDocOrRecord = Boolean(
+              (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
+                (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
+                (itemEntityId && (scope.assignedLotCodes.has(itemEntityId) || scope.assignedDealIds.has(itemEntityId)))
+            );
+          } else {
+            isAssignedDocOrRecord = Boolean(
+              isEmployeeAssignedToRecord(authUser, item) ||
+                (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
+                (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
+                (itemEntityId && (scope.assignedLotCodes.has(itemEntityId) || scope.assignedDealIds.has(itemEntityId)))
+            );
+          }
 
           if (!isAssignedDocOrRecord) {
             return json(event, 403, {
@@ -1277,23 +1378,9 @@ export async function handleData(
 
         let empItems: any[] = [];
         if (collection === 'deals') {
-          const allDealsCol = ydb.isV2TablesEnabled()
-            ? await ydb
-                .queryAllByIndex<any>({
-                  tableName: 'deals',
-                  indexName: 'sellerId-createdAt-index',
-                  hashKey: 'sellerId',
-                  hashValue: authUser.id,
-                  limit: 100,
-                })
-                .catch(() => [])
-            : await ydb.scanAll<any>('deals', 300).catch(() => []);
           const byId = new Map<string, any>();
           for (const d of scope.assignedDeals) {
             if (d?.id) byId.set(d.id, d);
-          }
-          for (const d of allDealsCol || []) {
-            if (d?.id && isOwnClientRecord(d)) byId.set(d.id, d);
           }
           empItems = Array.from(byId.values());
         } else {
@@ -1312,6 +1399,17 @@ export async function handleData(
             empItems = (allCol || []).filter(
               (bb: any) => isOwnClientRecord(bb) || (bb.userId && allowedBuyerIds.has(String(bb.userId)))
             );
+          } else if (collection === 'documents_vault') {
+            empItems = (allCol || []).filter((item: any) => {
+              const lc = String(item.lotCode || item.lotId || (item.entityType === 'lot' ? item.entityId : '') || '').trim().toUpperCase();
+              const did = String(item.dealId || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
+              const eid = String(item.entityId || '').trim().toUpperCase();
+              return (
+                (lc && scope.assignedLotCodes.has(lc)) ||
+                (did && scope.assignedDealIds.has(did)) ||
+                (eid && (scope.assignedLotCodes.has(eid) || scope.assignedDealIds.has(eid)))
+              );
+            });
           } else {
             empItems = (allCol || []).filter((item: any) => {
               if (isOwnClientRecord(item) || isEmployeeAssignedToRecord(authUser, item)) return true;
@@ -1605,6 +1703,7 @@ export async function handleData(
             const isOwnSellerLot =
               item.sellerUserId === authUser.id ||
               item.sellerId === authUser.id ||
+              item.createdBy === authUser.id ||
               item.ownerId === authUser.id;
             if (!isEmployeeAssignedToRecord(authUser, item) && !isOwnSellerLot) {
               return json(event, 403, {
@@ -1612,7 +1711,8 @@ export async function handleData(
                 code: 'NOT_ASSIGNED_TO_LOT',
               });
             }
-            return json(event, 200, { item: toScopedLotDto(item, authUser) }, {
+            const lotRespDto = isEmployeeAssignedToRecord(authUser, item) ? toScopedLotDto(item, authUser) : item;
+            return json(event, 200, { item: lotRespDto }, {
               extraHeaders: { 'Cache-Control': 'private, no-store' },
             });
           }
@@ -1858,7 +1958,9 @@ export async function handleData(
           projectedList = all;
           containsPrivateUserData = true;
         } else if (isEmployee) {
-          projectedList = all.filter((lot: any) => isEmployeeAssignedToRecord(authUser, lot));
+          projectedList = all.filter(
+            (lot: any) => isEmployeeAssignedToRecord(authUser, lot) || isEmployeeOwnDraftLot(authUser, lot)
+          );
           containsPrivateUserData = true;
         } else {
           for (const lot of all) {
@@ -2300,6 +2402,19 @@ export async function handleData(
       });
     }
 
+    if (method === 'POST') {
+      const createSchemaCheck = validateWhitelistedCreate({
+        collection,
+        payload: body,
+      });
+      if (!createSchemaCheck.ok) {
+        return json(event, createSchemaCheck.statusCode || 400, {
+          error: createSchemaCheck.error,
+          code: createSchemaCheck.code,
+        });
+      }
+    }
+
     // 2. Distributed Quota & Rate Limit Enforcement on POST for valid requests
     if (method === 'POST' && !isOwner) {
       // 2a. Buyer Applications
@@ -2542,6 +2657,7 @@ export async function handleData(
       // Bind ownership strictly from authenticated actor on POST (BUG-500, BUG-105)
       if (authUser) {
         itemToSave.ownerId = authUser.id;
+        itemToSave.createdBy = authUser.id;
         if (!isStaff || authUser.role === 'employee') {
           itemToSave.userId = itemToSave.userId || authUser.id;
           if (collection === 'lots' || collection === 'seller_requests') {
@@ -2663,14 +2779,39 @@ export async function handleData(
           return json(event, 403, { error: 'Изменение записей журнала аудита запрещено (Append-Only)' });
         }
 
-        const safeAction = String(payloadToSave.actionType || payloadToSave.action || 'other').trim();
+        const requestedAction = String(payloadToSave.actionType || payloadToSave.action || '').trim();
+        const serverActionLabel = CLIENT_AUDIT_ACTION_LABELS[requestedAction];
+        if (!requestedAction || !serverActionLabel) {
+          return json(event, 400, {
+            error: `Недопустимый тип события аудита: «${requestedAction || 'empty'}»`,
+            code: 'INVALID_AUDIT_ACTION',
+          });
+        }
+        const rawClientLabel = typeof payloadToSave.actionLabel === 'string' ? payloadToSave.actionLabel.trim() : '';
+        if (rawClientLabel && rawClientLabel !== serverActionLabel) {
+          return json(event, 400, {
+            error: 'Произвольный текст actionLabel запрещён; значение определяется сервером',
+            code: 'INVALID_AUDIT_ACTION',
+          });
+        }
+
         const safeLog = {
-          ...itemToSave,
-          id: payloadToSave.id || `aud-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`,
+          id: `aud-${Date.now()}-${crypto.randomUUID().slice(0, 6)}`,
           partitionKey: 'AUDIT',
-          actionType: safeAction,
-          action: safeAction,
+          actionType: requestedAction,
+          action: requestedAction,
+          actionLabel: serverActionLabel,
+          title: serverActionLabel,
+          description:
+            typeof payloadToSave.description === 'string'
+              ? stripHtmlTagsPlain(payloadToSave.description, 500)
+              : serverActionLabel,
+          category: requestedAction === 'pep_signed' ? 'pep' : 'client_telemetry',
+          lotCode: typeof payloadToSave.lotCode === 'string' ? payloadToSave.lotCode.trim().toUpperCase().slice(0, 64) : undefined,
+          dealId: typeof payloadToSave.dealId === 'string' ? payloadToSave.dealId.trim().slice(0, 64) : undefined,
+          entityId: typeof payloadToSave.entityId === 'string' ? payloadToSave.entityId.trim().slice(0, 64) : undefined,
           actorId: authUser.id,
+          userId: authUser.id,
           actorName: authUser.name || authUser.email || 'Сотрудник DomExit',
           actorRole: authUser.role,
           operatorId: authUser.id,
@@ -3662,9 +3803,11 @@ export async function handleData(
         // Backend State Guards for Lots:
         const existingLotRecord: Record<string, any> | null = isUpdate ? existingRecord : null;
 
-      // RBAC Assignment & Module Guards for employees updating existing lots (BUG-321)
+      // RBAC Assignment & Module Guards for employees updating existing lots (BUG-321, BUG-109)
       if (isUpdate && authUser.role === 'employee') {
-        if (existingLotRecord && !isEmployeeAssignedToRecord(authUser, existingLotRecord)) {
+        const isAssignedEmp = existingLotRecord ? isEmployeeAssignedToRecord(authUser, existingLotRecord) : false;
+        const isOwnDraft = existingLotRecord ? isEmployeeOwnDraftLot(authUser, existingLotRecord) : false;
+        if (existingLotRecord && !isAssignedEmp && !isOwnDraft) {
           return json(event, 403, {
             error: 'Доступ ограничен: вы не назначены куратором этого объекта',
             code: 'NOT_ASSIGNED_TO_LOT',
@@ -4159,7 +4302,8 @@ export async function handleData(
 
     if (!isOwner && (collection === 'lots' || collection === 'deals' || collection === 'documents_vault')) {
       const existingToDelete = await ydb.getItem<any>(collection, id);
-      if (existingToDelete && !(await isEmployeeAssignedToRecord(authUser, existingToDelete))) {
+      const canDeleteOwnDraft = collection === 'lots' && isEmployeeOwnDraftLot(authUser, existingToDelete);
+      if (existingToDelete && !isEmployeeAssignedToRecord(authUser, existingToDelete) && !canDeleteOwnDraft) {
         return json(event, 403, {
           error: 'У вас нет доступа к удалению чужого лота или сделки',
           code: 'NOT_ASSIGNED_TO_LOT',

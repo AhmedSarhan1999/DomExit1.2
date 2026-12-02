@@ -1,7 +1,40 @@
+import dns from 'node:dns';
+import http from 'node:http';
 import https from 'node:https';
 import { URL } from 'node:url';
 import { getConfig } from './config.js';
 import { logger } from './logger.js';
+
+try {
+  dns.setDefaultResultOrder('ipv4first');
+} catch {
+  // ignore on runtimes without setDefaultResultOrder
+}
+
+const ipv4Lookup = (
+  hostname: string,
+  _options: any,
+  callback: (err: NodeJS.ErrnoException | null, address: string, family: number) => void
+) => {
+  dns.lookup(hostname, { family: 4, all: false }, (err, address, family) => {
+    callback(err, address, family || 4);
+  });
+};
+
+export interface TelegramApiResponse<T = any> {
+  ok: boolean;
+  result?: T;
+  description?: string;
+  error_code?: number;
+  timedOut?: boolean;
+  networkError?: {
+    code?: string;
+    errno?: number;
+    syscall?: string;
+    address?: string;
+    port?: number;
+  };
+}
 
 export function escapeHtml(text: string): string {
   if (!text) return '';
@@ -34,56 +67,84 @@ export function popPendingWebhookReply(): any {
 function makeHttpsPostRequest<T = any>(
   targetUrl: string,
   payload: Record<string, any>,
-  timeoutMs = 8000
-): Promise<{ ok: boolean; result?: T; description?: string; error_code?: number }> {
+  timeoutMs = 12000
+): Promise<TelegramApiResponse<T>> {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = (res: TelegramApiResponse<T>) => {
+      if (!settled) {
+        settled = true;
+        resolve(res);
+      }
+    };
+
     try {
       const parsedUrl = new URL(targetUrl);
+      const isHttps = parsedUrl.protocol === 'https:';
       const postData = JSON.stringify(payload);
 
-      const req = https.request(
-        {
-          hostname: parsedUrl.hostname,
-          port: parsedUrl.port || 443,
-          path: parsedUrl.pathname + parsedUrl.search,
-          method: 'POST',
-          family: 4, // STRICT IPv4 - prevents hanging in dual-stack / IPv6-unrouted containers
-          timeout: timeoutMs,
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(postData),
-          },
+      const reqOptions: https.RequestOptions & { autoSelectFamily?: boolean } = {
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port || (isHttps ? 443 : 80),
+        path: parsedUrl.pathname + parsedUrl.search,
+        method: 'POST',
+        family: 4, // STRICT IPv4 - prevents hanging in dual-stack / IPv6-unrouted containers
+        lookup: ipv4Lookup,
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData),
         },
-        (res) => {
-          let data = '';
-          res.setEncoding('utf8');
-          res.on('data', (chunk) => {
-            data += chunk;
-          });
-          res.on('end', () => {
-            try {
-              const json = JSON.parse(data);
-              resolve(json);
-            } catch (parseErr: any) {
-              resolve({ ok: false, description: `Invalid JSON response: ${parseErr.message}` });
-            }
-          });
-        }
-      );
+        ...(isHttps ? { autoSelectFamily: false } : {}),
+      };
+
+      const transport = isHttps ? https : http;
+      const req = transport.request(reqOptions, (res) => {
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          try {
+            const parsed = JSON.parse(data);
+            finish(parsed);
+          } catch (parseErr: any) {
+            finish({ ok: false, description: `Invalid JSON response: ${parseErr.message}` });
+          }
+        });
+      });
 
       req.on('timeout', () => {
         req.destroy();
-        resolve({ ok: false, description: `Request timed out after ${timeoutMs}ms` });
+        finish({
+          ok: false,
+          timedOut: true,
+          description: `Request timed out after ${timeoutMs}ms`,
+          networkError: { code: 'ETIMEDOUT', syscall: 'request' },
+        });
       });
 
       req.on('error', (err) => {
-        resolve({ ok: false, description: err.message });
+        const e = err as NodeJS.ErrnoException & { address?: string; port?: number };
+        finish({
+          ok: false,
+          timedOut: e.code === 'ETIMEDOUT' || e.code === 'ESOCKETTIMEDOUT',
+          description: err.message,
+          networkError: {
+            code: e.code,
+            errno: e.errno,
+            syscall: e.syscall,
+            address: e.address,
+            port: e.port,
+          },
+        });
       });
 
       req.write(postData);
       req.end();
     } catch (err: any) {
-      resolve({ ok: false, description: err.message });
+      finish({ ok: false, description: err.message });
     }
   });
 }
@@ -91,7 +152,7 @@ function makeHttpsPostRequest<T = any>(
 export async function callTelegramApi<T = any>(
   method: string,
   payload: Record<string, any> = {}
-): Promise<{ ok: boolean; result?: T; description?: string; error_code?: number }> {
+): Promise<TelegramApiResponse<T>> {
   const cfg = getConfig();
   const token = cfg.TELEGRAM_BOT_TOKEN?.trim();
 
@@ -102,22 +163,58 @@ export async function callTelegramApi<T = any>(
     return { ok: false, description: 'Telegram bot not configured' };
   }
 
-  const baseUrl = cfg.TELEGRAM_API_BASE_URL?.trim() || 'https://api.telegram.org';
+  const baseUrl = (cfg.TELEGRAM_API_BASE_URL?.trim() || 'https://api.telegram.org').replace(/\/+$/, '');
   const url = `${baseUrl}/bot${token}/${method}`;
 
   try {
-    const data = await makeHttpsPostRequest<T>(url, payload, 8000);
+    let data = await makeHttpsPostRequest<T>(url, payload, 12000);
+    const isTransient =
+      data.timedOut ||
+      ['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(
+        String(data.networkError?.code || '')
+      );
+
+    if (!data.ok && isTransient) {
+      logger.warn(`Telegram API ${method} transient failure, retrying once`, {
+        event: 'TELEGRAM_API_RETRY',
+        meta: {
+          method,
+          description: data.description,
+          code: data.networkError?.code,
+          errno: data.networkError?.errno,
+          syscall: data.networkError?.syscall,
+        },
+      });
+      data = await makeHttpsPostRequest<T>(url, payload, 12000);
+    }
+
     if (!data.ok) {
       logger.warn(`Telegram API ${method} error: ${data.description}`, {
         event: 'TELEGRAM_API_ERROR',
-        meta: { method, description: data.description, errorCode: data.error_code },
+        meta: {
+          method,
+          description: data.description,
+          errorCode: data.error_code,
+          timedOut: Boolean(data.timedOut),
+          code: data.networkError?.code,
+          errno: data.networkError?.errno,
+          syscall: data.networkError?.syscall,
+          address: data.networkError?.address,
+          port: data.networkError?.port,
+        },
       });
     }
     return data;
   } catch (err: any) {
     logger.warn(`Telegram API call ${method} failed: ${err.message}`, {
       event: 'TELEGRAM_FETCH_FAIL',
-      meta: { method, error: err.message },
+      meta: {
+        method,
+        error: err.message,
+        code: err?.code,
+        errno: err?.errno,
+        syscall: err?.syscall,
+      },
     });
     return { ok: false, description: err.message };
   }

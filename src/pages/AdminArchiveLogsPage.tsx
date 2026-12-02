@@ -52,6 +52,7 @@ const ACTION_FILTER_ALIASES: Record<string, string[]> = {
   legal_approved: ['legal_approved'],
   legal_rejected: ['legal_rejected'],
   buyer_applied: ['buyer_applied', 'buyer_bid_submitted'],
+  pep_signed: ['pep_signed'],
   partner_submitted: ['partner_submitted', 'partner_application_submitted'],
   partner_approved: ['partner_approved', 'partner_application_decided'],
   curator_assigned: ['curator_assigned', 'lot_assigned_to_curator', 'seller_request_decided'],
@@ -131,7 +132,11 @@ function normalizeAuditRow(raw: any, index: number): AuditLogEntry {
     title: resolvedTitle,
     description: resolvedDescription,
     attachments: Array.isArray(safeRaw.attachments) ? safeRaw.attachments : [],
-    metadata: parsedPayload || {},
+    metadata: {
+      ...(parsedPayload || {}),
+      ...(safeRaw.category ? { category: safeRaw.category } : {}),
+      ...(safeRaw.actionLabel ? { actionLabel: safeRaw.actionLabel } : {}),
+    },
   };
 }
 
@@ -308,9 +313,20 @@ export const AdminArchiveLogsPage: React.FC = () => {
       }
 
       if (selectedActionType !== 'all') {
-        const accepted = ACTION_FILTER_ALIASES[selectedActionType] || [selectedActionType];
         const act = String(log.actionType ?? '');
-        if (!accepted.includes(act)) return false;
+        if (selectedActionType === 'pep_signed') {
+          const cat = String((log.metadata as any)?.category ?? '');
+          const label = String((log.metadata as any)?.actionLabel ?? log.title ?? '');
+          const isPep =
+            act === 'pep_signed' ||
+            cat === 'pep' ||
+            label.includes('ПЭП') ||
+            String(log.title ?? '').includes('ПЭП');
+          if (!isPep) return false;
+        } else {
+          const accepted = ACTION_FILTER_ALIASES[selectedActionType] || [selectedActionType];
+          if (!accepted.includes(act)) return false;
+        }
       }
 
       return true;

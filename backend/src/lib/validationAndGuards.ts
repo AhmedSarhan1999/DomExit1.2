@@ -233,11 +233,14 @@ export function checkPrivilegeTampering(
     }
 
     if (collection === 'lots') {
-      const protectedLotFields = ['isApproved', 'approvedAt', 'assignedEmployeeId', 'curatorId', 'legalStatus'];
+      const protectedLotFields = ['isApproved', 'isPublished', 'isVerified', 'approvedAt', 'assignedEmployeeId', 'curatorId', 'legalStatus'];
       for (const f of protectedLotFields) {
         if (payload[f] !== undefined && payload[f] !== null && payload[f] !== false && payload[f] !== '') {
           return { tampered: true, field: f };
         }
+      }
+      if (payload.approvalStatus === 'approved' || payload.approvalStatus === 'approved_for_packaging') {
+        return { tampered: true, field: 'approvalStatus' };
       }
     }
 
@@ -401,7 +404,7 @@ export async function validateCollectionPayload(params: {
       const locErr = requireStrictString(locSource, 'complexName', 160, true);
       if (locErr) return { valid: false, statusCode: 400, error: 'Укажите название ЖК (complexName) или адрес (address)' };
 
-      const rawPostPrice = sanitized.dduContractPrice ?? sanitized.contractPriceRub ?? sanitized.contractPrice ?? sanitized.price;
+      const rawPostPrice = sanitized.dduContractPrice ?? sanitized.contractPriceRub ?? sanitized.contractPrice ?? sanitized.priceRub ?? sanitized.price;
       const postPriceErr = requireStrictFiniteNumber(rawPostPrice, 'dduContractPrice', 1000000, 500000000);
       if (postPriceErr) return { valid: false, statusCode: 400, error: postPriceErr };
 
@@ -426,6 +429,7 @@ export async function validateCollectionPayload(params: {
       sanitized.dduContractPrice ??
       sanitized.contractPriceRub ??
       sanitized.contractPrice ??
+      sanitized.priceRub ??
       sanitized.price;
     if (rawContractPrice !== undefined) {
       const priceFieldName =
@@ -435,6 +439,8 @@ export async function validateCollectionPayload(params: {
           ? 'contractPriceRub'
           : sanitized.contractPrice !== undefined
           ? 'contractPrice'
+          : sanitized.priceRub !== undefined
+          ? 'priceRub'
           : 'price';
       const err = requireStrictFiniteNumber(rawContractPrice, priceFieldName, 1000000, 500000000);
       if (err) {
@@ -448,23 +454,28 @@ export async function validateCollectionPayload(params: {
       }
     }
 
-    const rawPaidAmount =
-      sanitized.cashPaidBySeller ??
-      sanitized.paidAmountRub ??
-      sanitized.paidAmount;
-    if (rawPaidAmount !== undefined) {
-      const paidErr = requireStrictFiniteNumber(rawPaidAmount, 'cashPaidBySeller', 1, 500000000);
-      if (paidErr) {
-        return { valid: false, statusCode: 400, error: paidErr };
-      }
-      if (typeof rawContractPrice === 'number' && Number.isFinite(rawContractPrice) && rawPaidAmount > rawContractPrice) {
-        return {
-          valid: false,
-          statusCode: 400,
-          error: isSecondary
-            ? 'Внесенная продавцом сумма (cashPaidBySeller) не может превышать стоимость недвижимости по ДКП'
-            : 'Внесенная продавцом сумма (cashPaidBySeller) не может превышать стоимость договора ДДУ',
-        };
+    const paidFields: Array<[string, unknown]> = [
+      ['cashPaidBySeller', sanitized.cashPaidBySeller],
+      ['paidAmountRub', sanitized.paidAmountRub],
+      ['paidBySellerRub', sanitized.paidBySellerRub],
+      ['paidAmount', sanitized.paidAmount],
+    ];
+    for (const [paidFieldName, paidVal] of paidFields) {
+      if (paidVal !== undefined && paidVal !== null) {
+        const paidErr = requireStrictFiniteNumber(paidVal, paidFieldName, 1, 500000000);
+        if (paidErr) {
+          return { valid: false, statusCode: 400, error: paidErr };
+        }
+        if (typeof rawContractPrice === 'number' && Number.isFinite(rawContractPrice) && Number(paidVal) > rawContractPrice) {
+          return {
+            valid: false,
+            statusCode: 400,
+            code: 'INVALID_PRICE_RELATION',
+            error: isSecondary
+              ? `Внесенная продавцом сумма (${paidFieldName}) не может превышать стоимость недвижимости по ДКП`
+              : `Внесенная продавцом сумма (${paidFieldName}) не может превышать стоимость договора ДДУ`,
+          };
+        }
       }
     }
 
@@ -626,6 +637,7 @@ export async function validateCollectionPayload(params: {
       sanitized.contractPriceRub ??
       sanitized.dduContractPrice ??
       sanitized.contractPrice ??
+      sanitized.priceRub ??
       sanitized.price;
     const hasContractPrice = rawContractPrice !== undefined && rawContractPrice !== null;
 
@@ -641,13 +653,17 @@ export async function validateCollectionPayload(params: {
         };
       }
 
-      const rawPaidAmount =
-        sanitized.paidAmountRub ??
-        sanitized.cashPaidBySeller ??
-        sanitized.paidAmount;
-      const hasPaidAmount = rawPaidAmount !== undefined && rawPaidAmount !== null;
-      if (!isStaff || hasPaidAmount) {
-        const paidAmount = Number(rawPaidAmount);
+      const paidCandidates = [
+        sanitized.paidAmountRub,
+        sanitized.cashPaidBySeller,
+        sanitized.paidBySellerRub,
+        sanitized.paidAmount,
+      ].filter((v) => v !== undefined && v !== null);
+      if (!isStaff && paidCandidates.length === 0) {
+        return { valid: false, statusCode: 400, error: 'Укажите фактически внесенную сумму (больше 0 ₽)' };
+      }
+      for (const candidateVal of paidCandidates) {
+        const paidAmount = Number(candidateVal);
         if (isNaN(paidAmount) || paidAmount <= 0) {
           return { valid: false, statusCode: 400, error: 'Укажите фактически внесенную сумму (больше 0 ₽)' };
         }
@@ -655,6 +671,7 @@ export async function validateCollectionPayload(params: {
           return {
             valid: false,
             statusCode: 400,
+            code: 'INVALID_PRICE_RELATION',
             error: isSecondary
               ? 'Внесенная сумма не может быть больше стоимости объекта по ДКП'
               : 'Внесенная сумма не может быть больше стоимости договора',
