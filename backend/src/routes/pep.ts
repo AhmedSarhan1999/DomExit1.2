@@ -5,6 +5,7 @@ import { getYdbClient } from '../lib/ydbClient.js';
 import { getAuthenticatedUser } from '../lib/cryptoAuth.js';
 import { getConfig } from '../lib/config.js';
 import { telegramClient, escapeHtml } from '../lib/telegramClient.js';
+import { formatMskDateTime } from '../lib/dateFormat.js';
 import { findTelegramBindingByUser } from '../lib/telegramWorkflow.js';
 import {
   generatePepDocument,
@@ -786,7 +787,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
         `Объект: <code>#${escapeHtml(canonicalLotCode)}</code>`,
         `Реестровый номер: <code>${sigId}</code>`,
         `Хэш SHA-256: <code>${doc.documentTextHashSha256.substring(0, 16)}...</code>`,
-        `Время подписи: <code>${new Date().toLocaleTimeString('ru-RU')} (MSK)</code>`,
+        `Время подписи: <code>${formatMskDateTime(nowIso)}</code>`,
         ``,
         `<i>Электронный акт сохранен в вашем личном кабинете DomExit и защищен неизменяемым реестром.</i>`,
       ].join('\n');

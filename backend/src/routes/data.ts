@@ -54,6 +54,32 @@ export function isValidLotRecord(item: any): boolean {
   return Boolean(lc) && !id.startsWith('doc-') && !lc.toLowerCase().startsWith('doc-');
 }
 
+function resolveEnvAwarePublicChannels(rawItem?: Record<string, any> | null): Record<string, any> {
+  const cfg = getConfig();
+  const envBotUser = String(cfg.TELEGRAM_BOT_USERNAME || '').replace(/^@+/, '').trim();
+  const envChannelUrl = String(cfg.TELEGRAM_CHANNEL_URL || '').trim();
+  const base = rawItem && typeof rawItem === 'object' ? { ...rawItem } : {};
+
+  const fallbackBotUrl = envBotUser ? `https://t.me/${envBotUser}` : base.telegramBotUrl || '';
+  const fallbackChannelUrl = envChannelUrl || base.telegramChannelUrl || '';
+
+  return {
+    ...base,
+    id: 'public_channels',
+    telegramBotUrl:
+      cfg.APP_ENV !== 'production' && envBotUser
+        ? `https://t.me/${envBotUser}`
+        : fallbackBotUrl,
+    telegramChannelUrl:
+      cfg.APP_ENV !== 'production' && envChannelUrl
+        ? envChannelUrl
+        : fallbackChannelUrl,
+    botUsername: envBotUser || base.botUsername || '',
+    appEnv: cfg.APP_ENV,
+    updatedAt: base.updatedAt || new Date().toISOString(),
+  };
+}
+
 const DEFAULT_MARKET_SETTINGS = {
   id: 'main',
   cbrKeyRatePercent: 14,
@@ -1523,13 +1549,7 @@ export async function handleData(
         }
         if (!item && collection === 'platform_settings' && id === 'public_channels') {
           return json(event, 200, {
-            item: {
-              id: 'public_channels',
-              telegram: '@domexit_official',
-              youtube: '',
-              vk: '',
-              updatedAt: new Date().toISOString(),
-            },
+            item: resolveEnvAwarePublicChannels(),
           });
         }
         if (!item && collection === 'market_settings') {
@@ -1548,7 +1568,11 @@ export async function handleData(
             if (!authUser) return json(event, 401, { error: 'Требуется авторизация' });
             return json(event, 403, { error: 'Доступ к внутренней конфигурации ограничен владельцем' });
           }
-          return json(event, 200, { item: scopedSetting });
+          const finalSetting =
+            id === 'public_channels' || scopedSetting.id === 'public_channels'
+              ? resolveEnvAwarePublicChannels(scopedSetting)
+              : scopedSetting;
+          return json(event, 200, { item: finalSetting });
         }
 
         if (collection === 'lots') {
@@ -2014,7 +2038,8 @@ export async function handleData(
         }
         const safeSettings = rawSettings
           .map((s: any) => toPublicPlatformSettingsDto(s, isOwner))
-          .filter(Boolean);
+          .filter(Boolean)
+          .map((s: any) => (s.id === 'public_channels' ? resolveEnvAwarePublicChannels(s) : s));
         return json(event, 200, isPaginated ? applyPaginationAndFilters(safeSettings, event.queryStringParameters) : { items: safeSettings }, {
           extraHeaders: { 'Cache-Control': isOwner ? 'private, no-store' : 'public, max-age=60' },
         });

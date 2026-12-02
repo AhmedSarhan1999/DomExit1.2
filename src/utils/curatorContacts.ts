@@ -39,11 +39,8 @@ export function getCuratorTelegramHref(
     const handle = raw.replace(/^@+/, '').trim();
     if (handle) return `https://t.me/${handle}`;
   }
-  return (
-    (fallbackBotUrl || '').trim() ||
-    (fallbackChannelUrl || '').trim() ||
-    'https://t.me/domexit_bot'
-  );
+  const fallback = (fallbackBotUrl || '').trim() || (fallbackChannelUrl || '').trim();
+  return fallback;
 }
 
 /** Resolves MAX messenger profile URL when a non-placeholder profile or number is provided. */

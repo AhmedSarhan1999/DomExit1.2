@@ -327,10 +327,17 @@ export const apiClient = {
     getStatus: () =>
       request<{
         configured: boolean;
+        appEnv?: 'staging' | 'production';
         botUsername: string;
+        channelUrl?: string;
         linked: boolean;
         telegramUsername?: string;
         notificationsEnabled: boolean;
+        preferences?: {
+          matchingLots: boolean;
+          dealStatuses: boolean;
+          slaReminders: boolean;
+        };
         boundAt?: string;
       }>('/api/telegram/status', { method: 'GET' }),
 
@@ -347,11 +354,33 @@ export const apiClient = {
     unlink: () =>
       request<{ success: boolean }>('/api/telegram/unlink', { method: 'POST' }),
 
-    updatePreferences: (notificationsEnabled: boolean) =>
-      request<{ success: boolean; notificationsEnabled: boolean }>('/api/telegram/preferences', {
-        method: 'PATCH',
-        body: JSON.stringify({ notificationsEnabled }),
-      }),
+    updatePreferences: (
+      payload:
+        | boolean
+        | {
+            notificationsEnabled?: boolean;
+            preferences?: {
+              matchingLots?: boolean;
+              dealStatuses?: boolean;
+              slaReminders?: boolean;
+            };
+          }
+    ) => {
+      const bodyPayload =
+        typeof payload === 'boolean' ? { notificationsEnabled: payload } : payload;
+      return request<{
+        success: boolean;
+        notificationsEnabled: boolean;
+        preferences?: {
+          matchingLots: boolean;
+          dealStatuses: boolean;
+          slaReminders: boolean;
+        };
+      }>('/api/telegram/preferences', {
+        method: 'POST',
+        body: JSON.stringify(bodyPayload),
+      });
+    },
 
     assignCurator: (lotCode: string, employeeId: string) =>
       request<{ success: boolean; lot: any; employee: any }>('/api/telegram/assign', {
@@ -369,9 +398,13 @@ export const apiClient = {
       ),
 
     testNotification: () =>
-      request<{ success: boolean; sent: boolean; description?: string }>('/api/telegram/test', {
-        method: 'POST',
-      }),
+      request<{ success: boolean; sent: boolean; message?: string; error?: string; description?: string }>(
+        '/api/telegram/test',
+        {
+          method: 'POST',
+          timeoutMs: 14000,
+        }
+      ),
   },
 
   // Owner Governance & Admin helpers

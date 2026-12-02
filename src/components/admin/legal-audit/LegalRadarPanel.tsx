@@ -139,11 +139,14 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
 
   useEffect(() => {
     setChecks(buildChecksMap(lot.legalRadarChecks));
+  }, [lot.lotCode, lot.legalRadarChecks]);
+
+  useEffect(() => {
     setInnResult(null);
     setInnError(null);
     setDadataParty(null);
     setDadataError(null);
-  }, [lot.lotCode, lot.legalRadarChecks]);
+  }, [lot.lotCode]);
 
   const sellerInn = (lot.sellerInn || '').trim() || '—';
   const sellerFullName = lot.ownerDossier?.fullNameMasked || 'Правообладатель';

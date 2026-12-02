@@ -4,50 +4,51 @@ import { LanguageProvider } from './i18n/LanguageContext';
 import { AuthProvider } from './context/AuthContext';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { PageSkeletonLoader } from './components/common/Skeletons';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-// Public User-Facing Pages (Lazy Loaded for minimal initial bundle)
-const HomePage = React.lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
-const SellersPage = React.lazy(() => import('./pages/SellersPage').then((m) => ({ default: m.SellersPage })));
-const OpportunitiesPage = React.lazy(() => import('./pages/OpportunitiesPage').then((m) => ({ default: m.OpportunitiesPage })));
-const LotDetailsPage = React.lazy(() => import('./pages/LotDetailsPage').then((m) => ({ default: m.LotDetailsPage })));
-const HowItWorksPage = React.lazy(() => import('./pages/HowItWorksPage').then((m) => ({ default: m.HowItWorksPage })));
-const StoryPage = React.lazy(() => import('./pages/StoryPage').then((m) => ({ default: m.StoryPage })));
-const PartnersPublicPage = React.lazy(() => import('./pages/PartnersPublicPage').then((m) => ({ default: m.PartnersPublicPage })));
-const VerifyCertificatePage = React.lazy(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
+// Public User-Facing Pages (Lazy Loaded with 1x auto-retry)
+const HomePage = lazyWithRetry(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const SellersPage = lazyWithRetry(() => import('./pages/SellersPage').then((m) => ({ default: m.SellersPage })));
+const OpportunitiesPage = lazyWithRetry(() => import('./pages/OpportunitiesPage').then((m) => ({ default: m.OpportunitiesPage })));
+const LotDetailsPage = lazyWithRetry(() => import('./pages/LotDetailsPage').then((m) => ({ default: m.LotDetailsPage })));
+const HowItWorksPage = lazyWithRetry(() => import('./pages/HowItWorksPage').then((m) => ({ default: m.HowItWorksPage })));
+const StoryPage = lazyWithRetry(() => import('./pages/StoryPage').then((m) => ({ default: m.StoryPage })));
+const PartnersPublicPage = lazyWithRetry(() => import('./pages/PartnersPublicPage').then((m) => ({ default: m.PartnersPublicPage })));
+const VerifyCertificatePage = lazyWithRetry(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
 
 // Unified Client Portal (Interface 11 & User Account)
-const ClientPortalPage = React.lazy(() => import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage })));
-const ClientTrackerPage = React.lazy(() => import('./pages/ClientTrackerPage').then((m) => ({ default: m.ClientTrackerPage })));
+const ClientPortalPage = lazyWithRetry(() => import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage })));
+const ClientTrackerPage = lazyWithRetry(() => import('./pages/ClientTrackerPage').then((m) => ({ default: m.ClientTrackerPage })));
 
 // Admin, CRM & Operations Pages (Interfaces 12 to 18)
-const AdminDashboardPage = React.lazy(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
-const AdminPipelinePage = React.lazy(() => import('./pages/AdminPipelinePage').then((m) => ({ default: m.AdminPipelinePage })));
-const AdminPackagingPage = React.lazy(() => import('./pages/AdminPackagingPage').then((m) => ({ default: m.AdminPackagingPage })));
-const AdminLegalAuditPage = React.lazy(() => import('./pages/AdminLegalAuditPage').then((m) => ({ default: m.AdminLegalAuditPage })));
-const AdminMatchmakerPage = React.lazy(() => import('./pages/AdminMatchmakerPage').then((m) => ({ default: m.AdminMatchmakerPage })));
-const AdminClosingPage = React.lazy(() => import('./pages/AdminClosingPage').then((m) => ({ default: m.AdminClosingPage })));
-const AdminBrokersPage = React.lazy(() => import('./pages/AdminBrokersPage').then((m) => ({ default: m.AdminBrokersPage })));
-const AdminArchiveLogsPage = React.lazy(() => import('./pages/AdminArchiveLogsPage').then((m) => ({ default: m.AdminArchiveLogsPage })));
-const AdminCuratorProfilePage = React.lazy(() => import('./pages/AdminCuratorProfilePage').then((m) => ({ default: m.AdminCuratorProfilePage })));
-const AdminNotFoundPage = React.lazy(() => import('./pages/AdminNotFoundPage').then((m) => ({ default: m.AdminNotFoundPage })));
+const AdminDashboardPage = lazyWithRetry(() => import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })));
+const AdminPipelinePage = lazyWithRetry(() => import('./pages/AdminPipelinePage').then((m) => ({ default: m.AdminPipelinePage })));
+const AdminPackagingPage = lazyWithRetry(() => import('./pages/AdminPackagingPage').then((m) => ({ default: m.AdminPackagingPage })));
+const AdminLegalAuditPage = lazyWithRetry(() => import('./pages/AdminLegalAuditPage').then((m) => ({ default: m.AdminLegalAuditPage })));
+const AdminMatchmakerPage = lazyWithRetry(() => import('./pages/AdminMatchmakerPage').then((m) => ({ default: m.AdminMatchmakerPage })));
+const AdminClosingPage = lazyWithRetry(() => import('./pages/AdminClosingPage').then((m) => ({ default: m.AdminClosingPage })));
+const AdminBrokersPage = lazyWithRetry(() => import('./pages/AdminBrokersPage').then((m) => ({ default: m.AdminBrokersPage })));
+const AdminArchiveLogsPage = lazyWithRetry(() => import('./pages/AdminArchiveLogsPage').then((m) => ({ default: m.AdminArchiveLogsPage })));
+const AdminCuratorProfilePage = lazyWithRetry(() => import('./pages/AdminCuratorProfilePage').then((m) => ({ default: m.AdminCuratorProfilePage })));
+const AdminNotFoundPage = lazyWithRetry(() => import('./pages/AdminNotFoundPage').then((m) => ({ default: m.AdminNotFoundPage })));
 
 // Federal Law 152-FZ & 38-FZ Legal Engine & Unified /legal/* Routes
-const LegalIndexPage = React.lazy(() => import('./pages/legal/LegalIndexPage').then((m) => ({ default: m.LegalIndexPage })));
-const LegalDocumentReaderPage = React.lazy(() => import('./pages/legal/LegalDocumentReaderPage').then((m) => ({ default: m.LegalDocumentReaderPage })));
-const LegalArchivePage = React.lazy(() => import('./pages/legal/LegalArchivePage').then((m) => ({ default: m.LegalArchivePage })));
-const LegalArchiveSnapshotPage = React.lazy(() => import('./pages/legal/LegalArchiveSnapshotPage').then((m) => ({ default: m.LegalArchiveSnapshotPage })));
+const LegalIndexPage = lazyWithRetry(() => import('./pages/legal/LegalIndexPage').then((m) => ({ default: m.LegalIndexPage })));
+const LegalDocumentReaderPage = lazyWithRetry(() => import('./pages/legal/LegalDocumentReaderPage').then((m) => ({ default: m.LegalDocumentReaderPage })));
+const LegalArchivePage = lazyWithRetry(() => import('./pages/legal/LegalArchivePage').then((m) => ({ default: m.LegalArchivePage })));
+const LegalArchiveSnapshotPage = lazyWithRetry(() => import('./pages/legal/LegalArchiveSnapshotPage').then((m) => ({ default: m.LegalArchiveSnapshotPage })));
 
 // SEO Legal Knowledge Hub & FAQ
-const KnowledgeHubPage = React.lazy(() => import('./pages/knowledge/KnowledgeHubPage').then((m) => ({ default: m.KnowledgeHubPage })));
-const ArticleDetailPage = React.lazy(() => import('./pages/knowledge/ArticleDetailPage').then((m) => ({ default: m.ArticleDetailPage })));
-const FAQPage = React.lazy(() => import('./pages/knowledge/FAQPage').then((m) => ({ default: m.FAQPage })));
+const KnowledgeHubPage = lazyWithRetry(() => import('./pages/knowledge/KnowledgeHubPage').then((m) => ({ default: m.KnowledgeHubPage })));
+const ArticleDetailPage = lazyWithRetry(() => import('./pages/knowledge/ArticleDetailPage').then((m) => ({ default: m.ArticleDetailPage })));
+const FAQPage = lazyWithRetry(() => import('./pages/knowledge/FAQPage').then((m) => ({ default: m.FAQPage })));
 
 // DomExit Journal & SEO Engine (Phase 5 — Order 08)
-const JournalListPage = React.lazy(() => import('./pages/JournalListPage'));
-const JournalArticlePage = React.lazy(() => import('./pages/JournalArticlePage'));
+const JournalListPage = lazyWithRetry(() => import('./pages/JournalListPage'));
+const JournalArticlePage = lazyWithRetry(() => import('./pages/JournalArticlePage'));
 
 // AI Concierge Floating Widget (Phase 5 — Order 09)
-const DomExitConciergeWidget = React.lazy(() =>
+const DomExitConciergeWidget = lazyWithRetry(() =>
   import('./components/ai/DomExitConciergeWidget').then((m) => ({ default: m.DomExitConciergeWidget }))
 );
 

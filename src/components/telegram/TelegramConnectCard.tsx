@@ -1,17 +1,38 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../services/apiClient';
+import { usePublicChannelsStore } from '../../stores/usePublicChannelsStore';
 import {
   Send,
   CheckCircle2,
   Bell,
-  BellOff,
   Unlink,
   RefreshCw,
   ExternalLink,
   ShieldCheck,
   Zap,
 } from 'lucide-react';
+
+interface TelegramNotificationPreferences {
+  matchingLots: boolean;
+  dealStatuses: boolean;
+  slaReminders: boolean;
+}
+
+const DEFAULT_PREFERENCES: TelegramNotificationPreferences = {
+  matchingLots: true,
+  dealStatuses: true,
+  slaReminders: true,
+};
+
+const PREFERENCE_ITEMS: Array<{
+  key: keyof TelegramNotificationPreferences;
+  label: string;
+}> = [
+  { key: 'matchingLots', label: 'Новые подходящие лоты' },
+  { key: 'dealStatuses', label: 'Статусы сделок' },
+  { key: 'slaReminders', label: 'Напоминания SLA' },
+];
 
 interface TelegramConnectCardProps {
   className?: string;
@@ -24,25 +45,37 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
   compact = false,
   onLinkComplete,
 }) => {
-  const { user, isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
+  const { isAuthenticated, loading: authLoading, openAuthModal } = useAuth();
+  const { channels } = usePublicChannelsStore();
 
   const [loading, setLoading] = useState(true);
   const [configured, setConfigured] = useState(false);
   const [botUsername, setBotUsername] = useState('');
+  const [channelUrl, setChannelUrl] = useState('');
   const [linked, setLinked] = useState(false);
   const [telegramUsername, setTelegramUsername] = useState<string | undefined>();
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [preferences, setPreferences] = useState<TelegramNotificationPreferences>(DEFAULT_PREFERENCES);
+  const [savingPrefs, setSavingPrefs] = useState(false);
 
   const [connecting, setConnecting] = useState(false);
   const [deepLink, setDeepLink] = useState<string | null>(null);
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
   const [testSending, setTestSending] = useState(false);
-  const [testResult, setTestResult] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const onLinkCompleteRef = useRef(onLinkComplete);
 
   useEffect(() => {
     onLinkCompleteRef.current = onLinkComplete;
   }, [onLinkComplete]);
+
+  const resolvedBotHref = (() => {
+    const cleanUser = botUsername.replace(/^@+/, '').trim();
+    if (cleanUser) return `https://t.me/${cleanUser}`;
+    return channels.telegramBotUrl || channelUrl || channels.telegramChannelUrl || '';
+  })();
 
   const fetchStatus = useCallback(async () => {
     if (authLoading) return;
@@ -55,13 +88,20 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
       setErrorMsg(null);
       const res = await apiClient.telegram.getStatus();
       setConfigured(res.configured);
-      setBotUsername(res.botUsername);
+      setBotUsername(res.botUsername || '');
+      setChannelUrl(res.channelUrl || '');
       setLinked(res.linked);
       if (res.linked && onLinkCompleteRef.current) {
         onLinkCompleteRef.current();
       }
       setTelegramUsername(res.telegramUsername);
-      setNotificationsEnabled(res.notificationsEnabled !== false);
+      const master = res.notificationsEnabled !== false;
+      setNotificationsEnabled(master);
+      setPreferences({
+        matchingLots: res.preferences?.matchingLots ?? master,
+        dealStatuses: res.preferences?.dealStatuses ?? master,
+        slaReminders: res.preferences?.slaReminders ?? master,
+      });
     } catch (err: any) {
       console.warn('Failed to load telegram status:', err.message);
     } finally {
@@ -71,8 +111,6 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
 
   useEffect(() => {
     fetchStatus();
-
-    // Auto-refresh status when user switches back to browser tab
     const handleFocus = () => {
       fetchStatus();
     };
@@ -80,7 +118,6 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
     return () => window.removeEventListener('focus', handleFocus);
   }, [fetchStatus]);
 
-  // Polling every 3 seconds for 2 minutes after generating connect link
   useEffect(() => {
     if (!deepLink || linked) return;
     const interval = setInterval(() => {
@@ -106,8 +143,6 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
       setErrorMsg(null);
       const data = await apiClient.telegram.createLinkToken();
       setDeepLink(data.deepLink);
-
-      // Open Telegram link in new window/tab
       window.open(data.deepLink, '_blank', 'noopener,noreferrer');
     } catch (err: any) {
       setErrorMsg(err.message || 'Не удалось сгенерировать ссылку для привязки');
@@ -116,32 +151,68 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
     }
   };
 
-  const handleToggleNotifications = async () => {
+  const handleToggleMasterNotifications = async () => {
     const nextVal = !notificationsEnabled;
+    const prevPrefs = preferences;
+    const nextPrefs = {
+      matchingLots: nextVal,
+      dealStatuses: nextVal,
+      slaReminders: nextVal,
+    };
     setNotificationsEnabled(nextVal);
+    setPreferences(nextPrefs);
+    setSavingPrefs(true);
     try {
-      await apiClient.telegram.updatePreferences(nextVal);
-    } catch (err: any) {
-      setNotificationsEnabled(!nextVal); // rollback
+      await apiClient.telegram.updatePreferences({
+        notificationsEnabled: nextVal,
+        preferences: nextPrefs,
+      });
+    } catch {
+      setNotificationsEnabled(!nextVal);
+      setPreferences(prevPrefs);
       setErrorMsg('Не удалось сохранить настройки уведомлений');
+    } finally {
+      setSavingPrefs(false);
+    }
+  };
+
+  const handleTogglePreference = async (key: keyof TelegramNotificationPreferences) => {
+    const prevPrefs = preferences;
+    const nextPrefs = { ...preferences, [key]: !preferences[key] };
+    const nextMaster = nextPrefs.matchingLots || nextPrefs.dealStatuses || nextPrefs.slaReminders;
+    setPreferences(nextPrefs);
+    setNotificationsEnabled(nextMaster);
+    setSavingPrefs(true);
+    setErrorMsg(null);
+    try {
+      await apiClient.telegram.updatePreferences({
+        notificationsEnabled: nextMaster,
+        preferences: nextPrefs,
+      });
+    } catch {
+      setPreferences(prevPrefs);
+      setNotificationsEnabled(prevPrefs.matchingLots || prevPrefs.dealStatuses || prevPrefs.slaReminders);
+      setErrorMsg('Не удалось сохранить выбранную категорию уведомлений');
+    } finally {
+      setSavingPrefs(false);
     }
   };
 
   const handleUnlink = async () => {
-    if (!window.confirm('Вы уверены, что хотите отключить уведомления в Telegram?')) {
-      return;
-    }
-
     try {
-      setLoading(true);
+      setUnlinking(true);
+      setErrorMsg(null);
       await apiClient.telegram.unlink();
       setLinked(false);
       setTelegramUsername(undefined);
       setDeepLink(null);
+      setConfirmUnlink(false);
+      setTestResult(null);
+      await fetchStatus();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Ошибка при отключении');
+      setErrorMsg(err.message || 'Ошибка при отключении Telegram');
     } finally {
-      setLoading(false);
+      setUnlinking(false);
     }
   };
 
@@ -151,12 +222,28 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
       setTestResult(null);
       const res = await apiClient.telegram.testNotification();
       if (res.sent) {
-        setTestResult('Тестовое сообщение успешно доставлено в Telegram!');
+        setTestResult({
+          ok: true,
+          text: res.message || 'Тестовое уведомление отправлено',
+        });
       } else {
-        setTestResult(res.description || 'Не удалось отправить сообщение');
+        setTestResult({
+          ok: false,
+          text:
+            res.error ||
+            res.description ||
+            'Не удалось доставить за 12 сек — проверьте доступность Telegram',
+        });
       }
     } catch (err: any) {
-      setTestResult(`Ошибка: ${err.message}`);
+      const rawMsg = String(err?.message || '');
+      const isTimeout = /timeout|превышен|timed out|abort/i.test(rawMsg);
+      setTestResult({
+        ok: false,
+        text: isTimeout
+          ? 'Не удалось доставить за 12 сек — проверьте доступность Telegram'
+          : rawMsg || 'Не удалось доставить тестовое уведомление',
+      });
     } finally {
       setTestSending(false);
     }
@@ -225,15 +312,17 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
 
         <div className="flex items-center space-x-2 shrink-0">
           {linked ? (
-            <a
-              href={`https://t.me/${botUsername || 'DomExitOfficialBot'}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-sky-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
-            >
-              <span>Диалог с ботом</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
+            resolvedBotHref ? (
+              <a
+                href={resolvedBotHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-sky-600 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+              >
+                <span>Диалог с ботом</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            ) : null
           ) : (
             <button
               type="button"
@@ -320,6 +409,7 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
           type="button"
           onClick={fetchStatus}
           title="Обновить статус"
+          aria-label="Обновить статус подключения Telegram"
           className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer border border-slate-200"
         >
           <RefreshCw className="w-4 h-4" />
@@ -335,16 +425,17 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
       {/* State 1: Linked */}
       {linked ? (
         <div className="space-y-3.5">
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-700 font-medium flex items-center gap-1.5">
+              <span className="text-slate-700 font-semibold flex items-center gap-1.5">
                 <Bell className="w-3.5 h-3.5 text-sky-600" />
                 Мгновенные уведомления:
               </span>
               <button
                 type="button"
-                onClick={handleToggleNotifications}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                disabled={savingPrefs}
+                onClick={handleToggleMasterNotifications}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-colors disabled:opacity-60 ${
                   notificationsEnabled
                     ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                     : 'bg-slate-200 text-slate-600'
@@ -354,51 +445,109 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
               </button>
             </div>
 
-            <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+            {/* Granular Notification Categories */}
+            <div className="space-y-2 pt-2 border-t border-slate-200/80">
+              {PREFERENCE_ITEMS.map((item) => (
+                <label
+                  key={item.key}
+                  className="flex items-center justify-between gap-2 text-xs text-slate-700 cursor-pointer select-none"
+                >
+                  <span>{item.label}</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(preferences[item.key])}
+                    disabled={savingPrefs}
+                    onChange={() => handleTogglePreference(item.key)}
+                    className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="text-[11px] text-slate-500 flex items-center gap-1.5 pt-1">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
               Шифрование сессии и защита персональных данных (152-ФЗ)
             </div>
           </div>
 
-          {/* Owner-only test notification button */}
-          {user?.role === 'owner' && (
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={handleSendTest}
-                disabled={testSending}
-                className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-sky-700 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Zap className="w-3.5 h-3.5 text-sky-600" />
-                {testSending ? 'Отправка...' : 'Отправить тестовый пинг в Telegram'}
-              </button>
-              {testResult && (
-                <p className="text-[11px] text-center text-emerald-800 bg-emerald-50 p-2 rounded-lg border border-emerald-200">
-                  {testResult}
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between pt-1">
-            <a
-              href={`https://t.me/${botUsername || 'DomExitOfficialBot'}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-sky-600 hover:text-sky-700 font-bold inline-flex items-center gap-1 transition-colors"
-            >
-              <span>Открыть диалог с ботом</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-
+          {/* Live Test Notification Ping (12s server timeout) */}
+          <div className="space-y-2">
             <button
               type="button"
-              onClick={handleUnlink}
-              className="text-xs text-slate-400 hover:text-rose-600 inline-flex items-center gap-1 transition-colors cursor-pointer"
+              onClick={handleSendTest}
+              disabled={testSending}
+              className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-sky-700 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
-              <Unlink className="w-3 h-3" />
-              <span>Отключить</span>
+              <Zap className="w-3.5 h-3.5 text-sky-600" />
+              {testSending ? 'Отправка тестового пинга...' : 'Отправить тестовый пинг в Telegram'}
             </button>
+            {testResult && (
+              <p
+                className={`text-[11px] text-center p-2 rounded-lg border ${
+                  testResult.ok
+                    ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                    : 'text-rose-700 bg-rose-50 border-rose-200'
+                }`}
+              >
+                {testResult.text}
+              </p>
+            )}
+          </div>
+
+          {/* Bot Dialogue Link & Inline Unlink Confirmation */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              {resolvedBotHref ? (
+                <a
+                  href={resolvedBotHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-sky-600 hover:text-sky-700 font-bold inline-flex items-center gap-1 transition-colors"
+                >
+                  <span>Открыть диалог с ботом</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              ) : (
+                <span className="text-[11px] text-slate-400">Бот подключён</span>
+              )}
+
+              {!confirmUnlink && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmUnlink(true)}
+                  className="text-xs text-slate-500 hover:text-rose-600 font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Unlink className="w-3 h-3" />
+                  <span>Отключить Telegram</span>
+                </button>
+              )}
+            </div>
+
+            {confirmUnlink && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+                <p className="text-[11px] font-semibold text-rose-900">
+                  Отключить привязку Telegram от вашего аккаунта? Уведомления перестанут приходить в мессенджер.
+                </p>
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={unlinking}
+                    onClick={() => setConfirmUnlink(false)}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    disabled={unlinking}
+                    onClick={handleUnlink}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                  >
+                    {unlinking ? 'Отключение...' : 'Подтвердить отключение'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : (
@@ -419,22 +568,26 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
           </button>
 
           {deepLink && (
-            <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-xs space-y-2">
-              <p className="text-sky-900 font-bold">
-                1. Ссылка открыта в новом окне. Если окно заблокировано:
-              </p>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+              <p className="text-slate-700 font-semibold">Ссылка сгенерирована! Нажмите кнопку ниже:</p>
               <a
                 href={deepLink}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-center font-bold block transition-colors"
+                className="text-sky-600 hover:underline font-mono text-[11px] break-all block"
               >
-                Перейти в бота и нажать Start
+                {deepLink}
               </a>
-              <p className="text-[11px] text-slate-500 text-center">
-                После нажатия «Запустить» в Telegram статус обновится автоматически.
+              <p className="text-[11px] text-slate-500">
+                После запуска бота (/start) статус обновится автоматически через несколько секунд.
               </p>
             </div>
+          )}
+
+          {!configured && (
+            <p className="text-[11px] text-amber-700 bg-amber-50 p-2 rounded-lg border border-amber-200">
+              Режим настройки: ссылка будет активирована сразу после добавления токена бота на сервере.
+            </p>
           )}
         </div>
       )}

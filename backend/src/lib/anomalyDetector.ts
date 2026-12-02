@@ -4,6 +4,7 @@ import { telegramClient, escapeHtml } from './telegramClient.js';
 import { findTelegramBindingByUser } from './telegramWorkflow.js';
 import { getConfig } from './config.js';
 import { logger } from './logger.js';
+import { formatMskDateTime } from './dateFormat.js';
 
 // In-Memory Fast Fallback Cache for Rate Limits
 const memoryRateLimits = new Map<string, { count: number; expiresAt: number }>();
@@ -258,7 +259,7 @@ async function notifyOwnerSecurityIncident(incident: Record<string, any>): Promi
       ``,
       `• Субъект: <code>${escapeHtml(incident.actorRole)} (${escapeHtml(incident.actorUserId)}${incident.actorEmailMasked && incident.actorEmailMasked !== 'unknown_user' ? `, ${escapeHtml(incident.actorEmailMasked)}` : ''})</code>`,
       `• Эндпоинт: <code>${escapeHtml(incident.endpoint || 'N/A')}</code>`,
-      `• Время: <code>${new Date(incident.createdAt).toLocaleTimeString('ru-RU')} (MSK)</code>`,
+      `• Время: <code>${formatMskDateTime(incident.createdAt)}</code>`,
       ``,
       `<i>Инцидент зарегистрирован в журнале аудита. Вход на портал защищен.</i>`,
     ].join('\n');

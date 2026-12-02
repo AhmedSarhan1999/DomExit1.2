@@ -55,6 +55,7 @@ export interface BackendConfig {
   PROD_CUSTOM_DOMAIN?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_BOT_USERNAME?: string;
+  TELEGRAM_CHANNEL_URL?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   TELEGRAM_API_BASE_URL?: string;
   DADATA_API_KEY?: string;
@@ -132,6 +133,12 @@ export function getConfig(): BackendConfig {
       (env === 'production'
         ? process.env.TELEGRAM_BOT_USERNAME_PROD
         : process.env.TELEGRAM_BOT_USERNAME_STAGING) ||
+      '',
+    TELEGRAM_CHANNEL_URL:
+      process.env.TELEGRAM_CHANNEL_URL ||
+      (env === 'production'
+        ? process.env.TELEGRAM_CHANNEL_URL_PROD
+        : process.env.TELEGRAM_CHANNEL_URL_STAGING) ||
       '',
     TELEGRAM_WEBHOOK_SECRET:
       process.env.TELEGRAM_WEBHOOK_SECRET ||

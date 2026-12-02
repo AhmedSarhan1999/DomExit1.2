@@ -44,6 +44,23 @@ function getTransporter(): any {
   return null;
 }
 
+function formatEnvEmailEnvelope(
+  appEnv: string,
+  rawFrom: string,
+  subject: string
+): { from: string; subject: string } {
+  if (appEnv === 'production') {
+    return { from: rawFrom, subject };
+  }
+  const taggedSubject = subject.startsWith('[STAGING]') ? subject : `[STAGING] ${subject}`;
+  const angleMatch = rawFrom.match(/^(.*?)<([^>]+)>$/);
+  const emailAddr = angleMatch ? angleMatch[2].trim() : rawFrom.trim();
+  return {
+    from: `DomExit [Staging] <${emailAddr}>`,
+    subject: taggedSubject,
+  };
+}
+
 /**
  * Universal Email Delivery Service
  *
@@ -52,8 +69,9 @@ function getTransporter(): any {
  */
 export async function sendEmail(options: SendEmailOptions): Promise<EmailSendResult> {
   const cfg = getConfig();
-  const { to, subject, html, text } = options;
-  const from = cfg.EMAIL_FROM || 'DomExit <no-reply@domexit.ru>';
+  const { to, subject: rawSubject, html, text } = options;
+  const rawFrom = cfg.EMAIL_FROM || 'DomExit <no-reply@domexit.ru>';
+  const { from, subject } = formatEnvEmailEnvelope(cfg.APP_ENV, rawFrom, rawSubject);
 
   const provider = cfg.EMAIL_PROVIDER || 'console';
   const transporter = (provider === 'postbox' || provider === 'smtp') ? getTransporter() : null;

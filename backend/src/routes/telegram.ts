@@ -14,6 +14,7 @@ import {
 import { logger } from '../lib/logger.js';
 import { consumeQuota } from '../lib/anomalyDetector.js';
 import { processTelegramUpdate } from '../lib/telegramCommands.js';
+import { formatMskDateTime } from '../lib/dateFormat.js';
 
 // In-memory replay de-duplication buffer (up to 500 recent update IDs)
 const seenUpdates = new Set<number>();
@@ -145,13 +146,25 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     }
 
     const binding = await findTelegramBindingByUser(authUser.id);
+    const botUsername = String(cfg.TELEGRAM_BOT_USERNAME || '').replace(/^@+/, '').trim();
+    const channelUrl = String(cfg.TELEGRAM_CHANNEL_URL || '').trim();
+    const masterEnabled = binding?.notificationsEnabled !== false;
+    const rawPrefs = binding?.preferences && typeof binding.preferences === 'object' ? binding.preferences : {};
+    const preferences = {
+      matchingLots: typeof rawPrefs.matchingLots === 'boolean' ? rawPrefs.matchingLots : masterEnabled,
+      dealStatuses: typeof rawPrefs.dealStatuses === 'boolean' ? rawPrefs.dealStatuses : masterEnabled,
+      slaReminders: typeof rawPrefs.slaReminders === 'boolean' ? rawPrefs.slaReminders : masterEnabled,
+    };
 
     return json(event, 200, {
       configured: telegramClient.isConfigured(),
-      botUsername: cfg.TELEGRAM_BOT_USERNAME || '',
+      appEnv: cfg.APP_ENV,
+      botUsername,
+      channelUrl,
       linked: Boolean(binding && binding.chatId),
       telegramUsername: binding?.telegramUsername || undefined,
-      notificationsEnabled: binding?.notificationsEnabled !== false,
+      notificationsEnabled: masterEnabled,
+      preferences,
       boundAt: binding?.boundAt || undefined,
     });
   }
@@ -196,7 +209,12 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       expiresAt,
     });
 
-    const botUser = cfg.TELEGRAM_BOT_USERNAME || 'DomExitOfficialBot';
+    const botUser = String(cfg.TELEGRAM_BOT_USERNAME || '').replace(/^@+/, '').trim();
+    if (!botUser) {
+      return json(event, 503, {
+        error: 'Telegram-бот для текущего окружения не настроен. Обратитесь к администратору.',
+      });
+    }
     const deepLink = `https://t.me/${botUser}?start=bind_${token}`;
 
     return json(event, 200, {
@@ -226,20 +244,54 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     return json(event, 200, { success: true });
   }
 
-  // PATCH /api/telegram/preferences
+  // PATCH / POST /api/telegram/preferences
   if (action === 'preferences' && (method === 'PATCH' || method === 'POST')) {
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
     }
 
     const body = parseBody(event) || {};
-    const enabled = body.notificationsEnabled !== false;
-
     const binding = await findTelegramBindingByUser(authUser.id);
+    const prevMaster = binding?.notificationsEnabled !== false;
+    const prevPrefs = binding?.preferences && typeof binding.preferences === 'object' ? binding.preferences : {};
+
+    const nextPrefs = {
+      matchingLots:
+        typeof body.preferences?.matchingLots === 'boolean'
+          ? body.preferences.matchingLots
+          : typeof body.notificationsEnabled === 'boolean'
+          ? body.notificationsEnabled
+          : typeof prevPrefs.matchingLots === 'boolean'
+          ? prevPrefs.matchingLots
+          : prevMaster,
+      dealStatuses:
+        typeof body.preferences?.dealStatuses === 'boolean'
+          ? body.preferences.dealStatuses
+          : typeof body.notificationsEnabled === 'boolean'
+          ? body.notificationsEnabled
+          : typeof prevPrefs.dealStatuses === 'boolean'
+          ? prevPrefs.dealStatuses
+          : prevMaster,
+      slaReminders:
+        typeof body.preferences?.slaReminders === 'boolean'
+          ? body.preferences.slaReminders
+          : typeof body.notificationsEnabled === 'boolean'
+          ? body.notificationsEnabled
+          : typeof prevPrefs.slaReminders === 'boolean'
+          ? prevPrefs.slaReminders
+          : prevMaster,
+    };
+
+    const enabled =
+      typeof body.notificationsEnabled === 'boolean'
+        ? body.notificationsEnabled
+        : nextPrefs.matchingLots || nextPrefs.dealStatuses || nextPrefs.slaReminders;
+
     if (binding) {
       const updated = {
         ...binding,
         notificationsEnabled: enabled,
+        preferences: nextPrefs,
         updatedAt: new Date().toISOString(),
       };
       await ydb.putItem('telegram_bindings', { ...updated, id: `user:${authUser.id}` });
@@ -248,7 +300,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       }
     }
 
-    return json(event, 200, { success: true, notificationsEnabled: enabled });
+    return json(event, 200, { success: true, notificationsEnabled: enabled, preferences: nextPrefs });
   }
 
   // POST /api/telegram/assign (Staff / Owner only)
@@ -317,35 +369,81 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     }
   }
 
-  // POST /api/telegram/test (Owner only - live verification test)
+  // POST /api/telegram/test (Authenticated bound user - 12s timeout guard)
   if (action === 'test' && method === 'POST') {
-    if (!authUser || authUser.role !== 'owner') {
-      return json(event, 403, { error: 'Тестовая отправка разрешена только владельцу' });
+    if (!authUser) {
+      return json(event, 401, { error: 'Требуется авторизация' });
+    }
+
+    const testQuota = await consumeQuota({
+      scope: 'telegram_test_ping',
+      actorKey: authUser.id,
+      limit: 10,
+      windowSec: 3600,
+    });
+    if (!testQuota.allowed) {
+      return json(event, 429, { error: 'Слишком много тестовых запросов. Повторите через несколько минут.' });
     }
 
     const binding = await findTelegramBindingByUser(authUser.id);
     if (!binding || !binding.chatId) {
       return json(event, 400, {
-        error: 'Telegram аккаунт владельца еще не привязан. Нажмите "Подключить Telegram" в панели.',
+        error: 'Telegram аккаунт еще не привязан. Нажмите «Подключить Telegram» в панели.',
       });
     }
 
-    const now = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
-    const sendRes = await telegramClient.sendMessage({
-      chat_id: binding.chatId,
-      text: [
-        `⚡ <b>Тестовое уведомление DomExit OS</b>`,
-        `Связь установлена успешно!`,
-        `Время проверки: <code>${now} (MSK)</code>`,
-        `Владелец: <b>${escapeHtml(authUser.email)}</b>`,
-      ].join('\n'),
-    });
+    const nowMsk = formatMskDateTime(new Date());
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const sendRes = await Promise.race([
+        telegramClient.sendMessage({
+          chat_id: binding.chatId,
+          text: [
+            `⚡ <b>Тестовое уведомление DomExit OS</b>`,
+            `Связь установлена успешно!`,
+            `Окружение: <code>${escapeHtml(cfg.APP_ENV)}</code>`,
+            `Время проверки: <code>${nowMsk}</code>`,
+            `Пользователь: <b>${escapeHtml(authUser.email)}</b>`,
+          ].join('\n'),
+        }),
+        new Promise<{ ok: false; description: string; timedOut: true }>((resolve) => {
+          timeoutHandle = setTimeout(() => {
+            resolve({
+              ok: false,
+              timedOut: true,
+              description: 'Не удалось доставить за 12 сек — проверьте доступность Telegram',
+            });
+          }, 12_000);
+        }),
+      ]);
 
-    return json(event, 200, {
-      success: sendRes.ok,
-      sent: sendRes.ok,
-      description: sendRes.description,
-    });
+      if (!sendRes.ok) {
+        const isTimeout = Boolean((sendRes as any).timedOut);
+        const msg = isTimeout
+          ? 'Не удалось доставить за 12 сек — проверьте доступность Telegram'
+          : sendRes.description || 'Не удалось доставить уведомление в Telegram';
+        return json(event, isTimeout ? 504 : 502, {
+          success: false,
+          sent: false,
+          error: msg,
+          description: msg,
+        });
+      }
+
+      return json(event, 200, {
+        success: true,
+        sent: true,
+        message: 'Тестовое уведомление отправлено',
+      });
+    } catch (err: any) {
+      return json(event, 502, {
+        success: false,
+        sent: false,
+        error: err?.message || 'Ошибка при отправке уведомления в Telegram',
+      });
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+    }
   }
 
   return json(event, 404, { error: `Endpoint /api/telegram/${action} не найден` });

@@ -15,7 +15,7 @@ export class EmployeesRepository {
     });
   }
 
-  static async getAssignableCurators(): Promise<Employee[]> {
+  static async getAssignableCurators(options?: { allowEmployeesFallback?: boolean }): Promise<Employee[]> {
     try {
       const res = await apiClient.get<{ items: Employee[] }>('/api/data/curators');
       if (res && Array.isArray(res.items) && res.items.length > 0) {
@@ -29,17 +29,29 @@ export class EmployeesRepository {
           return true;
         });
       }
+      if (!options?.allowEmployeesFallback) {
+        return [];
+      }
     } catch {
-      // Fallback to employees table when unauthenticated or offline
+      if (!options?.allowEmployeesFallback) {
+        return [];
+      }
     }
     return this.getAll();
   }
 
-  static async getById(employeeId: string): Promise<Employee | null> {
+  static async getById(
+    employeeId: string,
+    options?: { allowEmployeesFallback?: boolean }
+  ): Promise<Employee | null> {
     if (!employeeId) return null;
-    const curators = await this.getAssignableCurators();
+    const curators = await this.getAssignableCurators(options);
     const curatorMatch = curators.find((e) => e.id === employeeId);
     if (curatorMatch) return curatorMatch;
+
+    if (!options?.allowEmployeesFallback) {
+      return null;
+    }
 
     try {
       const all = await this.getAll();

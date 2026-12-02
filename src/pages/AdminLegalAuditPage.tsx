@@ -463,6 +463,7 @@ export const AdminLegalAuditPage: React.FC = () => {
 
   const handleUpdateRadarChecks = async (checksList: LegalRadarCheckItem[]) => {
     if (!lot) return;
+    const prevLot = lot;
     setRadarChecks(checksList);
     const updatedProgress = computeLegalVerificationProgress({
       lot,
@@ -470,11 +471,30 @@ export const AdminLegalAuditPage: React.FC = () => {
       radarChecks: checksList,
       documents: vaultDocs,
     });
-    lot.legalRadarChecks = checksList;
-    lot.legalAuditCheckpoints = updatedProgress.derivedCheckpoints;
-    lot.legalPassport.antiBankruptcyIndex = updatedProgress.weightedIndex;
-    await LotsRepository.update(lot);
-    setLot({ ...lot });
+    const nextLot: Lot = {
+      ...lot,
+      legalRadarChecks: checksList,
+      legalAuditCheckpoints: updatedProgress.derivedCheckpoints,
+      legalPassport: {
+        ...(lot.legalPassport || {
+          ownershipHistoryYears: 0,
+          encumbrancesClear: false,
+          developerBankruptcyRisk: 'low',
+          dduAssignmentValid: false,
+          antiBankruptcyIndex: updatedProgress.weightedIndex,
+        }),
+        antiBankruptcyIndex: updatedProgress.weightedIndex,
+      },
+    };
+    setLot(nextLot);
+    try {
+      const saved = await LotsRepository.update(nextLot);
+      setLot(saved);
+    } catch (err: any) {
+      setLot(prevLot);
+      setRadarChecks(Array.isArray(prevLot.legalRadarChecks) ? prevLot.legalRadarChecks : []);
+      showErrorToast(err, 'Не удалось сохранить статус проверки реестра');
+    }
   };
 
   const handleUpdateSecondaryChecklist = async (checklist: SecondaryRiskChecklist) => {

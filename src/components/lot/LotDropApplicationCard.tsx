@@ -31,7 +31,7 @@ import { formatRubles } from '../../utils/formatters';
 export interface LotDropApplicationCardProps {
   lot: Lot;
   user: any;
-  onOpenAuth: () => void;
+  onOpenAuth: (onAuthenticated?: () => void) => void;
 }
 
 const PAYMENT_OPTIONS: Array<{ value: BuyBoxPaymentMethod; label: string; hint: string }> = [
@@ -197,6 +197,9 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   const remainingSeats = Math.max(0, maxCap - currentCount);
 
   const isGoldWave = dropConfig.waveStatus === 'gold_wave';
+  const isPausedWave = (dropConfig.waveStatus as string) === 'paused';
+  const isQueuePausedOrClosed =
+    lot.status === 'in_deal' || lot.status === 'closed' || isPausedWave;
   const isCapped = dropConfig.waveStatus === 'capped_closed' || remainingSeats <= 0;
   const isExpired = dropConfig.waveStatus === 'expired_closed';
   const isGoldRestricted = isGoldWave && userTier !== 'gold';
@@ -409,7 +412,9 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 : lot.status === 'closed'
                 ? '✓ ЛОТ ПРОДАН'
                 : lot.status === 'in_deal'
-                ? '🔒 ОБЪЕКТ В СДЕЛКЕ'
+                ? '🔒 ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ'
+                : isPausedWave
+                ? '⏸ ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
                 : isGoldWave
                 ? '🥇 РАННИЙ ДОСТУП: ВОЛНА GOLD'
                 : dropConfig.waveStatus === 'silver_wave'
@@ -425,6 +430,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         {!isCompletedWinner &&
           !isActiveWinner &&
           lot.status === 'available' &&
+          !isPausedWave &&
           !isCapped &&
           !isExpired &&
           remainingText && (
@@ -435,23 +441,25 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           )}
       </div>
 
-      {/* Seats Meter */}
-      <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-slate-600 font-medium">Ограничение очереди:</span>
-          <span className="font-bold font-mono text-slate-900">
-            Осталось {remainingSeats} из {maxCap} мест
-          </span>
+      {/* Seats Meter (Hidden whenever lot is in_deal / closed / queue paused to prevent contradiction) */}
+      {!isQueuePausedOrClosed && (
+        <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-600 font-medium">Ограничение очереди:</span>
+            <span className="font-bold font-mono text-slate-900">
+              Осталось {remainingSeats} из {maxCap} мест
+            </span>
+          </div>
+          <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all duration-500 ${
+                isCapped ? 'bg-rose-500' : 'bg-emerald-600'
+              }`}
+              style={{ width: `${Math.min(100, (currentCount / maxCap) * 100)}%` }}
+            />
+          </div>
         </div>
-        <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-          <div
-            className={`h-full transition-all duration-500 ${
-              isCapped ? 'bg-rose-500' : 'bg-emerald-600'
-            }`}
-            style={{ width: `${Math.min(100, (currentCount / maxCap) * 100)}%` }}
-          />
-        </div>
-      </div>
+      )}
 
       {/* Self-Owner Guard OR Personalized Application Status Cards */}
       {isSelfSeller ? (
@@ -662,6 +670,16 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.
           </p>
         </div>
+      ) : isPausedWave ? (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">
+          <div className="font-bold flex items-center space-x-1.5">
+            <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>Новые заявки приостановлены</span>
+          </div>
+          <p className="text-[11px] text-amber-800">
+            Приём новых заявок по данному объекту временно приостановлен куратором.
+          </p>
+        </div>
       ) : activeSlotsCount >= 3 ? (
         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-1.5 text-amber-950">
           <div className="flex items-center space-x-2 text-amber-900 font-bold text-xs">
@@ -696,7 +714,14 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         <div className="pt-1 space-y-2">
           <button
             type="button"
-            onClick={() => (user ? setIsFormExpanded(true) : onOpenAuth())}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (user) {
+                setIsFormExpanded(true);
+              } else {
+                onOpenAuth(() => setIsFormExpanded(true));
+              }
+            }}
             className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />

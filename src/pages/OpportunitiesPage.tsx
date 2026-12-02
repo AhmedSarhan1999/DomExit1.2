@@ -624,11 +624,11 @@ export const OpportunitiesPage: React.FC = () => {
           {/* View Mode Switcher + Results Counter & Page Size Selector [12 | 24 | 48] */}
           <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 text-xs">
             {/* View Mode Switcher: Grid vs Interactive Map */}
-            <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+            <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0 gap-1">
               <button
                 type="button"
                 onClick={() => handleViewModeChange('grid')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
+                className={`min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80'
                     : 'text-slate-600 hover:text-slate-900'
@@ -640,7 +640,7 @@ export const OpportunitiesPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleViewModeChange('map')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition-all cursor-pointer ${
+                className={`min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 transition-all cursor-pointer ${
                   viewMode === 'map'
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'

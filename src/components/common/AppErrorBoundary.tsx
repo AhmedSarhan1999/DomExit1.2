@@ -53,6 +53,10 @@ export class AppErrorBoundary extends React.Component<
       return this.props.children;
     }
 
+    const isChunkError = /chunk|dynamically imported module|loading css chunk|failed to fetch/i.test(
+      this.state.errorMessage || ''
+    );
+
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans text-slate-900">
         <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-lg p-7 text-center space-y-5">
@@ -62,10 +66,12 @@ export class AppErrorBoundary extends React.Component<
 
           <div className="space-y-2">
             <h1 className="text-xl font-bold text-slate-900">
-              Произошла ошибка интерфейса
+              {isChunkError ? 'Доступно обновление платформы' : 'Произошла ошибка интерфейса'}
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Часть данных не удалось отобразить корректно. Обновите страницу или вернитесь на главную.
+              {isChunkError
+                ? 'Не удалось загрузить модуль страницы после обновления. Нажмите «Обновить страницу», чтобы подтянуть актуальную версию.'
+                : 'Часть данных не удалось отобразить корректно. Обновите страницу или вернитесь на главную.'}
             </p>
             {this.state.errorMessage && (
               <p className="text-xs font-mono text-red-700 bg-red-50/70 border border-red-100 rounded-lg px-3 py-2 break-words">

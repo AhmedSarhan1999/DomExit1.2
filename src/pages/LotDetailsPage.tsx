@@ -5,9 +5,9 @@ import { useAuth } from '../context/AuthContext';
 import { usePublicChannelsStore } from '../stores/usePublicChannelsStore';
 import { Lot, Employee, DistrictYieldConfig } from '../types';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
-import { EmployeesRepository } from '../dal/repositories/EmployeesRepository';
 import { MarketSettingsRepository } from '../dal/repositories/MarketSettingsRepository';
 import { DevelopersRepository } from '../dal/repositories/DevelopersRepository';
+import { apiClient } from '../services/apiClient';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { resolveLotGeoDetails } from '../data/russianGeography';
 import { resolveLotLegalAxes, HONEST_STATUS_CONFIG } from '../data/legalAuditAxes';
@@ -107,62 +107,82 @@ export const LotDetailsPage: React.FC = () => {
     }
     const alreadyViewed = Array.isArray(viewedLots) && viewedLots.includes(code);
 
-    async function fetchLot(shouldIncrementViews = false) {
-      if (shouldIncrementViews) {
+    async function fetchLot(isInitialLoad = false) {
+      if (isInitialLoad) {
         setLoading(true);
         setActiveImageIndex(0);
       }
       try {
-        // Strictly read-only on mount (BUG-129): never trigger PUT /api/data/lots from buyer/guest views
-        const rawData = await LotsRepository.getByCode(code);
+        // Direct fast single-lot lookup without waiting for secondary collections (BUG-433)
+        const rawData = await LotsRepository.getByCode(code, { fresh: isInitialLoad });
         const data = rawData && isValidLotRecord(rawData) ? rawData : null;
         setLot(data);
+        if (isInitialLoad) {
+          setLoading(false);
+        }
 
         if (data) {
-          try {
-            const results = await Promise.allSettled([
-              LotsRepository.getSimilarInDistrict(data, 3),
-              LotsRepository.getAll({ city: data.city, district: data.district, status: 'all' }),
-              MarketSettingsRepository.getDistrictYieldConfig(data.district),
-              DevelopersRepository.resolvePropertyFinancing(data),
-            ]);
+          // Run secondary enrichments non-blocking in the background; never call /api/data/employees on public pages (BUG-206)
+          Promise.allSettled([
+            LotsRepository.getAll({ status: 'available' }),
+            MarketSettingsRepository.getDistrictYieldConfig(data.district),
+            DevelopersRepository.resolvePropertyFinancing(data),
+            apiClient.get<{ items: Employee[] }>('/api/data/curators'),
+          ]).then((results) => {
+            const allAvailable =
+              results[0].status === 'fulfilled'
+                ? (results[0].value || []).filter(isValidLotRecord)
+                : [];
+            const others = allAvailable.filter((l) => l.lotCode !== data.lotCode);
+            const sameDistrict = others.filter(
+              (l) =>
+                l.city === data.city &&
+                safeLower(l.district) === safeLower(data.district)
+            );
+            const sameCity = others.filter(
+              (l) =>
+                l.city === data.city &&
+                !sameDistrict.some((sd) => sd.lotCode === l.lotCode)
+            );
+            setSimilarLots([...sameDistrict, ...sameCity].slice(0, 3));
+            setSameDistrictCount(
+              allAvailable.filter(
+                (l) =>
+                  l.city === data.city &&
+                  safeLower(l.district) === safeLower(data.district)
+              ).length
+            );
 
-            const similar = results[0].status === 'fulfilled' ? (results[0].value || []).filter(isValidLotRecord) : [];
-            const districtMatches = results[1].status === 'fulfilled' ? (results[1].value || []).filter(isValidLotRecord) : [];
-            const yieldCfg = results[2].status === 'fulfilled' ? results[2].value : null;
-            const financingList = results[3].status === 'fulfilled' ? results[3].value : [];
-
-            setSimilarLots(similar);
-            setSameDistrictCount(districtMatches.length);
+            const yieldCfg = results[1].status === 'fulfilled' ? results[1].value : null;
             setDistrictYield(yieldCfg);
-            setIsDevAccredited(financingList.length > 0);
-          } catch (secondaryErr) {
-            console.warn('[LotDetailsPage] Secondary data fetch error:', secondaryErr);
-          }
 
-          try {
-            const curators = await EmployeesRepository.getAssignableCurators();
-            if (data.assignedEmployeeId) {
-              const emp = curators.find((e) => e.id === data.assignedEmployeeId) || (await EmployeesRepository.getById(data.assignedEmployeeId));
-              if (emp) setCuratorEmployee(emp);
-            } else if (data.curator?.name) {
-              const curatorNameStr = safeLower(data.curator.name);
-              const match = curators.find(
-                (e) =>
-                  safeLower(e.name).includes(curatorNameStr) ||
-                  curatorNameStr.includes(safeLower(e.name))
-              );
-              if (match) setCuratorEmployee(match);
+            const financingList = results[2].status === 'fulfilled' ? results[2].value : [];
+            setIsDevAccredited(financingList.length > 0);
+
+            const curatorsRes =
+              results[3].status === 'fulfilled' && Array.isArray(results[3].value?.items)
+                ? results[3].value.items
+                : [];
+            if (curatorsRes.length > 0) {
+              if (data.assignedEmployeeId) {
+                const emp = curatorsRes.find((e) => e.id === data.assignedEmployeeId);
+                if (emp) setCuratorEmployee(emp);
+              } else if (data.curator?.name) {
+                const curatorNameStr = safeLower(data.curator.name);
+                const match = curatorsRes.find(
+                  (e) =>
+                    safeLower(e.name).includes(curatorNameStr) ||
+                    curatorNameStr.includes(safeLower(e.name))
+                );
+                if (match) setCuratorEmployee(match);
+              }
             }
-          } catch (empErr) {
-            console.warn('[LotDetailsPage] Curator fetch error:', empErr);
-          }
+          });
         }
       } catch (err) {
         console.error('[LotDetailsPage] Critical fetchLot error:', err);
         setLot(null);
-      } finally {
-        if (shouldIncrementViews) {
+        if (isInitialLoad) {
           setLoading(false);
         }
       }
@@ -190,11 +210,15 @@ export const LotDetailsPage: React.FC = () => {
     }
   }, [searchParams, user, lot, loading]);
 
-  const handleOpenBooking = () => {
+  const handleOpenBooking = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
     if (!user) {
       const targetLotCode = lot?.lotCode || lotCode || '';
       sessionStorage.setItem('domexit_return_url', `/opportunities/${targetLotCode}?action=book`);
-      openAuthModal('Войдите или зарегистрируйтесь, чтобы подать заявку на покупку объекта');
+      openAuthModal(
+        'Войдите или зарегистрируйтесь, чтобы подать заявку на покупку объекта',
+        () => setIsBookingModalOpen(true)
+      );
       return;
     }
     setIsBookingModalOpen(true);
@@ -270,7 +294,15 @@ export const LotDetailsPage: React.FC = () => {
   const savingsPerM2 = Math.max(0, devPricePerM2 - dduPricePerM2);
   const totalFirstPaymentDeal = cashPaid + commission + consentFee;
   const favorited = isFavorite(lot.lotCode);
-  const lotStatus = lot.status || 'available';
+  const isQueuePaused = (lot.dropConfig?.waveStatus as string) === 'paused';
+  const isLotInDeal =
+    lot.status === 'in_deal' || lot.status === 'processing' || isQueuePaused;
+  const lotStatus: 'available' | 'processing' | 'closed' =
+    lot.status === 'closed'
+      ? 'closed'
+      : isLotInDeal
+      ? 'processing'
+      : 'available';
 
   // Telemetry Metrics (Task 3)
   const publishedDateFormatted = (() => {
@@ -389,6 +421,7 @@ export const LotDetailsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleShare}
+                aria-label="Поделиться ссылкой на объект"
                 className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
                 title="Поделиться"
               >
@@ -397,6 +430,7 @@ export const LotDetailsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => toggleFavorite(lot.lotCode)}
+                aria-label={favorited ? 'Убрать объект из избранного' : 'Добавить объект в избранное'}
                 className={`p-2 rounded-xl border transition-all ${
                   favorited
                     ? 'bg-rose-50 border-rose-200 text-rose-600'
@@ -425,7 +459,11 @@ export const LotDetailsPage: React.FC = () => {
               {lotStatus === 'processing' && (
                 <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300">
                   <Clock className="w-3.5 h-3.5" />
-                  <span>В СДЕЛКЕ (ЭТАП {lot.currentStage || 3}/5 — ЭСКРОУ)</span>
+                  <span>
+                    {isQueuePaused && lot.status !== 'in_deal'
+                      ? 'НОВЫЕ ЗАЯВКИ ПРИОСТАНОВЛЕНЫ'
+                      : `В СДЕЛКЕ (ЭТАП ${lot.currentStage || 3}/5 — ЭСКРОУ)`}
+                  </span>
                 </span>
               )}
               {lotStatus === 'closed' && (
@@ -1120,8 +1158,11 @@ export const LotDetailsPage: React.FC = () => {
                   <LotDropApplicationCard
                     lot={lot}
                     user={user}
-                    onOpenAuth={() =>
-                      openAuthModal('Авторизуйтесь для подачи заявки в закрытый тактовый дроп')
+                    onOpenAuth={(onAuthenticated) =>
+                      openAuthModal(
+                        'Авторизуйтесь для подачи заявки в закрытый тактовый дроп',
+                        onAuthenticated
+                      )
                     }
                   />
                 )}
@@ -1150,9 +1191,13 @@ export const LotDetailsPage: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         if (!user) {
-                          openAuthModal('Авторизуйтесь для подписания NDA и запроса просмотра объекта');
+                          openAuthModal(
+                            'Авторизуйтесь для подписания NDA и запроса просмотра объекта',
+                            () => setIsNdaModalOpen(true)
+                          );
                           return;
                         }
                         setIsNdaModalOpen(true);
@@ -1166,36 +1211,20 @@ export const LotDetailsPage: React.FC = () => {
                   )
                 )}
 
-                {lotStatus === 'processing' && (
-                  <div className="space-y-2">
-                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
-                      <p className="font-bold flex items-center space-x-1.5">
-                        <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>Лот находится в сделке (Этап {lot.currentStage || 3}/5)</span>
-                      </p>
-                      <p className="text-[11px] text-amber-700 mt-1">
-                        Идет оформление аккредитива. Вы можете подать резервную заявку в лист ожидания.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleOpenBooking}
-                      className="w-full py-3.5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center space-x-2 cursor-pointer"
-                    >
-                      <span>Подать заявку в резервный список</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-
-                {(lotStatus === 'in_deal' || lot.status === 'in_deal') && (!lot.dropConfig || lot.dropConfig.mode !== 'staged_drop') && (
+                {lotStatus === 'processing' && (!lot.dropConfig || lot.dropConfig.mode !== 'staged_drop') && (
                   <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1.5">
                     <div className="font-bold flex items-center space-x-1.5">
                       <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Объект в активной сделке — приём новых заявок приостановлен</span>
+                      <span>
+                        {isQueuePaused && lot.status !== 'in_deal'
+                          ? 'Новые заявки приостановлены'
+                          : 'Объект в активной сделке — приём новых заявок приостановлен'}
+                      </span>
                     </div>
                     <p className="text-[11px] text-amber-800">
-                      Приоритетный покупатель выбран и оформляет сделку с куратором (Этап {lot.currentStage || 4}/5).
+                      {isQueuePaused && lot.status !== 'in_deal'
+                        ? 'Приём новых заявок по данному объекту временно приостановлен куратором.'
+                        : `Приоритетный покупатель выбран и оформляет сделку с куратором (Этап ${lot.currentStage || 4}/5).`}
                     </p>
                   </div>
                 )}

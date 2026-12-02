@@ -493,7 +493,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
               const cleanTg = liveTg && !liveTg.includes('domexit_official') ? liveTg.replace(/^@+/, '') : '';
               const tgHref = cleanTg
                 ? (cleanTg.startsWith('http') ? cleanTg : `https://t.me/${cleanTg}`)
-                : channels.telegramBotUrl || 'https://t.me/domexit_bot';
+                : channels.telegramBotUrl || channels.telegramChannelUrl || '';
               const liveMax = String(curator?.maxProfile || activeSellerLot.curator?.maxProfile || '').trim();
               const validMax = liveMax && liveMax !== livePhone && (liveMax.startsWith('http') || liveMax.startsWith('max://') || !liveMax.startsWith('+')) ? liveMax : '';
 

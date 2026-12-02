@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Lot } from '../../types';
 import { getRegionByCode, resolveLotGeoDetails } from '../../data/russianGeography';
-import { formatRubles, formatPercent } from '../../utils/formatters';
+import { formatRubles } from '../../utils/formatters';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { LotThumbnail } from '../shared/LotThumbnail';
 import {
   loadYandexMapsScript,
   getYandexMapsPinUrl,
@@ -276,35 +277,91 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
       {!loadError ? (
         <div ref={mapContainerRef} className="w-full h-full z-0" />
       ) : (
-        /* Graceful Fallback Card if JS API blocked or offline */
-        <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-white bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900">
-          <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-4">
-            <MapPin className="w-8 h-8" />
+        /* Graceful Russian Fallback Catalog List when Yandex Maps v3 cannot load */
+        <div className="w-full h-full flex flex-col p-5 pt-20 sm:p-6 sm:pt-20 text-white bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 overflow-hidden">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-700/70 shrink-0">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                <MapPin className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-sm sm:text-base font-bold text-white">
+                  {language === 'ru'
+                    ? 'Интерактивная карта временно недоступна — список объектов по комплексам'
+                    : 'Interactive map unavailable — property list by complex'}
+                </h4>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  В подборке: <strong>{lots.length}</strong> проверенных лотов. Нажмите на объект, чтобы открыть карточку или Яндекс.Карты.
+                </p>
+              </div>
+            </div>
+            {selectedLot && (
+              <a
+                href={getYandexMapsPinUrl(
+                  resolveLotGeoDetails(selectedLot).coordinates.lat,
+                  resolveLotGeoDetails(selectedLot).coordinates.lng,
+                  selectedLot.complexName
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition-all inline-flex items-center space-x-2 shrink-0"
+              >
+                <span>Открыть на Яндекс.Картах</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
-          <h4 className="text-base font-bold mb-1">
-            {language === 'ru'
-              ? 'Географический реестр объектов DomExit'
-              : 'DomExit Property Geo-Registry'}
-          </h4>
-          <p className="text-xs text-slate-400 max-w-md mb-4 leading-relaxed">
-            В каталоге размещено <strong>{lots.length}</strong> проверенных объектов с прямым
-            выходом дольщиков. Все объекты привязаны к координатам Яндекс.Карт.
-          </p>
-          {selectedLot && (
-            <a
-              href={getYandexMapsPinUrl(
-                resolveLotGeoDetails(selectedLot).coordinates.lat,
-                resolveLotGeoDetails(selectedLot).coordinates.lng,
-                selectedLot.complexName
-              )}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg transition-all flex items-center space-x-2"
-            >
-              <span>Открыть подборку на Яндекс.Картах</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
-          )}
+
+          <div className="flex-1 overflow-y-auto pt-4 pb-24 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {lots.map((lot) => {
+              const isSelected = selectedLot?.lotCode === lot.lotCode;
+              return (
+                <div
+                  key={lot.id || lot.lotCode}
+                  onClick={() => setSelectedLot(lot)}
+                  className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 ${
+                    isSelected
+                      ? 'bg-emerald-950/60 border-emerald-400 shadow-md'
+                      : 'bg-slate-800/70 border-slate-700/80 hover:border-slate-500'
+                  }`}
+                >
+                  <LotThumbnail
+                    src={lot.imageUrl}
+                    images={lot.images}
+                    approvedImages={lot.approvedGalleryImages}
+                    photos={lot.galleryImages}
+                    alt={lot.complexName}
+                    className="w-16 h-16 rounded-xl object-cover shrink-0 border border-slate-700"
+                    fallbackClassName="w-16 h-16 rounded-xl bg-slate-800 text-slate-400 flex items-center justify-center shrink-0 border border-slate-700"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-mono font-bold text-emerald-400">
+                        #{lot.lotCode}
+                      </span>
+                      <span className="text-[10px] text-slate-400 truncate">{lot.district}</span>
+                    </div>
+                    <div className="text-xs font-bold text-white leading-snug break-words line-clamp-2">
+                      {lot.complexName}
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-xs font-black text-emerald-300 font-mono">
+                        {formatRubles(lot.cashPaidBySeller)}
+                      </span>
+                      <Link
+                        to={`/opportunities/${lot.lotCode || lot.id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-[11px] font-bold text-sky-300 hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>Открыть</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -312,7 +369,7 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
       {selectedLot && (
         <div className="absolute bottom-5 left-5 right-5 sm:right-auto sm:max-w-md z-20 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-3xl p-4 shadow-2xl animate-fade-in text-slate-900">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center flex-wrap gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-emerald-400 font-mono text-[10px] font-bold">
                 #{selectedLot.lotCode}
               </span>
@@ -323,26 +380,29 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
             <button
               type="button"
               onClick={() => setSelectedLot(null)}
-              className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+              aria-label="Закрыть карточку объекта"
+              title="Закрыть"
+              className="min-w-[44px] min-h-[44px] -m-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex gap-3.5 mt-3">
-            <img
-              src={selectedLot.imageUrl || 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80'}
+          <div className="flex gap-3.5 mt-2">
+            <LotThumbnail
+              src={selectedLot.imageUrl}
+              images={selectedLot.images}
+              approvedImages={selectedLot.approvedGalleryImages}
+              photos={selectedLot.galleryImages}
               alt={selectedLot.complexName}
               className="w-24 h-24 rounded-2xl object-cover shrink-0 border border-slate-200"
-              onError={(e) => {
-                e.currentTarget.src = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=800&q=80';
-              }}
+              fallbackClassName="w-24 h-24 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0 border border-slate-200"
             />
             <div className="flex-1 min-w-0 space-y-1">
-              <h4 className="font-extrabold text-sm text-slate-950 truncate">
+              <h4 className="font-extrabold text-sm text-slate-950 leading-snug break-words line-clamp-2">
                 {selectedLot.complexName}
               </h4>
-              <p className="text-[11px] text-slate-500 truncate">
+              <p className="text-[11px] text-slate-500 leading-snug break-words">
                 {selectedLot.developer} • {selectedLot.deliveryDate}
               </p>
 
