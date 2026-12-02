@@ -64,7 +64,7 @@
     "productionCustomDomain": "https://domexit.ru",
     "ydbDatabaseId": "etnckg937628mnid7tnb",
     "ydbDocApiEndpoint": "https://docapi.serverless.yandexcloud.net/ru-central1/b1gbu0q3jqnheri2srsu/etnckg937628mnid7tnb",
-    "publicPhotosBucket": "domexit-storage-vault",
+    "publicPhotosBucket": "domexit-public-photos-prod",
     "privateDocsBucket": "domexit-private-docs-prod",
     "webStaticBucket": "domexit-web-prod",
     "apiFunctionId": "d4eouspb2d0s8dfguf1h",
@@ -80,7 +80,15 @@
     "ymqOcrQueueArn": "yrn:yc:ymq:ru-central1:b1g46uad3gc3h34k5b0f:domexit-ai-ocr-prod",
     "ymqOcrDlqUrl": "https://message-queue.api.cloud.yandex.net/b1gbu0q3jqnheri2srsu/dj6000000161lpi204o2/domexit-ai-ocr-prod-dlq",
     "aiWorkerFunctionId": "d4e26vvks8t21bvq758d",
-    "aiWorkerTriggerId": "a1si4drl86642t2cfmch"
+    "aiWorkerTriggerId": "a1si4drl86642t2cfmch",
+    "apiServiceAccountId": "ajejob2laf3lnsiuvm84",
+    "workerServiceAccountId": "ajet7bm6ocsslr0jgu1i",
+    "sweeperServiceAccountId": "aje36juu8vgvqr6q7t5e",
+    "backupServiceAccountId": "aje5o3d0aq52l9s8k28e",
+    "lockboxSecretId": "e6qsfauoj66k602g07n8",
+    "lockboxSecretName": "domexit-prod-secrets",
+    "lockboxVersionId": "e6qk0uo0kh71510t09u2",
+    "accessLogsBucket": "domexit-access-logs-prod"
   },
   "staging": {
     "ydbDatabaseId": "etnkpeqnbmb1a6cocipk",

@@ -1,4 +1,28 @@
-# التقرير المرجعي الشامل لحالة منصة DomExit (Master State Report — `v3.0.0-ai-ready`)
+# التقرير المرجعي الشامل لحالة منصة DomExit (Master State Report — `v3.1.0-hardened`)
+
+**تاريخ الإصدار:** 2026-12-02  
+**نطاق الإطلاق (`v3.1.0-hardened` — `FIX-01..17c` إلى `https://domexit.ru`):**
+- **النسخ الاحتياطي الاستباقي (`domexit-backup-prod`):** `_backups/ydb/daily/backup-2026-12-02-1535.json.gz` (`24,689` بايت، `83` جدولاً، `97` سجلاً، تم التحقق عبر `HeadObject`).
+- **التحصين السحابي الإنتاجي (`Yandex Cloud ru-central1`):**
+  - إنشاء 4 حسابات خدمة بأقل صلاحيات (`domexit-api-prod-sa` `ajejob2laf3lnsiuvm84`، `domexit-worker-prod-sa` `ajet7bm6ocsslr0jgu1i`، `domexit-sweeper-prod-sa` `aje36juu8vgvqr6q7t5e`، `domexit-backup-prod-sa` `aje5o3d0aq52l9s8k28e`).
+  - تفعيل خزينة الأسرار المشفرة `Yandex Lockbox` (`domexit-prod-secrets` `e6qsfauoj66k602g07n8` / `e6qk0uo0kh71510t09u2` — 9 مفاتيح، دون أسرار نصية في بيئة الدوال).
+  - فصل حاويات S3: إنشاء `domexit-public-photos-prod` (`read=true, list=false`, CORS صارم) و`domexit-access-logs-prod` (`private`)، مع قفل `domexit-storage-vault` و`domexit-private-docs-prod` (`read=false, list=false`).
+  - رفع حد `Prod YDB` (`etnckg937628mnid7tnb`) من `10 RU/s` إلى `100 RU/s`، وإضافة سجلات DNS `CAA` و`MX` على `domexit.ru.`، وتأكيد `domexit-ai-ocr-prod-dlq` (`visible=0, inFlight=0`).
+  - ملاحظة `www.domexit.ru`: شهادة `fpqivftt1kmksg779uab` تشمل `www.domexit.ru` بالفعل، لكن ربطه بـ `domexit-gw-prod` ينتظر رفع كوتا المجلد `serverless.apiGatewaysDomains.count` من `1` إلى `2` لدى دعم Yandex Cloud.
+- **الإصدارات النشطة في الإنتاج:**
+  - `domexit-api-prod` (`d4eouspb2d0s8dfguf1h`): **`d4eeg2h7773v12jgknpi`** (`ACTIVE`, 9 Lockbox)
+  - `domexit-ai-worker-prod` (`d4e26vvks8t21bvq758d`): **`d4ekk63f4mfct2e90odn`** (`ACTIVE`, 3 Lockbox)
+  - `domexit-sla-sweeper-prod` (`d4eag6buonjeslfpan73`): **`d4ei2akhvuesut1qeght`** (`ACTIVE`, 4 Lockbox)
+  - `domexit-gw-prod` (`d5dsuuhvetioe2hp0q7i`): `ACTIVE` | `domexit-web-prod`: `245` ملفاً (`robots.txt` و`yandex_863365d0efe2c1c8.html` محققة، تقليم `506` ملف قديم).
+- **مزامنة سعر الفائدة الحي (`CBR`):** تم التحديث الحي من `23%` إلى **`14%`** (`effectiveDate: 2026-12-02`, `source: soap`, مخطط مسطح `flatSchema: true`).
+- **نتائج فحص الدخان الإنتاجي للقراءة فقط (11/12 PASS + 1 كوتا `www` موثقة):**
+  - `GET https://domexit.ru` -> `200 OK`, TTFB `277ms`, `HSTS`/`X-Frame-Options: DENY`/`CSP`/`Referrer-Policy` نشطة، صفر أرقام وهمية (`9,227` / `133 млрд`).
+  - `robots.txt` (`200`), `sitemap.xml` (`200`, بدون `/lots/`), `/.env` & `/.git/config` (`404`), `/api/data/legal_documents` & `/legal` (`200`, صفر `{{company.`), `/api/health` (`200`, مصغّر بدون تسريب بيئة), `/api/data/lots` (`200`, صفر PII, CORS صارم), `/api/data/users` (`401`) & `/api/ai/config` (`200`, جميع ميزات AI العامة `false`), `/api/data/market_settings` (`14%`), `/api/data/developers` (`15` مطوّراً معتمداً, صفر `dev-test`), S3 ACLs مطابقة 100%، وWebhook تيليجرام (`@DomExitOfficialBot` -> `https://domexit.ru/api/telegram/webhook`, `pending_update_count: 0`).
+  - فحص `https://www.domexit.ru` -> `ERR_TLS_CERT_ALTNAME_INVALID` بسبب حد كوتا المجلد `serverless.apiGatewaysDomains.count=1`.
+
+---
+
+## أرشيف الإصدار السابق (`v3.0.0-ai-ready` — 2026-11-27)
 
 **تاريخ الإصدار:** 2026-11-27  
 **نطاق المراجعة:** الإطلاق الإنتاجي الرسمي الشامل لـ `DomExit v3.0.0-ai-ready` إلى `https://domexit.ru`:
