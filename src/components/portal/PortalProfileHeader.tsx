@@ -8,10 +8,14 @@ import {
   Heart,
   Users,
   ArrowRight,
+  MailCheck,
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { UserAvatar } from '../shared/UserAvatar';
+import { apiClient } from '../../services/apiClient';
+import { showDownloadToast } from '../../utils/downloadManager';
+import { showErrorToast } from '../../utils/globalToast';
 
 export type PortalTab = 'buyer' | 'seller' | 'favorites' | 'partner' | 'consents' | 'buybox';
 
@@ -46,6 +50,39 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
 }) => {
   const { language } = useLanguage();
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
+  const [resendingEmail, setResendingEmail] = useState<boolean>(false);
+
+  const handleResendVerification = async () => {
+    if (resendingEmail) return;
+    setResendingEmail(true);
+    try {
+      const res = await apiClient.auth.resendVerification();
+      if (res?.alreadyVerified) {
+        showDownloadToast(
+          language === 'ru' ? 'Ваш email уже подтверждён.' : 'Your email is already verified.',
+          'success'
+        );
+      } else if (res?.emailSent) {
+        showDownloadToast(
+          language === 'ru'
+            ? 'Письмо с подтверждением отправлено на ваш email.'
+            : 'Verification email sent to your inbox.',
+          'success'
+        );
+      } else {
+        showDownloadToast(
+          language === 'ru'
+            ? 'Запрос принят. Проверьте почту или повторите через 60 секунд.'
+            : 'Request received. Check your inbox or retry in 60 seconds.',
+          'info'
+        );
+      }
+    } catch (err: any) {
+      showErrorToast(err, language === 'ru' ? 'Не удалось отправить письмо' : 'Failed to send verification email');
+    } finally {
+      setResendingEmail(false);
+    }
+  };
 
   const handleCopyClientCode = () => {
     navigator.clipboard?.writeText(displayClientCode);
@@ -123,7 +160,26 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {user?.email && !Boolean((user as any)?.emailVerified) && (
+              <button
+                type="button"
+                onClick={handleResendVerification}
+                disabled={resendingEmail}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition-colors flex items-center space-x-1.5 cursor-pointer shadow-xs disabled:opacity-60"
+              >
+                <MailCheck className="w-3.5 h-3.5 text-amber-700" />
+                <span>
+                  {resendingEmail
+                    ? language === 'ru'
+                      ? 'Отправка...'
+                      : 'Sending...'
+                    : language === 'ru'
+                    ? 'Подтвердить email'
+                    : 'Verify Email'}
+                </span>
+              </button>
+            )}
             <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
               <span>{language === 'ru' ? 'Безопасный контур' : 'Secure Perimeter'}</span>

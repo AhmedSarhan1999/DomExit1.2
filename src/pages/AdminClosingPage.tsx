@@ -14,6 +14,7 @@ import { apiClient } from '../services/apiClient';
 import { useAiFeatureFlags } from '../hooks/useAiFeatureFlags';
 import { ClosingStepId, DealTrack, Lot } from '../types';
 import { showDownloadToast } from '../utils/downloadManager';
+import { showErrorToast } from '../utils/globalToast';
 import { BankSettlementAssistant } from '../components/shared/BankSettlementAssistant';
 import { ClosingCommsAndTasksPanel } from '../components/closing/ClosingCommsAndTasksPanel';
 import {
@@ -49,6 +50,7 @@ export const AdminClosingPage: React.FC = () => {
   const [lot, setLot] = useState<Lot | null>(null);
   const [accessibleDeals, setAccessibleDeals] = useState<DealTrack[]>([]);
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
+  const [closingErrorMsg, setClosingErrorMsg] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isVaultOpen, setIsVaultOpen] = useState<boolean>(false);
 
@@ -192,54 +194,73 @@ export const AdminClosingPage: React.FC = () => {
   // Step A: Curator Review complete -> Handover to Bank
   const handleHandoverToBank = async () => {
     if (!deal || isClosedDeal) return;
-    const updated = await DealsRepository.handoverToBank(deal.dealId, operatorName, bankName);
-    if (updated) {
-      setDeal(updated);
-      setNotificationMsg(`Сделка ${deal.dealId} передана в шлюз ${bankName} на открытие аккредитива!`);
-      setTimeout(() => setNotificationMsg(null), 4000);
+    setClosingErrorMsg(null);
+    try {
+      const updated = await DealsRepository.handoverToBank(deal.dealId, operatorName, bankName);
+      if (updated) {
+        setDeal(updated);
+        setNotificationMsg(`Сделка ${deal.dealId} передана в шлюз ${bankName} на открытие аккредитива!`);
+        setTimeout(() => setNotificationMsg(null), 4000);
+      }
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Не удалось передать сделку в банк');
+      setClosingErrorMsg(msg);
     }
   };
 
   // Step B: Bank Officer confirms deposit
   const handleConfirmBankDeposit = async () => {
     if (!deal) return;
-    const updated = await DealsRepository.confirmBankDeposit(
-      deal.dealId,
-      `${operatorName} (Банковский контур)`,
-      deal.escrowWorkflow?.escrowAccountNumber || '',
-      totalEscrowDepositRub
-    );
-    if (updated) {
-      setDeal(updated);
-      setNotificationMsg(
-        `Депонирование средств (${formatRubles(totalEscrowDepositRub)}) на счете аккредитива подтверждено!`
+    setClosingErrorMsg(null);
+    try {
+      const updated = await DealsRepository.confirmBankDeposit(
+        deal.dealId,
+        `${operatorName} (Банковский контур)`,
+        deal.escrowWorkflow?.escrowAccountNumber || '',
+        totalEscrowDepositRub
       );
-      setTimeout(() => setNotificationMsg(null), 4000);
+      if (updated) {
+        setDeal(updated);
+        setNotificationMsg(
+          `Депонирование средств (${formatRubles(totalEscrowDepositRub)}) на счете аккредитива подтверждено!`
+        );
+        setTimeout(() => setNotificationMsg(null), 4000);
+      }
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Не удалось подтвердить депонирование');
+      setClosingErrorMsg(msg);
     }
   };
 
   // Step C: Curator uploads signing session photo/video proof
   const handleSubmitProof = async () => {
     if (!deal) return;
-    const updated = await DealsRepository.submitSigningProof(
-      deal.dealId,
-      operatorName,
-      proofPhotos,
-      proofVideos,
-      rosreestrStampDoc
-    );
-    if (updated) {
-      setDeal(updated);
-      setNotificationMsg(
-        'Фото/видеофиксация подписания и штамп Росреестра зафиксированы. Передано в банк для раскрытия средств!'
+    setClosingErrorMsg(null);
+    try {
+      const updated = await DealsRepository.submitSigningProof(
+        deal.dealId,
+        operatorName,
+        proofPhotos,
+        proofVideos,
+        rosreestrStampDoc
       );
-      setTimeout(() => setNotificationMsg(null), 4000);
+      if (updated) {
+        setDeal(updated);
+        setNotificationMsg(
+          'Фото/видеофиксация подписания и штамп Росреестра зафиксированы. Передано в банк для раскрытия средств!'
+        );
+        setTimeout(() => setNotificationMsg(null), 4000);
+      }
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Не удалось сохранить материалы подписания');
+      setClosingErrorMsg(msg);
     }
   };
 
   // Step D: Bank Officer releases funds & closes deal
   const handleReleaseEscrow = async () => {
     if (!deal || isClosedDeal) return;
+    setClosingErrorMsg(null);
     try {
       const updated = await DealsRepository.releaseEscrowFunds(
         deal.dealId,
@@ -255,20 +276,28 @@ export const AdminClosingPage: React.FC = () => {
         setTimeout(() => setNotificationMsg(null), 6000);
       }
     } catch (err: any) {
-      setNotificationMsg(`Ошибка закрытия сделки: ${err?.message || 'Сбой'}`);
+      const msg = showErrorToast(err, 'Ошибка закрытия сделки');
+      setClosingErrorMsg(msg);
+      setNotificationMsg(`Ошибка закрытия сделки: ${msg}`);
     }
   };
 
   // Step E: Emergency Relist
   const handleEmergencyRelist = async () => {
     if (!deal || isClosedDeal) return;
-    await DealsRepository.cancelDealAndRelist(deal.dealId, operatorName, relistReason);
-    setShowRelistModal(false);
-    await loadDeal();
-    setNotificationMsg(
-      'Срыв сделки зафиксирован. Лот возвращен в статус «Доступен», всем прежним кандидатам разослано уведомление!'
-    );
-    setTimeout(() => setNotificationMsg(null), 5000);
+    setClosingErrorMsg(null);
+    try {
+      await DealsRepository.cancelDealAndRelist(deal.dealId, operatorName, relistReason);
+      setShowRelistModal(false);
+      await loadDeal();
+      setNotificationMsg(
+        'Срыв сделки зафиксирован. Лот возвращен в статус «Доступен», всем прежним кандидатам разослано уведомление!'
+      );
+      setTimeout(() => setNotificationMsg(null), 5000);
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Не удалось зафиксировать срыв сделки');
+      setClosingErrorMsg(msg);
+    }
   };
 
   const handleRefreshWebhook = async () => {
@@ -335,8 +364,10 @@ export const AdminClosingPage: React.FC = () => {
         updatedEw.rosreestrStampDocUrl = uploadedKey;
       }
 
-      const nextDeal: DealTrack = { ...deal, escrowWorkflow: updatedEw };
-      const saved = (await DealsRepository.update(nextDeal)) || nextDeal;
+      const saved =
+        (await DealsRepository.updatePatch(deal.id || deal.dealId, {
+          escrowWorkflow: updatedEw,
+        })) || { ...deal, escrowWorkflow: updatedEw };
       setDeal(saved);
 
       const okMsg = `✓ Файл «${file.name}» загружен в S3 (${uploadedKey})!`;
@@ -406,8 +437,10 @@ export const AdminClosingPage: React.FC = () => {
         setPepOverrideDocKey(uploaded.objectKey);
       }
 
-      const nextDeal: DealTrack = { ...deal, escrowWorkflow: updatedEw };
-      const saved = (await DealsRepository.update(nextDeal)) || nextDeal;
+      const saved =
+        (await DealsRepository.updatePatch(deal.id || deal.dealId, {
+          escrowWorkflow: updatedEw,
+        })) || { ...deal, escrowWorkflow: updatedEw };
       setDeal(saved);
       const okMsg = `✓ Документ «${file.name}» загружен в S3`;
       setNotificationMsg(okMsg);
@@ -425,6 +458,7 @@ export const AdminClosingPage: React.FC = () => {
   const handleAdvanceToStep = async (nextStep: ClosingStepId) => {
     if (!deal || isClosedDeal) return;
     setAdvancingStep(true);
+    setClosingErrorMsg(null);
     try {
       const updatedEw: NonNullable<DealTrack['escrowWorkflow']> = {
         ...(deal.escrowWorkflow || {
@@ -445,8 +479,10 @@ export const AdminClosingPage: React.FC = () => {
         pepOverrideDocKey: pepOverrideDocKey || deal.escrowWorkflow?.pepOverrideDocKey,
         pepOverrideReason: pepOverrideReason.trim() || deal.escrowWorkflow?.pepOverrideReason,
       };
-      const nextDeal: DealTrack = { ...deal, escrowWorkflow: updatedEw };
-      const saved = (await DealsRepository.update(nextDeal)) || nextDeal;
+      const saved =
+        (await DealsRepository.updatePatch(deal.id || deal.dealId, {
+          escrowWorkflow: updatedEw,
+        })) || { ...deal, escrowWorkflow: updatedEw };
       setDeal(saved);
 
       if (nextStep === 'developer_consent' && pepOverrideDocKey && pepOverrideReason.trim()) {
@@ -466,9 +502,9 @@ export const AdminClosingPage: React.FC = () => {
       showDownloadToast(okMsg, 'success');
       setTimeout(() => setNotificationMsg(null), 4000);
     } catch (err: any) {
-      const errMsg = `Блокировка шлюза: ${err?.message || 'Не выполнены обязательные условия шага'}`;
-      setNotificationMsg(errMsg);
-      showDownloadToast(errMsg, 'error');
+      const msg = showErrorToast(err, 'Не выполнены обязательные условия шага');
+      setClosingErrorMsg(msg);
+      setNotificationMsg(`Блокировка шлюза: ${msg}`);
     } finally {
       setAdvancingStep(false);
     }
@@ -620,6 +656,26 @@ export const AdminClosingPage: React.FC = () => {
                   <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-[11px] font-bold shrink-0">
                     АРХИВ • READ-ONLY
                   </span>
+                </div>
+              )}
+
+              {closingErrorMsg && (
+                <div
+                  role="alert"
+                  className="p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-900 flex items-start justify-between gap-3 shadow-xs"
+                >
+                  <div className="flex items-start space-x-2.5 text-xs font-bold leading-relaxed">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{closingErrorMsg}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setClosingErrorMsg(null)}
+                    aria-label="Скрыть ошибку"
+                    className="min-w-[36px] min-h-[36px] rounded-lg text-rose-700 hover:bg-rose-100 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    ✕
+                  </button>
                 </div>
               )}
 

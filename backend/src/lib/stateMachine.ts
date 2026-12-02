@@ -30,7 +30,10 @@ const LOT_STATUS_SET = new Set<string>(LOT_STATUSES);
 
 export const DEAL_STATUSES = [
   'active',
+  'in_deal',
   'in_closing',
+  'escrow_closing',
+  'pending',
   'signed',
   'registered_rosreestr',
   'payout_completed',

@@ -156,6 +156,33 @@ export class DealsRepository {
     return this.update(nextDeal);
   }
 
+  static async updatePatch(
+    dealId: string,
+    patch: Record<string, any>
+  ): Promise<DealTrack | null> {
+    const cleanPatch: Record<string, any> = {};
+    for (const key of DEAL_MUTABLE_PUT_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(patch, key) && patch[key] !== undefined) {
+        cleanPatch[key] = patch[key];
+      }
+    }
+    cleanPatch.updatedDate = new Date().toISOString().split('T')[0];
+    const res = await apiClient.put<{ success?: boolean; item?: DealTrack }>(
+      `/api/data/${COLLECTION}/${encodeURIComponent(dealId)}`,
+      cleanPatch
+    );
+    swrCache.invalidatePrefix(`getAll:${COLLECTION}`);
+    swrCache.invalidatePrefix(`getById:${COLLECTION}:${dealId}`);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:dal_updated', {
+          detail: { collectionName: COLLECTION, baseCollection: COLLECTION, id: dealId },
+        })
+      );
+    }
+    return res?.item || null;
+  }
+
   static async update(deal: DealTrack): Promise<DealTrack> {
     const targetId = deal.id || deal.dealId;
     const updatedDate = new Date().toISOString().split('T')[0];

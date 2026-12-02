@@ -409,3 +409,51 @@ ${methodLabel} для вашей учётной записи (${timestamp}${para
 
   return { subject, html, text };
 }
+
+/**
+ * 5. Template: Welcome & Email Address Verification
+ */
+export function renderWelcomeVerificationEmail(params: {
+  name?: string;
+  verifyUrl: string;
+  expiresHours?: number;
+}): { subject: string; html: string; text: string } {
+  const safeName = (params.name || 'Пользователь').replace(/[<>]/g, '');
+  const expiresHours = params.expiresHours ?? 24;
+  const subject = 'Добро пожаловать в DomExit — подтвердите ваш email';
+
+  const html = `
+    ${EMAIL_STYLE_HEADER}
+      <div style="display: inline-block; background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 800; color: #065f46; text-transform: uppercase; margin-bottom: 12px;">
+        Регистрация на платформе DomExit
+      </div>
+      <h2 style="margin: 0 0 10px; font-size: 19px; font-weight: 800; color: #0f172a;">
+        Добро пожаловать, ${safeName}!
+      </h2>
+      <p style="margin: 0 0 18px; font-size: 14px; color: #475569; line-height: 1.6;">
+        Ваша учётная запись на платформе DomExit успешно создана. Чтобы активировать уведомления по сделкам и верифицированный статус профиля, подтвердите ваш адрес электронной почты.
+      </p>
+      <div style="text-align: center; margin: 24px 0;">
+        <a href="${params.verifyUrl}" style="display: inline-block; background-color: #059669; color: #ffffff; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-weight: 800; font-size: 14px;">
+          Подтвердить email
+        </a>
+      </div>
+      <p style="margin: 0 0 10px; font-size: 12px; color: #64748b; line-height: 1.5;">
+        Ссылка действительна в течение ${expiresHours} часов. Если кнопка не открывается, скопируйте ссылку в браузер:
+      </p>
+      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; font-family: 'Courier New', Courier, monospace; font-size: 11px; word-break: break-all; color: #334155;">
+        ${params.verifyUrl}
+      </div>
+    ${EMAIL_STYLE_FOOTER}
+  `;
+
+  const text = `
+DomExit.ru — Подтверждение email
+
+Здравствуйте, ${safeName}!
+Ваша учётная запись DomExit создана. Подтвердите email по ссылке (действует ${expiresHours} часов):
+${params.verifyUrl}
+  `.trim();
+
+  return { subject, html, text };
+}

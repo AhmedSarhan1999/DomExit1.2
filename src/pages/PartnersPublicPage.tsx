@@ -143,6 +143,14 @@ export const PartnersPublicPage: React.FC = () => {
       }
 
       const idempotencyKey = `partner-${activeUser.id}-${Date.now()}`;
+      const partnerSpecialization =
+        category === 'developer_cancellation'
+          ? 'Отдел расторжений застройщика'
+          : category === 'mortgage_broker'
+          ? 'Ипотечный брокер'
+          : category === 'lawyer'
+          ? 'Юрист по недвижимости'
+          : 'Менеджер Trade-in';
       const partner = await PartnersRepository.add(
         {
           uid: activeUser.id,
@@ -153,18 +161,11 @@ export const PartnersPublicPage: React.FC = () => {
           organization: organization.trim() || 'Независимый партнер DomExit',
           inn: inn.trim() || undefined,
           city,
-          role:
-            category === 'developer_cancellation'
-              ? 'Отдел расторжений застройщика'
-              : category === 'mortgage_broker'
-              ? 'Ипотечный брокер'
-              : category === 'lawyer'
-              ? 'Юрист по недвижимости'
-              : 'Менеджер Trade-in',
+          partnerType: partnerSpecialization,
+          specialization: partnerSpecialization,
           category,
           phone,
-          status: 'pending',
-        },
+        } as any,
         { idempotencyKey }
       );
 

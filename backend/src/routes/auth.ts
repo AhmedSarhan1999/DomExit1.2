@@ -29,6 +29,7 @@ import {
   sendEmail,
   renderPasswordResetEmail,
   renderPasswordChangedSecurityEmail,
+  renderWelcomeVerificationEmail,
   maskEmail,
 } from '../lib/emailService.js';
 import { logger } from '../lib/logger.js';
@@ -272,7 +273,54 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       console.warn('[auth] Non-fatal partner auto-link error:', partnerErr);
     }
 
+    // Generate 24h email verification token (stored strictly as SHA-256 hash)
+    const rawVerifyToken = crypto.randomBytes(32).toString('hex');
+    const verifyTokenHash = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
+    const verifyExpiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    (userToSave as any).emailVerificationTokenHash = verifyTokenHash;
+    (userToSave as any).emailVerificationExpiresAt = verifyExpiresAt;
+    if (userToSave.emailVerified !== true) {
+      userToSave.emailVerified = false;
+    }
+
     await ydb.putItem('users', userToSave);
+
+    // Send Welcome + Verification email inside a bounded 6s window before Cloud Function freeze
+    let verificationEmailSent = false;
+    let verificationEmailChannel: string | undefined;
+    if (userToSave.email && !userToSave.emailVerified) {
+      const appBaseUrl = (cfg.PUBLIC_BASE_URL || cfg.FRONTEND_URL || 'https://domexit.ru').replace(/\/+$/, '');
+      const verifyUrl = `${appBaseUrl}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`;
+      const welcomeTpl = renderWelcomeVerificationEmail({
+        name: userToSave.name,
+        verifyUrl,
+        expiresHours: 24,
+      });
+      try {
+        const sendRes = await Promise.race([
+          sendEmail({
+            to: userToSave.email,
+            subject: welcomeTpl.subject,
+            html: welcomeTpl.html,
+            text: welcomeTpl.text,
+          }),
+          new Promise<{ success: boolean; channel: 'postbox' | 'smtp' | 'console'; error?: string }>((resolve) =>
+            setTimeout(() => resolve({ success: false, channel: 'postbox', error: 'SMTP_TIMEOUT_6S' }), 6000)
+          ),
+        ]);
+        verificationEmailSent = Boolean(sendRes.success);
+        verificationEmailChannel = sendRes.channel;
+        if (!sendRes.success) {
+          logger.warn('[auth/register] Welcome verification email did not succeed', {
+            meta: { to: maskEmail(userToSave.email), channel: sendRes.channel, error: sendRes.error },
+          });
+        }
+      } catch (mailErr: any) {
+        logger.error('[auth/register] Welcome verification email error', {
+          meta: { to: maskEmail(userToSave.email), error: mailErr?.message || String(mailErr) },
+        });
+      }
+    }
 
     await writeServerAuditLog({
       actionType: 'auth_register',
@@ -281,7 +329,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       authUser: userToSave,
       entityType: 'user',
       entityId: userToSave.id,
-      payload: { emailMasked: maskEmail(userToSave.email), role: userToSave.role },
+      payload: { emailMasked: maskEmail(userToSave.email), role: userToSave.role, verificationEmailSent },
     });
 
     const tokenVersion = userToSave.tokenVersion ?? 1;
@@ -300,15 +348,23 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     const cleanUser: UserProfile = {
       ...userToSave,
       hasPassword: true,
+      emailVerified: Boolean(userToSave.emailVerified),
       authProviders: userToSave.authProviders || ['password'],
       tokenVersion,
     };
     delete cleanUser.passwordHash;
+    delete (cleanUser as any).emailVerificationTokenHash;
+    delete (cleanUser as any).emailVerificationExpiresAt;
 
     return json(
       event,
       201,
-      { success: true, user: cleanUser },
+      {
+        success: true,
+        user: cleanUser,
+        verificationEmailSent,
+        verificationEmailChannel,
+      },
       { cookies: [createSessionCookie(sessionToken)] }
     );
   }
@@ -405,11 +461,14 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     const cleanUser: UserProfile = {
       ...user,
       hasPassword: true,
+      emailVerified: Boolean(user.emailVerified),
       favorites: Array.isArray(user.favorites) ? user.favorites : [],
       authProviders: user.authProviders || ['password'],
       tokenVersion,
     };
     delete cleanUser.passwordHash;
+    delete (cleanUser as any).emailVerificationTokenHash;
+    delete (cleanUser as any).emailVerificationExpiresAt;
 
     return json(
       event,
@@ -1058,6 +1117,9 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion,
       acceptedLegalAt: user.acceptedLegalAt,
     };
+    delete (cleanMe as any).passwordHash;
+    delete (cleanMe as any).emailVerificationTokenHash;
+    delete (cleanMe as any).emailVerificationExpiresAt;
 
     return json(event, 200, { user: cleanMe });
   }
@@ -1479,6 +1541,142 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       [createSessionCookie(sessionToken), clearOAuthStateCookie()],
       cfg.FRONTEND_URL || cfg.PUBLIC_BASE_URL
     );
+  }
+
+  // POST /api/auth/verify-email or GET /api/auth/verify-email?token=...
+  if (subPath === '/verify-email' && (method === 'POST' || method === 'GET')) {
+    const body = method === 'POST' ? parseBody<{ token?: string }>(event) : null;
+    const rawToken = String(body?.token || event.queryStringParameters?.token || '').trim();
+    if (!rawToken || rawToken.length < 16) {
+      return json(event, 400, {
+        ok: false,
+        code: 'INVALID_VERIFICATION_TOKEN',
+        error: 'Некорректная или отсутствующая ссылка подтверждения email',
+      });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const allUsers = await ydb.scanAll<any>('users', 1000).catch(() => []);
+    const matchedUser = (allUsers || []).find(
+      (u: any) => u && u.emailVerificationTokenHash && u.emailVerificationTokenHash === tokenHash
+    );
+
+    if (!matchedUser) {
+      return json(event, 400, {
+        ok: false,
+        code: 'VERIFICATION_TOKEN_NOT_FOUND',
+        error: 'Ссылка подтверждения недействительна или уже использована',
+      });
+    }
+
+    const expiresMs = matchedUser.emailVerificationExpiresAt
+      ? new Date(matchedUser.emailVerificationExpiresAt).getTime()
+      : 0;
+    if (!expiresMs || Date.now() > expiresMs) {
+      return json(event, 400, {
+        ok: false,
+        code: 'VERIFICATION_TOKEN_EXPIRED',
+        error: 'Срок действия ссылки подтверждения (24 часа) истёк. Запросите новое письмо в личном кабинете.',
+      });
+    }
+
+    const verifiedAt = new Date().toISOString();
+    matchedUser.emailVerified = true;
+    matchedUser.emailVerifiedAt = verifiedAt;
+    delete matchedUser.emailVerificationTokenHash;
+    delete matchedUser.emailVerificationExpiresAt;
+    matchedUser.updatedAt = verifiedAt;
+
+    await ydb.putItem('users', matchedUser);
+    invalidateAuthUserCache(matchedUser.id);
+
+    await writeServerAuditLog({
+      actionType: 'other',
+      title: `Подтверждён email пользователя: ${matchedUser.name || maskEmail(matchedUser.email)}`,
+      description: `Email ${maskEmail(matchedUser.email)} успешно подтверждён по одноразовой ссылке.`,
+      authUser: matchedUser,
+      entityType: 'user',
+      entityId: matchedUser.id,
+    });
+
+    return json(event, 200, {
+      ok: true,
+      emailVerified: true,
+      emailVerifiedAt: verifiedAt,
+    });
+  }
+
+  // POST /api/auth/resend-verification (authenticated, 60s per-email cooldown)
+  if (subPath === '/resend-verification' && method === 'POST') {
+    const authUser = await getAuthenticatedUser(event);
+    if (!authUser) {
+      return json(event, 401, { error: 'Требуется авторизация' });
+    }
+
+    const freshUser = (await ydb.getItem<any>('users', authUser.id).catch(() => null)) || authUser;
+    if (!freshUser.email) {
+      return json(event, 400, { error: 'У учётной записи не указан email для подтверждения' });
+    }
+    if (freshUser.emailVerified === true) {
+      return json(event, 200, { ok: true, alreadyVerified: true, emailVerified: true });
+    }
+
+    const quota = await consumeQuota({
+      scope: 'email_verify_resend_60s',
+      actorKey: String(freshUser.email).trim().toLowerCase(),
+      limit: 1,
+      windowSec: 60,
+      event,
+    });
+    if (!quota.allowed) {
+      return json(
+        event,
+        429,
+        {
+          ok: false,
+          code: 'RESEND_COOLDOWN',
+          error: `Повторная отправка доступна через ${quota.retryAfterSec} сек.`,
+          retryAfter: quota.retryAfterSec,
+        },
+        { extraHeaders: { 'Retry-After': String(quota.retryAfterSec) } }
+      );
+    }
+
+    const rawVerifyToken = crypto.randomBytes(32).toString('hex');
+    const verifyTokenHash = crypto.createHash('sha256').update(rawVerifyToken).digest('hex');
+    freshUser.emailVerificationTokenHash = verifyTokenHash;
+    freshUser.emailVerificationExpiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+    freshUser.updatedAt = new Date().toISOString();
+
+    await ydb.putItem('users', freshUser);
+    invalidateAuthUserCache(freshUser.id);
+
+    const appBaseUrl = (cfg.PUBLIC_BASE_URL || cfg.FRONTEND_URL || 'https://domexit.ru').replace(/\/+$/, '');
+    const verifyUrl = `${appBaseUrl}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`;
+    const welcomeTpl = renderWelcomeVerificationEmail({
+      name: freshUser.name,
+      verifyUrl,
+      expiresHours: 24,
+    });
+
+    const sendRes = await Promise.race([
+      sendEmail({
+        to: freshUser.email,
+        subject: welcomeTpl.subject,
+        html: welcomeTpl.html,
+        text: welcomeTpl.text,
+      }),
+      new Promise<{ success: boolean; channel: 'postbox' | 'smtp' | 'console'; error?: string }>((resolve) =>
+        setTimeout(() => resolve({ success: false, channel: 'postbox', error: 'SMTP_TIMEOUT_6S' }), 6000)
+      ),
+    ]);
+
+    return json(event, 200, {
+      ok: true,
+      emailSent: Boolean(sendRes.success),
+      channel: sendRes.channel,
+      error: sendRes.success ? undefined : sendRes.error,
+    });
   }
 
   return json(event, 404, { error: 'Auth route not found' });

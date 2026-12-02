@@ -3076,7 +3076,8 @@ export async function handleData(
         }
       }
 
-      return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
+      const successStatus = method === 'POST' && collection === 'partner_applications' ? 201 : 200;
+      return sendPostOrUpdateJson(successStatus, { success: true, item: itemToSave });
     }
 
     // 3. Client isolated collections write
@@ -3569,7 +3570,8 @@ export async function handleData(
         }
       }
 
-      return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
+      const successStatus = method === 'POST' && collection === 'partner_applications' ? 201 : 200;
+      return sendPostOrUpdateJson(successStatus, { success: true, item: itemToSave });
     }
 
     // 4. Public collections write
@@ -4093,7 +4095,8 @@ export async function handleData(
           entityId: docId,
         });
       }
-      return sendPostOrUpdateJson(200, { success: true, item: itemToSave });
+      const successStatus = method === 'POST' && collection === 'partner_applications' ? 201 : 200;
+      return sendPostOrUpdateJson(successStatus, { success: true, item: itemToSave });
     }
 
     return json(event, 404, { error: `Коллекция ${collection} не найдена` });

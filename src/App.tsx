@@ -16,6 +16,7 @@ const HowItWorksPage = lazyWithRetry(() => import('./pages/HowItWorksPage').then
 const StoryPage = lazyWithRetry(() => import('./pages/StoryPage').then((m) => ({ default: m.StoryPage })));
 const PartnersPublicPage = lazyWithRetry(() => import('./pages/PartnersPublicPage').then((m) => ({ default: m.PartnersPublicPage })));
 const VerifyCertificatePage = lazyWithRetry(() => import('./pages/VerifyCertificatePage').then((m) => ({ default: m.VerifyCertificatePage })));
+const VerifyEmailPage = lazyWithRetry(() => import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })));
 const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
 // Unified Client Portal (Interface 11 & User Account)
@@ -205,6 +206,7 @@ export const App: React.FC = () => {
                 <Route path="/story" element={<StoryPage />} />
                 <Route path="/partners" element={<PartnersPublicPage />} />
                 <Route path="/verify/:lotCode" element={<VerifyCertificatePage />} />
+                <Route path="/verify-email" element={<VerifyEmailPage />} />
 
                 {/* SEO Knowledge Center & FAQ */}
                 <Route path="/knowledge" element={<KnowledgeHubPage />} />

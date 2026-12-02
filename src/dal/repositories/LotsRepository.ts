@@ -321,20 +321,28 @@ export class LotsRepository {
       lot.approvalStatus === 'pending_curator_assignment' ||
       lot.approvalStatus === 'pending_owner_approval';
 
+    const patch: Record<string, any> = {
+      assignedEmployeeId: employeeId,
+      assignedEmployeeName: employeeName,
+      assignedCuratorId: employeeId,
+      assignedCuratorName: employeeName,
+      curatorId: employeeId,
+    };
+
     if (!lot.isPublished && !lot.isVerified && isUnassignedStage0) {
-      lot.approvalStatus = 'pending_legal_audit';
-      lot.status = 'draft';
-      lot.isPublished = false;
-      lot.currentStage = 1;
+      patch.approvalStatus = 'pending_legal_audit';
+      patch.status = 'draft';
+      patch.isPublished = false;
+      patch.currentStage = 1;
     } else if (isUnassignedStage0) {
-      lot.approvalStatus = lot.isVerified ? 'approved_for_packaging' : 'pending_legal_audit';
-      lot.currentStage = lot.isVerified ? Math.max(lot.currentStage || 2, 2) : Math.max(lot.currentStage || 1, 1);
+      patch.approvalStatus = lot.isVerified ? 'approved_for_packaging' : 'pending_legal_audit';
+      patch.currentStage = lot.isVerified ? Math.max(lot.currentStage || 2, 2) : Math.max(lot.currentStage || 1, 1);
     }
 
     try {
       const emp = curatorProfile?.name ? curatorProfile : await EmployeesRepository.getById(employeeId);
       if (emp && emp.name) {
-        lot.curator = {
+        patch.curator = {
           name: emp.name,
           role: emp.role || 'Куратор сделок',
           phone: emp.phone || '',
@@ -349,8 +357,22 @@ export class LotsRepository {
       // Keep existing curator
     }
 
-    const saved = await DatabaseGateway.save<Lot>(COLLECTION, lot);
+    const targetLotId = lot.id || lot.lotCode;
+    const putRes = await apiClient.put<{ success?: boolean; item?: Lot }>(
+      `/api/data/${COLLECTION}/${encodeURIComponent(targetLotId)}`,
+      patch
+    );
+    const saved = putRes?.item || null;
     this.invalidateLotCache(lot.lotCode);
+    swrCache.invalidatePrefix(`getAll:${COLLECTION}`);
+    swrCache.invalidatePrefix(`getById:${COLLECTION}:${targetLotId}`);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:dal_updated', {
+          detail: { collectionName: COLLECTION, baseCollection: COLLECTION, id: targetLotId },
+        })
+      );
+    }
 
     // Atomically sync assigned curator onto linked DealTrack so Pipeline shows real curator immediately
     try {
@@ -358,10 +380,16 @@ export class LotsRepository {
       const targetCode = String(lot.lotCode || '').toUpperCase();
       for (const d of deals || []) {
         if (String(d.lotCode || '').toUpperCase() === targetCode || d.lotId === lot.id) {
-          d.curatorName = employeeName;
-          d.assignedEmployeeId = employeeId;
-          d.assignedEmployeeName = employeeName;
-          await DatabaseGateway.save<any>('deals', d);
+          const dealId = d.id || d.dealId;
+          if (dealId) {
+            await apiClient.put(`/api/data/deals/${encodeURIComponent(dealId)}`, {
+              curatorName: employeeName,
+              assignedEmployeeId: employeeId,
+              assignedEmployeeName: employeeName,
+              assignedCuratorId: employeeId,
+              assignedCuratorName: employeeName,
+            });
+          }
         }
       }
     } catch {
@@ -370,6 +398,7 @@ export class LotsRepository {
 
     return {
       ...lot,
+      ...patch,
       ...(saved || {}),
       assignedEmployeeId: saved?.assignedEmployeeId || employeeId,
       assignedCuratorId: (saved as any)?.assignedCuratorId || employeeId,

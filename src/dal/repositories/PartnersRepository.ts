@@ -94,44 +94,34 @@ export class PartnersRepository {
   }
 
   static async add(
-    partner: Partial<PartnerEntry>,
+    partner: Partial<PartnerEntry> & { partnerType?: string; specialization?: string },
     options?: { idempotencyKey?: string }
   ): Promise<PartnerEntry> {
-    const nowIso = new Date().toISOString();
     const uid = partner.uid || partner.userId;
+    const specialization =
+      partner.partnerType || partner.specialization || partner.role || 'Ипотечный брокер';
 
-    const createPayload: Partial<PartnerEntry> & { id: string } = {
-      id: partner.id || `partner-${Date.now()}`,
-      userId: uid,
-      uid,
-      clientCode: partner.clientCode || undefined,
-      timestamp: nowIso,
+    // Strictly omit server-managed / privilege fields (role, status, isApproved, approvedBy, referralCode, bonuses)
+    const createPayload: Record<string, any> = {
       name: partner.name || 'Новый партнер',
-      role: partner.role || 'Ипотечный брокер',
+      partnerType: specialization,
+      specialization,
       organization: partner.organization || 'Независимый эксперт',
-      inn: partner.inn,
-      email: partner.email?.trim().toLowerCase(),
-      city: partner.city,
       category: partner.category || 'mortgage_broker',
-      leadsCountMonthly: 0,
       phone: partner.phone || '',
       documentIds: partner.documentIds || [],
-      status: 'pending',
     };
+    if (partner.inn) createPayload.inn = partner.inn;
+    if (partner.email) createPayload.email = partner.email.trim().toLowerCase();
+    if (partner.city) createPayload.city = partner.city;
+    if (partner.clientCode) createPayload.clientCode = partner.clientCode;
 
-    // Save to both collections via strict POST with Idempotency-Key (BUG-339, BUG-514)
-    const [createdPrimary] = await Promise.all([
-      DatabaseGateway.create<Partial<PartnerEntry> & { id: string }>(
-        COLLECTION,
-        createPayload,
-        options?.idempotencyKey ? { idempotencyKey: `${options.idempotencyKey}-partners` } : undefined
-      ),
-      DatabaseGateway.create<Partial<PartnerEntry> & { id: string }>(
-        LEGACY_COLLECTION,
-        createPayload,
-        options?.idempotencyKey ? { idempotencyKey: `${options.idempotencyKey}-papps` } : undefined
-      ),
-    ]);
+    // Submit to canonical partner_applications; backend assigns status=pending, referralCode & mirrors to partners
+    const createdPrimary = await DatabaseGateway.create<Record<string, any>>(
+      COLLECTION,
+      createPayload,
+      options?.idempotencyKey ? { idempotencyKey: `${options.idempotencyKey}-papps` } : undefined
+    );
 
     const newPartner = createdPrimary as PartnerEntry;
 
@@ -142,12 +132,12 @@ export class PartnersRepository {
 
     await AuditLogsRepository.addLog({
       operatorId: uid || newPartner.id,
-      operatorName: `${newPartner.name} (${newPartner.clientCode})`,
+      operatorName: `${newPartner.name} (${newPartner.clientCode || '—'})`,
       operatorRole: 'client',
       actionType: 'partner_application_submitted',
       title: `Подана заявка на аккредитацию партнера: ${newPartner.name}`,
-      description: `Организация: ${newPartner.organization}. Категория: ${newPartner.category}. Реф-код: ${newPartner.referralCode}.`,
-    });
+      description: `Организация: ${newPartner.organization}. Категория: ${newPartner.category}. Реф-код: ${newPartner.referralCode || '—'}.`,
+    }).catch(() => {});
 
     return newPartner;
   }

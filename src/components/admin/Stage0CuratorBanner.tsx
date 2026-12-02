@@ -4,6 +4,7 @@ import { Employee, Lot } from '../../types';
 import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
 import { LotsRepository } from '../../dal/repositories/LotsRepository';
 import { formatCuratorOptionLabel } from '../../utils/curatorContacts';
+import { showErrorToast } from '../../utils/globalToast';
 
 interface Stage0CuratorBannerProps {
   lot: Lot;
@@ -75,7 +76,8 @@ export const Stage0CuratorBanner: React.FC<Stage0CuratorBannerProps> = ({
         onAssigned(updated);
       }
     } catch (e: any) {
-      setErr(e?.message || 'Не удалось назначить куратора');
+      const msg = showErrorToast(e, 'Не удалось назначить куратора');
+      setErr(msg);
     } finally {
       setAssigning(false);
     }

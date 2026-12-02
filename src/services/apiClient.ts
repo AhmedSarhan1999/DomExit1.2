@@ -323,6 +323,16 @@ export const apiClient = {
         method: 'POST',
         body: JSON.stringify({ email, code, newPassword }),
       }),
+    verifyEmail: (token: string) =>
+      request<{ ok: boolean; emailVerified: boolean; emailVerifiedAt?: string }>('/api/auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ token }),
+      }),
+    resendVerification: () =>
+      request<{ ok: boolean; alreadyVerified?: boolean; emailSent?: boolean; channel?: string; error?: string }>(
+        '/api/auth/resend-verification',
+        { method: 'POST' }
+      ),
   },
 
   // Telegram Operating System helpers
