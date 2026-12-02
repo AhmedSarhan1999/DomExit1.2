@@ -469,19 +469,35 @@ export async function runSlaSweep(
       logger.warn('TTL pruning notice for pep_otps', { meta: { error: err.message } });
     }
 
-    // Task 8: Daily CBR Key Rate Sync (when AI Lab cbrAutoSync is enabled)
+    // Task 8: Daily CBR Key Rate Sync & Stale Watchdog (>48h)
     try {
       const aiCfg = await getAiLabConfig();
-      if (aiCfg.masterLabEnabled && aiCfg.features?.cbrAutoSync !== 'off' && !dryRun) {
-        const cbrResult = await syncCbrKeyRate();
-        if (cbrResult.ok && cbrResult.changed) {
-          const prevStr = cbrResult.previousRate !== null ? `${cbrResult.previousRate}%` : '—';
-          const text =
-            `🏦 <b>ЦБ РФ: Ключевая ставка изменилась</b>\n` +
-            `Было: <b>${prevStr}</b> → Стало: <b>${cbrResult.keyRate}%</b>\n` +
-            `Дата вступления: <code>${escapeHtml(cbrResult.effectiveDate || '—')}</code>\n` +
-            `Источник: ${escapeHtml(cbrResult.source)} (market_settings обновлён автоматически)`;
-          void notifyOwner(text);
+      const currentSettings = await ydb.getItem<any>('market_settings', 'default').catch(() => null);
+      const cbrUpdatedMs = currentSettings?.cbrUpdatedAt ? Date.parse(String(currentSettings.cbrUpdatedAt)) : NaN;
+      const isCbrStale48h = !Number.isFinite(cbrUpdatedMs) || now.getTime() - cbrUpdatedMs > 48 * 3600 * 1000;
+
+      if ((aiCfg.masterLabEnabled && aiCfg.features?.cbrAutoSync !== 'off') || isCbrStale48h) {
+        if (!dryRun) {
+          const cbrResult = await syncCbrKeyRate();
+          if (cbrResult.ok && cbrResult.changed) {
+            const prevStr = cbrResult.previousRate !== null ? `${cbrResult.previousRate}%` : '—';
+            const text =
+              `🏦 <b>ЦБ РФ: Ключевая ставка изменилась</b>\n` +
+              `Было: <b>${prevStr}</b> → Стало: <b>${cbrResult.keyRate}%</b>\n` +
+              `Дата вступления: <code>${escapeHtml(cbrResult.effectiveDate || '—')}</code>\n` +
+              `Источник: ${escapeHtml(cbrResult.source)} (market_settings обновлён автоматически)`;
+            void notifyOwner(text);
+          } else if (!cbrResult.ok && isCbrStale48h) {
+            const lastSyncLabel = currentSettings?.cbrUpdatedAt
+              ? escapeHtml(String(currentSettings.cbrUpdatedAt))
+              : 'никогда';
+            const alertText =
+              `⚠️ <b>Сбой синхронизации ключевой ставки ЦБ РФ (&gt;48 ч.)</b>\n` +
+              `Последнее обновление: <code>${lastSyncLabel}</code>\n` +
+              `Ошибка: <code>${escapeHtml(cbrResult.error || 'unknown')}</code>\n` +
+              `Проверьте ставку вручную в Панели Владельца → Рынок и ставки.`;
+            void notifyOwner(alertText);
+          }
         }
       }
     } catch (err: any) {

@@ -35,6 +35,7 @@ export async function handleTools(event: YcHttpEvent, subPath: string): Promise<
       actorKey: authUser.id,
       limit: 60,
       windowSec: 3600,
+      event,
     });
     if (!quotaRes.allowed) {
       return json(
@@ -182,6 +183,7 @@ export async function handleTools(event: YcHttpEvent, subPath: string): Promise<
       actorKey: authUser.id,
       limit: 60,
       windowSec: 3600,
+      event,
     });
     if (!quotaRes.allowed) {
       return json(

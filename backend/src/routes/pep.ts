@@ -351,6 +351,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       actorKey: authUser.id,
       limit: 5,
       windowSec: 3600,
+      event,
     });
     if (!quota.allowed) {
       const mins = Math.floor(quota.retryAfterSec / 60);

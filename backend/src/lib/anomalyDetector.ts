@@ -38,13 +38,33 @@ export interface QuotaConsumeParams {
   actorKey: string;
   limit: number;
   windowSec: number;
+  event?: any;
 }
 
 export interface QuotaConsumeResult {
   allowed: boolean;
   currentCount: number;
   limit: number;
+  remaining: number;
+  resetEpochSec: number;
   retryAfterSec: number;
+}
+
+const eventQuotaMap = new WeakMap<object, QuotaConsumeResult>();
+
+export function getLastQuotaForEvent(event?: any): QuotaConsumeResult | undefined {
+  if (!event || typeof event !== 'object') return undefined;
+  return eventQuotaMap.get(event);
+}
+
+export function formatRateLimitHeaders(quota?: QuotaConsumeResult): Record<string, string> {
+  if (!quota) return {};
+  return {
+    'X-RateLimit-Limit': String(quota.limit),
+    'X-RateLimit-Remaining': String(quota.remaining),
+    'X-RateLimit-Reset': String(quota.resetEpochSec),
+    ...(quota.allowed ? {} : { 'Retry-After': String(quota.retryAfterSec) }),
+  };
 }
 
 /**
@@ -104,13 +124,22 @@ export async function consumeQuota(params: QuotaConsumeParams): Promise<QuotaCon
   }
 
   const allowed = currentCount <= limit;
+  const remaining = Math.max(0, limit - currentCount);
 
-  return {
+  const result: QuotaConsumeResult = {
     allowed,
     currentCount,
     limit,
+    remaining,
+    resetEpochSec: windowEndSec,
     retryAfterSec,
   };
+
+  if (params.event && typeof params.event === 'object') {
+    eventQuotaMap.set(params.event, result);
+  }
+
+  return result;
 }
 
 export interface SecurityIncidentParams {

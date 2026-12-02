@@ -23,6 +23,7 @@ import { clientCache } from './clientCache';
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
+  readonly requestId?: string;
   readonly retryAfterSec?: number;
   readonly details?: any;
   readonly data?: any;
@@ -31,13 +32,14 @@ export class ApiError extends Error {
     status: number,
     message: string,
     data?: any,
-    extra?: { code?: string; retryAfterSec?: number; details?: any }
+    extra?: { code?: string; requestId?: string; retryAfterSec?: number; details?: any }
   ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
     this.code = extra?.code ?? (data?.code || data?.errorCode);
+    this.requestId = extra?.requestId ?? (typeof data?.requestId === 'string' ? data.requestId : undefined);
     this.retryAfterSec =
       extra?.retryAfterSec ??
       (data?.retryAfterSec !== undefined
@@ -146,6 +148,7 @@ async function executeFetch<T = any>(endpoint: string, options: RequestOptions =
           : typeof data?.errorCode === 'string'
           ? data.errorCode
           : undefined;
+      const requestId = res.headers.get('X-Request-Id') || (typeof data?.requestId === 'string' ? data.requestId : undefined);
       const details =
         data?.details ??
         data?.missingRequirements ??
@@ -156,7 +159,7 @@ async function executeFetch<T = any>(endpoint: string, options: RequestOptions =
         data?.message ||
         data?.error ||
         `HTTP ${res.status}: ${res.statusText || 'Request failed'}`;
-      throw new ApiError(res.status, errMsg, data, { code, retryAfterSec, details });
+      throw new ApiError(res.status, errMsg, data, { code, requestId, retryAfterSec, details });
     }
 
     return data as T;

@@ -8,7 +8,7 @@
  */
 
 import { YcHttpEvent, YcHttpResponse } from '../types.js';
-import { json, normalizeHeaders } from '../lib/http.js';
+import { json, normalizeHeaders, resolveCorsHeaders, MANDATORY_SECURITY_HEADERS } from '../lib/http.js';
 import { getAuthenticatedUser } from '../lib/cryptoAuth.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getConfig } from '../lib/config.js';
@@ -50,9 +50,10 @@ export async function handlePublicJournal(
       return {
         statusCode: 200,
         headers: {
+          ...MANDATORY_SECURITY_HEADERS,
+          ...resolveCorsHeaders(event, publicBaseUrl),
           'Content-Type': 'application/xml; charset=utf-8',
           'Cache-Control': 'public, max-age=3600',
-          'Access-Control-Allow-Origin': '*',
         },
         body: xml,
         isBase64Encoded: false,
@@ -74,9 +75,10 @@ export async function handlePublicJournal(
       return {
         statusCode: 200,
         headers: {
+          ...MANDATORY_SECURITY_HEADERS,
+          ...resolveCorsHeaders(event, publicBaseUrl),
           'Content-Type': 'application/rss+xml; charset=utf-8',
           'Cache-Control': 'public, max-age=1800',
-          'Access-Control-Allow-Origin': '*',
         },
         body: xml,
         isBase64Encoded: false,

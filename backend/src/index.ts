@@ -3,8 +3,10 @@ if (typeof dns.setDefaultResultOrder === 'function') {
   dns.setDefaultResultOrder('ipv4first');
 }
 
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { YcHttpEvent, YcHttpResponse } from './types.js';
-import { json, handleOptions } from './lib/http.js';
+import { json, handleOptions, resolveCorsHeaders, MANDATORY_SECURITY_HEADERS, PUBLIC_HTML_CSP } from './lib/http.js';
+import { getS3Client } from './lib/s3Client.js';
 import { getConfig } from './lib/config.js';
 import { logger } from './lib/logger.js';
 import { handleHealth } from './routes/health.js';
@@ -22,6 +24,42 @@ import { handleAiLab } from './routes/aiLab.js';
 import { handlePublicJournal } from './routes/publicJournal.js';
 import { handleLegalCoreV1 } from './routes/legalCoreV1.js';
 import { setRuntimeIamToken } from './lib/runtimeIam.js';
+
+let cachedHtmlEntry: { html: string; bucket: string; fetchedAt: number } | null = null;
+
+async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any): Promise<YcHttpResponse> {
+  const webBucket =
+    process.env.S3_WEB_BUCKET ||
+    (cfg.APP_ENV === 'production' ? 'domexit-web-prod' : 'domexit-web-staging');
+
+  let html = '';
+  const now = Date.now();
+  if (cachedHtmlEntry && cachedHtmlEntry.bucket === webBucket && now - cachedHtmlEntry.fetchedAt < 5000) {
+    html = cachedHtmlEntry.html;
+  } else {
+    try {
+      const s3 = getS3Client();
+      const obj = await s3.send(new GetObjectCommand({ Bucket: webBucket, Key: 'index.html' }));
+      html = await obj.Body!.transformToString('utf-8');
+      cachedHtmlEntry = { html, bucket: webBucket, fetchedAt: now };
+    } catch {
+      html = '<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>DomExit</title></head><body><p>Service loading...</p></body></html>';
+    }
+  }
+
+  return {
+    statusCode: 200,
+    headers: {
+      ...MANDATORY_SECURITY_HEADERS,
+      ...resolveCorsHeaders(event, cfg.PUBLIC_BASE_URL, cfg.APP_ENV, cfg.PROD_CUSTOM_DOMAIN),
+      'Content-Security-Policy': PUBLIC_HTML_CSP,
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+    },
+    body: html,
+    isBase64Encoded: false,
+  };
+}
 
 export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttpResponse> {
   const startTime = Date.now();
@@ -78,8 +116,12 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
   let response: YcHttpResponse;
 
   try {
+    // 0. Root HTML with strict HTTP security headers
+    if ((path === '/' || path === '/index.html') && method === 'GET') {
+      response = await serveRootHtmlWithHeaders(event, cfg);
+    }
     // 1. Health Check
-    if (path === '/api/health' || path === '/health') {
+    else if (path === '/api/health' || path === '/health') {
       response = await handleHealth(event);
     }
     // 2. Auth Routes (/api/auth/*)
@@ -202,6 +244,12 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
       });
     }
 
+    response.headers = {
+      ...MANDATORY_SECURITY_HEADERS,
+      ...(response.headers || {}),
+      'X-Request-Id': requestId,
+    };
+
     return response;
   } catch (err: any) {
     const durationMs = Date.now() - startTime;
@@ -214,9 +262,15 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
       meta: { error: err.message, stack: err.stack },
     });
 
-    return json(event, 500, {
-      error: 'Internal Server Error',
-      message: cfg.APP_ENV === 'staging' ? err.message : 'Произошла непредвиденная ошибка на сервере',
-    });
+    return json(
+      event,
+      500,
+      {
+        error: 'Internal Server Error',
+        requestId,
+        message: cfg.APP_ENV === 'staging' ? err.message : 'Произошла непредвиденная ошибка на сервере',
+      },
+      { extraHeaders: { 'X-Request-Id': requestId } }
+    );
   }
 }

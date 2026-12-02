@@ -6,6 +6,7 @@ export interface GlobalToastPayload {
   message: string;
   details?: string[];
   code?: string;
+  requestId?: string;
   status?: number;
   durationMs: number;
 }
@@ -158,10 +159,12 @@ export function showErrorToast(err: any, fallbackRu?: string): string {
   const message = extractApiErrorMessage(err, fallbackRu);
   const status = typeof err?.status === 'number' ? err.status : undefined;
   const code = err?.code || err?.data?.code || err?.data?.errorCode;
+  const requestId = err?.requestId || err?.data?.requestId;
   dispatchToast({
     type: 'error',
     message,
     code: typeof code === 'string' ? code : undefined,
+    requestId: typeof requestId === 'string' ? requestId : undefined,
     status,
     durationMs: 8500,
   });

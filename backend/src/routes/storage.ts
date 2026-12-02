@@ -50,6 +50,7 @@ export async function handleStorage(
       actorKey: authUser.id,
       limit: uploadLimit,
       windowSec: 3600,
+      event,
     });
     if (!uploadQuota.allowed) {
       return json(
@@ -304,6 +305,7 @@ export async function handleStorage(
         actorKey: authUser.id,
         limit: 60,
         windowSec: 3600,
+        event,
       });
       if (!downloadQuota.allowed) {
         return json(

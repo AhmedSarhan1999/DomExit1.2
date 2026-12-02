@@ -154,6 +154,7 @@ export async function handleAdmin(
       runtime: {
         env: cfg.APP_ENV,
         region: cfg.YDB_REGION || 'ru-central1',
+        ydbV2Enabled: ydb.isV2TablesEnabled(),
         nodeVersion: process.version,
         memoryRssMb,
         uptimeSeconds: Math.floor(process.uptime()),

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolveLockboxBindings } from './_lockboxHelper.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,7 +37,10 @@ for (const line of envContent.split('\n')) {
   envVars[k] = vParts.join('=');
 }
 
-const saId = manifest.runtimeServiceAccount?.id || envVars.YC_SERVICE_ACCOUNT_ID;
+const saId =
+  manifest.production?.sweeperServiceAccountId ||
+  manifest.runtimeServiceAccount?.id ||
+  envVars.YC_SERVICE_ACCOUNT_ID;
 if (!saId) {
   console.error('[DeploySweeperProd] Error: runtimeServiceAccount ID not found in manifest or env!');
   process.exit(1);
@@ -99,15 +103,25 @@ const envMap = {
   YDB_USE_V2_TABLES: 'true',
 };
 
-const envEntries = Object.entries(envMap)
-  .filter(([_, v]) => v !== undefined && v !== null && v.trim() !== '')
-  .map(([k, v]) => `${k}=${v.trim()}`)
+const { secretFlags, envMap: sanitizedEnvMap, usingLockbox } = resolveLockboxBindings(
+  manifest.production,
+  envMap,
+  ['JWT_SIGNING_SECRET', 'YC_ACCESS_KEY_ID', 'YC_SECRET_ACCESS_KEY', 'TELEGRAM_BOT_TOKEN']
+);
+if (usingLockbox) {
+  console.log(`✓ Binding ${secretFlags.length} sensitive variables via Yandex Lockbox`);
+}
+
+const envEntries = Object.entries(sanitizedEnvMap)
+  .filter(([_, v]) => v !== undefined && v !== null && String(v).trim() !== '')
+  .map(([k, v]) => `${k}=${String(v).trim()}`)
   .join(',');
+const secretArgsStr = secretFlags.join(' ');
 
 let versionOutput = '';
 try {
   versionOutput = execSync(
-    `yc serverless function version create --function-name domexit-sla-sweeper-prod --runtime nodejs22 --memory ${sweeperMemory} --execution-timeout 120s --entrypoint sweeper.handler --service-account-id ${saId} --source-path "${zipPath}" --environment "${envEntries}" --format json`,
+    `yc serverless function version create --function-name domexit-sla-sweeper-prod --runtime nodejs22 --memory ${sweeperMemory} --execution-timeout 120s --entrypoint sweeper.handler --service-account-id ${saId} --source-path "${zipPath}" --environment "${envEntries}" ${secretArgsStr} --format json`,
     { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000 }
   );
 } catch (execErr) {

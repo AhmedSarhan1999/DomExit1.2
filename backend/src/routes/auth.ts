@@ -109,6 +109,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       actorKey: clientIp || 'unknown_ip',
       limit: 10,
       windowSec: 900,
+      event,
     });
     if (!regQuota.allowed) {
       await recordSecurityIncident({
@@ -728,6 +729,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       actorKey: email,
       limit: 1,
       windowSec: 60,
+      event,
     });
     if (!emailCooldown.allowed) {
       return json(
@@ -748,6 +750,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       actorKey: clientIp || 'unknown_ip',
       limit: 5,
       windowSec: 900,
+      event,
     });
     if (!ipQuota.allowed) {
       return json(
@@ -767,6 +770,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       actorKey: email,
       limit: 3,
       windowSec: 900,
+      event,
     });
     if (!emailQuota.allowed) {
       return json(

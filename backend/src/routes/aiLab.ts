@@ -443,6 +443,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       actorKey: authUser?.id || 'guest',
       limit: isStaff ? 300 : 60,
       windowSec: 3600,
+      event,
     });
     if (!quota.allowed) {
       return json(event, 429, { error: 'Превышен лимит запросов', retryAfter: quota.retryAfterSec }, { extraHeaders: { 'Retry-After': String(quota.retryAfterSec) } });
@@ -473,6 +474,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       actorKey: authUser?.id || 'guest',
       limit: isStaff ? 300 : 60,
       windowSec: 3600,
+      event,
     });
     if (!quota.allowed) {
       return json(event, 429, { error: 'Превышен лимит запросов', retryAfter: quota.retryAfterSec }, { extraHeaders: { 'Retry-After': String(quota.retryAfterSec) } });
@@ -503,6 +505,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       actorKey: authUser?.id || 'guest',
       limit: isStaff ? 300 : 60,
       windowSec: 3600,
+      event,
     });
     if (!quota.allowed) {
       return json(event, 429, { error: 'Превышен лимит запросов', retryAfter: quota.retryAfterSec }, { extraHeaders: { 'Retry-After': String(quota.retryAfterSec) } });
@@ -1221,6 +1224,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       actorKey: rateKey,
       limit: 60,
       windowSec: 60,
+      event,
     });
     if (!quota.allowed) {
       return json(event, 429, { error: 'Слишком много запросов на оценку. Попробуйте через минуту.' });
@@ -1309,6 +1313,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       actorKey: rateKey,
       limit: 30,
       windowSec: 60,
+      event,
     });
     if (!quota.allowed) {
       return json(event, 429, { error: 'Слишком много запросов на проверку фото. Попробуйте через минуту.' });
@@ -1423,6 +1428,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       actorKey: rateKey,
       limit: 20,
       windowSec: 60,
+      event,
     });
     if (!quota.allowed) {
       return json(event, 429, { error: 'Слишком много запросов генерации описаний. Попробуйте через минуту.' });

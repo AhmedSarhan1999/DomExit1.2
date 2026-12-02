@@ -46,6 +46,7 @@ import {
 } from '../lib/dtoProjectors.js';
 import { validateLotMutation, validateDealMutation } from '../lib/stateMachine.js';
 import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closingGates.js';
+import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/companyTemplateInterpolator.js';
 
 export function isValidLotRecord(item: any): boolean {
   if (!item || typeof item !== 'object') return false;
@@ -998,6 +999,15 @@ export async function handleData(
         for (const u of all) delete u.passwordHash;
       }
 
+      if (collection === 'legal_documents' || collection === 'legal_revisions') {
+        const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
+        const interpolated = (all || []).map((entry: any) => interpolateRecordTemplates(entry, tokenMap));
+        if (isPaginated) {
+          return json(event, 200, applyPaginationAndFilters(interpolated, event.queryStringParameters));
+        }
+        return json(event, 200, { items: interpolated });
+      }
+
       if (isPaginated) {
         return json(event, 200, applyPaginationAndFilters(all, event.queryStringParameters));
       }
@@ -1684,6 +1694,10 @@ export async function handleData(
             extraHeaders: cacheHeaders,
           });
         }
+        if (collection === 'legal_documents' || collection === 'legal_revisions') {
+          const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
+          return json(event, 200, { item: interpolateRecordTemplates(item, tokenMap) });
+        }
         return json(event, 200, { item });
       }
 
@@ -2104,6 +2118,15 @@ export async function handleData(
         return json(event, 200, { items: normalizedList });
       }
 
+      if (collection === 'legal_documents' || collection === 'legal_revisions') {
+        const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
+        const interpolated = (all || []).map((entry: any) => interpolateRecordTemplates(entry, tokenMap));
+        if (isPaginated) {
+          return json(event, 200, applyPaginationAndFilters(interpolated, event.queryStringParameters));
+        }
+        return json(event, 200, { items: interpolated });
+      }
+
       if (isPaginated) {
         return json(event, 200, applyPaginationAndFilters(all, event.queryStringParameters));
       }
@@ -2227,6 +2250,7 @@ export async function handleData(
         actorKey: clientIp || 'unknown',
         limit: 20,
         windowSec: 3600,
+        event,
       });
       if (!quotaRes.allowed) {
         return json(event, 429, {
@@ -2285,6 +2309,7 @@ export async function handleData(
           actorKey,
           limit: isStaging ? 100 : 5,
           windowSec: isStaging ? 60 : 86400,
+          event,
         });
         if (!qDay.allowed) {
           await recordSecurityIncident({
@@ -2310,6 +2335,7 @@ export async function handleData(
           actorKey,
           limit: isStaging ? 100 : 2,
           windowSec: isStaging ? 60 : 3600,
+          event,
         });
         if (!qHour.allowed) {
           await recordSecurityIncident({
@@ -2338,6 +2364,7 @@ export async function handleData(
           actorKey,
           limit: isStaging ? 100 : 3,
           windowSec: isStaging ? 60 : 86400,
+          event,
         });
         if (!qDay.allowed) {
           await recordSecurityIncident({
@@ -2363,6 +2390,7 @@ export async function handleData(
           actorKey,
           limit: isStaging ? 100 : 1,
           windowSec: isStaging ? 1 : 600,
+          event,
         });
         if (!qTen.allowed) {
           await recordSecurityIncident({
@@ -2391,6 +2419,7 @@ export async function handleData(
           actorKey,
           limit: isStaging ? 100 : 10,
           windowSec: isStaging ? 60 : 86400,
+          event,
         });
         if (!qDay.allowed) {
           return json(
@@ -2409,6 +2438,7 @@ export async function handleData(
           actorKey,
           limit: isStaging ? 100 : 2,
           windowSec: isStaging ? 60 : 86400,
+          event,
         });
         if (!qDay.allowed) {
           return json(
@@ -2424,9 +2454,10 @@ export async function handleData(
       if ((collection === 'curator_messages' || collection === 'deal_messages') && !isStaff) {
         const qMin = await consumeQuota({
           scope: 'chat_msg_min',
-          actorKey,
+          actorKey: authUser?.id || clientIp,
           limit: 15,
           windowSec: 60,
+          event,
         });
         if (!qMin.allowed) {
           return json(
@@ -2442,6 +2473,7 @@ export async function handleData(
           actorKey,
           limit: 150,
           windowSec: 3600,
+          event,
         });
         if (!qHour.allowed) {
           return json(

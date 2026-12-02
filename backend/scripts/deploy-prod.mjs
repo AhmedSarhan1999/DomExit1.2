@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolveLockboxBindings } from './_lockboxHelper.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,7 +48,10 @@ const loadEnvFile = (filePath) => {
 loadEnvFile(ENV_PATH);
 loadEnvFile(path.join(ROOT_DIR, '.env.backend.local'));
 
-const saId = manifest.runtimeServiceAccount?.id || envVars.YC_SERVICE_ACCOUNT_ID;
+const saId =
+  manifest.production?.apiServiceAccountId ||
+  manifest.runtimeServiceAccount?.id ||
+  envVars.YC_SERVICE_ACCOUNT_ID;
 if (!saId) {
   console.error('[DeployProd] Error: runtimeServiceAccount ID not found in manifest or env!');
   process.exit(1);
@@ -148,8 +152,9 @@ const envMap = {
   YDB_REGION: manifest.region || 'ru-central1',
   YC_ACCESS_KEY_ID: envVars.YC_ACCESS_KEY_ID,
   YC_SECRET_ACCESS_KEY: envVars.YC_SECRET_ACCESS_KEY,
-  S3_PUBLIC_BUCKET: manifest.production.publicPhotosBucket,
-  S3_PRIVATE_BUCKET: manifest.production.privateDocsBucket,
+  S3_PUBLIC_BUCKET: manifest.production.publicPhotosBucket || 'domexit-public-photos-prod',
+  S3_PRIVATE_BUCKET: manifest.production.privateDocsBucket || 'domexit-private-docs-prod',
+  S3_WEB_BUCKET: manifest.production.webStaticBucket || 'domexit-web-prod',
   S3_ENDPOINT: 'https://storage.yandexcloud.net',
   JWT_SIGNING_SECRET: jwtSecretProd,
   YANDEX_OAUTH_CLIENT_ID: envVars.YANDEX_OAUTH_CLIENT_ID || '72f6de11197d4e9da68ea1fec90c72e1',
@@ -183,18 +188,42 @@ const envMap = {
   MAX_PAGES_PER_DOC: '15',
 };
 
+const LOCKBOX_KEYS = [
+  'JWT_SIGNING_SECRET',
+  'YC_ACCESS_KEY_ID',
+  'YC_SECRET_ACCESS_KEY',
+  'YANDEX_OAUTH_CLIENT_SECRET',
+  'TELEGRAM_BOT_TOKEN',
+  'TELEGRAM_WEBHOOK_SECRET',
+  'POSTBOX_SMTP_PASS',
+  'DADATA_API_KEY',
+  'AGENT_BRIDGE_SECRET',
+  'MAX_BOT_TOKEN',
+  'MAX_WEBHOOK_SECRET',
+  'YANDEX_AI_API_KEY',
+];
+const { secretFlags, envMap: sanitizedEnvMap, usingLockbox } = resolveLockboxBindings(
+  manifest.production,
+  envMap,
+  LOCKBOX_KEYS
+);
+if (usingLockbox) {
+  console.log(`✓ Binding ${secretFlags.length} sensitive variables via Yandex Lockbox`);
+}
+
 // Build environment string without printing secrets to console
-const envEntries = Object.entries(envMap)
-  .filter(([_, v]) => v !== undefined && v !== null && v.trim() !== '')
-  .map(([k, v]) => `${k}=${v.trim()}`)
+const envEntries = Object.entries(sanitizedEnvMap)
+  .filter(([_, v]) => v !== undefined && v !== null && String(v).trim() !== '')
+  .map(([k, v]) => `${k}=${String(v).trim()}`)
   .join(',');
+const secretArgsStr = secretFlags.join(' ');
 
 console.log('Configuring function environment: APP_ENV=production, target YDB database:', manifest.production.ydbDatabaseId);
 
 let versionOutput = '';
 try {
   versionOutput = execSync(
-    `yc serverless function version create --function-name domexit-api-prod --runtime nodejs22 --memory 256m --execution-timeout 30s --entrypoint index.handler --service-account-id ${saId} --source-path "${zipPath}" --environment "${envEntries}" --format json`,
+    `yc serverless function version create --function-name domexit-api-prod --runtime nodejs22 --memory 256m --execution-timeout 30s --entrypoint index.handler --service-account-id ${saId} --source-path "${zipPath}" --environment "${envEntries}" ${secretArgsStr} --format json`,
     { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }
   );
 } catch (execErr) {

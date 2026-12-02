@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { resolveLockboxBindings } from './_lockboxHelper.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,7 +48,11 @@ const loadEnvFile = (filePath) => {
 loadEnvFile(ENV_PATH);
 loadEnvFile(path.join(ROOT_DIR, '.env.backend.local'));
 
-const saId = manifest.runtimeServiceAccount?.id || envVars.YC_SERVICE_ACCOUNT_ID || 'aje70eogmpm04c84rsnl';
+const saId =
+  manifest.production?.workerServiceAccountId ||
+  manifest.runtimeServiceAccount?.id ||
+  envVars.YC_SERVICE_ACCOUNT_ID ||
+  'aje70eogmpm04c84rsnl';
 const funcName = 'domexit-ai-worker-prod';
 const distWorkerDir = path.join(BACKEND_DIR, 'dist-worker');
 const zipPath = path.join(distWorkerDir, 'ai-worker.zip');
@@ -89,17 +94,27 @@ const envMap = {
   MAX_PAGES_PER_DOC: '15',
 };
 
-const envEntries = Object.entries(envMap)
+const { secretFlags, envMap: sanitizedEnvMap, usingLockbox } = resolveLockboxBindings(
+  manifest.production,
+  envMap,
+  ['JWT_SIGNING_SECRET', 'YC_ACCESS_KEY_ID', 'YC_SECRET_ACCESS_KEY', 'YANDEX_AI_API_KEY']
+);
+if (usingLockbox) {
+  console.log(`✓ Binding ${secretFlags.length} sensitive variables via Yandex Lockbox`);
+}
+
+const envEntries = Object.entries(sanitizedEnvMap)
   .filter(([_, v]) => v !== undefined && v !== null && String(v).trim() !== '')
   .map(([k, v]) => `${k}=${String(v).trim()}`)
   .join(',');
+const secretArgsStr = secretFlags.join(' ');
 
 // 3. Deploy Function Version
 console.log('\n[2/3] Deploying Cloud Function Version with Production Environment...');
 let versionOutput = '';
 try {
   versionOutput = execSync(
-    `yc serverless function version create --function-name ${funcName} --runtime nodejs22 --memory 512m --execution-timeout 180s --entrypoint ai-worker.handler --service-account-id ${saId} --source-path "${zipPath}" --environment "${envEntries}" --format json`,
+    `yc serverless function version create --function-name ${funcName} --runtime nodejs22 --memory 512m --execution-timeout 180s --entrypoint ai-worker.handler --service-account-id ${saId} --source-path "${zipPath}" --environment "${envEntries}" ${secretArgsStr} --format json`,
     { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 }
   );
 } catch (execErr) {

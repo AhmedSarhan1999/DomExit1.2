@@ -180,6 +180,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       actorKey: authUser.id,
       limit: 5,
       windowSec: 3600,
+      event,
     });
     if (!tokenQuota.allowed) {
       return json(
@@ -380,6 +381,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       actorKey: authUser.id,
       limit: 10,
       windowSec: 3600,
+      event,
     });
     if (!testQuota.allowed) {
       return json(event, 429, { error: 'Слишком много тестовых запросов. Повторите через несколько минут.' });

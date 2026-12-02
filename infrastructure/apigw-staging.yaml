@@ -2,6 +2,16 @@ openapi: 3.0.0
 info:
   title: DomExit API Gateway Staging
   version: 1.0.0
+x-yc-apigateway:
+  cors:
+    origin:
+      - https://d5dpccovifu701p9lvga.bu9mdbe1.apigw.yandexcloud.net
+      - http://localhost:5173
+    methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+    allowedHeaders: [Content-Type, Authorization, X-Requested-With, If-None-Match, Idempotency-Key]
+    exposedHeaders: [ETag, X-Cache, X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After]
+    credentials: true
+    maxAge: 86400
 paths:
   /api/health:
     get:
@@ -136,12 +146,11 @@ paths:
         service_account_id: aje70eogmpm04c84rsnl
   /:
     get:
-      summary: Root Web Page
+      summary: Root Web Page (via backend with strict HTTP security headers)
       operationId: rootPage
       x-yc-apigateway-integration:
-        type: object_storage
-        bucket: domexit-web-staging
-        object: index.html
+        type: cloud_functions
+        function_id: d4ep633b03be8trc7d28
         service_account_id: aje70eogmpm04c84rsnl
   /sitemap.xml:
     get:

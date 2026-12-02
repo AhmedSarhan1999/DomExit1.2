@@ -1,4 +1,12 @@
 import { YcHttpEvent, YcHttpResponse } from '../types.js';
+import { formatRateLimitHeaders, getLastQuotaForEvent } from './anomalyDetector.js';
+
+const PROD_ALLOWED_ORIGINS = new Set<string>([
+  'https://domexit.ru',
+  'https://www.domexit.ru',
+]);
+
+const DEFAULT_STAGING_ORIGIN = 'https://d5dpccovifu701p9lvga.bu9mdbe1.apigw.yandexcloud.net';
 
 export function normalizeHeaders(
   headers?: Record<string, string>,
@@ -69,46 +77,55 @@ export function resolveCorsHeaders(
   customDomain?: string
 ): Record<string, string> {
   const norm = normalizeHeaders(event.headers, event.multiValueHeaders);
-  const origin = norm['origin'] || '';
+  const origin = (norm['origin'] || '').trim();
 
   const cors: Record<string, string> = {
+    'Vary': 'Origin',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, If-None-Match',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, If-None-Match, Idempotency-Key',
     'Access-Control-Expose-Headers':
-      'ETag, X-Cache, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After',
+      'ETag, X-Cache, X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After',
   };
 
-  const isDomExit = origin === 'https://domexit.ru' || origin === 'https://www.domexit.ru';
-  const isLocalhost = /^http:\/\/localhost(:\d+)?$/.test(origin);
-  const isYandexApigw = /^https:\/\/.*\.apigw\.yandexcloud\.net$/.test(origin);
-  const isMatchPublicBase = Boolean(publicBaseUrl && origin === publicBaseUrl);
-  const isMatchCustomDomain = Boolean(customDomain && origin === customDomain);
+  const allowedOrigins = new Set<string>();
+  const normalizedBase = (publicBaseUrl || process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, '');
+  const normalizedFrontend = (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
+  const normalizedCustom = (customDomain || process.env.PROD_CUSTOM_DOMAIN || '').replace(/\/+$/, '');
 
-  let isAllowed = false;
   if (appEnv === 'production') {
-    // In production: Strictly allow domexit.ru, publicBaseUrl, customDomain, or production Yandex API Gateway
-    // Ban localhost completely in production!
-    isAllowed = Boolean(origin && (isMatchPublicBase || isMatchCustomDomain || isYandexApigw || isDomExit));
+    for (const o of PROD_ALLOWED_ORIGINS) allowedOrigins.add(o);
+    if (normalizedBase && !normalizedBase.includes('.apigw.yandexcloud.net')) {
+      allowedOrigins.add(normalizedBase);
+    }
+    if (normalizedCustom && !normalizedCustom.includes('.apigw.yandexcloud.net')) {
+      allowedOrigins.add(normalizedCustom);
+    }
   } else {
-    // In staging / dev: allow localhost as well
-    isAllowed = Boolean(origin && (isLocalhost || isYandexApigw || isMatchPublicBase || isMatchCustomDomain || isDomExit));
+    allowedOrigins.add(DEFAULT_STAGING_ORIGIN);
+    allowedOrigins.add('http://localhost:5173');
+    if (normalizedBase) allowedOrigins.add(normalizedBase);
+    if (normalizedFrontend) allowedOrigins.add(normalizedFrontend);
+    if (normalizedCustom) allowedOrigins.add(normalizedCustom);
   }
 
-  if (isAllowed) {
+  if (origin && allowedOrigins.has(origin)) {
     cors['Access-Control-Allow-Origin'] = origin;
     cors['Access-Control-Allow-Credentials'] = 'true';
-    cors['Vary'] = 'Origin';
   }
 
   return cors;
 }
 
-const MANDATORY_SECURITY_HEADERS: Record<string, string> = {
+export const MANDATORY_SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
 };
+
+export const PUBLIC_HTML_CSP =
+  "default-src 'self' https://storage.yandexcloud.net https://*.yandexcloud.net https://login.yandex.ru https://oauth.yandex.ru https://*.yandex.ru https://*.yandex.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api-maps.yandex.ru https://*.yandex.ru https://yastatic.net; style-src 'self' 'unsafe-inline' https://yastatic.net; img-src 'self' data: blob: https://storage.yandexcloud.net https://*.yandexcloud.net https://avatars.yandex.net https://*.yandex.net https://*.yandex.ru https://avatars.mds.yandex.net https://api-maps.yandex.ru https://yastatic.net; font-src 'self' data: https://yastatic.net; connect-src 'self' https://storage.yandexcloud.net https://*.yandexcloud.net https://login.yandex.ru https://oauth.yandex.ru https://*.yandex.ru https://*.yandex.net https://suggest-maps.yandex.ru https://geocode-maps.yandex.ru https://api-maps.yandex.ru https://yastatic.net; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none';";
 
 export function json(
   event: YcHttpEvent,
@@ -121,12 +138,14 @@ export function json(
   }
 ): YcHttpResponse {
   const cors = resolveCorsHeaders(event, options?.publicBaseUrl);
+  const quotaHeaders = formatRateLimitHeaders(getLastQuotaForEvent(event));
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
     ...MANDATORY_SECURITY_HEADERS,
     ...cors,
+    ...quotaHeaders,
     ...(options?.extraHeaders || {}),
   };
 
