@@ -32,6 +32,20 @@ export interface ClosingScoreResult {
 }
 
 /**
+ * Strict eligibility check for public matching catalog and Telegram Top-5 recommendations (BUG-071).
+ */
+export function isEligibleActiveLot(lot: any): boolean {
+  if (!lot) return false;
+  if (lot.status !== 'available' || lot.isPublished !== true) return false;
+  if (Number(lot.dduContractPrice || lot.cashPaidBySeller || 0) <= 0) return false;
+  const wave = lot.dropConfig?.waveStatus;
+  if (wave === 'expired_closed' || wave === 'capped_closed' || wave === 'in_deal' || wave === 'closed') {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Computes deterministic 0..100 Match Score between a Lot and a Buyer's Buy-Box.
  */
 export function computeMatchScore(lot: any, buyBox: BuyerBuyBox): MatchScoreResult {
@@ -177,7 +191,14 @@ export function computeMatchScore(lot: any, buyBox: BuyerBuyBox): MatchScoreResu
   }
 
   const totalScore = Math.min(100, Math.max(0, locationScore + budgetScore + trackScore + discountScore + roomsAndAreaScore));
-  const eligibleForDrop = Boolean(buyBox.active && buyBox.tier !== 'bronze' && totalScore >= 75);
+  const lotPricePositive = Number(lot.dduContractPrice || lot.cashPaidBySeller || 0) > 0;
+  const lotActiveAndPublished = lot.status === 'available' && lot.isPublished === true && lotPricePositive;
+  if (!lotActiveAndPublished) {
+    reasons.push('Лот закрыт, не опубликован или не имеет положительной цены');
+  }
+  const eligibleForDrop = Boolean(
+    lotActiveAndPublished && buyBox.active && buyBox.tier !== 'bronze' && totalScore >= 75
+  );
 
   return {
     score: totalScore,

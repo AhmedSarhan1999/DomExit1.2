@@ -84,7 +84,12 @@ export function normalizeClosingStepNum(step?: string): number {
   }
 }
 
-export function getClosingProgressPercent(step?: string): number {
+export function getClosingProgressPercent(step?: string, signedPepCount?: number): number {
   const num = normalizeClosingStepNum(step);
-  return CLOSING_STEPS_6[num - 1]?.percent || 15;
+  if (num === 1 && step !== 'deal_finalized' && typeof signedPepCount === 'number') {
+    if (signedPepCount <= 0) return 0;
+    if (signedPepCount < 3) return Math.round((signedPepCount / 3) * 15);
+    return 15;
+  }
+  return CLOSING_STEPS_6[num - 1]?.percent ?? 0;
 }

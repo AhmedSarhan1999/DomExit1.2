@@ -323,7 +323,7 @@ export class PropertyLifecycleService {
       escrowWorkflow: {
         step: 'curator_review',
         bankName: 'Сбербанк',
-        escrowAccountNumber: '40817810000000000000',
+        escrowAccountNumber: '',
         depositedAmountRub: 0,
         signingProofPhotos: [],
         signingProofVideos: [],

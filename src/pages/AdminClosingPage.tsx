@@ -181,9 +181,17 @@ export const AdminClosingPage: React.FC = () => {
     (deal?.buyerName && deal.buyerName.trim().length > 0 && deal.buyerName !== 'Победитель отбора')
   );
 
+  const isClosedDeal = Boolean(
+    deal &&
+      (deal.status === 'closed' ||
+        (deal.status as string) === 'completed' ||
+        deal.stage === 'completed' ||
+        currentStep === 'deal_finalized')
+  );
+
   // Step A: Curator Review complete -> Handover to Bank
   const handleHandoverToBank = async () => {
-    if (!deal) return;
+    if (!deal || isClosedDeal) return;
     const updated = await DealsRepository.handoverToBank(deal.dealId, operatorName, bankName);
     if (updated) {
       setDeal(updated);
@@ -231,7 +239,7 @@ export const AdminClosingPage: React.FC = () => {
 
   // Step D: Bank Officer releases funds & closes deal
   const handleReleaseEscrow = async () => {
-    if (!deal) return;
+    if (!deal || isClosedDeal) return;
     try {
       const updated = await DealsRepository.releaseEscrowFunds(
         deal.dealId,
@@ -253,7 +261,7 @@ export const AdminClosingPage: React.FC = () => {
 
   // Step E: Emergency Relist
   const handleEmergencyRelist = async () => {
-    if (!deal) return;
+    if (!deal || isClosedDeal) return;
     await DealsRepository.cancelDealAndRelist(deal.dealId, operatorName, relistReason);
     setShowRelistModal(false);
     await loadDeal();
@@ -275,7 +283,7 @@ export const AdminClosingPage: React.FC = () => {
     file: File,
     kind: 'photo' | 'video' | 'rosreestr'
   ) => {
-    if (!deal) return;
+    if (!deal || isClosedDeal) return;
     setUploadingSlot(kind);
     try {
       const uploaded = await StorageService.uploadDocument({
@@ -350,7 +358,7 @@ export const AdminClosingPage: React.FC = () => {
     fieldKey: 'cessionDraft' | 'developerConsent' | 'sbrReceipt' | 'notaryConsent' | 'pepOverride',
     labelRu: string
   ) => {
-    if (!deal) return;
+    if (!deal || isClosedDeal) return;
     setUploadingSlot(fieldKey);
     try {
       const uploaded = await StorageService.uploadDocument({
@@ -415,7 +423,7 @@ export const AdminClosingPage: React.FC = () => {
   };
 
   const handleAdvanceToStep = async (nextStep: ClosingStepId) => {
-    if (!deal) return;
+    if (!deal || isClosedDeal) return;
     setAdvancingStep(true);
     try {
       const updatedEw: NonNullable<DealTrack['escrowWorkflow']> = {
@@ -438,8 +446,8 @@ export const AdminClosingPage: React.FC = () => {
         pepOverrideReason: pepOverrideReason.trim() || deal.escrowWorkflow?.pepOverrideReason,
       };
       const nextDeal: DealTrack = { ...deal, escrowWorkflow: updatedEw };
-      await DealsRepository.update(nextDeal);
-      setDeal(nextDeal);
+      const saved = (await DealsRepository.update(nextDeal)) || nextDeal;
+      setDeal(saved);
 
       if (nextStep === 'developer_consent' && pepOverrideDocKey && pepOverrideReason.trim()) {
         await AuditLogsRepository.addLog({
@@ -462,8 +470,20 @@ export const AdminClosingPage: React.FC = () => {
     }
   };
 
+  const ndaSig = pepSignatures.find(
+    (s) => (s.documentType === 'nda_viewing_act' || s.documentType === 'buyer_nda') && s.status === 'signed'
+  );
+  const offerSig = pepSignatures.find(
+    (s) => (s.documentType === 'buyer_reservation_terms' || s.documentType === 'buyer_offer') && s.status === 'signed'
+  );
+  const sellerSig = pepSignatures.find(
+    (s) => (s.documentType === 'seller_exclusive_consent' || s.documentType === 'seller_consent') && s.status === 'signed'
+  );
+  const signedPepCount = (ndaSig ? 1 : 0) + (offerSig ? 1 : 0) + (sellerSig ? 1 : 0);
+
   const currentStepNum = normalizeClosingStepNum(currentStep);
-  const progressPercent = currentStep === 'deal_cancelled' ? 0 : getClosingProgressPercent(currentStep);
+  const progressPercent =
+    currentStep === 'deal_cancelled' ? 0 : getClosingProgressPercent(currentStep, signedPepCount);
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 pb-20">
@@ -579,6 +599,26 @@ export const AdminClosingPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Read-Only Archive Banner on Closed Deal (BUG-239) */}
+              {isClosedDeal && (
+                <div className="p-4 rounded-2xl bg-slate-900 text-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+                  <div className="flex items-center space-x-3">
+                    <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
+                    <div>
+                      <div className="font-black text-xs uppercase tracking-wide">
+                        Сделка #{deal.dealId} закрыта — режим «Только чтение» (Архив)
+                      </div>
+                      <p className="text-[11px] text-slate-300 mt-0.5">
+                        Редактирование этапов СБР, загрузка документов и отмена сделки заблокированы на сервере и в интерфейсе.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-[11px] font-bold shrink-0">
+                    АРХИВ • READ-ONLY
+                  </span>
+                </div>
+              )}
+
               {/* Buyer Gating Warning if no buyer is assigned */}
               {!hasBuyer && (
                 <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300 text-amber-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
@@ -648,10 +688,8 @@ export const AdminClosingPage: React.FC = () => {
 
                 {/* Live PEP 63-FZ Signatures Panel */}
                 {(() => {
-                  const ndaSig = pepSignatures.find((s) => s.documentType === 'nda_viewing_act' && s.status === 'signed');
-                  const offerSig = pepSignatures.find((s) => s.documentType === 'buyer_reservation_terms' && s.status === 'signed');
-                  const sellerSig = pepSignatures.find((s) => s.documentType === 'seller_exclusive_consent' && s.status === 'signed');
                   const bothBuyerPep = Boolean(ndaSig && offerSig);
+                  const allThreePepSigned = Boolean(bothBuyerPep && sellerSig);
                   const ownerOverrideReady = Boolean(isOwner && pepOverrideDocKey && pepOverrideReason.trim());
                   const ew = deal.escrowWorkflow;
 
@@ -695,11 +733,16 @@ export const AdminClosingPage: React.FC = () => {
                       </div>
 
                       {/* Active Step Gate Controls */}
-                      {currentStepNum === 1 && (
+                      {currentStepNum === 1 && !isClosedDeal && (
                         <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
                           <div className="font-black text-slate-900">
-                            Шаг 1 (15%): Подписание ПЭП (NDA + Оферта 2.5%) и Бронирование
+                            Шаг 1 ({signedPepCount}/3 ПЭП): Подписание ПЭП (NDA + Оферта 2.5% + Согласие продавца)
                           </div>
+                          {!sellerSig && (
+                            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-[11px]">
+                              Ожидается подпись продавца (ПЭП) — без подписанного согласия продавца переход на Шаг 2 заблокирован.
+                            </div>
+                          )}
                           {!bothBuyerPep && isOwner && (
                             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
                               <div className="font-bold text-amber-950">
@@ -742,7 +785,12 @@ export const AdminClosingPage: React.FC = () => {
                           )}
                           <button
                             type="button"
-                            disabled={advancingStep || !hasBuyer || (!bothBuyerPep && !ownerOverrideReady)}
+                            disabled={
+                              isClosedDeal ||
+                              advancingStep ||
+                              !hasBuyer ||
+                              (!allThreePepSigned && !(Boolean(sellerSig) && ownerOverrideReady))
+                            }
                             onClick={() => handleAdvanceToStep('developer_consent')}
                             className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-black text-xs cursor-pointer"
                           >
@@ -1169,23 +1217,25 @@ export const AdminClosingPage: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Фотографии подписания ({proofPhotos.length}):</span>
-                      <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
-                        {uploadingSlot === 'photo' ? 'Загрузка...' : '+ Добавить фото'}
-                        <input
-                          type="file"
-                          className="hidden"
-                          accept="image/jpeg,image/png,image/webp,image/*"
-                          disabled={uploadingSlot === 'photo'}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            try {
-                              if (file) await handleUploadProofFile(file, 'photo');
-                            } finally {
-                              e.target.value = '';
-                            }
-                          }}
-                        />
-                      </label>
+                      {!isClosedDeal && (
+                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
+                          {uploadingSlot === 'photo' ? 'Загрузка...' : '+ Добавить фото'}
+                          <input
+                            type="file"
+                            className="hidden"
+                            accept="image/jpeg,image/png,image/webp,image/*"
+                            disabled={isClosedDeal || uploadingSlot === 'photo'}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              try {
+                                if (file) await handleUploadProofFile(file, 'photo');
+                              } finally {
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                      )}
                     </div>
 
                     <div className="space-y-2">
@@ -1205,23 +1255,25 @@ export const AdminClosingPage: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Видеозапись сессии ({proofVideos.length}):</span>
-                      <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
-                        {uploadingSlot === 'video' ? 'Загрузка...' : '+ Прикрепить видео (до 50 МБ)'}
-                        <input
-                          type="file"
-                          className="hidden"
-                          accept="video/mp4,video/quicktime,video/webm"
-                          disabled={uploadingSlot === 'video'}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            try {
-                              if (file) await handleUploadProofFile(file, 'video');
-                            } finally {
-                              e.target.value = '';
-                            }
-                          }}
-                        />
-                      </label>
+                      {!isClosedDeal && (
+                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
+                          {uploadingSlot === 'video' ? 'Загрузка...' : '+ Прикрепить видео (до 50 МБ)'}
+                          <input
+                            type="file"
+                            className="hidden"
+                            accept="video/mp4,video/quicktime,video/webm"
+                            disabled={isClosedDeal || uploadingSlot === 'video'}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              try {
+                                if (file) await handleUploadProofFile(file, 'video');
+                              } finally {
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                      )}
                     </div>
 
                     <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
@@ -1242,23 +1294,25 @@ export const AdminClosingPage: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Штамп и выписка Росреестра:</span>
-                      <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
-                        {uploadingSlot === 'rosreestr' ? 'Загрузка...' : '+ Загрузить скан ЕГРН'}
-                        <input
-                          type="file"
-                          className="hidden"
-                          accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
-                          disabled={uploadingSlot === 'rosreestr'}
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            try {
-                              if (file) await handleUploadProofFile(file, 'rosreestr');
-                            } finally {
-                              e.target.value = '';
-                            }
-                          }}
-                        />
-                      </label>
+                      {!isClosedDeal && (
+                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
+                          {uploadingSlot === 'rosreestr' ? 'Загрузка...' : '+ Загрузить скан ЕГРН'}
+                          <input
+                            type="file"
+                            className="hidden"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp,application/pdf,image/*"
+                            disabled={isClosedDeal || uploadingSlot === 'rosreestr'}
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              try {
+                                if (file) await handleUploadProofFile(file, 'rosreestr');
+                              } finally {
+                                e.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                      )}
                     </div>
 
                     <div className={`p-4 border rounded-2xl space-y-2 ${
@@ -1361,8 +1415,8 @@ export const AdminClosingPage: React.FC = () => {
           uploadedByUid={user?.id || 'closing-curator'}
           clientCode={user?.clientCode || 'DEX-STAFF'}
           mode="general"
-          canUpload={true}
-          canReview={true}
+          canUpload={!isClosedDeal}
+          canReview={!isClosedDeal}
           reviewerName={operatorName}
         />
       )}

@@ -339,9 +339,16 @@ export async function showMatches(
 
   const allLots = await ydb.scanAll('lots', 500);
   const activeLots = (allLots || []).filter((l: any) => {
-    const status = l.status || 'available';
-    if (status !== 'available' && status !== 'active') return false;
-    if (l.dropConfig?.waveStatus === 'expired_closed' || l.dropConfig?.waveStatus === 'capped_closed') return false;
+    if (l.status !== 'available' || l.isPublished !== true) return false;
+    if (Number(l.dduContractPrice || l.cashPaidBySeller || 0) <= 0) return false;
+    if (
+      l.dropConfig?.waveStatus === 'expired_closed' ||
+      l.dropConfig?.waveStatus === 'capped_closed' ||
+      l.dropConfig?.waveStatus === 'in_deal' ||
+      l.dropConfig?.waveStatus === 'closed'
+    ) {
+      return false;
+    }
     return true;
   });
 

@@ -488,8 +488,25 @@ export async function handleTelegramCallback(
       return;
     }
 
+    if (
+      lot.status !== 'available' ||
+      lot.isPublished !== true ||
+      Number(lot.dduContractPrice || lot.cashPaidBySeller || 0) <= 0
+    ) {
+      await telegramClient.sendMessage({
+        chat_id: chatId,
+        text: `🛑 Прием заявок по лоту #${escapeHtml(lotCode)} закрыт или объект снят с публикации.`,
+      });
+      return;
+    }
+
     const dropConfig = lot.dropConfig;
-    if (dropConfig?.waveStatus === 'expired_closed' || dropConfig?.waveStatus === 'capped_closed') {
+    if (
+      dropConfig?.waveStatus === 'expired_closed' ||
+      dropConfig?.waveStatus === 'capped_closed' ||
+      dropConfig?.waveStatus === 'in_deal' ||
+      dropConfig?.waveStatus === 'closed'
+    ) {
       await telegramClient.sendMessage({
         chat_id: chatId,
         text: `🛑 Прием заявок по лоту #${escapeHtml(lotCode)} закрыт.`,

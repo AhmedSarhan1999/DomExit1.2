@@ -38,6 +38,8 @@ import {
   toPublicCuratorDto,
   toPublicPlatformSettingsDto,
 } from '../lib/dtoProjectors.js';
+import { validateLotMutation, validateDealMutation } from '../lib/stateMachine.js';
+import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closingGates.js';
 
 export function isValidLotRecord(item: any): boolean {
   if (!item || typeof item !== 'object') return false;
@@ -3029,8 +3031,21 @@ export async function handleData(
         }
       }
 
-      // When deals updated, enforce 6-step closing room gates + reject Base64 + partner commission
+      // Deals creation & update invariants + 6-step closing room gates (BUG-064, 065, 239, 319, 329, 330, 337)
       if (collection === 'deals') {
+        const dealStateCheck = validateDealMutation({
+          method,
+          rawPayload: payloadToSave,
+          mergedItem: itemToSave,
+          existingRecord,
+        });
+        if (!dealStateCheck.ok) {
+          return json(event, dealStateCheck.statusCode, {
+            error: dealStateCheck.error,
+            code: dealStateCheck.code,
+          });
+        }
+
         const ew = itemToSave.escrowWorkflow;
         if (ew) {
           const hasBase64 =
@@ -3042,97 +3057,117 @@ export async function handleData(
               code: 'BASE64_NOT_ALLOWED',
             });
           }
+        }
 
-          if (isUpdate) {
-            const existingDeal = existingRecord || (await ydb.getItem<any>('deals', docId).catch(() => null));
-            const stepOrder = (s?: string) => {
-              if (s === 'pep_reservation' || s === 'curator_review') return 1;
-              if (s === 'developer_consent') return 2;
-              if (s === 'notary_and_sbr' || s === 'bank_escrow_deposit') return 3;
-              if (s === 'rosreestr_filing' || s === 'signing_photos') return 4;
-              if (s === 'egrn_and_payout' || s === 'bank_funds_release') return 5;
-              if (s === 'platform_fee_and_close' || s === 'deal_finalized') return 6;
-              return 1;
-            };
-            const prevStepNum = stepOrder(existingDeal?.escrowWorkflow?.step);
-            const nextStepNum = stepOrder(ew.step);
+        const targetDealLotId = String(itemToSave.lotId || existingRecord?.lotId || '').trim();
+        const targetDealLotCode = String(itemToSave.lotCode || existingRecord?.lotCode || '').trim().toUpperCase();
 
-            if (ew.step !== 'deal_cancelled' && nextStepNum > prevStepNum) {
-              if (prevStepNum <= 1 && nextStepNum >= 2) {
-                const targetLot = String(itemToSave.lotCode || existingDeal?.lotCode || '').trim().toUpperCase();
-                const buyerId = itemToSave.buyerId || itemToSave.buyerUserId || existingDeal?.buyerId || existingDeal?.buyerUserId;
-                const allSigs = ydb.isV2TablesEnabled()
-                  ? buyerId
-                    ? await ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'userId-signedAt-index', hashKey: 'userId', hashValue: String(buyerId) })
-                    : await ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'dealId-signedAt-index', hashKey: 'dealId', hashValue: targetLot })
-                  : await ydb.scanAll<any>('pep_signatures', 500);
-                const lotSigs = (allSigs || []).filter(
-                  (s: any) =>
-                    String(s.lotCode || '').trim().toUpperCase() === targetLot &&
-                    s.status === 'signed' &&
-                    (!buyerId || s.userId === buyerId)
-                );
-                const hasNda = lotSigs.some((s: any) => s.documentType === 'nda_viewing_act');
-                const hasOffer = lotSigs.some((s: any) => s.documentType === 'buyer_reservation_terms');
-                const ownerOverride =
-                  authUser?.role === 'owner' && Boolean(ew.pepOverrideDocKey && ew.pepOverrideReason);
-
-                if ((!hasNda || !hasOffer) && !ownerOverride) {
-                  return json(event, 400, {
-                    error: 'Этап 1: Покупатель не подписал NDA и Оферту 2.5% (ПЭП 63-ФЗ).',
-                    code: 'CLOSING_GATE_PEP_REQUIRED',
-                  });
-                }
-              }
-
-              if (prevStepNum <= 2 && nextStepNum >= 3) {
-                if (!ew.cessionDraftDocKey || !ew.developerConsentDocKey) {
-                  return json(event, 400, {
-                    error: 'Этап 2: Загрузите проект Договора цессии и Согласие застройщика в S3.',
-                    code: 'CLOSING_GATE_DEV_CONSENT_REQUIRED',
-                  });
-                }
-              }
-
-              if (prevStepNum <= 3 && nextStepNum >= 4) {
-                if (
-                  !ew.bankName ||
-                  !ew.escrowAccountNumber ||
-                  !ew.sbrReceiptDocKey ||
-                  (!ew.notaryConsentConfirmed && !ew.notaryConsentDocKey)
-                ) {
-                  return json(event, 400, {
-                    error: 'Этап 3: Укажите банк, номер счёта СБР/аккредитива, загрузите квитанцию в S3 и подтвердите нотариальное согласие.',
-                    code: 'CLOSING_GATE_SBR_REQUIRED',
-                  });
-                }
-              }
-
-              if (prevStepNum <= 4 && nextStepNum >= 5) {
-                const hasProof =
-                  (Array.isArray(ew.signingProofPhotos) && ew.signingProofPhotos.length > 0) ||
-                  (Array.isArray(ew.signingProofVideos) && ew.signingProofVideos.length > 0);
-                if (!ew.rosreestrKuvdNumber || !hasProof) {
-                  return json(event, 400, {
-                    error: 'Этап 4: Укажите номер КУВД Росреестра и загрузите фото/видео подписания в S3.',
-                    code: 'CLOSING_GATE_ROSREESTR_REQUIRED',
-                  });
-                }
-              }
-
-              if (prevStepNum <= 5 && nextStepNum >= 6) {
-                if ((!ew.egrnExtractDocKey && !ew.rosreestrStampDocUrl) || !ew.sellerPayoutConfirmed) {
-                  return json(event, 400, {
-                    error: 'Этап 5: Загрузите выписку ЕГРН в S3 и подтвердите раскрытие СБР продавцу.',
-                    code: 'CLOSING_GATE_EGRN_REQUIRED',
-                  });
-                }
-              }
+        const resolveTargetLotForDeal = async (): Promise<any> => {
+          if (targetDealLotId) {
+            const byId = await ydb.getItem<any>('lots', targetDealLotId).catch(() => null);
+            if (byId) return byId;
+          }
+          if (targetDealLotCode) {
+            const byDirect = await ydb.getItem<any>('lots', targetDealLotCode).catch(() => null);
+            if (byDirect) return byDirect;
+            if (ydb.isV2TablesEnabled()) {
+              const idx = await ydb
+                .queryAllByIndex<any>({
+                  tableName: 'lots',
+                  indexName: 'lotCode-index',
+                  hashKey: 'lotCode',
+                  hashValue: targetDealLotCode,
+                  limit: 2,
+                })
+                .catch(() => []);
+              if (idx[0]) return idx[0];
             }
+          }
+          return null;
+        };
+
+        if (method === 'POST') {
+          if (!targetDealLotId && !targetDealLotCode) {
+            return json(event, 404, {
+              error: 'Целевой лот не указан или не найден',
+              code: 'LOT_NOT_FOUND',
+            });
+          }
+          const targetLot = await resolveTargetLotForDeal();
+          if (!targetLot) {
+            return json(event, 404, {
+              error: `Целевой лот ${targetDealLotCode || targetDealLotId} не найден`,
+              code: 'LOT_NOT_FOUND',
+            });
+          }
+          if (
+            !isStaff &&
+            authUser &&
+            targetLot.sellerUserId !== authUser.id &&
+            targetLot.sellerId !== authUser.id &&
+            targetLot.ownerId !== authUser.id
+          ) {
+            return json(event, 403, {
+              error: 'Создание сделки по чужому объекту запрещено',
+              code: 'FORBIDDEN_DEAL_CREATE',
+            });
+          }
+
+          const canonicalCode = String(targetLot.lotCode || targetLot.id || targetDealLotCode).trim().toUpperCase();
+          const candidateDeals = ydb.isV2TablesEnabled()
+            ? await ydb
+                .queryAllByIndex<any>({
+                  tableName: 'deals',
+                  indexName: 'lotId-createdAt-index',
+                  hashKey: 'lotId',
+                  hashValue: String(targetLot.id || canonicalCode),
+                  limit: 20,
+                })
+                .catch(() => [])
+            : await ydb.scanAll<any>('deals', 300).catch(() => []);
+
+          const openDeal = (candidateDeals || []).find((d: any) => {
+            if (!d || d.id === docId) return false;
+            const dCode = String(d.lotCode || '').trim().toUpperCase();
+            const dLotId = String(d.lotId || '').trim();
+            const sameLot =
+              (canonicalCode && dCode === canonicalCode) ||
+              (targetLot.id && dLotId === String(targetLot.id));
+            if (!sameLot) return false;
+            return !['closed', 'cancelled', 'failed_audit', 'completed'].includes(String(d.status || 'active')) &&
+              d.stage !== 'completed';
+          });
+          if (openDeal) {
+            return json(event, 409, {
+              error: `По лоту #${canonicalCode} уже существует открытая сделка (${openDeal.dealId || openDeal.id})`,
+              code: 'ACTIVE_DEAL_ALREADY_EXISTS',
+              existingDealId: openDeal.dealId || openDeal.id,
+            });
+          }
+
+          itemToSave.lotId = targetLot.id || itemToSave.lotId;
+          itemToSave.lotCode = canonicalCode;
+        }
+
+        if (isUpdate && existingRecord) {
+          const linkedLotForGate = await resolveTargetLotForDeal();
+          const gateRes = await verifyClosingGates({
+            ydb,
+            existingDeal: existingRecord,
+            nextDeal: itemToSave,
+            lot: linkedLotForGate,
+            authUser,
+            isFinalize: false,
+          });
+          if (!gateRes.ok) {
+            return json(event, gateRes.statusCode, {
+              error: gateRes.error,
+              code: gateRes.code,
+            });
           }
         }
 
-        if (itemToSave.stage === 'completed' || itemToSave.status === 'completed' || itemToSave.status === 'sold') {
+        if (itemToSave.stage === 'completed' || itemToSave.status === 'completed' || itemToSave.status === 'closed') {
           if (itemToSave.partnerRefCode || itemToSave.partnerId) {
             itemToSave.partnerPayoutStatus = 'payable';
             itemToSave.partnerRewardRub = 30000;
@@ -3316,6 +3351,20 @@ export async function handleData(
           });
         }
 
+        // Strict State Machine & Numeric Invariants for Lots (BUG-319, BUG-330)
+        const lotStateCheck = validateLotMutation({
+          method,
+          rawPayload: payloadToSave,
+          mergedItem: itemToSave,
+          existingRecord,
+        });
+        if (!lotStateCheck.ok) {
+          return json(event, lotStateCheck.statusCode, {
+            error: lotStateCheck.error,
+            code: lotStateCheck.code,
+          });
+        }
+
         if (!isStaff && method === 'POST') {
           // Regular seller submitting a lot: force moderation status and link sellerId
           itemToSave.sellerUserId = authUser.id;
@@ -3388,120 +3437,88 @@ export async function handleData(
           });
         }
 
-        // Strict Verification Gate for unverified lots advancing to Stage 2+ or isVerified=true
-        if (isUpdate && !wasAlreadyVerified && attemptsLegalVerificationOrStage2) {
-          const missingRequirements: string[] = [];
-          const axesArr: any[] = Array.isArray(itemToSave.legalAuditAxes)
-            ? itemToSave.legalAuditAxes
-            : [];
-          const earlyAxes = new Set([
-            'title_encumbrances',
-            'bankruptcy_debts',
-            'developer_settlement',
-          ]);
+        // Strict Server-Side Legal Audit Score & Verification Gate (BUG-231)
+        const touchesLegalScoreOrVerification =
+          attemptsLegalVerificationOrStage2 ||
+          payloadToSave.legalPassport?.antiBankruptcyIndex !== undefined;
 
-          if (axesArr.length < 5) {
-            missingRequirements.push('Не заполнены все 5 разделов правовой экспертизы (legalAuditAxes)');
-          } else {
-            for (const ax of axesArr) {
-              if (ax.status === 'critical_risk') {
-                missingRequirements.push(`Критический риск в разделе «${ax.shortLabel || ax.id}»`);
-              } else if (
-                !ax.evaluated ||
-                !ax.status ||
-                ax.status === 'unverified' ||
-                !String(ax.notes || '').trim()
-              ) {
-                missingRequirements.push(
-                  `Раздел «${ax.shortLabel || ax.id}» не проверен или отсутствует комментарий`
-                );
-              } else if (earlyAxes.has(ax.id) && ax.status === 'required_at_deal') {
-                missingRequirements.push(
-                  `Раздел «${ax.shortLabel || ax.id}» должен быть проверен до сделки (недопустим статус required_at_deal)`
-                );
-              }
-            }
-          }
-
-          const radarArr: any[] = Array.isArray(itemToSave.legalRadarChecks)
-            ? itemToSave.legalRadarChecks
-            : [];
-          const radarMap = new Map<string, any>();
-          for (const rc of radarArr) {
-            const key = String(rc.registryId || rc.registry || '').trim();
-            if (key) radarMap.set(key, rc);
-          }
-          const requiredRadarIds = [
-            ['fssp', 'ФССП'],
-            ['fedresurs', 'ЕФРСБ'],
-            ['sudrf', 'ГАС Правосудие'],
-            ['nash_dom_rf', 'Наш.Дом.РФ'],
-          ] as const;
-
-          for (const [rId, label] of requiredRadarIds) {
-            const entry = radarMap.get(rId);
-            if (!entry) {
-              missingRequirements.push(`Не проверен обязательный госреестр: ${label}`);
-            } else if (entry.status === 'critical' || entry.status === 'risk') {
-              missingRequirements.push(`Обнаружен критичный риск в госреестре ${label}`);
-            } else if (!['clean', 'clear', 'attention', 'warning'].includes(String(entry.status))) {
-              missingRequirements.push(`Некорректный статус проверки в реестре ${label}`);
-            }
-          }
-          for (const rc of radarArr) {
-            if (rc.status === 'critical' || rc.status === 'risk') {
-              missingRequirements.push(
-                `Критический риск в реестре ${rc.registryId || rc.registry}`
-              );
-            }
-          }
-
-          // Verify approved mandatory seller documents in documents_vault
+        if (isUpdate && touchesLegalScoreOrVerification) {
           const lotCodeTarget = String(itemToSave.lotCode || itemToSave.id || docId).trim().toUpperCase();
           const allVaultDocs = ydb.isV2TablesEnabled()
             ? await Promise.all([
-                ydb.queryAllByIndex<any>({ tableName: 'documents_vault', indexName: 'lotId-uploadedAt-index', hashKey: 'lotId', hashValue: lotCodeTarget }),
+                ydb
+                  .queryAllByIndex<any>({
+                    tableName: 'documents_vault',
+                    indexName: 'lotId-uploadedAt-index',
+                    hashKey: 'lotId',
+                    hashValue: lotCodeTarget,
+                  })
+                  .catch(() => []),
                 itemToSave.id && String(itemToSave.id).toUpperCase() !== lotCodeTarget
-                  ? ydb.queryAllByIndex<any>({ tableName: 'documents_vault', indexName: 'lotId-uploadedAt-index', hashKey: 'lotId', hashValue: String(itemToSave.id) })
+                  ? ydb
+                      .queryAllByIndex<any>({
+                        tableName: 'documents_vault',
+                        indexName: 'lotId-uploadedAt-index',
+                        hashKey: 'lotId',
+                        hashValue: String(itemToSave.id),
+                      })
+                      .catch(() => [])
                   : Promise.resolve([]),
               ]).then(([a, b]) => [...a, ...b])
-            : await ydb.scanAll<any>('documents_vault', 500);
-          const approvedLotDocs = (allVaultDocs || []).filter(
-            (d: any) =>
-              String(d.entityId || '').trim().toUpperCase() === lotCodeTarget &&
-              d.status === 'approved'
-          );
+            : await ydb.scanAll<any>('documents_vault', 500).catch(() => []);
 
-          const isSecondaryTrack = itemToSave.dealTrack === 'secondary_dkp';
-          if (isSecondaryTrack) {
-            const hasEgrn = approvedLotDocs.some(
-              (d: any) => d.category === 'rosreestr_extract' || d.category === 'ddu_contract'
+          const approvedLotDocs = (allVaultDocs || []).filter((d: any) => {
+            if (!d || d.status !== 'approved') return false;
+            const dEnt = String(d.entityId || '').trim().toUpperCase();
+            const dCode = String(d.lotCode || '').trim().toUpperCase();
+            const dLotId = String(d.lotId || '').trim().toUpperCase();
+            return (
+              dEnt === lotCodeTarget ||
+              dCode === lotCodeTarget ||
+              dLotId === lotCodeTarget ||
+              (itemToSave.id && dLotId === String(itemToSave.id).trim().toUpperCase())
             );
-            if (!hasEgrn) {
-              missingRequirements.push('Не одобрен скан правоустанавливающего документа / ЕГРН (rosreestr_extract)');
-            }
-          } else {
-            const hasDdu = approvedLotDocs.some((d: any) => d.category === 'ddu_contract');
-            const hasDevCert = approvedLotDocs.some((d: any) => d.category === 'developer_payment_cert');
-            if (!hasDdu) {
-              missingRequirements.push('Не одобрен скан договора ДДУ (ddu_contract) в documents_vault');
-            }
-            if (!hasDevCert) {
-              missingRequirements.push('Не одобрена справка об оплате от застройщика (developer_payment_cert) в documents_vault');
-            }
-          }
+          });
 
-          const indexVal = Number(itemToSave.legalPassport?.antiBankruptcyIndex ?? 0);
-          if (indexVal < 85) {
-            missingRequirements.push(`Индекс антибанкротной чистоты (${indexVal}%) ниже требуемого порога 85%`);
-          }
+          const { computedIndex, missingRecords, criticalRisks } = computeServerLegalAuditIndex({
+            lot: itemToSave,
+            approvedLotDocs,
+          });
 
-          if (missingRequirements.length > 0) {
-            return json(event, 400, {
-              error: 'Правовой аудит не прошёл строгую проверку готовности. Устраните все пропуски перед выдачей штампа.',
-              code: 'LEGAL_VERIFICATION_GATE_BLOCKED',
-              missingRequirements,
-            });
+          // Never trust client-submitted antiBankruptcyIndex
+          itemToSave.legalPassport = {
+            ...(itemToSave.legalPassport || {}),
+            antiBankruptcyIndex: computedIndex,
+          };
+
+          const transitionsToVerifiedOrPublish =
+            !wasAlreadyVerified ||
+            (!existingLotRecord?.isPublished && itemToSave.isPublished === true) ||
+            (!existingLotRecord?.isVerified && itemToSave.isVerified === true);
+
+          if (transitionsToVerifiedOrPublish && attemptsLegalVerificationOrStage2) {
+            if (missingRecords.length > 0) {
+              return json(event, 409, {
+                error:
+                  'Отсутствуют обязательные записи юридического аудита или одобренные документы в documents_vault.',
+                code: 'LEGAL_AUDIT_RECORDS_MISSING',
+                missingRequirements: missingRecords,
+              });
+            }
+
+            if (criticalRisks.length > 0 || computedIndex < 85) {
+              const blockers = [
+                ...criticalRisks,
+                ...(computedIndex < 85
+                  ? [`Индекс антибанкротной чистоты (${computedIndex}%) ниже требуемого порога 85%`]
+                  : []),
+              ];
+              return json(event, 400, {
+                error: 'Правовой аудит не прошёл строгую проверку готовности. Устраните все риски перед выдачей штампа.',
+                code: 'LEGAL_VERIFICATION_GATE_BLOCKED',
+                missingRequirements: blockers,
+              });
+            }
           }
         }
 
@@ -3676,6 +3693,59 @@ export async function handleData(
           }
         } catch (srErr) {
           console.warn('[data] Non-fatal seller_requests sync in lots:', srErr);
+        }
+
+        // Auto-sync linked deal stage & legal clearance flags when lot is verified/published (BUG-624)
+        if (itemToSave.isVerified === true || itemToSave.isPublished === true || itemToSave.status === 'available') {
+          try {
+            const lotCodeNorm = String(itemToSave.lotCode || itemToSave.id || docId).trim().toUpperCase();
+            const dealCandidates = ydb.isV2TablesEnabled()
+              ? await Promise.all([
+                  ydb.getItem<any>('deals', `DEAL-${lotCodeNorm}`).catch(() => null),
+                  ydb
+                    .queryAllByIndex<any>({
+                      tableName: 'deals',
+                      indexName: 'lotId-createdAt-index',
+                      hashKey: 'lotId',
+                      hashValue: String(itemToSave.id || docId),
+                      limit: 10,
+                    })
+                    .catch(() => []),
+                ]).then(([direct, byIdx]) => [direct, ...byIdx].filter(Boolean))
+              : await ydb.scanAll<any>('deals', 300).catch(() => []);
+
+            const seenDealIds = new Set<string>();
+            for (const d of dealCandidates || []) {
+              if (!d || !d.id || seenDealIds.has(d.id)) continue;
+              seenDealIds.add(d.id);
+              const dCode = String(d.lotCode || '').trim().toUpperCase();
+              const dLotId = String(d.lotId || '').trim();
+              if (dCode !== lotCodeNorm && dLotId !== String(itemToSave.id || docId)) continue;
+              if (d.status === 'closed' || d.status === 'cancelled' || d.stage === 'completed') continue;
+
+              let dealChanged = false;
+              if (itemToSave.isVerified === true && (!d.fsspClear || !d.efrsbClear)) {
+                d.fsspClear = true;
+                d.efrsbClear = true;
+                dealChanged = true;
+              }
+              if (
+                (itemToSave.isPublished === true || itemToSave.status === 'available') &&
+                ['initial_audit', 'document_check', 'packaging'].includes(String(d.stage || 'initial_audit'))
+              ) {
+                d.stage = 'published_matching';
+                dealChanged = true;
+              }
+              if (dealChanged) {
+                d.updatedDate = new Date().toISOString().split('T')[0];
+                await ydb.putItem('deals', d);
+                memoryCache.invalidate('deals');
+                appCache.invalidatePrefix('deals');
+              }
+            }
+          } catch (dealSyncErr) {
+            console.warn('[data] Non-fatal deal stage sync on lot update:', dealSyncErr);
+          }
         }
 
         // Record immutable journal event for lots

@@ -42,6 +42,7 @@ import { runSlaSweep } from '../lib/slaSweeperService.js';
 import { isEmployeeAssignedToRecord, hasEmployeeModuleAccess } from '../lib/rbac.js';
 import { calculateDealFinancials } from '../lib/dealFinancials.js';
 import { toPublicLotDto } from '../lib/dtoProjectors.js';
+import { verifyClosingGates } from '../lib/closingGates.js';
 
 async function notifyStaff(text: string): Promise<void> {
   try {
@@ -218,6 +219,9 @@ async function syncLotAndDealAssignment(
       targetLot.buyerName = winner.userName || targetLot.buyerName || 'Покупатель';
       targetLot.status = 'in_deal';
       targetLot.currentStage = 4;
+      if (targetLot.dropConfig) {
+        targetLot.dropConfig.waveStatus = 'in_deal';
+      }
     } else {
       targetLot.buyerUserId = null;
       targetLot.buyerName = null;
@@ -241,6 +245,7 @@ async function syncLotAndDealAssignment(
     targetLot.updatedAt = now;
     await ydb.putItem('lots', targetLot);
     memoryCache.invalidate('lots');
+    appCache.invalidatePrefix('lots:');
     appCache.invalidatePrefix('lots');
     appCache.invalidatePrefix('lot:');
   }
@@ -741,9 +746,14 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       const matches: any[] = [];
 
       for (const rawLot of allLots || []) {
-        // Strictly allow only active approved & published lots in catalog matches (BUG-511)
+        // Strictly allow only active approved & published lots with positive price in catalog matches (BUG-511, BUG-071)
         const status = rawLot.status || 'available';
-        if (status !== 'available' || rawLot.isPublished !== true || rawLot.isApproved !== true) {
+        if (
+          status !== 'available' ||
+          rawLot.isPublished !== true ||
+          rawLot.isApproved !== true ||
+          Number(rawLot.dduContractPrice || rawLot.cashPaidBySeller || 0) <= 0
+        ) {
           continue;
         }
         if (isSelfOwnedLot(rawLot, authUser)) {
@@ -971,6 +981,27 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       return json(event, applyIdem.cached.statusCode, applyIdem.cached.body);
     }
 
+    // Check lot existence and availability BEFORE consuming buyer daily quota (BUG-054, BUG-098)
+    const lot = await findLotByCode(ydb, lotCode);
+    if (!lot) {
+      return json(event, 404, { error: `Объект #${lotCode} не найден` });
+    }
+
+    if (lot.status === 'closed' || lot.status !== 'available' || lot.isPublished !== true) {
+      return json(event, 400, {
+        code: 'LOT_NOT_AVAILABLE',
+        error: 'Этот лот уже закрыт или недоступен для подачи заявок',
+      });
+    }
+
+    // Forbid self-application by the lot owner/seller
+    if (isSelfOwnedLot(lot, authUser)) {
+      return json(event, 400, {
+        code: 'SELF_APPLICATION_FORBIDDEN',
+        error: 'Это ваш объект (вы продавец). Подача заявки на покупку собственного лота запрещена.',
+      });
+    }
+
     // Quota: 5 applications / day per buyer
     const quotaRes = await consumeQuota({
       scope: 'buyer_app_day',
@@ -988,27 +1019,6 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         },
         { extraHeaders: { 'Retry-After': String(quotaRes.retryAfterSec) } }
       );
-    }
-
-    const lot = await findLotByCode(ydb, lotCode);
-    if (!lot) {
-      return json(event, 404, { error: `Объект #${lotCode} не найден` });
-    }
-
-    // Strict guard: closed or unpublished lots cannot receive new bids/applications (BUG-054)
-    if (lot.status === 'closed' || lot.status !== 'available' || lot.isPublished !== true) {
-      return json(event, 400, {
-        code: 'LOT_NOT_AVAILABLE',
-        error: 'Этот лот уже закрыт или недоступен для подачи заявок',
-      });
-    }
-
-    // Forbid self-application by the lot owner/seller
-    if (isSelfOwnedLot(lot, authUser)) {
-      return json(event, 400, {
-        code: 'SELF_APPLICATION_FORBIDDEN',
-        error: 'Это ваш объект (вы продавец). Подача заявки на покупку собственного лота запрещена.',
-      });
     }
 
     const dropConfig: LotDropConfig | undefined = lot.dropConfig;
@@ -2708,6 +2718,22 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         return json(event, 403, {
           error: 'Вы не назначены куратором этой сделки',
           code: 'NOT_ASSIGNED_TO_LOT',
+        });
+      }
+
+      // Enforce server-side closing gates: 3 PEP signatures, legal clearances, SBR/EGRN proofs, and closed-deal lock (BUG-064, 065, 239)
+      const gateResult = await verifyClosingGates({
+        ydb,
+        existingDeal: deal,
+        nextDeal: deal,
+        lot,
+        authUser,
+        isFinalize: true,
+      });
+      if (!gateResult.ok) {
+        return json(event, gateResult.statusCode, {
+          error: gateResult.error,
+          code: gateResult.code,
         });
       }
 
