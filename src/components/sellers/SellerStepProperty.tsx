@@ -22,7 +22,13 @@ import {
   getRegionByCode,
 } from '../../data/russianGeography';
 import { formatDeveloperOption, normalizeDeveloperName } from '../../dal/repositories/DevelopersRepository';
-import { sanitizeDigitsOnly, cleanDeveloperName, validateDeveloperInn, validateTextEntityName } from '../../utils/validators';
+import {
+  sanitizeDigitsOnly,
+  cleanDeveloperName,
+  validateDeveloperInn,
+  validateTextEntityName,
+  validateDduOrLotCode,
+} from '../../utils/validators';
 import { formatRubles } from '../../utils/formatters';
 import { AddressAutocompleteInput } from '../maps/AddressAutocompleteInput';
 import { RUSSIAN_BANKS } from '../../data/russianBanks';
@@ -166,7 +172,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
   onSecondaryMatkapOrKidsChange,
   registeredTenants = 'no',
   onRegisteredTenantsChange,
-  readyPndAndFullPrice = true,
+  readyPndAndFullPrice = false,
   onReadyPndAndFullPriceChange,
   isNegotiable,
   onIsNegotiableChange,
@@ -483,14 +489,20 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     Наименование нового застройщика *
                   </label>
                   <input
+                    data-seller-field="developerName"
+                    aria-invalid={Boolean(touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid)}
                     type="text"
                     value={developerName}
                     onChange={(e) => onDeveloperNameChange(e.target.value)}
                     onBlur={() => markTouched('developerName')}
                     placeholder="Например: СК «Северный Горизонт» или А101"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold focus:outline-none focus:border-emerald-500"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-xs font-semibold focus:outline-none ${
+                      touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid
+                        ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                        : 'border-slate-300 focus:border-emerald-500'
+                    }`}
                   />
-                  {touched['developerName'] && developerName.trim() && !validateTextEntityName(developerName, 'Застройщик').valid && (
+                  {touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid && (
                     <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3 h-3 shrink-0" />
                       <span>{validateTextEntityName(developerName, 'Застройщик').messageRu}</span>
@@ -502,6 +514,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     ИНН застройщика (10 цифр) *
                   </label>
                   <input
+                    data-seller-field="developerInn"
+                    aria-invalid={Boolean(touched['developerInn'] && !validateDeveloperInn(developerInn).valid)}
                     type="text"
                     inputMode="numeric"
                     maxLength={10}
@@ -509,7 +523,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     onChange={(e) => onDeveloperInnChange(sanitizeDigitsOnly(e.target.value, 10))}
                     onBlur={() => markTouched('developerInn')}
                     placeholder="Например: 7813654901"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold focus:outline-none focus:border-emerald-500"
+                    className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-xs font-mono font-bold focus:outline-none ${
+                      touched['developerInn'] && !validateDeveloperInn(developerInn).valid
+                        ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                        : 'border-slate-300 focus:border-emerald-500'
+                    }`}
                   />
                   {developerInn.length === 10 && validateDeveloperInn(developerInn).valid && (
                     <p className="text-[11px] text-emerald-700 mt-1 flex items-center gap-1 font-medium">
@@ -517,7 +535,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                       <span>ИНН застройщика подтвержден (10 цифр, КС верна)</span>
                     </p>
                   )}
-                  {touched['developerInn'] && developerInn.length > 0 && !validateDeveloperInn(developerInn).valid && (
+                  {touched['developerInn'] && !validateDeveloperInn(developerInn).valid && (
                     <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3 h-3 shrink-0" />
                       <span>{validateDeveloperInn(developerInn).messageRu}</span>
@@ -537,13 +555,25 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               {language === 'ru' ? 'Название Жилого Комплекса *' : 'Residential Complex *'}
             </label>
             <input
+              data-seller-field="complexName"
+              aria-invalid={Boolean(touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid)}
               type="text"
               value={complexName}
               onChange={(e) => onComplexNameChange(e.target.value)}
               onBlur={() => markTouched('complexName')}
               placeholder="Например: ЖК «Чистое Небо»"
-              className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              className={`w-full px-4 py-3 rounded-xl border text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
+                touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  : 'border-slate-300 focus:border-emerald-500'
+              }`}
             />
+            {touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid && (
+              <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3 h-3 shrink-0" />
+                <span>{validateTextEntityName(complexName, 'Название жилого комплекса').messageRu}</span>
+              </p>
+            )}
           </div>
         </div>
       ) : (
@@ -574,13 +604,24 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               : 'DDU Number *'}
           </label>
           <input
+            data-seller-field="dduCode"
+            aria-invalid={Boolean(touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid)}
             type="text"
             value={dduCode}
             onChange={(e) => onDduCodeChange(e.target.value)}
             onBlur={() => markTouched('dduCode')}
             placeholder={isSecondary ? '78:34:0004123:4567' : 'Например: ДДУ-78/10566'}
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            className={`w-full px-3 py-2.5 rounded-xl border text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
+              touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid
+                ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                : 'border-slate-300 focus:border-emerald-500'
+            }`}
           />
+          {touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid && (
+            <p className="text-[10px] text-rose-600 mt-1">
+              {validateDduOrLotCode(dduCode, isSecondary).messageRu}
+            </p>
+          )}
         </div>
 
         <div>
@@ -605,6 +646,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             {language === 'ru' ? 'Площадь (м²) *' : 'Area (m²) *'}
           </label>
           <input
+            data-seller-field="areaM2"
+            aria-invalid={Boolean(touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500))}
             type="text"
             inputMode="decimal"
             value={areaM2}
@@ -613,8 +656,15 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             }
             onBlur={() => markTouched('areaM2')}
             placeholder="Например: 42.5"
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            className={`w-full px-3 py-2.5 rounded-xl border text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
+              touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500)
+                ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                : 'border-slate-300 focus:border-emerald-500'
+            }`}
           />
+          {touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500) && (
+            <p className="text-[10px] text-rose-600 mt-1">От 16 до 500 м²</p>
+          )}
         </div>
 
         <div>
@@ -623,12 +673,22 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           </label>
           <div className="flex items-center space-x-1">
             <input
+              data-seller-field="floor"
+              aria-invalid={Boolean(
+                (touched['floor'] || touched['totalFloors']) &&
+                (!Number.isInteger(Number(floor)) || Number(floor) < 1 || Number(totalFloors) < Number(floor))
+              )}
               type="text"
               inputMode="numeric"
               value={floor}
               onChange={(e) => onFloorChange(sanitizeDigitsOnly(e.target.value, 3))}
               onBlur={() => markTouched('floor')}
-              className="w-1/2 px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              className={`w-1/2 px-2.5 py-2.5 rounded-xl border text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none ${
+                (touched['floor'] || touched['totalFloors']) &&
+                (!Number.isInteger(Number(floor)) || Number(floor) < 1 || Number(totalFloors) < Number(floor))
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                  : 'border-slate-300 focus:border-emerald-500'
+              }`}
               placeholder="9"
             />
             <span className="text-slate-400 font-bold">/</span>
@@ -656,6 +716,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               : 'Total DDU Contract Price (₽) *'}
           </label>
           <input
+            data-seller-field="contractPrice"
+            aria-invalid={Boolean(touched.contractPrice && financialValidation.contractErrorRu)}
             type="text"
             inputMode="numeric"
             value={contractPriceStr}
@@ -693,6 +755,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             </span>
           </div>
           <input
+            data-seller-field="paidAmount"
+            aria-invalid={Boolean(touched.paidAmount && financialValidation.paidErrorRu)}
             type="text"
             inputMode="numeric"
             value={paidAmountStr}
@@ -958,9 +1022,17 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           </div>
 
           {/* 4. Willingness to provide PND/ND certificates & full price */}
-          <div className="pt-1">
+          <div
+            className={`pt-1 p-2.5 rounded-xl border transition-colors ${
+              touched['readyPndAndFullPrice'] && !readyPndAndFullPrice
+                ? 'border-rose-400 bg-rose-50/60'
+                : 'border-transparent'
+            }`}
+          >
             <label className="flex items-start space-x-2.5 cursor-pointer text-xs font-bold text-slate-800">
               <input
+                data-seller-field="readyPndAndFullPrice"
+                aria-invalid={Boolean(touched['readyPndAndFullPrice'] && !readyPndAndFullPrice)}
                 type="checkbox"
                 checked={readyPndAndFullPrice}
                 onChange={(e) => onReadyPndAndFullPriceChange?.(e.target.checked)}
@@ -1051,9 +1123,17 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         </div>
       </div>
 
-      <div className="pt-1">
+      <div
+        className={`p-3 rounded-xl border transition-colors ${
+          touched['agreeTerms'] && !agreeTerms
+            ? 'border-rose-400 bg-rose-50/70'
+            : 'border-transparent pt-1'
+        }`}
+      >
         <label className="flex items-start space-x-3 cursor-pointer text-xs text-slate-700">
           <input
+            data-seller-field="agreeTerms"
+            aria-invalid={Boolean(touched['agreeTerms'] && !agreeTerms)}
             type="checkbox"
             checked={agreeTerms}
             onChange={(e) => onAgreeTermsChange(e.target.checked)}
@@ -1067,6 +1147,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               : 'I agree to sell the lot at original DDU contract price with 0% markup via bank letter of credit.'}
           </span>
         </label>
+        {!agreeTerms && (
+          <p className="text-[11px] text-amber-700 font-semibold mt-1.5 pl-7">
+            Отметьте это обязательное согласие для перехода к данным продавца.
+          </p>
+        )}
       </div>
 
       <div className="pt-2">

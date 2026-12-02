@@ -262,15 +262,13 @@ export class LotsRepository {
 
   static async getBySeller(
     uid: string,
-    clientCode?: string,
+    _clientCode?: string,
     email?: string,
-    phone?: string
+    _phone?: string
   ): Promise<Lot[]> {
     const list = await DatabaseGateway.getAll<Lot>(COLLECTION, []);
     const cleanUid = (uid || '').trim().toLowerCase();
-    const cleanCode = (clientCode || '').trim().toLowerCase();
     const cleanEmail = (email || '').trim().toLowerCase();
-    const cleanPhone = (phone || '').replace(/[^\d]/g, '');
 
     return list.filter((l) => {
       if (cleanUid && (
@@ -278,12 +276,7 @@ export class LotsRepository {
         ((l as any).ownerId && String((l as any).ownerId).toLowerCase() === cleanUid) ||
         ((l as any).sellerId && String((l as any).sellerId).toLowerCase() === cleanUid)
       )) return true;
-      if (cleanCode && (
-        (l.sellerClientCode && l.sellerClientCode.toLowerCase() === cleanCode) ||
-        ((l as any).ownerClientCode && String((l as any).ownerClientCode).toLowerCase() === cleanCode)
-      )) return true;
       if (cleanEmail && (l as any).sellerEmail && String((l as any).sellerEmail).toLowerCase() === cleanEmail) return true;
-      if (cleanPhone && (l as any).sellerPhone && String((l as any).sellerPhone).replace(/[^\d]/g, '') === cleanPhone) return true;
       return false;
     });
   }

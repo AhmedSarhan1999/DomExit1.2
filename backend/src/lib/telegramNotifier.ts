@@ -232,6 +232,44 @@ export const telegramNotifier = {
     }
   },
 
+  notifyPartnerApproved: async (partner: Record<string, any>) => {
+    try {
+      if (!telegramClient.isConfigured()) return;
+      const cfg = getConfig();
+      const targetUserId = String(partner.userId || partner.uid || '').trim();
+      const chatTargets: string[] = [];
+      if (targetUserId) {
+        const ydb = await import('./ydbClient.js').then((m) => m.getYdbClient());
+        const binding = await ydb.getItem<any>('telegram_bindings', `user:${targetUserId}`).catch(() => null);
+        if (binding?.chatId) chatTargets.push(String(binding.chatId));
+      }
+      const staffChats = await getOwnerChatIds();
+      const uniqueChats = Array.from(new Set([...chatTargets, ...staffChats]));
+      if (uniqueChats.length === 0) return;
+
+      const refCode = String(partner.referralCode || '').trim();
+      const text = [
+        `✅ <b>Партнёр аккредитован DomExit</b>`,
+        `Партнёр: <b>${escapeHtml(partner.name || partner.fullName || 'Агент')}</b>`,
+        partner.organization ? `Организация: <b>${escapeHtml(partner.organization)}</b>` : '',
+        refCode ? `Реферальный код: <code>${escapeHtml(refCode)}</code>` : '',
+        `Вознаграждение: <b>30 000 ₽</b> за каждую закрытую сделку`,
+      ].filter(Boolean).join('\n');
+
+      for (const chatId of uniqueChats) {
+        await telegramClient.sendMessage({
+          chat_id: chatId,
+          text,
+          reply_markup: {
+            inline_keyboard: [[{ text: '🌐 Партнёрский кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal?tab=partner` }]],
+          },
+        });
+      }
+    } catch (err: any) {
+      logger.warn('Error in notifyPartnerApproved', { meta: { error: err.message } });
+    }
+  },
+
   notifyLotStageChanged: async (params: {
     lotCode: string;
     previousStage: string;

@@ -5,8 +5,8 @@ import {
   formatRussianPhoneInput,
   isValidRussianPhone,
   sanitizeDigitsOnly,
-  validateRussianInn,
   validateRightHolderInn,
+  validateTextEntityName,
 } from '../../utils/validators';
 
 import { PropertyDealTrack } from '../../types';
@@ -79,13 +79,25 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               : 'ФИО правообладателя по договору ДДУ *'}
           </label>
           <input
+            data-seller-field="sellerName"
+            aria-invalid={Boolean(touched['sellerName'] && !validateTextEntityName(sellerName, 'ФИО дольщика').valid)}
             type="text"
             value={sellerName}
             onChange={(e) => onSellerNameChange(e.target.value)}
             onBlur={() => markTouched('sellerName')}
             placeholder={language === 'ru' ? 'Например: Иванов Иван Иванович' : 'Full Name'}
-            className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            className={`w-full px-4 py-3 rounded-xl border bg-white text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
+              touched['sellerName'] && !validateTextEntityName(sellerName, 'ФИО дольщика').valid
+                ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                : 'border-slate-300 focus:border-emerald-500'
+            }`}
           />
+          {touched['sellerName'] && !validateTextEntityName(sellerName, 'ФИО дольщика').valid && (
+            <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{validateTextEntityName(sellerName, 'ФИО дольщика').messageRu}</span>
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -94,6 +106,8 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               Телефон РФ (+7 (XXX) XXX-XX-XX) *
             </label>
             <input
+              data-seller-field="sellerPhone"
+              aria-invalid={Boolean(touched['sellerPhone'] && !isValidRussianPhone(sellerPhone))}
               type="tel"
               value={sellerPhone}
               onChange={(e) => onSellerPhoneChange(formatRussianPhoneInput(e.target.value))}
@@ -102,9 +116,17 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               className={`w-full px-4 py-3 rounded-xl border bg-white text-sm font-mono font-bold focus:outline-none ${
                 isValidRussianPhone(sellerPhone)
                   ? 'border-emerald-400'
+                  : touched['sellerPhone']
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                   : 'border-slate-300 focus:border-emerald-500'
               }`}
             />
+            {touched['sellerPhone'] && !isValidRussianPhone(sellerPhone) && (
+              <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Введите корректный номер РФ +7 (9XX) XXX-XX-XX (без фиктивных кодов 000).</span>
+              </p>
+            )}
           </div>
 
           <div>
@@ -114,6 +136,8 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
                 : 'ИНН правообладателя / продавца (12 цифр для физлиц, 10 для юрлиц) *'}
             </label>
             <input
+              data-seller-field="sellerInn"
+              aria-invalid={Boolean(touched['sellerInn'] && !validateRightHolderInn(sellerInn, false).valid)}
               type="text"
               inputMode="numeric"
               maxLength={12}
@@ -124,8 +148,8 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               className={`w-full px-4 py-3 rounded-xl border bg-white text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none ${
                 validateRightHolderInn(sellerInn, false).valid
                   ? 'border-emerald-400'
-                  : touched['sellerInn'] && sellerInn.length > 0
-                  ? 'border-rose-400 focus:border-rose-500'
+                  : touched['sellerInn']
+                  ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                   : 'border-slate-300 focus:border-emerald-500'
               }`}
             />
@@ -135,7 +159,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
                 <span>ИНН подтвержден ({sellerInn.length === 12 ? 'физическое лицо' : 'юридическое лицо'})</span>
               </p>
             )}
-            {touched['sellerInn'] && sellerInn.length > 0 && !validateRightHolderInn(sellerInn, false).valid && (
+            {touched['sellerInn'] && !validateRightHolderInn(sellerInn, false).valid && (
               <p className="text-[11px] text-rose-600 mt-1 flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{validateRightHolderInn(sellerInn, false).messageRu}</span>

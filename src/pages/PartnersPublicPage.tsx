@@ -41,8 +41,27 @@ export const PartnersPublicPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLockRef = useRef<boolean>(false);
+  const fullNameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
+  const innInputRef = useRef<HTMLInputElement>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<'fullName' | 'phone' | 'email' | 'inn', string>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [assignedCode, setAssignedCode] = useState<string | null>(null);
+
+  const focusField = (field: 'fullName' | 'phone' | 'email' | 'inn') => {
+    const refMap = {
+      fullName: fullNameInputRef,
+      phone: phoneInputRef,
+      email: emailInputRef,
+      inn: innInputRef,
+    };
+    const el = refMap[field].current;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => el.focus(), 120);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,29 +69,38 @@ export const PartnersPublicPage: React.FC = () => {
       return;
     }
     setErrorMsg(null);
+    const nextErrors: Partial<Record<'fullName' | 'phone' | 'email' | 'inn', string>> = {};
+    let firstInvalid: 'fullName' | 'phone' | 'email' | 'inn' | null = null;
 
     const nameCheck = validateTextEntityName(fullName, 'ФИО партнера');
     if (!nameCheck.valid) {
-      setErrorMsg(nameCheck.messageRu || 'Укажите корректное ФИО партнера.');
-      return;
+      nextErrors.fullName = nameCheck.messageRu || 'Укажите корректное ФИО партнера.';
+      firstInvalid = firstInvalid || 'fullName';
     }
 
     if (!isValidRussianPhone(phone)) {
-      setErrorMsg('Введите номер телефона РФ в стандарте +7 (XXX) XXX-XX-XX.');
-      return;
+      nextErrors.phone = 'Введите номер телефона РФ в стандарте +7 (XXX) XXX-XX-XX.';
+      firstInvalid = firstInvalid || 'phone';
     }
 
-    if (!email.trim() || !email.includes('@')) {
-      setErrorMsg('Укажите корректный рабочий email для уведомлений и доступа.');
-      return;
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      nextErrors.email = 'Укажите корректный рабочий email для уведомлений и доступа.';
+      firstInvalid = firstInvalid || 'email';
     }
 
     if (inn.trim().length > 0) {
       const innCheck = validateRussianInn(inn);
       if (!innCheck.valid) {
-        setErrorMsg(innCheck.messageRu || 'Некорректный ИНН (10 или 12 цифр).');
-        return;
+        nextErrors.inn = innCheck.messageRu || 'Некорректный ИНН (10 или 12 цифр).';
+        firstInvalid = firstInvalid || 'inn';
       }
+    }
+
+    setFieldErrors(nextErrors);
+    if (firstInvalid) {
+      setErrorMsg(nextErrors[firstInvalid] || 'Проверьте выделенные поля формы.');
+      focusField(firstInvalid);
+      return;
     }
 
     submitLockRef.current = true;
@@ -276,19 +304,30 @@ export const PartnersPublicPage: React.FC = () => {
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-4">
+                <form onSubmit={handleSubmit} noValidate className="space-y-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
                       Ваше ФИО *
                     </label>
                     <input
+                      ref={fullNameInputRef}
                       type="text"
-                      required
+                      aria-invalid={Boolean(fieldErrors.fullName)}
                       placeholder="Лебедев Константин Игоревич"
                       value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                      }}
+                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm focus:outline-none ${
+                        fieldErrors.fullName
+                          ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                          : 'border-slate-200 focus:border-emerald-500'
+                      }`}
                     />
+                    {fieldErrors.fullName && (
+                      <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.fullName}</p>
+                    )}
                   </div>
 
                   <div>
@@ -296,13 +335,24 @@ export const PartnersPublicPage: React.FC = () => {
                       Номер телефона РФ (+7) *
                     </label>
                     <input
+                      ref={phoneInputRef}
                       type="tel"
-                      required
-                      placeholder="+7 (921) 000-00-00"
+                      aria-invalid={Boolean(fieldErrors.phone)}
+                      placeholder="+7 (921) 345-67-89"
                       value={phone}
-                      onChange={(e) => setPhone(formatRussianPhoneInput(e.target.value))}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-mono focus:outline-none focus:border-emerald-500"
+                      onChange={(e) => {
+                        setPhone(formatRussianPhoneInput(e.target.value));
+                        if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                      }}
+                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm font-mono focus:outline-none ${
+                        fieldErrors.phone
+                          ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                          : 'border-slate-200 focus:border-emerald-500'
+                      }`}
                     />
+                    {fieldErrors.phone && (
+                      <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.phone}</p>
+                    )}
                   </div>
 
                   <div>
@@ -310,13 +360,24 @@ export const PartnersPublicPage: React.FC = () => {
                       Email для уведомлений и доступа *
                     </label>
                     <input
+                      ref={emailInputRef}
                       type="email"
-                      required
+                      aria-invalid={Boolean(fieldErrors.email)}
                       placeholder="partner@agency.ru"
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }}
+                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm focus:outline-none ${
+                        fieldErrors.email
+                          ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                          : 'border-slate-200 focus:border-emerald-500'
+                      }`}
                     />
+                    {fieldErrors.email && (
+                      <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.email}</p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -342,14 +403,26 @@ export const PartnersPublicPage: React.FC = () => {
                         ИНН ИП/ООО (опц.)
                       </label>
                       <input
+                        ref={innInputRef}
                         type="text"
                         inputMode="numeric"
                         maxLength={12}
+                        aria-invalid={Boolean(fieldErrors.inn)}
                         placeholder="781012345678"
                         value={inn}
-                        onChange={(e) => setInn(sanitizeDigitsOnly(e.target.value, 12))}
-                        className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:border-emerald-500"
+                        onChange={(e) => {
+                          setInn(sanitizeDigitsOnly(e.target.value, 12));
+                          if (fieldErrors.inn) setFieldErrors((prev) => ({ ...prev, inn: undefined }));
+                        }}
+                        className={`w-full px-3 py-2.5 bg-slate-50 border rounded-xl text-xs font-mono focus:outline-none ${
+                          fieldErrors.inn
+                            ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
+                            : 'border-slate-200 focus:border-emerald-500'
+                        }`}
                       />
+                      {fieldErrors.inn && (
+                        <p className="text-[11px] text-rose-600 font-semibold mt-1">{fieldErrors.inn}</p>
+                      )}
                     </div>
                   </div>
 

@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sliders, Save, Loader2 } from 'lucide-react';
 import { DistrictYieldConfig, MarketSettings, RussianCityCode } from '../../../types';
 import { MarketSettingsRepository } from '../../../dal/repositories/MarketSettingsRepository';
-import { AuditLogsRepository } from '../../../dal/repositories/AuditLogsRepository';
 import { RUSSIAN_REGIONS, getDistrictsForRegion } from '../../../data/russianGeography';
 
 export interface MarketSettingsTabProps {
@@ -20,8 +19,26 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
   showToast,
   showError,
 }) => {
-  const [formSettings, setFormSettings] = useState<MarketSettings>(initialMarketSettings);
+  const [cbrStr, setCbrStr] = useState<string>(String(initialMarketSettings.cbrKeyRatePercent ?? 14));
+  const [familyStr, setFamilyStr] = useState<string>(String(initialMarketSettings.familyMortgageRatePercent ?? 6));
+  const [penaltyStr, setPenaltyStr] = useState<string>(String(initialMarketSettings.developerPenaltyPercent ?? 15));
+  const [commissionStr, setCommissionStr] = useState<string>(String(initialMarketSettings.buyerCommissionPercent ?? 2.5));
   const [isSavingMarket, setIsSavingMarket] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (Number.isFinite(Number(initialMarketSettings.cbrKeyRatePercent))) {
+      setCbrStr(String(initialMarketSettings.cbrKeyRatePercent));
+    }
+    if (Number.isFinite(Number(initialMarketSettings.familyMortgageRatePercent))) {
+      setFamilyStr(String(initialMarketSettings.familyMortgageRatePercent));
+    }
+    if (Number.isFinite(Number(initialMarketSettings.developerPenaltyPercent))) {
+      setPenaltyStr(String(initialMarketSettings.developerPenaltyPercent));
+    }
+    if (Number.isFinite(Number(initialMarketSettings.buyerCommissionPercent))) {
+      setCommissionStr(String(initialMarketSettings.buyerCommissionPercent));
+    }
+  }, [initialMarketSettings]);
 
   // District Yield & Capital Growth Engine State
   const [selectedYieldCity, setSelectedYieldCity] = useState<RussianCityCode>('spb');
@@ -33,28 +50,37 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
 
   const handleSettingsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parseInput = (raw: string) => Number(String(raw).trim().replace(',', '.'));
+    const cbrVal = parseInput(cbrStr);
+    const familyVal = parseInput(familyStr);
+    const penaltyVal = parseInput(penaltyStr);
+    const commissionVal = parseInput(commissionStr);
+
+    if (
+      !cbrStr.trim() || !Number.isFinite(cbrVal) || cbrVal < 0 || cbrVal > 100 ||
+      !familyStr.trim() || !Number.isFinite(familyVal) || familyVal < 0 || familyVal > 50 ||
+      !penaltyStr.trim() || !Number.isFinite(penaltyVal) || penaltyVal < 0 || penaltyVal > 100 ||
+      !commissionStr.trim() || !Number.isFinite(commissionVal) || commissionVal < 0 || commissionVal > 20
+    ) {
+      showError('Заполните все ставки корректными числами в допустимых пределах (ЦБ 0–100%, Семейная 0–50%, Неустойка 0–100%, Комиссия 0–20%).');
+      return;
+    }
+
     setIsSavingMarket(true);
     try {
       await MarketSettingsRepository.saveSettings({
-        cbrKeyRatePercent: Number(formSettings.cbrKeyRatePercent),
-        familyMortgageRatePercent: Number(formSettings.familyMortgageRatePercent),
-        developerPenaltyPercent: Number(formSettings.developerPenaltyPercent),
-        buyerCommissionPercent: Number(formSettings.buyerCommissionPercent),
-      });
-
-      await AuditLogsRepository.addLog({
-        operatorName,
-        operatorRole: 'owner',
-        actionType: 'market_settings_updated',
-        title: 'Обновлены базовые ставки рынка недвижимости РФ',
-        description: `Ключевая ставка ЦБ: ${formSettings.cbrKeyRatePercent}%, Семейная ипотека: ${formSettings.familyMortgageRatePercent}%, Неустойка: ${formSettings.developerPenaltyPercent}%, Комиссия DomExit: ${formSettings.buyerCommissionPercent}%.`,
+        cbrKeyRatePercent: cbrVal,
+        familyMortgageRatePercent: familyVal,
+        developerPenaltyPercent: penaltyVal,
+        buyerCommissionPercent: commissionVal,
+        updatedBy: operatorName || 'Владелец платформы',
       });
 
       showToast('Рыночные ставки и формулы платформы успешно обновлены!');
       await loadAllData();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save market settings:', err);
-      showError('Ошибка при сохранении рыночных ставок.');
+      showError(err?.message || 'Ошибка при сохранении рыночных ставок.');
     } finally {
       setIsSavingMarket(false);
     }
@@ -122,10 +148,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 step="0.1"
                 min="0"
                 max="100"
-                value={formSettings.cbrKeyRatePercent}
-                onChange={(e) =>
-                  setFormSettings({ ...formSettings, cbrKeyRatePercent: parseFloat(e.target.value) || 0 })
-                }
+                value={cbrStr}
+                onChange={(e) => setCbrStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-slate-900 font-mono focus:outline-none focus:border-indigo-600"
               />
               <span className="text-[10px] text-slate-400 block">
@@ -142,13 +166,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 step="0.1"
                 min="0"
                 max="50"
-                value={formSettings.familyMortgageRatePercent}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    familyMortgageRatePercent: parseFloat(e.target.value) || 0,
-                  })
-                }
+                value={familyStr}
+                onChange={(e) => setFamilyStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-slate-900 font-mono focus:outline-none focus:border-indigo-600"
               />
               <span className="text-[10px] text-slate-400 block">
@@ -165,13 +184,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 step="0.1"
                 min="0"
                 max="100"
-                value={formSettings.developerPenaltyPercent}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    developerPenaltyPercent: parseFloat(e.target.value) || 0,
-                  })
-                }
+                value={penaltyStr}
+                onChange={(e) => setPenaltyStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-slate-900 font-mono focus:outline-none focus:border-indigo-600"
               />
               <span className="text-[10px] text-slate-400 block">
@@ -188,13 +202,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 step="0.1"
                 min="0"
                 max="20"
-                value={formSettings.buyerCommissionPercent}
-                onChange={(e) =>
-                  setFormSettings({
-                    ...formSettings,
-                    buyerCommissionPercent: parseFloat(e.target.value) || 0,
-                  })
-                }
+                value={commissionStr}
+                onChange={(e) => setCommissionStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-emerald-700 font-mono focus:outline-none focus:border-emerald-600"
               />
               <span className="text-[10px] text-slate-400 block">

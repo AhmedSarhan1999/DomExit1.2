@@ -10,7 +10,13 @@ import { appCache, generateETag } from '../lib/cache.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
 import { recordJournalEvent } from '../lib/journal.js';
 import { telegramNotifier } from '../lib/telegramNotifier.js';
-import { validateCollectionPayload, validateRussianInn, validateRussianPhone } from '../lib/validationAndGuards.js';
+import { sendEmail, renderNotificationEmail } from '../lib/emailService.js';
+import {
+  stripHtmlTagsPlain,
+  validateCollectionPayload,
+  validateRussianInn,
+  validateRussianPhone,
+} from '../lib/validationAndGuards.js';
 import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js';
 import {
   CLIENT_ID_IGNORED_COLLECTIONS,
@@ -46,6 +52,106 @@ export function isValidLotRecord(item: any): boolean {
   const id = String(item.id || '').trim().toLowerCase();
   const lc = String(item.lotCode || item.code || '').trim();
   return Boolean(lc) && !id.startsWith('doc-') && !lc.toLowerCase().startsWith('doc-');
+}
+
+const DEFAULT_MARKET_SETTINGS = {
+  id: 'main',
+  cbrKeyRatePercent: 14,
+  keyRate: 14,
+  familyMortgageRatePercent: 6,
+  buyerCommissionPercent: 2.5,
+  developerPenaltyPercent: 15,
+  cbrPenaltyFraction: 1 / 150,
+};
+
+function unwrapNestedSettingItem(raw: any): Record<string, any> {
+  let curr = raw && typeof raw === 'object' ? { ...raw } : {};
+  let depth = 0;
+  while (curr && typeof curr === 'object' && curr.item && typeof curr.item === 'object' && depth < 4) {
+    const outerId = curr.id;
+    curr = { ...curr.item };
+    if (outerId && !curr.id) curr.id = outerId;
+    depth++;
+  }
+  return curr;
+}
+
+function toFiniteSettingNumber(val: unknown, fallback: number): number {
+  if (val === null || val === undefined || val === '') return fallback;
+  const n = typeof val === 'string' ? Number(val.replace(',', '.')) : Number(val);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+export function normalizeMarketSettings(raw: any): Record<string, any> {
+  const curr = unwrapNestedSettingItem(raw);
+  const cbrRate = toFiniteSettingNumber(
+    curr.cbrKeyRatePercent ?? curr.keyRate,
+    DEFAULT_MARKET_SETTINGS.cbrKeyRatePercent
+  );
+  const familyRate = toFiniteSettingNumber(
+    curr.familyMortgageRatePercent,
+    DEFAULT_MARKET_SETTINGS.familyMortgageRatePercent
+  );
+  const commission = toFiniteSettingNumber(
+    curr.buyerCommissionPercent,
+    DEFAULT_MARKET_SETTINGS.buyerCommissionPercent
+  );
+  const penalty = toFiniteSettingNumber(
+    curr.developerPenaltyPercent,
+    DEFAULT_MARKET_SETTINGS.developerPenaltyPercent
+  );
+  const fraction = toFiniteSettingNumber(
+    curr.cbrPenaltyFraction,
+    DEFAULT_MARKET_SETTINGS.cbrPenaltyFraction
+  );
+
+  return {
+    id: String(curr.id || raw?.id || 'main'),
+    cbrKeyRatePercent: cbrRate,
+    keyRate: cbrRate,
+    familyMortgageRatePercent: familyRate,
+    buyerCommissionPercent: commission,
+    developerPenaltyPercent: penalty,
+    cbrPenaltyFraction: fraction,
+    districtYields: Array.isArray(curr.districtYields) ? curr.districtYields : [],
+    updatedAt: curr.updatedAt || new Date().toISOString(),
+    ...(curr.updatedBy ? { updatedBy: curr.updatedBy } : {}),
+  };
+}
+
+function validateMarketSettingsWrite(raw: any): { ok: boolean; error?: string; normalized?: Record<string, any> } {
+  const curr = unwrapNestedSettingItem(raw);
+  const fields: Array<{ key: string; altKey?: string; label: string; min: number; max: number }> = [
+    { key: 'cbrKeyRatePercent', altKey: 'keyRate', label: 'Ключевая ставка ЦБ РФ (%)', min: 0, max: 100 },
+    { key: 'familyMortgageRatePercent', label: 'Ставка семейной ипотеки (%)', min: 0, max: 100 },
+    { key: 'buyerCommissionPercent', label: 'Комиссия с покупателя (%)', min: 0, max: 50 },
+    { key: 'developerPenaltyPercent', label: 'Штраф застройщика при расторжении (%)', min: 0, max: 100 },
+  ];
+
+  for (const f of fields) {
+    const rawVal = curr[f.key] ?? (f.altKey ? curr[f.altKey] : undefined);
+    if (rawVal === undefined || rawVal === null || String(rawVal).trim() === '') {
+      return { ok: false, error: `Поле «${f.label}» обязательно и должно быть числом.` };
+    }
+    const num = typeof rawVal === 'string' ? Number(rawVal.replace(',', '.')) : Number(rawVal);
+    if (!Number.isFinite(num) || num < f.min || num > f.max) {
+      return {
+        ok: false,
+        error: `Некорректное значение поля «${f.label}» (допустимо от ${f.min} до ${f.max}).`,
+      };
+    }
+  }
+
+  return { ok: true, normalized: normalizeMarketSettings(curr) };
+}
+
+async function withNonBlockingTimeout<T>(promise: Promise<T>, timeoutMs = 1500): Promise<void> {
+  await Promise.race([
+    promise.then(() => undefined).catch((err) => {
+      console.warn('[data] Non-blocking async dispatch warning:', err?.message || err);
+    }),
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+  ]);
 }
 
 const PUBLIC_COLLECTIONS = new Set([
@@ -1426,7 +1532,14 @@ export async function handleData(
             },
           });
         }
+        if (!item && collection === 'market_settings') {
+          return json(event, 200, { item: normalizeMarketSettings({ id }) });
+        }
         if (!item) return json(event, 404, { error: 'Запись не найдена' });
+
+        if (collection === 'market_settings') {
+          return json(event, 200, { item: normalizeMarketSettings(item) });
+        }
 
         if (collection === 'platform_settings') {
           const isOwner = authUser?.role === 'owner';
@@ -1940,6 +2053,16 @@ export async function handleData(
 
         const resp = isPaginated ? applyPaginationAndFilters(all, event.queryStringParameters) : { items: all };
         return json(event, 200, resp, { extraHeaders: headers });
+      }
+
+      if (collection === 'market_settings') {
+        const normalizedList = (all || []).length > 0
+          ? all.map((entry: any) => normalizeMarketSettings(entry))
+          : [normalizeMarketSettings({ id: 'main' })];
+        if (isPaginated) {
+          return json(event, 200, applyPaginationAndFilters(normalizedList, event.queryStringParameters));
+        }
+        return json(event, 200, { items: normalizedList });
       }
 
       if (isPaginated) {
@@ -2607,7 +2730,10 @@ export async function handleData(
           return json(event, 403, { error: 'Фиксация клиентов доступна только аккредитованным партнерам' });
         }
         itemToSave.partnerId = authUser.id;
-        itemToSave.partnerRefCode = authUser.partnerRefCode || authUser.referralCode || itemToSave.partnerRefCode || 'PART-0000';
+        itemToSave.partnerRefCode = authUser.partnerRefCode || authUser.referralCode || itemToSave.partnerRefCode || '';
+        if (!itemToSave.partnerRefCode) {
+          return json(event, 400, { error: 'У партнёра отсутствует активный реферальный код' });
+        }
         itemToSave.status = 'pending_client';
         itemToSave.fixedRewardPerDealRub = 30000;
         itemToSave.expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
@@ -2642,26 +2768,37 @@ export async function handleData(
         }
       }
 
+      if (collection === 'partners' || collection === 'partner_applications') {
+        if (itemToSave.name) itemToSave.name = stripHtmlTagsPlain(String(itemToSave.name), 160);
+        if (itemToSave.fullName) itemToSave.fullName = stripHtmlTagsPlain(String(itemToSave.fullName), 160);
+        if (itemToSave.organization) itemToSave.organization = stripHtmlTagsPlain(String(itemToSave.organization), 160);
+        if (itemToSave.customProposal) itemToSave.customProposal = stripHtmlTagsPlain(String(itemToSave.customProposal), 2000);
+      }
+
       // If owner is approving a partner in partners or partner_applications:
+      let partnerJustApproved = false;
       if (isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         if (itemToSave.status === 'approved' || itemToSave.isApproved === true) {
-          const cleanName = String(itemToSave.name || '').trim();
+          const cleanName = String(itemToSave.name || itemToSave.fullName || '').trim();
           const phoneRes = validateRussianPhone(String(itemToSave.phone || ''));
-          const innRes = itemToSave.inn ? validateRussianInn(itemToSave.inn) : { valid: false };
+          const innRes = itemToSave.inn ? validateRussianInn(itemToSave.inn) : { valid: true };
           if (!cleanName || !phoneRes.valid || !innRes.valid) {
             return json(event, 400, {
-              error: 'Для одобрения партнёра требуются корректные ФИО (name), телефон РФ (phone) и ИНН с валидной контрольной суммой',
+              error: 'Для одобрения партнёра требуются корректные ФИО и телефон РФ (+7 XXX XXX-XX-XX), а при указании ИНН — его валидная контрольная сумма',
               code: 'PARTNER_APPROVAL_VALIDATION_FAILED',
             });
           }
 
+          partnerJustApproved = true;
+          itemToSave.name = cleanName;
+          if (phoneRes.normalized) itemToSave.phoneNormalized = phoneRes.normalized;
           itemToSave.isApproved = true;
           itemToSave.status = 'approved';
           itemToSave.fixedRewardPerDealRub = 30000;
-          if (!itemToSave.referralCode || !itemToSave.referralCode.startsWith('PART-')) {
+          if (!itemToSave.referralCode || !itemToSave.referralCode.startsWith('PART-') || itemToSave.referralCode === 'PART-0000') {
             itemToSave.referralCode = `PART-${Math.floor(1000 + Math.random() * 9000)}`;
           }
-          itemToSave.approvedAt = new Date().toISOString();
+          itemToSave.approvedAt = itemToSave.approvedAt || new Date().toISOString();
           itemToSave.approvedBy = authUser.email || authUser.name || 'owner';
 
           // Atomic upgrade of matching user in users table while strictly preserving passwordHash
@@ -2788,7 +2925,14 @@ export async function handleData(
           entityId: docId,
         });
       } else if (collection === 'partners' || collection === 'partner_applications') {
-        const approvedAction = itemToSave.status === 'approved' || itemToSave.isApproved === true;
+        const siblingCollection = collection === 'partners' ? 'partner_applications' : 'partners';
+        try {
+          await ydb.putItem(siblingCollection, itemToSave);
+        } catch (sibErr) {
+          console.warn(`[data] Non-fatal mirror sync to ${siblingCollection}:`, sibErr);
+        }
+
+        const approvedAction = partnerJustApproved || itemToSave.status === 'approved' || itemToSave.isApproved === true;
         if (method === 'POST' || approvedAction) {
           await writeServerAuditLog({
             actionType: approvedAction ? 'partner_approved' : 'partner_submitted',
@@ -2803,6 +2947,33 @@ export async function handleData(
             entityType: collection,
             entityId: docId,
           });
+        }
+
+        if (partnerJustApproved) {
+          const baseUrl = getConfig().PUBLIC_BASE_URL || 'https://domexit.ru';
+          const partnerEmail = String(itemToSave.email || '').trim().toLowerCase();
+          await withNonBlockingTimeout(
+            Promise.all([
+              partnerEmail
+                ? (async () => {
+                    const tpl = renderNotificationEmail({
+                      title: 'Ваша партнёрская заявка DomExit одобрена',
+                      message: `Здравствуйте, ${itemToSave.name || 'коллега'}! Вы аккредитованы в партнёрской программе DomExit с фиксированным вознаграждением 30 000 ₽ за каждую закрытую сделку.`,
+                      actionUrl: `${baseUrl}/portal?tab=partner`,
+                      actionLabel: 'Открыть партнёрский кабинет',
+                      highlightDetails: {
+                        'Реферальный код': itemToSave.referralCode || '—',
+                        'Партнёрская ссылка': `${baseUrl}/sellers?ref=${itemToSave.referralCode || ''}`,
+                        'Вознаграждение': '30 000 ₽ / сделка',
+                      },
+                    });
+                    await sendEmail({ to: partnerEmail, subject: tpl.subject, html: tpl.html, text: tpl.text });
+                  })()
+                : Promise.resolve(),
+              telegramNotifier.notifyPartnerApproved(itemToSave),
+            ]),
+            1500
+          );
         }
       }
 
@@ -3343,6 +3514,22 @@ export async function handleData(
         return json(event, 403, { error: 'Изменение настроек платформы доступно только владельцу' });
       }
 
+      if (collection === 'market_settings') {
+        const msValidation = validateMarketSettingsWrite(body || itemToSave);
+        if (!msValidation.ok || !msValidation.normalized) {
+          return json(event, 400, {
+            error: msValidation.error || 'Некорректные макроэкономические параметры',
+            code: 'INVALID_MARKET_SETTINGS',
+          });
+        }
+        itemToSave = {
+          ...msValidation.normalized,
+          id: docId,
+          updatedAt: new Date().toISOString(),
+          updatedBy: authUser?.email || authUser?.id || 'owner',
+        };
+      }
+
       // Lots special business logic
       if (collection === 'lots') {
         if (!authUser) return json(event, 401, { error: 'Требуется авторизация' });
@@ -3818,6 +4005,8 @@ export async function handleData(
 
       await ydb.putItem(collection, itemToSave);
       if (collection === 'market_settings') {
+        memoryCache.invalidate('market_settings');
+        appCache.invalidatePrefix('market_settings');
         await writeServerAuditLog({
           actionType: 'market_settings_updated',
           title: `Обновлены макроэкономические параметры (Ключевая ставка: ${itemToSave.cbrKeyRatePercent ?? '—'}%, Семейная: ${itemToSave.familyMortgageRatePercent ?? '—'}%)`,

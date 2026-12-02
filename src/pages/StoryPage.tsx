@@ -17,6 +17,15 @@ import {
 export const StoryPage: React.FC = () => {
   const { language } = useLanguage();
   const marketSettings = useMarketSettings();
+  const safeCbrKeyRate = Number.isFinite(Number(marketSettings?.cbrKeyRatePercent))
+    ? Number(marketSettings.cbrKeyRatePercent)
+    : 14;
+  const safeFamilyRate = Number.isFinite(Number(marketSettings?.familyMortgageRatePercent))
+    ? Number(marketSettings.familyMortgageRatePercent)
+    : 6;
+  const safeDevPenalty = Number.isFinite(Number(marketSettings?.developerPenaltyPercent))
+    ? Number(marketSettings.developerPenaltyPercent)
+    : 15;
 
   return (
     <div className="flex flex-col min-h-screen bg-slate-50">
@@ -71,13 +80,13 @@ export const StoryPage: React.FC = () => {
               <div className="bg-slate-50 border-l-4 border-emerald-500 p-5 rounded-r-2xl text-xs sm:text-sm text-slate-700 leading-relaxed space-y-2 border-y border-r border-slate-200/60">
                 <p>
                   {language === 'ru'
-                    ? `Рынок новостроек Санкт-Петербурга и Москвы переживает тектонический сдвиг. В 2023–2024 годах тысячи семей приобрели квартиры в рассрочку от застройщиков в надежде перейти на ипотеку перед вводом дома. Но взлет ключевой ставки до ${marketSettings.cbrKeyRatePercent}% закрыл эту возможность.`
-                    : `The primary real estate market in St. Petersburg and Moscow is experiencing a tectonic shift. Thousands of families bought apartments on installments hoping to switch to mortgages, but key rate hikes to ${marketSettings.cbrKeyRatePercent}% closed this door.`}
+                    ? `Рынок новостроек Санкт-Петербурга и Москвы переживает тектонический сдвиг. В 2023–2024 годах тысячи семей приобрели квартиры в рассрочку от застройщиков в надежде перейти на ипотеку перед вводом дома. Но взлет ключевой ставки до ${safeCbrKeyRate}% закрыл эту возможность.`
+                    : `The primary real estate market in St. Petersburg and Moscow is experiencing a tectonic shift. Thousands of families bought apartments on installments hoping to switch to mortgages, but key rate hikes to ${safeCbrKeyRate}% closed this door.`}
                 </p>
                 <p>
                   {language === 'ru'
-                    ? `Стандартный рынок предлагал лишь два губительных пути: потерять ${marketSettings.developerPenaltyPercent}% штрафа при расторжении с девелопером или месяцами безуспешно продавать лот на Авито. Мы создали DomExit как третий — честный и математически безупречный путь.`
-                    : `The standard market offered only two destructive paths: lose a ${marketSettings.developerPenaltyPercent}% cancellation penalty to the developer or wait months on Avito. We built DomExit as the institutional third way.`}
+                    ? `Стандартный рынок предлагал лишь два губительных пути: потерять ${safeDevPenalty}% штрафа при расторжении с девелопером или месяцами безуспешно продавать лот на Авито. Мы создали DomExit как третий — честный и математически безупречный путь.`
+                    : `The standard market offered only two destructive paths: lose a ${safeDevPenalty}% cancellation penalty to the developer or wait months on Avito. We built DomExit as the institutional third way.`}
                 </p>
               </div>
 
@@ -131,8 +140,8 @@ export const StoryPage: React.FC = () => {
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               {language === 'ru'
-                ? `Девелоперы массово выдавали программы «10/90» и «20/80» с отсрочкой основного платежа до конца 2025–2026 годов. При текущей рыночной ставке ${marketSettings.cbrKeyRatePercent}% (в сравнении с субсидированной ${marketSettings.familyMortgageRatePercent}%) рефинансировать этот остаток в базовую ипотеку для большинства покупателей стало невозможно: платеж вырос кратно.`
-                : `Developers widely issued delayed payment plans. With market rates at ${marketSettings.cbrKeyRatePercent}% compared to subsidized ${marketSettings.familyMortgageRatePercent}%, refinancing became impossible for most buyers.`}
+                ? `Девелоперы массово выдавали программы «10/90» и «20/80» с отсрочкой основного платежа до конца 2025–2026 годов. При текущей рыночной ставке ${safeCbrKeyRate}% (в сравнении с субсидированной ${safeFamilyRate}%) рефинансировать этот остаток в базовую ипотеку для большинства покупателей стало невозможно: платеж вырос кратно.`
+                : `Developers widely issued delayed payment plans. With market rates at ${safeCbrKeyRate}% compared to subsidized ${safeFamilyRate}%, refinancing became impossible for most buyers.`}
             </p>
           </div>
 
@@ -146,8 +155,8 @@ export const StoryPage: React.FC = () => {
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               {language === 'ru'
-                ? `При попытке расторгнуть договор девелопер удерживает до ${marketSettings.developerPenaltyPercent}% от полной стоимости квартиры (штраф 1.5–3 млн рублей) и затягивает возврат остатка на 6–18 месяцев. DomExit решает это через 100% возврат за 7–14 дней.`
-                : `Developers retain up to ${marketSettings.developerPenaltyPercent}% cancellation penalties and delay refunds. DomExit resolves this via 100% cash refund in 7-14 days.`}
+                ? `При попытке расторгнуть договор девелопер удерживает до ${safeDevPenalty}% от полной стоимости квартиры (штраф 1.5–3 млн рублей) и затягивает возврат остатка на 6–18 месяцев. DomExit решает это через 100% возврат за 7–14 дней.`
+                : `Developers retain up to ${safeDevPenalty}% cancellation penalties and delay refunds. DomExit resolves this via 100% cash refund in 7-14 days.`}
             </p>
           </div>
 

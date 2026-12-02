@@ -36,6 +36,27 @@ import { checkRateLimit } from '../lib/rateLimit.js';
 import { memoryCache, appCache } from '../lib/memoryCache.js';
 import { writeServerAuditLog } from '../lib/auditLogger.js';
 
+const CLIENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+async function generateUniqueClientCode(ydb: ReturnType<typeof getYdbClient>): Promise<string> {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    let suffix = '';
+    for (let i = 0; i < 6; i++) {
+      suffix += CLIENT_CODE_ALPHABET[crypto.randomInt(0, CLIENT_CODE_ALPHABET.length)];
+    }
+    const candidate = `DEX-${suffix}`;
+    try {
+      const existing = await ydb.findByField<UserProfile>('users', 'clientCode', candidate);
+      if (!existing || existing.length === 0) {
+        return candidate;
+      }
+    } catch {
+      return candidate;
+    }
+  }
+  return `DEX-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+}
+
 export function normalizeRussianPhone(raw: string | undefined | null): string | undefined {
   if (!raw) return undefined;
   const digits = raw.replace(/\D/g, '');
@@ -178,6 +199,11 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     if (existingList.length > 0) {
       // User existed (e.g. from OAuth) without password: safe merge without duplicate record
       const existing = existingList[0];
+      const existingCode = existing.clientCode;
+      const clientCode =
+        existingCode && existingCode !== 'DEX-000000' && existingCode !== 'DEX-784105'
+          ? existingCode
+          : await generateUniqueClientCode(ydb);
       const providers = new Set(existing.authProviders || []);
       providers.add('password');
       if (existing.yandexId || existing.authProvider === 'yandex') providers.add('yandex');
@@ -187,6 +213,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         name: name || existing.name,
         phone: phone || existing.phone,
         phoneNormalized: phoneNormalized || existing.phoneNormalized,
+        clientCode,
         passwordHash,
         emailVerified: existing.emailVerified ?? false,
         favorites: Array.isArray(existing.favorites) ? existing.favorites : [],
@@ -196,12 +223,14 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       };
     } else {
       const userId = `usr-${crypto.randomUUID().substring(0, 12)}`;
+      const clientCode = await generateUniqueClientCode(ydb);
       userToSave = {
         id: userId,
         email,
         name,
         phone,
         phoneNormalized,
+        clientCode,
         role: 'buyer',
         activeRole: assignedRole,
         roles: clientRoles,
@@ -1002,6 +1031,21 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       // Non-fatal
     }
 
+    const isPlaceholderClientCode =
+      !user.clientCode ||
+      user.clientCode === 'DEX-000000' ||
+      user.clientCode === 'DEX-784105';
+    if (isPlaceholderClientCode) {
+      try {
+        user.clientCode = await generateUniqueClientCode(ydb);
+        user.updatedAt = new Date().toISOString();
+        await ydb.putItem('users', user);
+        invalidateAuthUserCache(user.id);
+      } catch (ccErr: any) {
+        logger.warn('Failed to backfill clientCode in /api/auth/me', { meta: { error: ccErr.message, userId: user.id } });
+      }
+    }
+
     const cleanMe: UserProfile = {
       ...user,
       favorites: Array.isArray(user.favorites) ? user.favorites : [],
@@ -1350,12 +1394,14 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         ? ['owner', 'employee', 'seller', 'buyer']
         : ['buyer', 'seller'];
 
+      const clientCode = await generateUniqueClientCode(ydb);
       user = {
         id: `usr-yx-${crypto.randomUUID().substring(0, 10)}`,
         email: yandexEmail,
         name: yandexName,
         phone: yandexPhone,
         phoneNormalized: yandexPhoneNormalized,
+        clientCode,
         role: assignedRole,
         activeRole: assignedRole,
         roles: assignedRoles,

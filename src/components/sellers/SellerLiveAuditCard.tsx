@@ -106,10 +106,14 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-black text-emerald-700 tracking-tight font-mono whitespace-nowrap">
-              {paidAmount > 0 ? formatRubles(cleanReturnDomExit) : '—'}
+              {paidAmount > 0 && (contractPrice <= 0 || paidAmount <= contractPrice)
+                ? formatRubles(cleanReturnDomExit)
+                : '—'}
             </div>
             <p className="text-[11px] text-emerald-800/80 leading-normal">
-              {paidAmount > 0
+              {paidAmount > 0 && contractPrice > 0 && paidAmount > contractPrice
+                ? 'Проверьте: выплаченная сумма не может превышать полную цену договора ДДУ.'
+                : paidAmount > 0
                 ? language === 'ru'
                   ? 'Полная выплата с аккредитива Сбербанка / ВТБ в день регистрации Росреестра'
                   : 'Full payout from Sberbank / VTB escrow on Rosreestr registration day'
@@ -129,14 +133,16 @@ export const SellerLiveAuditCard: React.FC<SellerLiveAuditCardProps> = ({
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-black text-emerald-700 tracking-tight font-mono whitespace-nowrap">
-              {paidAmount > 0
+              {paidAmount > 0 && (contractPrice <= 0 || paidAmount <= contractPrice)
                 ? formatRubles(paidAmount)
                 : contractPrice > 0
                 ? formatRubles(contractPrice)
                 : '—'}
             </div>
             <p className="text-[11px] text-emerald-800/80 leading-normal">
-              Закрытие за 7–14 дней, 100% на аккредитив/СБР, 0% комиссии с продавца
+              {paidAmount > 0 && contractPrice > 0 && paidAmount > contractPrice
+                ? 'Проверьте: желаемая сумма не может превышать рыночную стоимость аналогов.'
+                : 'Закрытие за 7–14 дней, 100% на аккредитив/СБР, 0% комиссии с продавца'}
             </p>
           </div>
         )}

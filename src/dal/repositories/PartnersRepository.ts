@@ -3,7 +3,6 @@ import { DatabaseGateway } from '../DatabaseGateway';
 import { PaginatedResult } from '../../services/apiClient';
 import { clientCache } from '../../services/clientCache';
 import { swrCache } from '../cache/SWRCache';
-import { UsersRepository } from './UsersRepository';
 import { AuditLogsRepository } from './AuditLogsRepository';
 
 const COLLECTION = 'partner_applications';
@@ -65,7 +64,7 @@ export class PartnersRepository {
       id: partner.id || `partner-${Date.now()}`,
       userId: uid,
       uid,
-      clientCode: partner.clientCode || 'DEX-000000',
+      clientCode: partner.clientCode || undefined,
       timestamp: nowIso,
       name: partner.name || 'Новый партнер',
       role: partner.role || 'Ипотечный брокер',
@@ -75,7 +74,7 @@ export class PartnersRepository {
       city: partner.city,
       category: partner.category || 'mortgage_broker',
       leadsCountMonthly: 0,
-      phone: partner.phone || '+7 (999) 000-00-00',
+      phone: partner.phone || '',
       documentIds: partner.documentIds || [],
       status: 'pending',
     };
@@ -118,88 +117,62 @@ export class PartnersRepository {
     operatorName: string = 'Владелец платформы'
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
-    const partner = list.find((p) => p.id === partnerId);
-    if (!partner) return null;
+    const existing = list.find((p) => p.id === partnerId);
+    if (!existing) return null;
 
     const nowIso = new Date().toISOString();
-    const cleanRef = partner.referralCode && partner.referralCode.startsWith('PART-')
-      ? partner.referralCode
+    const cleanRef = existing.referralCode && existing.referralCode.startsWith('PART-') && existing.referralCode !== 'PART-0000'
+      ? existing.referralCode
       : `PART-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    partner.status = 'approved';
-    partner.isApproved = true;
-    partner.referralCode = cleanRef;
-    partner.fixedRewardPerDealRub = 30000;
-    partner.approvedAt = nowIso;
-    partner.approvedBy = operatorName;
-    partner.rejectionReason = undefined;
+    const updatedPartner: PartnerEntry = {
+      ...existing,
+      status: 'approved',
+      isApproved: true,
+      referralCode: cleanRef,
+      fixedRewardPerDealRub: 30000,
+      approvedAt: nowIso,
+      approvedBy: operatorName,
+      rejectionReason: undefined,
+    };
 
-    // Dual-write to keep both tables in sync
-    await Promise.all([
-      DatabaseGateway.save<PartnerEntry>(COLLECTION, partner),
-      DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, partner),
-    ]);
+    // Persist to primary collection; backend atomically syncs sibling table, user role, audit, email & Telegram
+    const saved = await DatabaseGateway.save<PartnerEntry>(COLLECTION, updatedPartner);
+    DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, updatedPartner).catch(() => null);
 
-    // Atomic User Role Upgrade while strictly preserving passwordHash
-    const targetUid = partner.uid || partner.userId;
-    let targetUser = targetUid ? await UsersRepository.getById(targetUid) : null;
+    swrCache.invalidatePrefix('getAll:partners');
+    swrCache.invalidatePrefix('getAll:partner_applications');
+    clientCache.invalidatePrefix('/api/data/partners');
+    clientCache.invalidatePrefix('/api/data/partner_applications');
 
-    if (!targetUser && partner.clientCode) {
-      targetUser = await UsersRepository.getByClientCode(partner.clientCode);
-    }
-    if (!targetUser && partner.email) {
-      targetUser = await UsersRepository.getByEmail(partner.email);
-    }
-
-    if (targetUser) {
-      targetUser.isPartnerApproved = true;
-      targetUser.partnerId = partner.id;
-      targetUser.partnerRefCode = cleanRef;
-      targetUser.referralCode = cleanRef;
-      if (!targetUser.roles.includes('partner')) {
-        targetUser.roles.push('partner');
-      }
-      await UsersRepository.save(targetUser);
-    }
-
-    await AuditLogsRepository.addLog({
-      operatorName,
-      operatorRole: 'owner',
-      actionType: 'partner_application_decided',
-      title: `Одобрена аккредитация партнера: ${partner.name} (${partner.organization})`,
-      description: `Партнеру активирован реферальный код ${cleanRef} и предоставлен доступ к кабинету B2B. Вознаграждение: 30 000 ₽ / сделка.`,
-    });
-
-    return partner;
+    return saved || updatedPartner;
   }
 
   static async reject(
     partnerId: string,
     reason: string,
-    operatorName: string = 'Владелец платформы'
+    _operatorName: string = 'Владелец платформы'
   ): Promise<PartnerEntry | null> {
     const list = await this.getAll();
-    const partner = list.find((p) => p.id === partnerId);
-    if (!partner) return null;
+    const existing = list.find((p) => p.id === partnerId);
+    if (!existing) return null;
 
-    partner.status = 'rejected';
-    partner.isApproved = false;
-    partner.rejectionReason = reason;
+    const updatedPartner: PartnerEntry = {
+      ...existing,
+      status: 'rejected',
+      isApproved: false,
+      rejectionReason: reason,
+    };
 
-    await Promise.all([
-      DatabaseGateway.save<PartnerEntry>(COLLECTION, partner),
-      DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, partner),
-    ]);
+    const saved = await DatabaseGateway.save<PartnerEntry>(COLLECTION, updatedPartner);
+    DatabaseGateway.save<PartnerEntry>(LEGACY_COLLECTION, updatedPartner).catch(() => null);
 
-    await AuditLogsRepository.addLog({
-      operatorName,
-      operatorRole: 'owner',
-      actionType: 'partner_application_decided',
-      title: `Отклонена заявка партнера: ${partner.name}`,
-      description: `Причина отклонения: ${reason}`,
-    });
+    swrCache.invalidatePrefix('getAll:partners');
+    swrCache.invalidatePrefix('getAll:partner_applications');
+    clientCache.invalidatePrefix('/api/data/partners');
+    clientCache.invalidatePrefix('/api/data/partner_applications');
 
-    return partner;
+    return saved || updatedPartner;
   }
 
   static async requestDocs(

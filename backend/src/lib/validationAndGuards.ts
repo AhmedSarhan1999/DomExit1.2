@@ -63,6 +63,31 @@ export function detectMaliciousPatterns(obj: any, path = ''): MaliciousPatternCh
 }
 
 /**
+ * Decodes HTML entities (including doubly-escaped strings), strips HTML tags and control chars,
+ * and returns safe plain text without re-encoding quotes/ampersands.
+ */
+export function stripHtmlTagsPlain(str: string, maxLen = 2000): string {
+  if (typeof str !== 'string') return '';
+  let decoded = str;
+  for (let i = 0; i < 3; i++) {
+    const next = decoded
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&#x27;/gi, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+    if (next === decoded) break;
+    decoded = next;
+  }
+  return decoded
+    .replace(/<[^>]*>/g, '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
  * Sanitizes plain text input: trims, bounds length, strips control chars, escapes HTML entities.
  */
 export function sanitizeText(str: string, maxLen = 2000): string {
@@ -128,9 +153,13 @@ export function validateRussianPhone(phone: string): { valid: boolean; normalize
   const digits = phone.replace(/\D/g, '');
 
   if (digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8'))) {
-    return { valid: true, normalized: `+7${digits.slice(1)}` };
+    const national = digits.slice(1);
+    if (/^[3489]\d{9}$/.test(national) && !/^(\d)\1{9}$/.test(national)) {
+      return { valid: true, normalized: `+7${national}` };
+    }
+    return { valid: false };
   }
-  if (digits.length === 10 && digits.startsWith('9')) {
+  if (digits.length === 10 && /^[3489]\d{9}$/.test(digits) && !/^(\d)\1{9}$/.test(digits)) {
     return { valid: true, normalized: `+7${digits}` };
   }
 
@@ -832,11 +861,11 @@ export async function validateCollectionPayload(params: {
       if (!innRes.valid) return { valid: false, statusCode: 400, error: innRes.message };
     }
 
-    if (sanitized.name) sanitized.name = sanitizeText(sanitized.name, 160);
-    if (sanitized.fullName) sanitized.fullName = sanitizeText(sanitized.fullName, 160);
-    if (sanitized.email) sanitized.email = sanitizeText(sanitized.email, 160).trim().toLowerCase();
-    if (sanitized.organization) sanitized.organization = sanitizeText(sanitized.organization, 160);
-    if (sanitized.customProposal) sanitized.customProposal = sanitizeText(sanitized.customProposal, 2000);
+    if (sanitized.name) sanitized.name = stripHtmlTagsPlain(sanitized.name, 160);
+    if (sanitized.fullName) sanitized.fullName = stripHtmlTagsPlain(sanitized.fullName, 160);
+    if (sanitized.email) sanitized.email = stripHtmlTagsPlain(sanitized.email, 160).toLowerCase();
+    if (sanitized.organization) sanitized.organization = stripHtmlTagsPlain(sanitized.organization, 160);
+    if (sanitized.customProposal) sanitized.customProposal = stripHtmlTagsPlain(sanitized.customProposal, 2000);
   }
 
   if (collection === 'developer_accreditation_requests' || collection === 'developers') {

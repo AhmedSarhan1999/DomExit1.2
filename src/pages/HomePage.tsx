@@ -50,8 +50,15 @@ export const HomePage: React.FC = () => {
     };
   }, []);
 
+  const safeCommissionPercent = Number.isFinite(Number(marketSettings?.buyerCommissionPercent))
+    ? Number(marketSettings.buyerCommissionPercent)
+    : 2.5;
+  const safeDevPenaltyPercent = Number.isFinite(Number(marketSettings?.developerPenaltyPercent))
+    ? Number(marketSettings.developerPenaltyPercent)
+    : 15;
+
   // Financial calculations bound to dynamic market settings (Mission 2)
-  const devPenalty = Math.round(paidAmount * (marketSettings.developerPenaltyPercent / 100));
+  const devPenalty = Math.round(paidAmount * (safeDevPenaltyPercent / 100));
   const cashToHand = paidAmount; // 100% back via DomExit
 
 
@@ -477,7 +484,9 @@ export const HomePage: React.FC = () => {
                       <h3 className="font-bold text-base text-slate-900 mt-0.5">{lot.complexName}</h3>
                     </div>
                     <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                      {lot.discountPercent ? `-${lot.discountPercent}%` : '-15%'}
+                      {Number.isFinite(Number(lot.discountPercent)) && Number(lot.discountPercent) > 0
+                        ? `-${lot.discountPercent}%`
+                        : '-15%'}
                     </span>
                   </div>
                   <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
@@ -671,8 +680,8 @@ export const HomePage: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>
                     {language === 'ru' 
-                      ? `0% комиссии с продавца (оплачивает покупатель ${marketSettings.buyerCommissionPercent}%)` 
-                      : `0% seller commission (buyer pays ${marketSettings.buyerCommissionPercent}%)`}
+                      ? `0% комиссии с продавца (оплачивает покупатель ${safeCommissionPercent}%)` 
+                      : `0% seller commission (buyer pays ${safeCommissionPercent}%)`}
                   </span>
                 </div>
                 <div className="flex items-center space-x-2">
@@ -683,8 +692,8 @@ export const HomePage: React.FC = () => {
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                   <span>
                     {language === 'ru' 
-                      ? `Сохранение 100% внесенных денег без ${marketSettings.developerPenaltyPercent}% штрафа` 
-                      : `Save 100% of deposited cash without ${marketSettings.developerPenaltyPercent}% penalty`}
+                      ? `Сохранение 100% внесенных денег без ${safeDevPenaltyPercent}% штрафа` 
+                      : `Save 100% of deposited cash without ${safeDevPenaltyPercent}% penalty`}
                   </span>
                 </div>
               </div>
@@ -799,8 +808,8 @@ export const HomePage: React.FC = () => {
                       </span>
                       <span className="text-[11px] text-amber-800/80 block mt-1">
                         {language === 'ru' 
-                          ? `Предотвращен штраф застройщика (${marketSettings.developerPenaltyPercent}%)` 
-                          : `Saved from ${marketSettings.developerPenaltyPercent}% dev penalty`}
+                          ? `Предотвращен штраф застройщика (${safeDevPenaltyPercent}%)` 
+                          : `Saved from ${safeDevPenaltyPercent}% dev penalty`}
                       </span>
                     </div>
                   </div>

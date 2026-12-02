@@ -99,9 +99,15 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
       .getMySignatures(activeSellerLot.lotCode)
       .then((res) => {
         const list = (res as any)?.signatures || [];
+        const sellerPepTypes = new Set([
+          'seller_exclusive_consent',
+          'seller_consent',
+          'seller_agreement',
+          'ddu_seller_consent',
+        ]);
         const match = list.find(
           (s: any) =>
-            s.documentType === 'seller_exclusive_consent' &&
+            sellerPepTypes.has(String(s.documentType || '').trim()) &&
             s.status === 'signed'
         );
         setSellerPepSig(match || null);
@@ -111,8 +117,13 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
 
   const activeStageNum = activeSellerDeal ? STAGE_NUM_MAP[activeSellerDeal.stage] || 1 : 2;
 
-  const activeLots = sellerLots.filter((l) => l.status !== 'closed');
-  const closedLots = sellerLots.filter((l) => l.status === 'closed');
+  const isClosedLot = (l: Lot) =>
+    l.status === 'closed' ||
+    Boolean(l.closedAt) ||
+    (activeSellerDeal?.lotCode === l.lotCode && activeSellerDeal?.stage === 'completed');
+
+  const activeLots = sellerLots.filter((l) => !isClosedLot(l));
+  const closedLots = sellerLots.filter((l) => isClosedLot(l));
 
   if (sellerLots.length === 0) {
     return (

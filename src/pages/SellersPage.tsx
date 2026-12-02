@@ -111,25 +111,27 @@ export const SellersPage: React.FC = () => {
   const [paidAmountStr, setPaidAmountStr] = useState<string>('');
   const [todayMarketPriceStr, setTodayMarketPriceStr] = useState<string>('');
   const [usedMatkap, setUsedMatkap] = useState<'no' | 'yes'>('no');
-  const [agreeTerms, setAgreeTerms] = useState<boolean>(true);
+  const [agreeTerms, setAgreeTerms] = useState<boolean>(false);
   const [penaltyRatePercent, setPenaltyRatePercent] = useState<number>(15);
   const [isNegotiable, setIsNegotiable] = useState<boolean>(false);
   const [sellerBanks, setSellerBanks] = useState<string[]>(DEFAULT_SETTLEMENT_BANKS);
 
-  // Step 2 Seller Identity & Russian Validation
-  const [sellerName, setSellerName] = useState<string>(user?.name || '');
+  // Step 2 Seller Identity & Russian Validation (never prefill owner/employee staff accounts)
+  const isStaffAccount = user?.role === 'owner' || user?.role === 'employee';
+  const [sellerName, setSellerName] = useState<string>(isStaffAccount ? '' : (user?.name || ''));
   const [sellerPhone, setSellerPhone] = useState<string>(
-    user?.phone ? formatRussianPhoneInput(user.phone) : '+7 ('
+    !isStaffAccount && user?.phone ? formatRussianPhoneInput(user.phone) : '+7 ('
   );
-  const [sellerInn, setSellerInn] = useState<string>(user?.inn || '');
+  const [sellerInn, setSellerInn] = useState<string>(isStaffAccount ? '' : (user?.inn || ''));
   const [partnerRefCode, setPartnerRefCode] = useState<string>('');
   const [isPartnerLocked, setIsPartnerLocked] = useState<boolean>(false);
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
-    if (user?.name && !sellerName) setSellerName(user.name);
-    if (user?.phone && (sellerPhone === '+7 (' || !sellerPhone)) setSellerPhone(formatRussianPhoneInput(user.phone));
-    if (user?.inn && !sellerInn) setSellerInn(user.inn);
+    if (!user || user.role === 'owner' || user.role === 'employee') return;
+    if (user.name && !sellerName) setSellerName(user.name);
+    if (user.phone && (sellerPhone === '+7 (' || !sellerPhone)) setSellerPhone(formatRussianPhoneInput(user.phone));
+    if (user.inn && !sellerInn) setSellerInn(user.inn);
   }, [user]);
 
   useEffect(() => {
@@ -158,7 +160,25 @@ export const SellersPage: React.FC = () => {
   const [ownershipDuration, setOwnershipDuration] = useState<'less_3_5' | 'more_3_5'>('more_3_5');
   const [secondaryMatkapOrKids, setSecondaryMatkapOrKids] = useState<'no' | 'yes'>('no');
   const [registeredTenants, setRegisteredTenants] = useState<'no' | 'yes'>('no');
-  const [readyPndAndFullPrice, setReadyPndAndFullPrice] = useState<boolean>(true);
+  const [readyPndAndFullPrice, setReadyPndAndFullPrice] = useState<boolean>(false);
+
+  // Clean scroll-to-top on wizard step transition
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [currentStep]);
+
+  const focusSellerField = (field: string) => {
+    if (typeof document === 'undefined') return;
+    const el = document.querySelector<HTMLElement>(`[data-seller-field="${field}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => {
+        if (typeof el.focus === 'function') el.focus();
+      }, 150);
+    }
+  };
 
   // Validation Error State
   const [step1Error, setStep1Error] = useState<string | null>(null);
@@ -243,6 +263,7 @@ export const SellersPage: React.FC = () => {
       if (!devCheck.valid) {
         markTouched('developerName');
         setStep1Error(language === 'ru' ? devCheck.messageRu! : devCheck.messageEn!);
+        focusSellerField('developerName');
         return;
       }
 
@@ -263,6 +284,7 @@ export const SellersPage: React.FC = () => {
       if (!devInnCheck.valid) {
         markTouched('developerInn');
         setStep1Error(language === 'ru' ? devInnCheck.messageRu! : devInnCheck.messageEn!);
+        focusSellerField('developerInn');
         return;
       }
 
@@ -270,6 +292,7 @@ export const SellersPage: React.FC = () => {
       if (!complexCheck.valid) {
         markTouched('complexName');
         setStep1Error(language === 'ru' ? complexCheck.messageRu! : complexCheck.messageEn!);
+        focusSellerField('complexName');
         return;
       }
 
@@ -299,6 +322,7 @@ export const SellersPage: React.FC = () => {
           ? 'Укажите кадастровый номер или номер права собственности (например: 78:34:0004123:4567).'
           : (language === 'ru' ? dduCheck.messageRu! : dduCheck.messageEn!)
       );
+      focusSellerField('dduCode');
       return;
     }
 
@@ -313,6 +337,7 @@ export const SellersPage: React.FC = () => {
           ? 'Укажите корректную площадь квартиры (от 16 до 500 м²).'
           : 'Please enter a valid apartment area (16–500 m²).'
       );
+      focusSellerField('areaM2');
       return;
     }
 
@@ -330,6 +355,7 @@ export const SellersPage: React.FC = () => {
           ? 'Проверьте корректность этажа и общей этажности корпуса (этаж не может превышать этажность дома).'
           : 'Floor must be between 1 and total building floors.'
       );
+      focusSellerField('floor');
       return;
     }
 
@@ -341,10 +367,19 @@ export const SellersPage: React.FC = () => {
           ? financialValidation.paidErrorRu || financialValidation.contractErrorRu!
           : financialValidation.paidErrorEn || financialValidation.contractErrorEn!
       );
+      focusSellerField(financialValidation.contractErrorRu ? 'contractPrice' : 'paidAmount');
+      return;
+    }
+
+    if (isSecondary && !readyPndAndFullPrice) {
+      markTouched('readyPndAndFullPrice');
+      setStep1Error('Для вторичного жилья подтвердите готовность предоставить справки ПНД/НД и указать полную стоимость в ДКП.');
+      focusSellerField('readyPndAndFullPrice');
       return;
     }
 
     if (!agreeTerms) {
+      markTouched('agreeTerms');
       setStep1Error(
         isSecondary
           ? (language === 'ru'
@@ -354,6 +389,7 @@ export const SellersPage: React.FC = () => {
               ? 'Для продолжения подтвердите согласие на реализацию объекта по цене договора ДДУ без наценки.'
               : 'Please agree to sell at the original DDU contract price.')
       );
+      focusSellerField('agreeTerms');
       return;
     }
 
@@ -367,6 +403,7 @@ export const SellersPage: React.FC = () => {
     if (!nameCheck.valid) {
       markTouched('sellerName');
       setStep2Error(language === 'ru' ? nameCheck.messageRu! : nameCheck.messageEn!);
+      focusSellerField('sellerName');
       return;
     }
 
@@ -374,9 +411,10 @@ export const SellersPage: React.FC = () => {
       markTouched('sellerPhone');
       setStep2Error(
         language === 'ru'
-          ? 'Введите телефон в едином российском формате: +7 (XXX) XXX-XX-XX.'
+          ? 'Введите телефон в едином российском формате: +7 (XXX) XXX-XX-XX (без фиктивных кодов 000).'
           : 'Phone must match Russian standard: +7 (XXX) XXX-XX-XX.'
       );
+      focusSellerField('sellerPhone');
       return;
     }
 
@@ -384,10 +422,11 @@ export const SellersPage: React.FC = () => {
     if (!rightHolderCheck.valid) {
       markTouched('sellerInn');
       setStep2Error(language === 'ru' ? rightHolderCheck.messageRu! : rightHolderCheck.messageEn!);
+      focusSellerField('sellerInn');
       return;
     }
 
-    if (user && !user.inn && sellerInn.trim() && updateUserProfile) {
+    if (user && !isStaffAccount && !user.inn && sellerInn.trim() && updateUserProfile) {
       updateUserProfile({ inn: sellerInn.trim() }).catch((err) =>
         console.warn('[SellersPage] Non-fatal auto-save INN to profile:', err)
       );
@@ -581,17 +620,19 @@ export const SellersPage: React.FC = () => {
             }
           }
 
-          await login({
-            ...activeUser,
-            name: sellerName.trim(),
-            phone: sellerPhone,
-            inn: activeUser.inn || sellerInn.trim() || undefined,
-            roles: activeUser.roles.includes('seller')
-              ? activeUser.roles
-              : [...activeUser.roles, 'seller'],
-            activeRole: 'seller',
-            activeDealId: result.dealId,
-          });
+          if (!isStaffAccount) {
+            await login({
+              ...activeUser,
+              name: sellerName.trim(),
+              phone: sellerPhone,
+              inn: activeUser.inn || sellerInn.trim() || undefined,
+              roles: activeUser.roles.includes('seller')
+                ? activeUser.roles
+                : [...activeUser.roles, 'seller'],
+              activeRole: 'seller',
+              activeDealId: result.dealId,
+            });
+          }
 
           await UserConsentsRepository.recordConsent({
             userId: activeUser.id,

@@ -74,7 +74,7 @@ export const DashboardOverviewTab: React.FC<DashboardOverviewTabProps> = ({
               АКТИВНЫЕ ЛОТЫ В РЕЕСТРЕ
             </span>
             <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">
-              Дисконт {kpis?.averageDiscountPercent ?? 21.8}%
+              Дисконт {Number.isFinite(Number(kpis?.averageDiscountPercent)) ? kpis?.averageDiscountPercent : 21.8}%
             </span>
           </div>
           <div className="text-3xl font-black text-slate-900">

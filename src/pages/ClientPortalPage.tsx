@@ -53,6 +53,14 @@ import {
 
 const VALID_TABS: PortalTab[] = ['buybox', 'buyer', 'seller', 'favorites', 'partner', 'consents'];
 
+function normalizePortalTabParam(rawTab: string | null): PortalTab | null {
+  if (!rawTab) return null;
+  const clean = rawTab.trim().toLowerCase();
+  if (clean === 'applications' || clean === 'deals') return 'buyer';
+  if (VALID_TABS.includes(clean as PortalTab)) return clean as PortalTab;
+  return null;
+}
+
 export const ClientPortalPage: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -95,8 +103,8 @@ export const ClientPortalPage: React.FC = () => {
   );
 
   const resolveDefaultTab = (): PortalTab => {
-    const paramTab = searchParams.get('tab') as PortalTab | null;
-    if (paramTab && VALID_TABS.includes(paramTab)) {
+    const paramTab = normalizePortalTabParam(searchParams.get('tab'));
+    if (paramTab) {
       if (paramTab === 'partner' && !isPartnerEligible) return 'buyer';
       return paramTab;
     }
@@ -125,8 +133,8 @@ export const ClientPortalPage: React.FC = () => {
 
   // Sync URL ?tab= changes
   useEffect(() => {
-    const paramTab = searchParams.get('tab') as PortalTab | null;
-    if (paramTab && VALID_TABS.includes(paramTab) && paramTab !== activeTab) {
+    const paramTab = normalizePortalTabParam(searchParams.get('tab'));
+    if (paramTab && paramTab !== activeTab) {
       if (paramTab === 'partner' && !isPartnerEligible) return;
       setActiveTab(paramTab);
     }
@@ -193,7 +201,7 @@ export const ClientPortalPage: React.FC = () => {
   const displayName =
     user?.name || (language === 'ru' ? 'Личный кабинет' : 'Client Portal');
 
-  const displayClientCode = user?.clientCode || 'DEX-784105';
+  const displayClientCode = user?.clientCode || '—';
 
   const displayInitial = user?.name?.charAt(0)?.toUpperCase() || 'К';
 
@@ -301,12 +309,11 @@ export const ClientPortalPage: React.FC = () => {
       setUserConsents(mockConsents);
     }
 
-    // Seller lots & deals deduplication
+    // Seller lots & deals deduplication (strictly by UID or verified email — never by clientCode)
     const effectiveSellerLots = [...mySellerLots];
     for (const lot of lotsData) {
       const isOwner =
         (uid && (lot.sellerUserId === uid || (lot as any).ownerId === uid || (lot as any).sellerId === uid)) ||
-        (clientCode && (lot.sellerClientCode === clientCode || (lot as any).ownerClientCode === clientCode)) ||
         (user?.email && (lot as any).sellerEmail && String((lot as any).sellerEmail).toLowerCase() === user.email.toLowerCase());
       if (isOwner && !effectiveSellerLots.some((l) => (l.lotCode || l.id)?.toUpperCase() === (lot.lotCode || lot.id)?.toUpperCase())) {
         effectiveSellerLots.push(lot);
@@ -527,11 +534,11 @@ export const ClientPortalPage: React.FC = () => {
     }
 
     const { lot } = await SellerRequestsRepository.submitSellerRequest({
-      uid: user?.id || 'usr-seller-001',
+      uid: user?.id || '',
       clientCode: selectedReqForCompletion.clientCode,
       sellerName: selectedReqForCompletion.clientName,
       sellerPhone: selectedReqForCompletion.clientPhone,
-      sellerInn: '781045901234',
+      sellerInn: user?.inn || '',
       city: 'spb',
       district: 'Приморский район',
       complexName: selectedReqForCompletion.complexName,
@@ -602,7 +609,7 @@ export const ClientPortalPage: React.FC = () => {
         displayInitial={displayInitial}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
-        buyerBidsCount={buyerApps.length || userBids.length}
+        buyerBidsCount={buyerApps.length}
         sellerLotsCount={sellerLots.length}
         favoritesCount={favoriteLots.length}
         isPartnerApproved={isPartnerEligible}
@@ -612,7 +619,7 @@ export const ClientPortalPage: React.FC = () => {
 
       {/* Main Content Area */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-8">
-        {user?.hasPassword === false && !isPasswordBannerDismissed && (
+        {user?.hasPassword === false && (Boolean(user?.yandexId) || Boolean(user?.authProviders?.includes('yandex'))) && !isPasswordBannerDismissed && (
           <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div className="flex items-start sm:items-center space-x-3">
               <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-800 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">

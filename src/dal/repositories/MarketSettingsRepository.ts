@@ -4,7 +4,7 @@ import { AuditLogsRepository } from './AuditLogsRepository';
 
 export const DEFAULT_MARKET_SETTINGS: MarketSettings = {
   id: 'market_parameters',
-  cbrKeyRatePercent: 23.0,
+  cbrKeyRatePercent: 14.0,
   familyMortgageRatePercent: 6.0,
   developerPenaltyPercent: 15.0,
   buyerCommissionPercent: 2.5,
@@ -14,6 +14,42 @@ export const DEFAULT_MARKET_SETTINGS: MarketSettings = {
 
 const COLLECTION = 'market_settings';
 const DOC_ID = 'market_parameters';
+
+function unwrapNestedMarketSettings(raw: any): Record<string, any> {
+  let curr = raw && typeof raw === 'object' ? { ...raw } : {};
+  let depth = 0;
+  while (curr && typeof curr === 'object' && curr.item && typeof curr.item === 'object' && depth < 4) {
+    const outerId = curr.id;
+    curr = { ...curr.item };
+    if (outerId && !curr.id) curr.id = outerId;
+    depth++;
+  }
+  return curr;
+}
+
+function toFiniteRate(val: unknown, fallback: number): number {
+  if (val === null || val === undefined || val === '') return fallback;
+  const n = typeof val === 'string' ? Number(val.replace(',', '.')) : Number(val);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+export function normalizeMarketSettingsClient(raw: any): MarketSettings {
+  const curr = unwrapNestedMarketSettings(raw);
+  const cbrRate = toFiniteRate(curr.cbrKeyRatePercent ?? curr.keyRate, DEFAULT_MARKET_SETTINGS.cbrKeyRatePercent);
+  return {
+    id: String(curr.id || raw?.id || DOC_ID),
+    cbrKeyRatePercent: cbrRate,
+    familyMortgageRatePercent: toFiniteRate(curr.familyMortgageRatePercent, DEFAULT_MARKET_SETTINGS.familyMortgageRatePercent),
+    developerPenaltyPercent: toFiniteRate(curr.developerPenaltyPercent, DEFAULT_MARKET_SETTINGS.developerPenaltyPercent),
+    buyerCommissionPercent: toFiniteRate(curr.buyerCommissionPercent, DEFAULT_MARKET_SETTINGS.buyerCommissionPercent),
+    updatedAt: curr.updatedAt || DEFAULT_MARKET_SETTINGS.updatedAt,
+    updatedBy: curr.updatedBy || DEFAULT_MARKET_SETTINGS.updatedBy,
+    districtYieldConfigs: {
+      ...DEFAULT_DISTRICT_YIELD_CONFIGS,
+      ...(curr.districtYieldConfigs && typeof curr.districtYieldConfigs === 'object' ? curr.districtYieldConfigs : {}),
+    },
+  };
+}
 
 export const DEFAULT_DISTRICT_YIELD_CONFIGS: Record<string, DistrictYieldConfig> = {
   'Приморский район': {
@@ -199,17 +235,13 @@ export class MarketSettingsRepository {
 
   static async getSettings(): Promise<MarketSettings> {
     if (this.cachedSettings) return this.cachedSettings;
-    const settings = await DatabaseGateway.getById<MarketSettings>(COLLECTION, DOC_ID, [
-      DEFAULT_MARKET_SETTINGS,
-    ]);
-    const base = settings || DEFAULT_MARKET_SETTINGS;
-    this.cachedSettings = {
-      ...base,
-      districtYieldConfigs: {
-        ...DEFAULT_DISTRICT_YIELD_CONFIGS,
-        ...(base.districtYieldConfigs || {}),
-      },
-    };
+    const all = await DatabaseGateway.getAll<MarketSettings>(COLLECTION, [DEFAULT_MARKET_SETTINGS]);
+    const preferred =
+      (all || []).find((s: any) => s?.id === DOC_ID) ||
+      (all || []).find((s: any) => s?.id === 'main') ||
+      (all || [])[0] ||
+      DEFAULT_MARKET_SETTINGS;
+    this.cachedSettings = normalizeMarketSettingsClient(preferred);
     return this.cachedSettings;
   }
 
@@ -268,23 +300,28 @@ export class MarketSettingsRepository {
 
   static async saveSettings(newSettings: Partial<MarketSettings>): Promise<MarketSettings> {
     const current = await this.getSettings();
-    const updated: MarketSettings = {
+    const mergedRaw = {
       ...current,
       ...newSettings,
       id: DOC_ID,
       updatedAt: new Date().toISOString(),
     };
+    const numericKeys: Array<keyof Pick<MarketSettings, 'cbrKeyRatePercent' | 'familyMortgageRatePercent' | 'developerPenaltyPercent' | 'buyerCommissionPercent'>> = [
+      'cbrKeyRatePercent',
+      'familyMortgageRatePercent',
+      'developerPenaltyPercent',
+      'buyerCommissionPercent',
+    ];
+    for (const k of numericKeys) {
+      const val = Number(mergedRaw[k]);
+      if (!Number.isFinite(val) || val < 0) {
+        throw new Error('Все рыночные ставки и комиссии должны быть корректными неотрицательными числами.');
+      }
+    }
 
+    const updated = normalizeMarketSettingsClient(mergedRaw);
     this.cachedSettings = updated;
     await DatabaseGateway.save<MarketSettings>(COLLECTION, updated);
-
-    await AuditLogsRepository.addLog({
-      operatorName: updated.updatedBy || 'Виктор Сергеевич (Владелец)',
-      operatorRole: 'owner',
-      actionType: 'market_settings_updated',
-      title: `Обновлены макроэкономические параметры (Ключевая ставка: ${updated.cbrKeyRatePercent}%, Семейная: ${updated.familyMortgageRatePercent}%)`,
-      description: `Штраф застройщика: ${updated.developerPenaltyPercent}%, Комиссия покупателя: ${updated.buyerCommissionPercent}%.`,
-    });
 
     try {
       window.dispatchEvent(new CustomEvent('domexit:market_settings_updated', { detail: updated }));
@@ -303,13 +340,13 @@ export class MarketSettingsRepository {
       if (raw) {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr) && arr.length > 0) {
-          this.cachedSettings = arr[0];
-          return arr[0];
+          this.cachedSettings = normalizeMarketSettingsClient(arr[0]);
+          return this.cachedSettings;
         }
       }
     } catch {
       // Fallback to seed
     }
-    return DEFAULT_MARKET_SETTINGS;
+    return normalizeMarketSettingsClient(DEFAULT_MARKET_SETTINGS);
   }
 }

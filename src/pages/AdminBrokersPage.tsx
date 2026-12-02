@@ -66,6 +66,13 @@ export const AdminBrokersPage: React.FC = () => {
   const [showReconciliationModal, setShowReconciliationModal] = useState(false);
   const [reconciliationPartner, setReconciliationPartner] = useState<PartnerEntry | null>(null);
 
+  // Non-blocking Approve / Reject state
+  const [approvingPartnerId, setApprovingPartnerId] = useState<string | null>(null);
+  const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
+  const [rejectModalPartnerId, setRejectModalPartnerId] = useState<string | null>(null);
+  const [rejectReasonInput, setRejectReasonInput] = useState<string>('Несоответствие критериям аккредитации');
+  const [isRejectingPartner, setIsRejectingPartner] = useState(false);
+
   const loadData = async () => {
     const list = await PartnersRepository.getAll();
     setPartners(list);
@@ -127,30 +134,52 @@ export const AdminBrokersPage: React.FC = () => {
   };
 
   const handleApprovePartner = async (partnerId: string) => {
+    if (approvingPartnerId) return;
+    setActionErrorMsg(null);
+    setApprovingPartnerId(partnerId);
     try {
       const updated = await PartnersRepository.approve(partnerId, user?.name || 'Владелец DomExit');
       if (updated) {
+        setPartners((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
         setNotice(`✓ Партнер ${updated.name} успешно одобрен! Сгенерирован код: ${updated.referralCode}. Роль partner присвоена.`);
-        loadData();
+        void loadData();
         setTimeout(() => setNotice(null), 6000);
       }
     } catch (err: any) {
-      alert(`Ошибка при одобрении партнера: ${err?.message || 'Сбой'}`);
+      setActionErrorMsg(`Ошибка при одобрении партнера: ${err?.message || 'Сбой сохранения'}`);
+    } finally {
+      setApprovingPartnerId(null);
     }
   };
 
-  const handleRejectPartner = async (partnerId: string) => {
-    const reason = window.prompt('Укажите причину отклонения заявки на партнерство:', 'Несоответствие критериям аккредитации');
-    if (!reason) return;
+  const handleRejectPartner = (partnerId: string) => {
+    setActionErrorMsg(null);
+    setRejectReasonInput('Несоответствие критериям аккредитации');
+    setRejectModalPartnerId(partnerId);
+  };
+
+  const handleConfirmRejectPartner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!rejectModalPartnerId || !rejectReasonInput.trim()) return;
+    setIsRejectingPartner(true);
+    setActionErrorMsg(null);
     try {
-      const updated = await PartnersRepository.reject(partnerId, reason, user?.name || 'Владелец DomExit');
+      const updated = await PartnersRepository.reject(
+        rejectModalPartnerId,
+        rejectReasonInput.trim(),
+        user?.name || 'Владелец DomExit'
+      );
       if (updated) {
+        setPartners((prev) => prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)));
         setNotice(`Заявка партнера ${updated.name} отклонена.`);
-        loadData();
+        void loadData();
         setTimeout(() => setNotice(null), 5000);
       }
+      setRejectModalPartnerId(null);
     } catch (err: any) {
-      alert(`Ошибка при отклонении заявки: ${err?.message || 'Сбой'}`);
+      setActionErrorMsg(`Ошибка при отклонении заявки: ${err?.message || 'Сбой сохранения'}`);
+    } finally {
+      setIsRejectingPartner(false);
     }
   };
 
@@ -245,6 +274,15 @@ export const AdminBrokersPage: React.FC = () => {
                 <span>{notice}</span>
               </div>
               <button onClick={() => setNotice(null)} className="text-emerald-700 hover:text-emerald-950 cursor-pointer">
+                ✕
+              </button>
+            </div>
+          )}
+
+          {actionErrorMsg && (
+            <div className="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 font-semibold text-xs flex items-center justify-between shadow-xs">
+              <span>{actionErrorMsg}</span>
+              <button onClick={() => setActionErrorMsg(null)} className="text-rose-700 hover:text-rose-950 cursor-pointer">
                 ✕
               </button>
             </div>
@@ -369,16 +407,18 @@ export const AdminBrokersPage: React.FC = () => {
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
+                        disabled={approvingPartnerId === p.id}
                         onClick={() => handleApprovePartner(p.id)}
-                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer"
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Одобрить партнёра</span>
+                        <span>{approvingPartnerId === p.id ? 'Одобрение...' : 'Одобрить партнёра'}</span>
                       </button>
                       <button
                         type="button"
+                        disabled={approvingPartnerId === p.id}
                         onClick={() => handleRejectPartner(p.id)}
-                        className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 font-bold text-xs transition-colors cursor-pointer"
+                        className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50 disabled:opacity-60 text-rose-700 border border-rose-300 font-bold text-xs transition-colors cursor-pointer"
                       >
                         <span>Отклонить</span>
                       </button>
@@ -926,6 +966,45 @@ export const AdminBrokersPage: React.FC = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {rejectModalPartnerId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handleConfirmRejectPartner}
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4"
+          >
+            <h3 className="text-base font-black text-slate-900">Отклонение заявки партнёра</h3>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Причина отклонения *
+              </label>
+              <textarea
+                rows={3}
+                required
+                value={rejectReasonInput}
+                onChange={(e) => setRejectReasonInput(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-rose-500"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRejectModalPartnerId(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                disabled={isRejectingPartner || !rejectReasonInput.trim()}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+              >
+                {isRejectingPartner ? 'Отклонение...' : 'Подтвердить отклонение'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

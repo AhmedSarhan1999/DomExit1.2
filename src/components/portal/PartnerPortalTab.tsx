@@ -73,12 +73,12 @@ export const PartnerPortalTab: React.FC<PartnerPortalTabProps> = ({
     user?.partnerRefCode ||
     partnerAppRecord?.referralCode ||
     user?.referralCode ||
-    'PART-0000';
+    '';
 
   const referralUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/sellers?ref=${activeRefCode}`
-      : `https://domexit.ru/sellers?ref=${activeRefCode}`;
+      ? `${window.location.origin}/sellers${activeRefCode ? `?ref=${activeRefCode}` : ''}`
+      : `https://domexit.ru/sellers${activeRefCode ? `?ref=${activeRefCode}` : ''}`;
 
   const handlePartnerReferralSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

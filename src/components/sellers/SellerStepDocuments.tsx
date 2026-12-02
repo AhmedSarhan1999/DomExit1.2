@@ -291,32 +291,39 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
         />
       </div>
 
-      <div className="flex justify-between items-center pt-4">
-        <button
-          type="button"
-          onClick={onBackToStep2}
-          className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-        >
-          ← Назад
-        </button>
-        <button
-          type="button"
-          disabled={isSubmitting || usedMatkap === 'yes' || !consents.pdProcessing || !consents.termsAgreed}
-          onClick={onSubmitFinal}
-          className="px-8 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center space-x-2 cursor-pointer"
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
-              <span>Сохранение в базе...</span>
-            </>
-          ) : (
-            <>
-              <Check className="w-4 h-4 stroke-[3]" />
-              <span>Отправить заявку на аудит (0% комиссии)</span>
-            </>
-          )}
-        </button>
+      <div className="space-y-2 pt-4">
+        {(!consents.pdProcessing || !consents.termsAgreed) && usedMatkap !== 'yes' && (
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 font-semibold text-right">
+            Отметьте оба обязательных согласия (*) выше, чтобы активировать кнопку отправки заявки.
+          </div>
+        )}
+        <div className="flex justify-between items-center">
+          <button
+            type="button"
+            onClick={onBackToStep2}
+            className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+          >
+            ← Назад
+          </button>
+          <button
+            type="button"
+            disabled={isSubmitting || usedMatkap === 'yes' || !consents.pdProcessing || !consents.termsAgreed}
+            onClick={onSubmitFinal}
+            className="px-8 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 transition-all flex items-center space-x-2 cursor-pointer"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+                <span>Сохранение в базе...</span>
+              </>
+            ) : (
+              <>
+                <Check className="w-4 h-4 stroke-[3]" />
+                <span>Отправить заявку на аудит (0% комиссии)</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -28,7 +28,12 @@ export function formatRussianPhoneInput(raw: string): string {
 }
 
 export function isValidRussianPhone(phone: string): boolean {
-  return /^\+7 \(\d{3}\) \d{3}-\d{2}-\d{2}$/.test(phone.trim());
+  const trimmed = phone.trim();
+  if (!/^\+7 \([3489]\d{2}\) \d{3}-\d{2}-\d{2}$/.test(trimmed)) {
+    return false;
+  }
+  const nationalDigits = trimmed.replace(/\D/g, '').slice(1);
+  return !/^(\d)\1{9}$/.test(nationalDigits);
 }
 
 /**

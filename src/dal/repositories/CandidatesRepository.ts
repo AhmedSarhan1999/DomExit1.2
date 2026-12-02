@@ -90,7 +90,7 @@ export class CandidatesRepository {
 
   static async submitBid(data: Partial<BuyerCandidate>): Promise<BuyerCandidate> {
     const uid = data.uid || data.userId || 'current-user';
-    const clientCode = data.clientCode || 'DEX-000000';
+    const clientCode = data.clientCode || '';
     const nowIso = new Date().toISOString();
 
     const activeCount = await this.getActiveBidsCount(uid, clientCode);
