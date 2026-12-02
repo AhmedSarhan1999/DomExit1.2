@@ -129,7 +129,7 @@ export const AdminMatchmakerPage: React.FC = () => {
   }, [currentLotCode, isEmployee, currentEmployeeId, user?.id]);
 
   return (
-    <div className="flex min-h-screen bg-slate-50 text-slate-900 pb-20">
+    <div className="flex flex-col md:flex-row min-h-screen bg-slate-50 text-slate-900 pb-20">
       <AdminSidebar />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
@@ -246,7 +246,7 @@ export const AdminMatchmakerPage: React.FC = () => {
                     <select
                       value={lot.lotCode}
                       onChange={(e) => navigate(`/admin/matchmaker/${e.target.value}`)}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50 font-bold text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                      className="w-full sm:w-auto max-w-full min-h-[44px] truncate px-3 py-1.5 rounded-xl border border-slate-200 text-base md:text-xs bg-slate-50 font-bold text-slate-800 focus:outline-none focus:border-emerald-500 cursor-pointer"
                     >
                       {allLots.map((l) => (
                         <option key={l.id} value={l.lotCode}>

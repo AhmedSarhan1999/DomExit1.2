@@ -6,9 +6,9 @@ import { AuthModal } from '../auth/AuthModal';
 
 export const PublicLayout: React.FC = () => {
   return (
-    <div className="flex flex-col min-h-screen bg-white">
+    <div className="flex flex-col min-h-screen bg-white max-w-full overflow-x-clip">
       <UnifiedNavbar />
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
         <Outlet />
       </main>
       <UnifiedFooter />

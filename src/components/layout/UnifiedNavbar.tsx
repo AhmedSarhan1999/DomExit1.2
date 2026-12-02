@@ -52,7 +52,7 @@ export const UnifiedNavbar: React.FC = () => {
     {
       id: 'owner',
       title: language === 'ru' ? 'Владелец платформы' : 'Platform Owner',
-      badge: '👑 CEO',
+      badge: 'CEO',
       subtitle: language === 'ru' ? 'Выручка 2.5%, назначения, полный доступ' : 'Revenue, staff & settings',
       icon: '👑',
       targetPath: '/admin/dashboard',
@@ -60,7 +60,7 @@ export const UnifiedNavbar: React.FC = () => {
     {
       id: 'employee',
       title: language === 'ru' ? 'Сотрудник / Куратор' : 'Curator / Lawyer',
-      badge: '👨‍💼 Staff',
+      badge: 'Staff',
       subtitle: language === 'ru' ? 'Правовой аудит (5 разделов), упаковка, отбор' : 'Legal audit (5 sections) & matching',
       icon: '👨‍💼',
       targetPath: '/admin/dashboard',
@@ -118,6 +118,21 @@ export const UnifiedNavbar: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:admin_drawer_toggle', { detail: { open: mobileMenuOpen } })
+      );
+    }
+    return () => {
+      if (typeof window !== 'undefined' && mobileMenuOpen) {
+        window.dispatchEvent(
+          new CustomEvent('domexit:admin_drawer_toggle', { detail: { open: false } })
+        );
+      }
+    };
+  }, [mobileMenuOpen]);
+
   const handleProfileClick = () => {
     if (isAuthenticated) {
       navigate('/portal');
@@ -144,32 +159,32 @@ export const UnifiedNavbar: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-[#0F172A]/95 backdrop-blur-md text-slate-100 border-b border-slate-800 shadow-md transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20">
+    <header className="domexit-global-header sticky top-0 z-50 bg-[#0F172A]/95 backdrop-blur-md text-slate-100 border-b border-slate-800 shadow-md transition-all min-w-0 max-w-full overflow-x-clip">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 min-w-0">
+        <div className="domexit-global-header-inner flex items-center justify-between h-16 sm:h-20 gap-2 min-w-0">
           
           {/* Left: Brand Logo & Emerald Badge */}
-          <div className="flex items-center space-x-3 shrink-0">
-            <Link to="/" className="flex items-center space-x-3 group">
-              <div className="w-10 h-10 rounded-xl bg-emerald-600 p-0.5 shadow-md shadow-emerald-900/40 group-hover:scale-105 transition-transform flex items-center justify-center">
-                <span className="font-extrabold text-white tracking-wider text-xl">D</span>
+          <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 shrink-1">
+            <Link to="/" className="flex items-center space-x-2.5 sm:space-x-3 group min-w-0">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-600 p-0.5 shadow-md shadow-emerald-900/40 group-hover:scale-105 transition-transform flex items-center justify-center shrink-0">
+                <span className="font-extrabold text-white tracking-wider text-lg sm:text-xl">D</span>
               </div>
-              <div className="flex flex-col">
-                <div className="flex items-center space-x-2">
-                  <span className="text-2xl font-black tracking-tight text-white">DomExit</span>
-                  <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider">
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
+                  <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate">DomExit</span>
+                  <span className="hidden min-[360px]:inline-block bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                     {t.brandTagline}
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-400 font-medium hidden sm:block">
+                <span className="text-[11px] text-slate-400 font-medium hidden sm:block truncate">
                   {language === 'ru' ? 'Выход из ДДУ и рассрочек 0% наценки' : 'Clean Exit from DDU & Installments'}
                 </span>
               </div>
             </Link>
           </div>
 
-          {/* Center: Main Navigation */}
-          <nav className="hidden lg:flex items-center space-x-1 xl:space-x-1.5">
+          {/* Center: Main Navigation (Unified single xl breakpoint >=1280px) */}
+          <nav className="hidden xl:flex items-center space-x-1.5 shrink-0">
             <Link
               to="/sellers"
               className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
@@ -287,7 +302,7 @@ export const UnifiedNavbar: React.FC = () => {
           </nav>
 
           {/* Right: Instant Role Switcher, Direct Actions, Language & Profile */}
-          <div className="hidden sm:flex items-center space-x-2.5">
+          <div className="hidden xl:flex items-center space-x-2.5 shrink-0">
             
             {/* MISSION 2.1: Instant Account & Role Switcher */}
             {canSwitchRole && currentRoleOption && (
@@ -425,18 +440,34 @@ export const UnifiedNavbar: React.FC = () => {
             </button>
           </div>
 
-          {/* Mobile Hamburger Toggle */}
-          <div className="flex lg:hidden items-center space-x-2">
+          {/* Mobile Hamburger & Compact Actions (<xl / <1280px) */}
+          <div className="flex xl:hidden items-center space-x-1.5 sm:space-x-2 shrink-0">
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleProfileClick}
+                aria-label="Личный кабинет"
+                title={user?.name || 'Личный кабинет'}
+                className="min-w-[44px] min-h-[44px] px-2 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
+              >
+                <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-[11px] font-black flex items-center justify-center shrink-0">
+                  {(user?.name || 'U').trim().charAt(0).toUpperCase()}
+                </span>
+                <span className="hidden sm:inline truncate max-w-[80px]">{user?.name?.split(' ')[0]}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')}
-              className="px-2 py-1 bg-slate-800 rounded text-xs font-bold text-slate-200 border border-slate-700"
+              aria-label="Сменить язык"
+              className="min-w-[44px] min-h-[44px] px-2.5 bg-slate-800 rounded-xl text-xs font-bold text-slate-200 border border-slate-700 cursor-pointer flex items-center justify-center shrink-0"
             >
               {language.toUpperCase()}
             </button>
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer flex items-center justify-center shrink-0"
               aria-label="Toggle menu"
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -446,13 +477,13 @@ export const UnifiedNavbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Drawer Menu */}
+      {/* Mobile / Tablet Drawer Menu (<xl) */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-[#0F172A] border-b border-slate-800 px-4 pt-3 pb-6 space-y-2 shadow-2xl animate-fade-in text-white">
+        <div className="xl:hidden bg-[#0F172A] border-b border-slate-800 px-4 pt-3 pb-6 space-y-2 shadow-2xl animate-fade-in text-white max-h-[80vh] overflow-y-auto">
           <Link
             to="/sellers"
             onClick={() => setMobileMenuOpen(false)}
-            className={`block px-3 py-2.5 rounded-xl text-sm font-bold transition-colors ${
+            className={`min-h-[44px] flex items-center px-3 py-2.5 rounded-xl text-sm font-bold transition-colors ${
               isActive('/sellers')
                 ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-500/40'
                 : 'text-slate-200 hover:bg-slate-800'
@@ -463,7 +494,7 @@ export const UnifiedNavbar: React.FC = () => {
           <Link
             to="/opportunities"
             onClick={() => setMobileMenuOpen(false)}
-            className={`block px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            className={`min-h-[44px] flex items-center px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
               isActive('/opportunities')
                 ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-500/40'
                 : 'text-slate-200 hover:bg-slate-800'
@@ -474,7 +505,7 @@ export const UnifiedNavbar: React.FC = () => {
           <Link
             to="/how-it-works"
             onClick={() => setMobileMenuOpen(false)}
-            className={`block px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            className={`min-h-[44px] flex items-center px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
               isActive('/how-it-works')
                 ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-500/40'
                 : 'text-slate-200 hover:bg-slate-800'
@@ -485,7 +516,7 @@ export const UnifiedNavbar: React.FC = () => {
           <Link
             to="/story"
             onClick={() => setMobileMenuOpen(false)}
-            className={`block px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            className={`min-h-[44px] flex items-center px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
               isActive('/story')
                 ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-500/40'
                 : 'text-slate-200 hover:bg-slate-800'
@@ -497,7 +528,7 @@ export const UnifiedNavbar: React.FC = () => {
             <Link
               to="/journal"
               onClick={() => setMobileMenuOpen(false)}
-              className={`block px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+              className={`min-h-[44px] flex items-center px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
                 isActive('/journal')
                   ? 'text-indigo-300 bg-indigo-950/60 border border-indigo-500/40'
                   : 'text-slate-200 hover:bg-slate-800'
@@ -514,14 +545,56 @@ export const UnifiedNavbar: React.FC = () => {
               setMobileMenuOpen(false);
               handleProfileClick();
             }}
-            className={`w-full text-left block px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            className={`w-full min-h-[44px] text-left flex items-center px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
               location.pathname.startsWith('/portal')
                 ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-500/40'
                 : 'text-slate-200 hover:bg-slate-800'
             }`}
           >
-            {language === 'ru' ? 'Личный кабинет' : 'Client Portal'}
+            {isAuthenticated
+              ? language === 'ru'
+                ? 'Личный кабинет'
+                : 'Client Portal'
+              : language === 'ru'
+              ? 'Войти / Личный кабинет'
+              : 'Sign In / Portal'}
           </button>
+
+          {/* Mobile Quick Actions: Telegram Channel & Language Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+            {channels.telegramChannelUrl && (
+              <a
+                href={channels.telegramChannelUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 text-xs font-bold inline-flex items-center space-x-2"
+              >
+                <Send className="w-4 h-4" />
+                <span>Telegram-канал</span>
+              </a>
+            )}
+            <div className="inline-flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setLanguage('ru')}
+                className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  language === 'ru' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                RU
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  language === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+          </div>
 
           {/* Mobile Role Switcher */}
           {canSwitchRole && currentRoleOption && (

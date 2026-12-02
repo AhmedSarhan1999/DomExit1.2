@@ -616,16 +616,16 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
             const currentVal = features[feat.key as FeatureKey] || 'off';
             const isImplemented = feat.implemented;
             return (
-              <div key={feat.key} className="px-5 py-4 flex items-center justify-between gap-4">
+              <div key={feat.key} className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-sm text-slate-900">{feat.labelRu}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-sm text-slate-900 break-words">{feat.labelRu}</span>
                     {isImplemented
-                      ? <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[10px] font-bold">✓ Готово</span>
-                      : <span className="px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] font-bold">🔒 {feat.roadmapStep}</span>
+                      ? <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[10px] font-bold shrink-0">✓ Готово</span>
+                      : <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] font-bold shrink-0">🔒 {feat.roadmapStep}</span>
                     }
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5 truncate">{feat.descriptionRu}</p>
+                  <p className="text-xs text-slate-600 mt-1 whitespace-normal break-words leading-relaxed">{feat.descriptionRu}</p>
                 </div>
                 <select
                   value={currentVal}
@@ -633,7 +633,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                   onChange={(e) =>
                     setFeatures((prev) => ({ ...prev, [feat.key]: e.target.value as Visibility }))
                   }
-                  className="text-xs font-bold border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 text-base md:text-xs font-bold border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                 >
                   {Object.entries(VISIBILITY_LABELS).map(([val, label]) => (
                     <option key={val} value={val} disabled={!isImplemented && val !== 'off'}>
@@ -652,19 +652,19 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
         <div ref={sandboxSectionRef} className="bg-white border border-violet-200 rounded-2xl overflow-hidden">
           <div className="px-5 py-4 border-b border-violet-100 bg-violet-50">
             <h3 className="font-bold text-violet-900 text-sm flex items-center space-x-2">
-              <Bot className="w-4 h-4" />
+              <Bot className="w-4 h-4 shrink-0" />
               <span>Песочница DaData — тест (только для Владельца)</span>
             </h3>
           </div>
 
           {/* Tabs */}
-          <div className="flex border-b border-slate-100">
+          <div className="flex flex-wrap sm:flex-nowrap border-b border-slate-100 gap-1 p-1 sm:p-0">
             {(['address', 'party', 'bank', 'avm', 'kyc'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => { setSandboxTab(tab); setSandboxQuery(''); setSandboxResult(null); }}
-                className={`flex-1 py-2.5 text-xs font-bold transition-colors ${sandboxTab === tab ? 'text-violet-700 border-b-2 border-violet-600 bg-violet-50' : 'text-slate-500 hover:text-slate-700'}`}
+                className={`flex-1 min-w-[110px] min-h-[40px] px-2 py-2 text-xs font-bold transition-colors rounded-lg sm:rounded-none ${sandboxTab === tab ? 'text-violet-700 border-b-2 border-violet-600 bg-violet-50' : 'text-slate-600 hover:text-slate-800'}`}
               >
                 {tab === 'address' ? '🏠 Адрес' : tab === 'party' ? '🏢 ИНН (ЕГРЮЛ)' : tab === 'bank' ? '🏦 БИК (Банк)' : tab === 'avm' ? '⚡ AVM Оценка' : '🛡️ 1-Click KYC'}
               </button>
@@ -766,7 +766,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                 </div>
               </div>
             ) : (
-              <div className="flex space-x-3">
+              <div className="flex flex-col sm:flex-row gap-2.5 min-w-0">
                 <input
                   type="text"
                   value={sandboxQuery}
@@ -777,13 +777,13 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                     sandboxTab === 'party' ? 'ИНН юр. лица (10 цифр)...' :
                     'БИК банка (9 цифр)...'
                   }
-                  className="flex-1 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-400"
+                  className="flex-1 min-w-0 border border-slate-200 rounded-xl px-4 py-2.5 text-base md:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-400"
                 />
                 <button
                   type="button"
                   onClick={handleSandboxQuery}
                   disabled={sandboxLoading || !sandboxQuery.trim()}
-                  className="px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-xs transition-all disabled:opacity-50 flex items-center space-x-2 cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-xs transition-all disabled:opacity-50 flex items-center justify-center space-x-2 cursor-pointer shrink-0"
                 >
                   {sandboxLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Globe className="w-4 h-4" />}
                   <span>Запрос</span>

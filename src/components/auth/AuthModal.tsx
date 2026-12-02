@@ -227,21 +227,24 @@ export const AuthModal: React.FC = () => {
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
       <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] overflow-y-auto">
         
-        {/* Top Accent Gradient & Close Button */}
+        {/* Top Accent Gradient & Sticky 44x44px Close Button */}
         <div className="h-2 bg-gradient-to-r from-emerald-500 via-sky-500 to-indigo-600" />
         
-        <button
-          onClick={closeAuthModal}
-          className="absolute top-5 right-5 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors z-10"
-          aria-label="Close"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="sticky top-0 z-20 flex justify-end px-3 pt-2 pointer-events-none">
+          <button
+            type="button"
+            onClick={closeAuthModal}
+            className="pointer-events-auto min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white/95 backdrop-blur-xs text-slate-500 hover:text-slate-900 hover:bg-slate-100 border border-slate-200/80 shadow-xs transition-colors cursor-pointer"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-        <div className="p-6 sm:p-8 space-y-5">
+        <div className="-mt-9 p-5 sm:p-8 space-y-5">
           
           {/* Header & Badges */}
           <div className="space-y-1.5">
@@ -475,11 +478,12 @@ export const AuthModal: React.FC = () => {
           </div>
 
           {/* Divider */}
-          <div className="relative flex items-center justify-center">
-            <div className="border-t border-slate-200 w-full" />
-            <span className="bg-white px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-slate-200" />
+            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider whitespace-nowrap">
               {language === 'ru' ? 'или по электронной почте' : 'or with email'}
             </span>
+            <div className="flex-1 h-px bg-slate-200" />
           </div>
 
           {/* Tabs: Sign In vs Register */}
@@ -487,7 +491,7 @@ export const AuthModal: React.FC = () => {
             <button
               type="button"
               onClick={() => { setMode('signin'); setLocalError(null); }}
-              className={`py-2 rounded-lg transition-all ${
+              className={`min-h-[44px] py-2 rounded-lg transition-all cursor-pointer ${
                 mode === 'signin'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-950'
@@ -498,7 +502,7 @@ export const AuthModal: React.FC = () => {
             <button
               type="button"
               onClick={() => { setMode('register'); setLocalError(null); }}
-              className={`py-2 rounded-lg transition-all ${
+              className={`min-h-[44px] py-2 rounded-lg transition-all cursor-pointer ${
                 mode === 'register'
                   ? 'bg-white text-slate-950 shadow-xs'
                   : 'text-slate-600 hover:text-slate-950'
@@ -521,10 +525,11 @@ export const AuthModal: React.FC = () => {
                     <input
                       type="text"
                       required
+                      autoComplete="name"
                       placeholder={language === 'ru' ? 'Иван Сергеевич' : 'John Doe'}
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
                     />
                   </div>
                 </div>
@@ -538,10 +543,11 @@ export const AuthModal: React.FC = () => {
                     <input
                       type="tel"
                       required
+                      autoComplete="tel"
                       placeholder="+7 (911) 000-00-00"
                       value={phone}
                       onChange={(e) => setPhone(formatRussianPhoneInput(e.target.value))}
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white font-mono"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white font-mono"
                     />
                   </div>
                 </div>
@@ -557,10 +563,11 @@ export const AuthModal: React.FC = () => {
                 <input
                   type="email"
                   required
+                  autoComplete="email"
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
                 />
               </div>
             </div>
@@ -579,7 +586,7 @@ export const AuthModal: React.FC = () => {
                       setLocalError(null);
                       setForgotSuccess(null);
                     }}
-                    className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline cursor-pointer transition-colors"
+                    className="min-h-[44px] inline-flex items-center text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline cursor-pointer transition-colors"
                   >
                     {language === 'ru' ? 'Забыли пароль?' : 'Forgot password?'}
                   </button>
@@ -590,10 +597,11 @@ export const AuthModal: React.FC = () => {
                 <input
                   type="password"
                   required
+                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
                 />
               </div>
             </div>
@@ -607,24 +615,26 @@ export const AuthModal: React.FC = () => {
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
-            >
-              {loading ? (
-                <span>{language === 'ru' ? 'Обработка...' : 'Processing...'}</span>
-              ) : (
-                <>
-                  <span>
-                    {mode === 'signin' 
-                      ? (language === 'ru' ? 'Войти в личный кабинет' : 'Sign In')
-                      : (language === 'ru' ? 'Зарегистрироваться' : 'Create Account')}
-                  </span>
-                  <ArrowRight className="w-4 h-4 stroke-[3]" />
-                </>
-              )}
-            </button>
+            <div className={mode === 'register' ? 'sticky bottom-0 z-10 bg-white/95 backdrop-blur-xs pt-3 pb-1 border-t border-slate-100' : ''}>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full min-h-[44px] py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
+              >
+                {loading ? (
+                  <span>{language === 'ru' ? 'Обработка...' : 'Processing...'}</span>
+                ) : (
+                  <>
+                    <span>
+                      {mode === 'signin' 
+                        ? (language === 'ru' ? 'Войти в личный кабинет' : 'Sign In')
+                        : (language === 'ru' ? 'Зарегистрироваться' : 'Create Account')}
+                    </span>
+                    <ArrowRight className="w-4 h-4 stroke-[3]" />
+                  </>
+                )}
+              </button>
+            </div>
           </form>
           </>
           )}

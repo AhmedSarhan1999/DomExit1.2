@@ -3,6 +3,7 @@ import { ShieldAlert, UserCheck } from 'lucide-react';
 import { Employee, Lot } from '../../types';
 import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
 import { LotsRepository } from '../../dal/repositories/LotsRepository';
+import { formatCuratorOptionLabel } from '../../utils/curatorContacts';
 
 interface Stage0CuratorBannerProps {
   lot: Lot;
@@ -95,19 +96,19 @@ export const Stage0CuratorBanner: React.FC<Stage0CuratorBannerProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0 w-full lg:w-auto min-w-0">
         <select
           value={selectedId}
           onChange={(e) => setSelectedId(e.target.value)}
           disabled={assigning || curators.length === 0}
-          className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-slate-900 text-xs font-bold focus:outline-none focus:border-amber-500"
+          className="w-full sm:max-w-[280px] max-w-full min-h-[44px] truncate px-3 py-2 rounded-xl border border-amber-300 bg-white text-slate-900 text-base md:text-xs font-bold focus:outline-none focus:border-amber-500"
         >
           {curators.length === 0 ? (
             <option value="">Загрузка списка...</option>
           ) : (
             curators.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} ({c.role || 'Куратор'})
+                {formatCuratorOptionLabel(c.name, c.role || 'Куратор')}
               </option>
             ))
           )}
@@ -117,7 +118,7 @@ export const Stage0CuratorBanner: React.FC<Stage0CuratorBannerProps> = ({
           type="button"
           onClick={handleAssign}
           disabled={assigning || !selectedId}
-          className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 text-white text-xs font-black flex items-center justify-center space-x-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 text-white text-xs font-black flex items-center justify-center space-x-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
           <UserCheck className="w-4 h-4" />
           <span>{assigning ? 'Назначение...' : 'Назначить куратора прямо сейчас'}</span>

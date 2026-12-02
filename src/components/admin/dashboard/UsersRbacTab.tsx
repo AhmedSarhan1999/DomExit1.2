@@ -318,12 +318,12 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <div className="bg-slate-100 p-1 rounded-xl flex items-center space-x-1">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <div className="bg-slate-100 p-1 rounded-xl flex flex-wrap items-center gap-1">
               <button
                 type="button"
                 onClick={() => setStaffTab('users')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   staffTab === 'users'
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -334,7 +334,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
               <button
                 type="button"
                 onClick={() => setStaffTab('employees')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   staffTab === 'employees'
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -345,13 +345,13 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
               <button
                 type="button"
                 onClick={() => setStaffTab('tier_verification')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center space-x-1.5 ${
                   staffTab === 'tier_verification'
                     ? 'bg-white text-indigo-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Award className="w-3.5 h-3.5 text-amber-600" />
+                <Award className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 <span>Верификация Gold</span>
                 {pendingTierCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-black animate-pulse">
@@ -364,7 +364,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
             <button
               type="button"
               onClick={() => setShowAddEmpModal(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer shrink-0"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition-colors flex items-center justify-center space-x-1.5 cursor-pointer shrink-0"
             >
               <UserPlus className="w-4 h-4" />
               <span>Добавить сотрудника</span>

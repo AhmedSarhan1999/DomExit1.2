@@ -125,21 +125,31 @@ export const CookieConsentBanner: React.FC = () => {
         <aside
           role="region"
           aria-label="Настройки файлов cookie"
-          className="fixed bottom-0 left-0 right-0 z-40 p-4 sm:p-6 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-2xl animate-fade-in"
+          className="fixed bottom-0 left-0 right-0 z-35 p-2.5 sm:p-4 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-2xl animate-fade-in"
         >
-          <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="flex items-start space-x-3.5">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
-                <Cookie className="w-5 h-5" />
+          <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-4">
+            <div className="flex items-start space-x-2.5 sm:space-x-3.5 min-w-0">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+                <Cookie className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div className="space-y-1 text-xs text-slate-600 max-w-3xl leading-relaxed">
-                <div className="font-black text-slate-900 text-sm flex items-center space-x-2">
+              <div className="space-y-1 text-xs text-slate-600 max-w-3xl leading-snug sm:leading-relaxed min-w-0">
+                <div className="font-black text-slate-900 text-xs sm:text-sm flex flex-wrap items-center gap-1.5">
                   <span>Файлы Cookie и конфиденциальность</span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
+                  <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
                     {language === 'ru' ? 'Безопасный просмотр' : 'Safe Browsing'}
                   </span>
                 </div>
-                <p>
+                <p className="md:hidden text-xs text-slate-600 line-clamp-2">
+                  Мы используем технические cookie и (с согласия) аналитику.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setShowSettingsModal(true)}
+                    className="text-emerald-700 underline font-semibold cursor-pointer"
+                  >
+                    Подробнее
+                  </button>
+                </p>
+                <p className="hidden md:block">
                   Платформа DomExit использует необходимые технические файлы cookie для безопасной
                   авторизации и работы расчетов эскроу. Аналитические трекеры запускаются только с
                   вашего явного согласия с анонимизацией IP-адресов. Подробнее в нашей{' '}
@@ -161,11 +171,11 @@ export const CookieConsentBanner: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 justify-end">
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(true)}
-                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer"
               >
                 <Sliders className="w-3.5 h-3.5" />
                 <span>Настроить</span>
@@ -174,7 +184,7 @@ export const CookieConsentBanner: React.FC = () => {
               <button
                 type="button"
                 onClick={handleEssentialOnly}
-                className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold transition-all cursor-pointer"
+                className="hidden sm:inline-flex min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold transition-all cursor-pointer items-center"
               >
                 Только технические
               </button>
@@ -182,9 +192,9 @@ export const CookieConsentBanner: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAcceptAll}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition-all cursor-pointer"
+                className="min-h-[44px] px-4 sm:px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition-all cursor-pointer"
               >
-                Принять все
+                Принять
               </button>
             </div>
           </div>

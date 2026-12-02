@@ -5,11 +5,11 @@
  */
 export function formatRubles(amount: number | undefined | null): string {
   if (amount === undefined || amount === null || isNaN(amount)) {
-    return '0 ₽';
+    return '0\u00A0₽';
   }
   return new Intl.NumberFormat('ru-RU', {
     maximumFractionDigits: 0,
-  }).format(amount) + ' ₽';
+  }).format(amount) + '\u00A0₽';
 }
 
 export function formatNumberClean(amount: number | undefined | null): string {

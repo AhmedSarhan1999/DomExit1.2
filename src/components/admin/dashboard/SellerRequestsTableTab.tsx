@@ -29,6 +29,7 @@ import {
   SellerExitRequest,
 } from '../../../types';
 import { formatRubles, pluralizeRu } from '../../../utils/formatters';
+import { formatCuratorOptionLabel } from '../../../utils/curatorContacts';
 import { isValidLotRecord, safeLower } from '../../../utils/lotGuards';
 import { getRegionByCode } from '../../../data/russianGeography';
 import { LotsRepository } from '../../../dal/repositories/LotsRepository';
@@ -281,6 +282,33 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
     return sellerRequests.find((r) => safeLower(r.lotCode) === target);
   };
 
+  const getLotRowMeta = (lot: Lot) => {
+    const region = getRegionByCode(lot.city);
+    const srMatch = findSellerRequestForLot(lot.lotCode);
+    const rawCuratorId =
+      lot.assignedEmployeeId ||
+      (lot as any).assignedCuratorId ||
+      (lot as any).curatorId ||
+      srMatch?.assignedEmployeeId ||
+      (srMatch as any)?.assignedCuratorId;
+    const matchedEmp = employees.find(
+      (e) =>
+        e.id === rawCuratorId ||
+        (e as any).userId === rawCuratorId ||
+        (e as any).assignedEmployeeId === rawCuratorId ||
+        (rawCuratorId && ((e.email && rawCuratorId.includes(e.email)) || (e.name && rawCuratorId.includes(e.name))))
+    );
+    const effectiveCuratorId = selectedEmployees[lot.id] || (matchedEmp ? matchedEmp.id : rawCuratorId) || '';
+    const hasCurator = Boolean(effectiveCuratorId);
+    const isPendingOwner =
+      lot.approvalStatus === 'pending_owner_approval' ||
+      lot.approvalStatus === 'pending_curator_assignment' ||
+      !hasCurator;
+    const isDocsReq = lot.additionalDocsRequested?.status === 'pending';
+    const isRejected = lot.approvalStatus === 'rejected';
+    return { region, effectiveCuratorId, hasCurator, isPendingOwner, isDocsReq, isRejected };
+  };
+
   const handlePartnerModalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalPartner) return;
@@ -345,9 +373,138 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card View (<md) — zero hidden horizontal-scroll actions (BUG-717) */}
+        <div className="md:hidden space-y-3">
+          {allDisplayLots.map((lot) => {
+            const {
+              region,
+              effectiveCuratorId,
+              hasCurator,
+              isPendingOwner,
+              isDocsReq,
+              isRejected,
+            } = getLotRowMeta(lot);
+
+            return (
+              <div
+                key={`mob-${lot.id}`}
+                className={`p-4 rounded-2xl border space-y-3 ${
+                  isPendingOwner
+                    ? 'bg-amber-50/60 border-amber-200'
+                    : 'bg-slate-50/70 border-slate-200'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-bold text-slate-900 text-xs">#{lot.lotCode}</span>
+                      {isPendingOwner && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
+                          НОВАЯ ЗАЯВКА
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="font-bold text-sm text-slate-900 mt-1 break-words">{lot.complexName}</h4>
+                    <p className="text-xs text-slate-600 break-words">
+                      {region.shortLabelRu}, {lot.district} • {lot.developer} • {lot.areaM2} м²
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="font-mono font-black text-emerald-700 text-sm whitespace-nowrap block">
+                      {formatRubles(lot.cashPaidBySeller)}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap block">
+                      ДДУ: {formatRubles(lot.dduContractPrice)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {lot.status === 'blocked' ? (
+                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                      Заблокирован
+                    </span>
+                  ) : isRejected ? (
+                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                      Отклонен
+                    </span>
+                  ) : isDocsReq ? (
+                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                      Запрошены док-ты
+                    </span>
+                  ) : !hasCurator ? (
+                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                      Этап 0: Без куратора
+                    </span>
+                  ) : isPendingOwner ? (
+                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                      Ожидает решения
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Одобрен ✓
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Ответственный куратор:
+                  </label>
+                  <select
+                    value={effectiveCuratorId}
+                    onChange={(e) => onSelectEmployeeForLot(lot.id, e.target.value)}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 text-base md:text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Не назначен</option>
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {formatCuratorOptionLabel(emp.name, emp.role || 'Куратор', 18)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <Link
+                    to={`/admin/legal-audit/${lot.lotCode}`}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold border border-slate-200 inline-flex items-center"
+                  >
+                    Юр. аудит
+                  </Link>
+                  <Link
+                    to={`/admin/packaging/${lot.lotCode}`}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold border border-slate-200 inline-flex items-center"
+                  >
+                    Упаковка
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalLot(lot);
+                      setLotActionMode('approve');
+                    }}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold border border-slate-200 cursor-pointer"
+                  >
+                    Досье
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApproveAndAssignLot(lot, selectedEmployees[lot.id])}
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs cursor-pointer"
+                  >
+                    {isPendingOwner ? 'Одобрить' : 'Закрепить'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Table View (>=md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs text-slate-700">
-            <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+            <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
               <tr>
                 <th className="py-3 px-3">Код лота</th>
                 <th className="py-3 px-3">Регион / ЖК / Застройщик</th>
@@ -359,31 +516,14 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {allDisplayLots.map((lot) => {
-                const region = getRegionByCode(lot.city);
-                const srMatch = findSellerRequestForLot(lot.lotCode);
-                const rawCuratorId =
-                  lot.assignedEmployeeId ||
-                  (lot as any).assignedCuratorId ||
-                  (lot as any).curatorId ||
-                  srMatch?.assignedEmployeeId ||
-                  (srMatch as any)?.assignedCuratorId;
-
-                const matchedEmp = employees.find(
-                  (e) =>
-                    e.id === rawCuratorId ||
-                    (e as any).userId === rawCuratorId ||
-                    (e as any).assignedEmployeeId === rawCuratorId ||
-                    (rawCuratorId && ((e.email && rawCuratorId.includes(e.email)) || (e.name && rawCuratorId.includes(e.name))))
-                );
-
-                const effectiveCuratorId = selectedEmployees[lot.id] || (matchedEmp ? matchedEmp.id : rawCuratorId) || '';
-                const hasCurator = Boolean(effectiveCuratorId);
-                const isPendingOwner =
-                  lot.approvalStatus === 'pending_owner_approval' ||
-                  lot.approvalStatus === 'pending_curator_assignment' ||
-                  !hasCurator;
-                const isDocsReq = lot.additionalDocsRequested?.status === 'pending';
-                const isRejected = lot.approvalStatus === 'rejected';
+                const {
+                  region,
+                  effectiveCuratorId,
+                  hasCurator,
+                  isPendingOwner,
+                  isDocsReq,
+                  isRejected,
+                } = getLotRowMeta(lot);
 
                 return (
                   <tr
@@ -394,51 +534,51 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                         : 'hover:bg-slate-50/80'
                     }`}
                   >
-                    <td className="py-3 px-3 font-mono font-bold text-slate-900">
+                    <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
                       <div>#{lot.lotCode}</div>
                       {isPendingOwner && (
-                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[9px] font-black uppercase">
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
                           НОВАЯ ЗАЯВКА
                         </span>
                       )}
                     </td>
                     <td className="py-3 px-3">
                       <span className="font-semibold text-slate-900 block">{lot.complexName}</span>
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-xs text-slate-500">
                         {region.shortLabelRu}, {lot.district} • {lot.developer} • {lot.areaM2} м²
                       </span>
                     </td>
-                    <td className="py-3 px-3 font-mono">
+                    <td className="py-3 px-3 font-mono whitespace-nowrap">
                       <span className="font-bold text-emerald-700 block">
                         {formatRubles(lot.cashPaidBySeller)}
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-xs text-slate-400">
                         ДДУ: {formatRubles(lot.dduContractPrice)}
                       </span>
                     </td>
                     <td className="py-3 px-3">
                       {lot.status === 'blocked' ? (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
                           Заблокирован
                         </span>
                       ) : isRejected ? (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200">
                           Отклонен
                         </span>
                       ) : isDocsReq ? (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300">
                           Запрошены док-ты
                         </span>
                       ) : !hasCurator ? (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
                           Этап 0: Без куратора
                         </span>
                       ) : isPendingOwner ? (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
                           Ожидает решения
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                           Одобрен ✓
                         </span>
                       )}
@@ -447,12 +587,12 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                       <select
                         value={effectiveCuratorId}
                         onChange={(e) => onSelectEmployeeForLot(lot.id, e.target.value)}
-                        className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[210px]"
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer max-w-[210px] truncate"
                       >
                         <option value="">Не назначен</option>
                         {employees.map((emp) => (
                           <option key={emp.id} value={emp.id}>
-                            {emp.name} ({(emp.role || 'Куратор').slice(0, 18)})
+                            {formatCuratorOptionLabel(emp.name, emp.role || 'Куратор', 18)}
                           </option>
                         ))}
                       </select>

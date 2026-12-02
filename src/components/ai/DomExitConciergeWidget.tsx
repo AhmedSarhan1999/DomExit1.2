@@ -81,9 +81,13 @@ export const DomExitConciergeWidget: React.FC = () => {
     };
     window.addEventListener('domexit:blocking_modal_toggle', handleModalToggle);
     window.addEventListener('domexit:legal_wall_toggle', handleModalToggle);
+    window.addEventListener('domexit:auth_modal_toggle', handleModalToggle);
+    window.addEventListener('domexit:admin_drawer_toggle', handleModalToggle);
     return () => {
       window.removeEventListener('domexit:blocking_modal_toggle', handleModalToggle);
       window.removeEventListener('domexit:legal_wall_toggle', handleModalToggle);
+      window.removeEventListener('domexit:auth_modal_toggle', handleModalToggle);
+      window.removeEventListener('domexit:admin_drawer_toggle', handleModalToggle);
     };
   }, []);
 
@@ -222,26 +226,26 @@ export const DomExitConciergeWidget: React.FC = () => {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 font-sans">
-      {/* Floating Trigger Button */}
+    <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-30 font-sans">
+      {/* Floating Trigger Button: compact 48x48 circle on <sm, pill on >=sm */}
       {!isOpen && (
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="group relative flex items-center space-x-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-slate-900 text-white px-4 py-3 rounded-full shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-200 cursor-pointer border border-indigo-400/30"
+          className="group relative w-12 h-12 sm:w-auto sm:h-auto flex items-center justify-center sm:space-x-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-slate-900 text-white sm:px-4 sm:py-3 rounded-full shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-200 cursor-pointer border border-indigo-400/30"
           aria-label="Открыть AI-Консьерж DomExit"
         >
           <div className="relative flex items-center justify-center">
             <Bot className="w-5 h-5 text-indigo-200 group-hover:rotate-12 transition-transform" />
             <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full animate-pulse border-2 border-slate-900" />
           </div>
-          <span className="text-xs font-bold tracking-wide">AI-Консьерж</span>
+          <span className="hidden sm:inline text-xs font-bold tracking-wide">AI-Консьерж</span>
         </button>
       )}
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="w-[380px] sm:w-[420px] h-[580px] max-h-[85vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="w-[calc(100vw-2rem)] sm:w-[420px] h-[540px] sm:h-[580px] max-h-[82vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
           {/* Header */}
           <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
             <div className="flex items-center space-x-2.5">
@@ -448,12 +452,13 @@ export const DomExitConciergeWidget: React.FC = () => {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder="Задайте вопрос о переуступке ДДУ..."
-                className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
               />
               <button
                 type="submit"
                 disabled={!inputText.trim() || sending}
-                className="w-9 h-9 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
+                aria-label="Отправить сообщение"
+                className="min-w-[44px] min-h-[44px] bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 shrink-0"
               >
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               </button>

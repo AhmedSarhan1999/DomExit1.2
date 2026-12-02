@@ -58,3 +58,25 @@ export function getCuratorMaxHref(maxProfile?: string | null, whatsappFallback?:
   const handle = raw.replace(/^@+/, '').replace(/[^\w.-]/g, '').trim();
   return handle ? `https://max.ru/${handle}` : '';
 }
+
+/**
+ * Formats curator `<option>` labels without duplicating role suffixes already present in the name.
+ */
+export function formatCuratorOptionLabel(
+  name?: string | null,
+  role?: string | null,
+  maxRoleLength = 24
+): string {
+  const cleanName = String(name || 'Специалист DomExit').trim();
+  const cleanRole = String(role || '').trim();
+  if (!cleanRole) return cleanName;
+  const lowName = cleanName.toLowerCase();
+  const lowRole = cleanRole.toLowerCase();
+  const firstRoleToken = lowRole.split(/[\s/,(]+/).find((t) => t.length >= 3) || lowRole;
+  if (lowName.includes(lowRole) || (firstRoleToken && lowName.includes(firstRoleToken))) {
+    return cleanName;
+  }
+  const shortRole =
+    cleanRole.length > maxRoleLength ? `${cleanRole.slice(0, maxRoleLength).trim()}…` : cleanRole;
+  return `${cleanName} (${shortRole})`;
+}

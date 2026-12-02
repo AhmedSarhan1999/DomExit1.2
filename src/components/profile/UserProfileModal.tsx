@@ -336,21 +336,21 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
       <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
         
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-600/20">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-md shadow-emerald-600/20 shrink-0">
               <User className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="text-base font-black text-slate-900">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h2 className="text-sm sm:text-base font-black text-slate-900">
                   {language === 'ru' ? 'Профиль и безопасность' : 'Profile & Security'}
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono whitespace-nowrap shrink-0">
                   {currentUser.clientCode || '—'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5 truncate">
                 {roleDisplay} • Верифицирован
               </p>
             </div>
@@ -359,21 +359,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
+            aria-label="Закрыть профиль"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation Tabs inside Modal */}
-        <div className="flex border-b border-slate-200 px-6 bg-white overflow-x-auto">
+        <div className="flex flex-wrap sm:flex-nowrap border-b border-slate-200 px-3 sm:px-6 bg-white sm:overflow-x-auto gap-1">
           <button
             type="button"
             onClick={() => setActiveTab('general')}
-            className={`py-3 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
+            className={`min-h-[44px] py-2.5 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'general'
                 ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
             <User className="w-3.5 h-3.5" />
@@ -383,10 +384,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={() => setActiveTab('avatar')}
-            className={`py-3 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
+            className={`min-h-[44px] py-2.5 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'avatar'
                 ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
             <Camera className="w-3.5 h-3.5" />
@@ -396,10 +397,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={() => setActiveTab('security')}
-            className={`py-3 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
+            className={`min-h-[44px] py-2.5 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'security'
                 ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
@@ -409,10 +410,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
           <button
             type="button"
             onClick={() => setActiveTab('roles')}
-            className={`py-3 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
+            className={`min-h-[44px] py-2.5 px-3 text-xs font-bold border-b-2 transition-colors shrink-0 flex items-center space-x-1.5 cursor-pointer ${
               activeTab === 'roles'
                 ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-slate-500 hover:text-slate-900'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -835,26 +836,26 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+        <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center justify-between sm:justify-start gap-3">
             <button
               type="button"
               onClick={handleLogout}
-              className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-xs transition-colors flex items-center space-x-1.5 cursor-pointer shadow-2xs"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 font-semibold text-xs transition-colors flex items-center space-x-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5 text-rose-600" />
               <span>Выйти из аккаунта</span>
             </button>
-            <span className="hidden sm:inline text-[11px] text-slate-400">
-              Безопасное соединение • TLS 1.3 • DomExit ID
+            <span className="hidden lg:inline text-xs text-slate-400">
+              TLS 1.3 • DomExit ID
             </span>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center justify-end gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold text-xs transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 font-bold text-xs transition-colors cursor-pointer"
             >
               Закрыть
             </button>
@@ -864,7 +865,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
                 type="button"
                 onClick={handleSaveProfile}
                 disabled={isSaving}
-                className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center space-x-1.5 cursor-pointer"
+                className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-1.5 cursor-pointer"
               >
                 {isSaving ? (
                   <span>Сохранение...</span>

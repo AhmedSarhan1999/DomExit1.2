@@ -42,6 +42,21 @@ export const AdminSidebar: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:admin_drawer_toggle', { detail: { open: mobileDrawerOpen } })
+      );
+    }
+    return () => {
+      if (typeof window !== 'undefined' && mobileDrawerOpen) {
+        window.dispatchEvent(
+          new CustomEvent('domexit:admin_drawer_toggle', { detail: { open: false } })
+        );
+      }
+    };
+  }, [mobileDrawerOpen]);
+
   const isEmployee = Boolean(user && user.activeRole === 'employee');
   const isOwner = Boolean(
     user &&
@@ -299,16 +314,19 @@ export const AdminSidebar: React.FC = () => {
       </aside>
 
       {!isBlockingModalOpen && (
-        <div className="md:hidden fixed top-3 left-3 z-40">
+        <div className="md:hidden sticky top-0 z-30 h-14 px-3 w-full bg-white/95 backdrop-blur-md border-b border-slate-200 flex items-center justify-between shrink-0">
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
-            className="p-2.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-md hover:bg-slate-50 flex items-center space-x-1.5 cursor-pointer"
-            aria-label="Open Admin Menu"
+            className="min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 hover:bg-slate-100 flex items-center space-x-2 cursor-pointer"
+            aria-label="Открыть меню CRM"
           >
             <Menu className="w-5 h-5 text-emerald-600" />
             <span className="text-xs font-bold">Меню CRM</span>
           </button>
+          <Link to="/" className="text-sm font-black text-slate-900 tracking-tight">
+            DomExit <span className="text-[10px] font-bold text-amber-700 uppercase">CRM</span>
+          </Link>
         </div>
       )}
 
@@ -322,7 +340,8 @@ export const AdminSidebar: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(false)}
-              className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 z-20 cursor-pointer"
+              aria-label="Закрыть меню CRM"
+              className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-700 rounded-full hover:bg-slate-100 z-20 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

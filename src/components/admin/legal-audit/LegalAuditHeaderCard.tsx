@@ -45,7 +45,7 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
           <select
             value={lot.lotCode || lot.id || ''}
             onChange={(e) => onSelectLotCode(e.target.value)}
-            className="px-3 py-1 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer"
+            className="w-full sm:w-auto max-w-full min-h-[44px] truncate px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-xs font-bold text-slate-800 cursor-pointer"
           >
             {accessibleLots.map((l) => {
               const code = l.lotCode || l.id || '';

@@ -33,14 +33,14 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
       </div>
 
       {/* Checkbox 1: Mandatory Personal Data Processing */}
-      <label className="flex items-start space-x-2.5 cursor-pointer select-none">
+      <label className="flex items-start gap-3 py-2 min-h-[44px] cursor-pointer select-none">
         <input
           type="checkbox"
           required
           disabled={disabled}
           checked={value.pdProcessing}
           onChange={(e) => onChange({ ...value, pdProcessing: e.target.checked })}
-          className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer disabled:opacity-50"
+          className="mt-0.5 w-5 h-5 shrink-0 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer disabled:opacity-50"
         />
         <span className="leading-snug">
           <strong className="text-slate-900">Я даю согласие</strong> на обработку моих персональных
@@ -67,14 +67,14 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
       </label>
 
       {/* Checkbox 2: Mandatory Terms of Service Agreement */}
-      <label className="flex items-start space-x-2.5 cursor-pointer select-none">
+      <label className="flex items-start gap-3 py-2 min-h-[44px] cursor-pointer select-none">
         <input
           type="checkbox"
           required
           disabled={disabled}
           checked={value.termsAgreed}
           onChange={(e) => onChange({ ...value, termsAgreed: e.target.checked })}
-          className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer disabled:opacity-50"
+          className="mt-0.5 w-5 h-5 shrink-0 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer disabled:opacity-50"
         />
         <span className="leading-snug">
           <strong className="text-slate-900">Я принимаю</strong> условия{' '}
@@ -92,13 +92,13 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
       </label>
 
       {/* Checkbox 3: Strictly Optional Marketing & Ads under 38-FZ */}
-      <label className="flex items-start space-x-2.5 cursor-pointer select-none pt-1 border-t border-slate-100">
+      <label className="flex items-start gap-3 py-2 min-h-[44px] cursor-pointer select-none border-t border-slate-100">
         <input
           type="checkbox"
           disabled={disabled}
           checked={value.ads}
           onChange={(e) => onChange({ ...value, ads: e.target.checked })}
-          className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer disabled:opacity-50"
+          className="mt-0.5 w-5 h-5 shrink-0 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer disabled:opacity-50"
         />
         <span className="text-slate-600 leading-snug">
           Я согласен получать информационные и рекламные уведомления о новых дисконтных объектах,

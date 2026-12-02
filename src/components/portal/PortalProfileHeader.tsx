@@ -95,17 +95,18 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
                   {user?.email || user?.phone || '+7 (911) 234-56-78'}
                 </span>
                 <span className="text-slate-300">•</span>
-                <div className="inline-flex items-center space-x-1.5 bg-slate-100 hover:bg-slate-200/90 text-slate-900 border border-slate-300 px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all shadow-xs">
-                  <span className="text-slate-500 font-sans font-medium text-[11px]">
+                <div className="inline-flex items-center space-x-1.5 bg-slate-100 hover:bg-slate-200/90 text-slate-900 border border-slate-300 px-2.5 py-1 rounded-lg text-xs font-mono font-bold transition-all shadow-xs max-w-full">
+                  <span className="text-slate-500 font-sans font-medium text-xs whitespace-nowrap">
                     {language === 'ru' ? 'ID клиента:' : 'Client ID:'}
                   </span>
-                  <span className="text-indigo-700 tracking-wide font-black">
+                  <span className="text-indigo-700 tracking-wide font-black whitespace-nowrap">
                     {displayClientCode}
                   </span>
                   <button
                     type="button"
                     onClick={handleCopyClientCode}
-                    className="p-1 hover:bg-white rounded transition-colors cursor-pointer text-slate-600 hover:text-indigo-600"
+                    aria-label={language === 'ru' ? 'Скопировать ID клиента' : 'Copy Client ID'}
+                    className="min-w-[44px] min-h-[44px] -my-2 -mr-1.5 flex items-center justify-center hover:bg-white rounded-lg transition-colors cursor-pointer text-slate-600 hover:text-indigo-600 shrink-0"
                     title={language === 'ru' ? 'Скопировать ID клиента' : 'Copy Client ID'}
                   >
                     {copiedCode ? (

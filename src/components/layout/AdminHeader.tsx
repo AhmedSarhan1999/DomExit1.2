@@ -61,16 +61,16 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ title, subtitle }) => 
 
   return (
     <>
-      <div className="bg-white border-b border-slate-200 px-6 py-4 space-y-2">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center space-x-2">
-              <span>{title}</span>
+      <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 space-y-2">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight break-words">
+              {title}
             </h1>
             {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
             {/* Clean Platform Service Status Indicator */}
             <button
               type="button"
