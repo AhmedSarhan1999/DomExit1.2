@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../context/AuthContext';
 
@@ -46,6 +46,8 @@ import {
 export const AdminPipelinePage: React.FC = () => {
 
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlSearchQuery = (searchParams.get('q') || '').trim();
 
   const [deals, setDeals] = useState<DealTrack[]>([]);
 
@@ -237,6 +239,15 @@ export const AdminPipelinePage: React.FC = () => {
     if (activeRouteFilter !== 'all' && d.route !== activeRouteFilter) return false;
 
     if (urgentOnly && d.daysLeft > 14) return false;
+
+    if (urlSearchQuery) {
+      const q = urlSearchQuery.toLowerCase();
+      const hay = [d.dealId, d.lotCode, d.lotTitle, d.complexName, d.clientName, d.buyerName, d.curatorName]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
 
     return true;
 
@@ -467,9 +478,27 @@ export const AdminPipelinePage: React.FC = () => {
 
 
 
+              {urlSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = new URLSearchParams(searchParams);
+                    next.delete('q');
+                    setSearchParams(next);
+                  }}
+                  className="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
+                  title="Сбросить фильтр поиска"
+                >
+                  <span>Поиск: «{urlSearchQuery}»</span>
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+
               <Link
 
                 to="/sellers"
+
+                title="Открыть анкету добавления нового объекта продавца"
 
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all flex items-center space-x-1.5 shadow-md shadow-emerald-600/20"
 
@@ -477,7 +506,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                 <Plus className="w-3.5 h-3.5 stroke-[3]" />
 
-                <span>Создать сделку</span>
+                <span>Добавить объект (форма продавца)</span>
 
               </Link>
 

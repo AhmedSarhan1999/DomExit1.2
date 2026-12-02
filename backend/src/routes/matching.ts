@@ -621,12 +621,29 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
 
       const lotMap = new Map<string, any>();
       const dealMap = new Map<string, any>();
+      const uniqueCodes = Array.from(new Set(myApps.map((a) => String(a.lotCode || '').trim()).filter(Boolean)));
+      const [resolvedLots, buyerDeals, userPepSigs] = await Promise.all([
+        Promise.all(uniqueCodes.map((code) => findLotByCode(ydb, code).catch(() => null))),
+        ydb.isV2TablesEnabled()
+          ? ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'buyerId-createdAt-index', hashKey: 'buyerId', hashValue: authUser.id }).catch(() => [])
+          : ydb.scanAll<any>('deals', 500).then((xs) => (xs || []).filter((d: any) => d.buyerId === authUser.id)).catch(() => []),
+        ydb.isV2TablesEnabled()
+          ? ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'userId-signedAt-index', hashKey: 'userId', hashValue: authUser.id, limit: 200 }).catch(() => [])
+          : ydb.scanAll<any>('pep_signatures', 300).then((xs) => (xs || []).filter((s: any) => s.userId === authUser.id)).catch(() => []),
+      ]);
+      const signedNdaLotCodes = new Set(
+        (userPepSigs || [])
+          .filter(
+            (s: any) =>
+              s &&
+              s.userId === authUser.id &&
+              s.status === 'signed' &&
+              (s.documentType === 'nda_viewing_act' || s.documentType === 'buyer_nda')
+          )
+          .map((s: any) => String(s.lotCode || '').trim().toUpperCase())
+          .filter(Boolean)
+      );
       if (ydb.isV2TablesEnabled()) {
-        const uniqueCodes = Array.from(new Set(myApps.map((a) => String(a.lotCode || '').trim()).filter(Boolean)));
-        const [resolvedLots, buyerDeals] = await Promise.all([
-          Promise.all(uniqueCodes.map((code) => findLotByCode(ydb, code).catch(() => null))),
-          ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'buyerId-createdAt-index', hashKey: 'buyerId', hashValue: authUser.id }),
-        ]);
         for (const l of resolvedLots) {
           if (!l) continue;
           if (l.lotCode) lotMap.set(String(l.lotCode).toUpperCase(), l);
@@ -636,15 +653,12 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
           if (d.lotCode) dealMap.set(String(d.lotCode).toUpperCase(), d);
         }
       } else {
-        const [allLots, allDeals] = await Promise.all([
-          ydb.scanAll<any>('lots', 500),
-          ydb.scanAll<any>('deals', 500),
-        ]);
+        const allLots = await ydb.scanAll<any>('lots', 500);
         for (const l of allLots || []) {
           if (l.lotCode) lotMap.set(String(l.lotCode).toUpperCase(), l);
           if (l.id) lotMap.set(String(l.id).toUpperCase(), l);
         }
-        for (const d of allDeals || []) {
+        for (const d of buyerDeals || []) {
           if (d.lotCode) dealMap.set(String(d.lotCode).toUpperCase(), d);
         }
       }
@@ -655,6 +669,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         const deal = dealMap.get(codeKey);
         return {
           ...app,
+          ndaSigned: Boolean(app.ndaSigned || signedNdaLotCodes.has(codeKey)),
           tier: buyBox?.tier || 'silver',
           reliabilityScore: buyBox?.reliabilityScore ?? 100,
           availableLiquidityRub:
@@ -875,9 +890,37 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       });
     }
 
+    if (body.goldExclusiveHours !== undefined) {
+      const ge = Number(body.goldExclusiveHours);
+      if (!Number.isFinite(ge) || ge < 0 || ge > 72) {
+        return json(event, 400, {
+          code: 'INVALID_DROP_PARAMETERS',
+          error: 'Эксклюзивное окно Gold должно быть от 0 до 72 часов.',
+        });
+      }
+    }
+    if (body.windowHours !== undefined) {
+      const wh = Number(body.windowHours);
+      if (!Number.isFinite(wh) || wh < 1 || wh > 168) {
+        return json(event, 400, {
+          code: 'INVALID_DROP_PARAMETERS',
+          error: 'Длительность дропа должна быть не менее 1 часа (от 1 до 168).',
+        });
+      }
+    }
+    if (body.maxApplicationsCap !== undefined) {
+      const capNum = Number(body.maxApplicationsCap);
+      if (!Number.isFinite(capNum) || capNum < 1 || capNum > 50) {
+        return json(event, 400, {
+          code: 'INVALID_DROP_PARAMETERS',
+          error: 'Лимит заявок в очереди (Cap) должен быть положительным числом от 1 до 50.',
+        });
+      }
+    }
+
     const goldExclusiveHours = Math.max(0, Math.min(72, Number(body.goldExclusiveHours !== undefined ? body.goldExclusiveHours : 0)));
-    const windowHours = Math.max(4, Math.min(168, Number(body.windowHours || 48)));
-    const maxApplicationsCap = Math.max(2, Math.min(50, Number(body.maxApplicationsCap || 5)));
+    const windowHours = Math.max(1, Math.min(168, Number(body.windowHours ?? 48)));
+    const maxApplicationsCap = Math.max(1, Math.min(50, Number(body.maxApplicationsCap ?? 5)));
 
     try {
       // Scan active buy-boxes to compute matched gold and silver buyers
@@ -1121,7 +1164,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     const body = parseBody<{
       priceAcceptance?: PriceAcceptance;
       offeredPriceRub?: number;
-      paymentMethod?: BuyBoxPaymentMethod;
+      paymentMethod?: string;
       confirmedCashRub?: number;
       buyerComment?: string;
       proofDocuments?: Array<{
@@ -1134,23 +1177,57 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       readiness24h?: boolean;
       deposit48h?: boolean;
       source?: 'web' | 'telegram';
-    }>(event) || {};
+    }>(event);
 
-    const validPaymentMethods = new Set<BuyBoxPaymentMethod>([
+    if (!body || typeof body !== 'object' || Object.keys(body).length === 0) {
+      return json(event, 400, {
+        code: 'INVALID_APPLICATION_PAYLOAD',
+        error: 'Передайте корректные параметры заявки покупателя (paymentMethod, offeredPriceRub).',
+      });
+    }
+
+    const acceptedPaymentMethods = new Set<string>([
       'cash_100',
+      'cash_escrow',
       'family_mortgage_approved',
       'standard_mortgage_approved',
       'alternative',
     ]);
-    const submittedPaymentMethod: BuyBoxPaymentMethod =
-      body.paymentMethod && validPaymentMethods.has(body.paymentMethod)
-        ? body.paymentMethod
-        : buyBox.paymentMethod || 'cash_100';
+    if (!body.paymentMethod || !acceptedPaymentMethods.has(String(body.paymentMethod))) {
+      return json(event, 400, {
+        code: 'INVALID_APPLICATION_PAYLOAD',
+        error: 'Укажите допустимый способ расчёта (cash_100, family_mortgage_approved, standard_mortgage_approved, cash_escrow, alternative).',
+      });
+    }
 
+    if (body.offeredPriceRub !== undefined) {
+      const offered = Number(body.offeredPriceRub);
+      if (!Number.isFinite(offered) || offered <= 0) {
+        return json(event, 400, {
+          code: 'INVALID_APPLICATION_PAYLOAD',
+          error: 'Указанная цена предложения должна быть положительным числом.',
+        });
+      }
+    }
+
+    const submittedPaymentMethod: BuyBoxPaymentMethod =
+      body.paymentMethod === 'cash_escrow'
+        ? 'cash_100'
+        : (body.paymentMethod as BuyBoxPaymentMethod);
+
+    const lotAskingPriceRub = Number(
+      lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || (lot as any).price || 0
+    );
     const resolvedConfirmedCash =
       typeof body.confirmedCashRub === 'number' && Number.isFinite(body.confirmedCashRub) && body.confirmedCashRub > 0
         ? Math.round(body.confirmedCashRub)
-        : Number(buyBox.availableLiquidityRub || lot.cashPaidBySeller || 0);
+        : Number(lot.cashPaidBySeller || buyBox.availableLiquidityRub || lotAskingPriceRub || 0);
+    const resolvedOfferedPrice =
+      body.offeredPriceRub && Number.isFinite(Number(body.offeredPriceRub)) && Number(body.offeredPriceRub) > 0
+        ? Math.round(Number(body.offeredPriceRub))
+        : lotAskingPriceRub > 0
+        ? Math.round(lotAskingPriceRub)
+        : resolvedConfirmedCash || undefined;
 
     const sanitizedProofDocs = Array.isArray(body.proofDocuments)
       ? body.proofDocuments
@@ -1171,6 +1248,13 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
             uploadedAt: String(d.uploadedAt || now.toISOString()),
           }))
       : [];
+
+    if ((dropConfig as any)?.requireProofDocuments && sanitizedProofDocs.length === 0) {
+      return json(event, 400, {
+        code: 'PROOF_DOCUMENTS_REQUIRED',
+        error: 'Для подачи заявки на этот лот необходимо прикрепить подтверждающий документ (справку/выписку).',
+      });
+    }
 
     const effectiveBuyBoxForScore: BuyerBuyBox = {
       ...buyBox,
@@ -1230,7 +1314,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       queueStatus: activeWinElsewhere ? 'standby_in_other_deal' : 'pending_review',
       activeDealLotCode: activeWinElsewhere ? activeWinElsewhere.lotCode : undefined,
       priceAcceptance: body.priceAcceptance || 'full_price',
-      offeredPriceRub: body.offeredPriceRub || resolvedConfirmedCash || undefined,
+      offeredPriceRub: resolvedOfferedPrice,
       readiness24h: Boolean(body.readiness24h),
       deposit48h: Boolean(body.deposit48h),
       ndaSigned,
@@ -1396,8 +1480,18 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
             s.userId === a.userId &&
             s.status === 'signed'
         );
-        const ndaSignedLive = Boolean(a.ndaSigned || userLotSigs.some((s: any) => s.documentType === 'nda_viewing_act'));
-        const offerSignedLive = userLotSigs.some((s: any) => s.documentType === 'buyer_reservation_terms');
+        const ndaSignedLive = Boolean(
+          a.ndaSigned ||
+            userLotSigs.some(
+              (s: any) => s.documentType === 'nda_viewing_act' || s.documentType === 'buyer_nda'
+            )
+        );
+        const offerSignedLive = userLotSigs.some(
+          (s: any) =>
+            s.documentType === 'buyer_reservation_terms' ||
+            s.documentType === 'buyer_offer' ||
+            s.documentType === 'application_offer'
+        );
 
         return {
           ...a,

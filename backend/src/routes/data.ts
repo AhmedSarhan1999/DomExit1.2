@@ -1516,7 +1516,8 @@ export async function handleData(
           const publicDto = cached ? cached.data : toPublicLotDto(item);
           const etag = cached?.etag || generateETag(publicDto);
           const cacheHeaders = {
-            'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
+            'Cache-Control': 'no-cache, max-age=0, must-revalidate',
+            Vary: 'Cookie, Authorization',
             ETag: etag,
             'X-Cache': cached ? 'HIT' : 'MISS',
           };
@@ -1574,7 +1575,8 @@ export async function handleData(
           const cached = appCache.getWithMeta(publicCacheKey);
           if (cached) {
             const cacheHeaders = {
-              'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
+              'Cache-Control': 'no-cache, max-age=0, must-revalidate',
+              Vary: 'Cookie, Authorization',
               ETag: cached.etag || '',
               'X-Cache': 'HIT',
             };
@@ -1869,10 +1871,11 @@ export async function handleData(
         const etag = generateETag(responsePayload);
         const canCachePublic = isPublicCacheEligible && !containsPrivateUserData;
         const cacheControl = canCachePublic
-          ? 'public, max-age=30, stale-while-revalidate=60'
+          ? 'no-cache, max-age=0, must-revalidate'
           : 'private, no-store';
         const headers: Record<string, string> = {
           'Cache-Control': cacheControl,
+          Vary: 'Cookie, Authorization',
           ETag: etag,
           'X-Cache': canCachePublic ? 'MISS' : 'BYPASS',
         };

@@ -185,13 +185,30 @@ export const AdminLegalAuditPage: React.FC = () => {
     }
   };
 
+  const normalizeLoadedLot = (raw: Lot): Lot => {
+    const canonicalCode = String(raw.lotCode || (raw as any).code || raw.id || '').trim();
+    const assignedId =
+      raw.assignedEmployeeId ||
+      raw.assignedCuratorId ||
+      (raw as any).curatorId ||
+      undefined;
+    return {
+      ...raw,
+      lotCode: canonicalCode,
+      assignedEmployeeId: assignedId,
+      assignedCuratorId: raw.assignedCuratorId || assignedId,
+    };
+  };
+
   const loadLotData = async () => {
+    if (!user) return;
     let pool = isEmployee
-      ? await LotsRepository.getByAssignedEmployee(currentEmployeeId)
+      ? await LotsRepository.getByAssignedEmployee(currentEmployeeId, user.id)
       : await LotsRepository.getAll({ includePendingApproval: true });
 
     pool = pool
       .filter(isValidLotRecord)
+      .map(normalizeLoadedLot)
       .sort((a, b) =>
         String((b as any).updatedAt || (b as any).createdAt || b.publishedAt || '').localeCompare(
           String((a as any).updatedAt || (a as any).createdAt || a.publishedAt || '')
@@ -203,15 +220,27 @@ export const AdminLegalAuditPage: React.FC = () => {
       ? pool.find((l) => l.lotCode.toUpperCase() === code || l.id.toUpperCase() === code) || null
       : pool[0] || null;
 
-    if (!found && code) {
-      const fetched = await LotsRepository.getByCode(code);
-      found = fetched && isValidLotRecord(fetched) ? fetched : null;
-      if (found && !pool.some((p) => p.lotCode.toUpperCase() === found!.lotCode.toUpperCase())) {
-        pool = [found, ...pool];
+    if (code) {
+      const fetched = await LotsRepository.getByCode(code, { fresh: true });
+      if (fetched && isValidLotRecord(fetched)) {
+        found = normalizeLoadedLot(fetched);
+        const existingIdx = pool.findIndex(
+          (p) => p.lotCode.toUpperCase() === found!.lotCode.toUpperCase()
+        );
+        if (existingIdx >= 0) {
+          pool[existingIdx] = found;
+        } else {
+          pool = [found, ...pool];
+        }
+      }
+    } else if (found) {
+      const freshSelected = await LotsRepository.getByCode(found.lotCode, { fresh: true });
+      if (freshSelected && isValidLotRecord(freshSelected)) {
+        found = normalizeLoadedLot(freshSelected);
       }
     }
 
-    if (!found && pool.length > 0) {
+    if (!found && !code && pool.length > 0) {
       found = pool[0];
     }
 
@@ -227,7 +256,7 @@ export const AdminLegalAuditPage: React.FC = () => {
 
     if (found) {
       setLot(found);
-      if (!lotId || found.lotCode.toUpperCase() !== code) {
+      if (!lotId || (found.lotCode && found.lotCode.toUpperCase() !== code)) {
         navigate(`/admin/legal-audit/${found.lotCode}`, { replace: true });
       }
       const loadedAxes =
@@ -252,7 +281,7 @@ export const AdminLegalAuditPage: React.FC = () => {
 
   useEffect(() => {
     loadLotData();
-  }, [requestedLotParam, isEmployee, currentEmployeeId]);
+  }, [requestedLotParam, isEmployee, currentEmployeeId, user?.id]);
 
   const progress = useMemo(() => {
     if (!lot) {

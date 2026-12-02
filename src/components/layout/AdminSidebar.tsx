@@ -137,10 +137,17 @@ export const AdminSidebar: React.FC = () => {
   ];
 
   const visibleNavItems = allNavItems.filter((item) => {
-    if (isEmployee || (!isOwner && user?.role === 'employee')) {
-      return item.roles.includes('employee') && hasEmployeeModuleAccess(user, item.moduleKey);
-    }
-    return true;
+    const allowedByRole =
+      isEmployee || (!isOwner && user?.role === 'employee')
+        ? item.roles.includes('employee') && hasEmployeeModuleAccess(user, item.moduleKey)
+        : true;
+    if (!allowedByRole) return false;
+    const q = quickSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.label.toLowerCase().includes(q) ||
+      item.path.toLowerCase().includes(q)
+    );
   });
 
   const isActive = (prefix: string) => location.pathname.startsWith(prefix);
@@ -150,12 +157,10 @@ export const AdminSidebar: React.FC = () => {
     const q = quickSearch.trim();
     if (!q) return;
     const normalized = q.replace(/^#/, '');
-    if (/^U-\d+/i.test(normalized)) {
-      navigate(`/admin/legal-audit/${normalized.toUpperCase()}`);
-    } else if (/^DEAL-/i.test(normalized)) {
+    if (/^DEAL-/i.test(normalized)) {
       navigate(`/admin/closing/${normalized.toUpperCase()}`);
     } else {
-      navigate(`/admin/archive-logs?q=${encodeURIComponent(q)}`);
+      navigate(`/admin/pipeline?q=${encodeURIComponent(q)}`);
     }
     setMobileDrawerOpen(false);
   };

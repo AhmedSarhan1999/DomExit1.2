@@ -188,11 +188,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (user && user.id !== res.user.id) {
         purgeUserClientStorage();
+      } else {
+        // Synchronously clear cached lot/catalog queries before updating auth state (BUG-115)
+        swrCache.clear();
+        clientCache.clear();
       }
 
       setUser(res.user);
-      swrCache.clear();
-      clientCache.clear();
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
@@ -241,11 +243,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (user && user.id !== res.user.id) {
         purgeUserClientStorage();
+      } else {
+        // Synchronously clear cached lot/catalog queries before updating auth state (BUG-115)
+        swrCache.clear();
+        clientCache.clear();
       }
 
       setUser(res.user);
-      swrCache.clear();
-      clientCache.clear();
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(

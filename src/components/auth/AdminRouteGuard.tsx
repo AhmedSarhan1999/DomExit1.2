@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ShieldAlert, ArrowLeft, Loader2, LogIn, Lock } from 'lucide-react';
 import { securityLogger } from '../../dal/telemetry/securityLogger';
@@ -18,6 +18,7 @@ interface AdminRouteGuardProps {
 export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) => {
   const { user, loading, openAuthModal } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const staffRoles = new Set(['owner', 'admin', 'employee']);
   const isStaff = Boolean(
@@ -120,7 +121,16 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
         <div className="pt-2">
           <button
             type="button"
-            onClick={() => openAuthModal('Авторизуйтесь для доступа к панели управления')}
+            onClick={() => {
+              const targetRoute = `${location.pathname}${location.search}`;
+              if (openAuthModal) {
+                openAuthModal('Авторизуйтесь с учетной записью сотрудника для доступа к CRM', () => {
+                  navigate(targetRoute, { replace: true });
+                });
+              } else {
+                navigate(`/?auth=login&redirect=${encodeURIComponent(targetRoute)}`);
+              }
+            }}
             className="w-full px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center justify-center space-x-2 shadow-lg transition-all cursor-pointer"
           >
             <LogIn className="w-4 h-4" />

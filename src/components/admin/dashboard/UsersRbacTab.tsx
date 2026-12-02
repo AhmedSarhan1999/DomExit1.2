@@ -496,25 +496,15 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            switchRole(
-                              (currentRole === 'admin'
-                                ? 'owner'
-                                : currentRole) as
-                                | 'buyer'
-                                | 'seller'
-                                | 'partner'
-                                | 'investor'
-                                | 'employee'
-                                | 'owner'
-                            )
-                          }
-                          className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors cursor-pointer"
-                        >
-                          Войти под ролью →
-                        </button>
+                        <span className="text-[11px] font-mono text-slate-400">
+                          {currentRole === 'owner' || currentRole === 'admin'
+                            ? 'Владелец'
+                            : currentRole === 'employee'
+                            ? 'Сотрудник'
+                            : currentRole === 'partner'
+                            ? 'Партнер'
+                            : 'Клиент'}
+                        </span>
                       </td>
                     </tr>
                   );

@@ -68,6 +68,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   const submitLockRef = useRef<boolean>(false);
 
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const [isFormExpanded, setIsFormExpanded] = useState<boolean>(false);
   const [appliedApp, setAppliedApp] = useState<any | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [userTier, setUserTier] = useState<BuyBoxTier>('silver');
@@ -655,7 +656,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">
           <div className="font-bold flex items-center space-x-1.5">
             <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-            <span>🔒 Объект в активной сделке</span>
+            <span>Объект в активной сделке — приём новых заявок приостановлен</span>
           </div>
           <p className="text-[11px] text-amber-800">
             Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.
@@ -690,6 +691,18 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           <p className="text-[11px] text-slate-600 leading-relaxed">
             Подача заявок для Silver откроется автоматически после завершения окна Gold. Вы можете подать предварительную заявку через нашего Telegram-бота.
           </p>
+        </div>
+      ) : !isFormExpanded ? (
+        <div className="pt-1 space-y-2">
+          <button
+            type="button"
+            onClick={() => (user ? setIsFormExpanded(true) : onOpenAuth())}
+            className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Подать заявку в тактовый дроп</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       ) : (
         /* Enhanced Application Form */
@@ -916,21 +929,31 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             )}
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting || uploadingDoc}
-            className="w-full py-3.5 mt-1 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
-          >
-            {submitting ? (
-              <span>Отправка заявки...</span>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4" />
-                <span>Подать заявку в тактовый дроп</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2 mt-1">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => setIsFormExpanded(false)}
+              className="px-4 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Свернуть
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || uploadingDoc}
+              className="flex-1 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+            >
+              {submitting ? (
+                <span>Отправка заявки...</span>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  <span>Отправить заявку</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </div>
         </form>
       )}
     </div>

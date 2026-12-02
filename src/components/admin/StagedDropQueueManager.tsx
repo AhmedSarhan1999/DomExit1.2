@@ -90,6 +90,19 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
   }, [lot.lotCode]);
 
   const handleLaunchDrop = async () => {
+    if (!Number.isFinite(goldExclusiveHours) || goldExclusiveHours < 0 || goldExclusiveHours > 72) {
+      onShowWarning?.('Эксклюзивное окно Gold должно быть от 0 до 72 часов.');
+      return;
+    }
+    if (!Number.isFinite(windowHours) || windowHours < 1 || windowHours > 168) {
+      onShowWarning?.('Длительность дропа должна быть не менее 1 часа (1–168 ч).');
+      return;
+    }
+    if (!Number.isFinite(maxApplicationsCap) || maxApplicationsCap < 1 || maxApplicationsCap > 50) {
+      onShowWarning?.('Лимит заявок в очереди (Cap) должен быть положительным числом (от 1 до 50).');
+      return;
+    }
+
     setActionLoading(true);
     try {
       const res = await apiClient.matching.launchLotDrop(lot.lotCode, {
@@ -104,7 +117,8 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
         loadQueue();
       }
     } catch (err: any) {
-      onShowWarning?.(err.message || 'Не удалось запустить тактовый дроп');
+      const realError = err?.data?.error || err?.message || 'Не удалось запустить тактовый дроп';
+      onShowWarning?.(realError);
     } finally {
       setActionLoading(false);
     }
@@ -344,7 +358,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
             </span>
             <input
               type="number"
-              min="6"
+              min="1"
               max="168"
               value={windowHours}
               onChange={(e) => setWindowHours(Number(e.target.value))}
@@ -358,8 +372,8 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
             </span>
             <input
               type="number"
-              min="3"
-              max="20"
+              min="1"
+              max="50"
               value={maxApplicationsCap}
               onChange={(e) => setMaxApplicationsCap(Number(e.target.value))}
               className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-900 font-mono font-bold focus:border-emerald-500 focus:outline-hidden"

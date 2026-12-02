@@ -15,7 +15,11 @@ export const Stage0CuratorBanner: React.FC<Stage0CuratorBannerProps> = ({
   operatorName,
   onAssigned,
 }) => {
-  const hasCurator = Boolean(lot.assignedEmployeeId || lot.assignedCuratorId);
+  const hasCurator = Boolean(
+    lot.assignedEmployeeId ||
+      lot.assignedCuratorId ||
+      (lot as any).curatorId
+  );
   const [curators, setCurators] = useState<Employee[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [assigning, setAssigning] = useState<boolean>(false);

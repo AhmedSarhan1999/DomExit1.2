@@ -221,11 +221,20 @@ export class LotsRepository {
     return [...sameDistrict, ...sameCity].slice(0, limit);
   }
 
-  static async getByCode(lotCode: string): Promise<Lot | null> {
+  static async getByCode(lotCode: string, options?: { fresh?: boolean }): Promise<Lot | null> {
     if (!lotCode) return null;
     const clean = lotCode.trim().toUpperCase();
     if (clean.startsWith('DOC-')) return null;
     try {
+      if (options?.fresh) {
+        const res = await apiClient.get<{ item?: Lot }>(
+          `/api/data/lots/${encodeURIComponent(clean)}?fresh=true`,
+          { skipCache: true }
+        );
+        if (res?.item && isValidLotRecord(res.item)) {
+          return res.item;
+        }
+      }
       const direct = await DatabaseGateway.getById<Lot>(COLLECTION, clean);
       if (
         direct &&
@@ -281,9 +290,21 @@ export class LotsRepository {
 
 
 
-  static async getByAssignedEmployee(employeeId: string): Promise<Lot[]> {
-    const list = (await DatabaseGateway.getAll<Lot>(COLLECTION, [])).filter(isValidLotRecord);
-    return list.filter((l) => l.assignedEmployeeId === employeeId || (l as any).assignedCuratorId === employeeId);
+  static async getByAssignedEmployee(employeeId: string, extraUserId?: string): Promise<Lot[]> {
+    const ids = new Set([employeeId, extraUserId].map((x) => String(x || '').trim()).filter(Boolean));
+    const list = await this.getSummary();
+    return list.filter((l) => {
+      const assigned = [
+        l.assignedEmployeeId,
+        (l as any).assignedCuratorId,
+        (l as any).curatorId,
+        l.sellerUserId,
+        (l as any).ownerId,
+      ]
+        .map((x) => String(x || '').trim())
+        .filter(Boolean);
+      return assigned.some((a) => ids.has(a));
+    });
   }
 
   static async assignToEmployee(

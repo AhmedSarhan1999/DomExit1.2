@@ -40,18 +40,21 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
         <div className="flex flex-wrap items-center gap-2 text-indigo-700">
           <Scale className="w-5 h-5 text-indigo-600" />
           <span className="text-xs font-bold uppercase tracking-wider">
-            ПРОТОКОЛ ПРАВОВОГО СКОРИНГА #{lot.lotCode}
+            ПРОТОКОЛ ПРАВОВОГО СКОРИНГА #{lot.lotCode || lot.id || '—'}
           </span>
           <select
-            value={lot.lotCode}
+            value={lot.lotCode || lot.id || ''}
             onChange={(e) => onSelectLotCode(e.target.value)}
             className="px-3 py-1 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer"
           >
-            {accessibleLots.map((l) => (
-              <option key={l.id} value={l.lotCode}>
-                #{l.lotCode} — {l.complexName || 'Объект без названия'}
-              </option>
-            ))}
+            {accessibleLots.map((l) => {
+              const code = l.lotCode || l.id || '';
+              return (
+                <option key={l.id || code} value={code}>
+                  #{code} — {l.complexName || 'Объект без названия'}
+                </option>
+              );
+            })}
           </select>
 
           {isStampIssued ? (

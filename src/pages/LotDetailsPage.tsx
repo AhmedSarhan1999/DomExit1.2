@@ -1188,14 +1188,14 @@ export const LotDetailsPage: React.FC = () => {
                   </div>
                 )}
 
-                {lotStatus === 'in_deal' && (!lot.dropConfig || lot.dropConfig.mode !== 'staged_drop') && (
+                {(lotStatus === 'in_deal' || lot.status === 'in_deal') && (!lot.dropConfig || lot.dropConfig.mode !== 'staged_drop') && (
                   <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1.5">
                     <div className="font-bold flex items-center space-x-1.5">
                       <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span>Объект в активной сделке (Этап {lot.currentStage || 4}/5)</span>
+                      <span>Объект в активной сделке — приём новых заявок приостановлен</span>
                     </div>
                     <p className="text-[11px] text-amber-800">
-                      Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.
+                      Приоритетный покупатель выбран и оформляет сделку с куратором (Этап {lot.currentStage || 4}/5).
                     </p>
                   </div>
                 )}

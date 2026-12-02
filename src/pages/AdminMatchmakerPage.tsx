@@ -45,36 +45,58 @@ export const AdminMatchmakerPage: React.FC = () => {
   const curatorName =
     user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
 
+  const normalizeLot = (raw: Lot): Lot => {
+    const canonicalCode = String(raw.lotCode || (raw as any).code || raw.id || '').trim();
+    const assignedId =
+      raw.assignedEmployeeId || raw.assignedCuratorId || (raw as any).curatorId || undefined;
+    return {
+      ...raw,
+      lotCode: canonicalCode,
+      assignedEmployeeId: assignedId,
+      assignedCuratorId: raw.assignedCuratorId || assignedId,
+    };
+  };
+
   const loadData = async () => {
+    if (!user) return;
     const rawLots = await (isEmployee
-      ? LotsRepository.getByAssignedEmployee(currentEmployeeId)
+      ? LotsRepository.getByAssignedEmployee(currentEmployeeId, user.id)
       : LotsRepository.getAll({ includePendingApproval: true }));
 
     let lotsData = rawLots
       .filter(isValidLotRecord)
+      .map(normalizeLot)
       .sort((a, b) =>
         String((b as any).updatedAt || (b as any).createdAt || b.publishedAt || '').localeCompare(
           String((a as any).updatedAt || (a as any).createdAt || a.publishedAt || '')
         )
       );
 
-    let current = currentLotCode
+    const upperCode = currentLotCode.toUpperCase();
+    let current = upperCode
       ? lotsData.find(
           (l) =>
-            l.lotCode.toUpperCase() === currentLotCode.toUpperCase() ||
-            l.id.toUpperCase() === currentLotCode.toUpperCase()
-        )
+            l.lotCode.toUpperCase() === upperCode ||
+            l.id.toUpperCase() === upperCode
+        ) || null
       : lotsData[0] || null;
 
-    if (!current && currentLotCode) {
-      const fetched = await LotsRepository.getByCode(currentLotCode);
+    if (upperCode) {
+      const fetched = await LotsRepository.getByCode(upperCode, { fresh: true });
       if (fetched && isValidLotRecord(fetched)) {
-        current = fetched;
-        lotsData = [fetched, ...lotsData];
+        current = normalizeLot(fetched);
+        const idx = lotsData.findIndex(
+          (l) => l.lotCode.toUpperCase() === current!.lotCode.toUpperCase()
+        );
+        if (idx >= 0) {
+          lotsData[idx] = current;
+        } else {
+          lotsData = [current, ...lotsData];
+        }
       }
     }
 
-    if (!current && lotsData.length > 0) {
+    if (!current && !upperCode && lotsData.length > 0) {
       current = lotsData[0];
     }
 
@@ -82,7 +104,7 @@ export const AdminMatchmakerPage: React.FC = () => {
     setLot(current || null);
 
     if (current) {
-      if (!lotId || current.lotCode.toUpperCase() !== currentLotCode.toUpperCase()) {
+      if (!lotId || current.lotCode.toUpperCase() !== upperCode) {
         navigate(`/admin/matchmaker/${current.lotCode}`, { replace: true });
       }
       const [deal, pepRes] = await Promise.all([
@@ -91,6 +113,8 @@ export const AdminMatchmakerPage: React.FC = () => {
       ]);
       if (deal) {
         setLinkedDealId(deal.dealId);
+      } else {
+        setLinkedDealId('');
       }
       setLotPepSignatures((pepRes as any)?.signatures || []);
     }
@@ -102,7 +126,7 @@ export const AdminMatchmakerPage: React.FC = () => {
       loadData();
     });
     return unsub;
-  }, [currentLotCode, isEmployee, currentEmployeeId]);
+  }, [currentLotCode, isEmployee, currentEmployeeId, user?.id]);
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 pb-20">
@@ -174,15 +198,32 @@ export const AdminMatchmakerPage: React.FC = () => {
                     <div>
                       <div className="flex items-center space-x-2">
                         <h2 className="text-base font-black text-slate-950">{lot.complexName}</h2>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            lot.status === 'available'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-amber-50 text-amber-700 border border-amber-200'
-                          }`}
-                        >
-                          {lot.status === 'available' ? 'Открыто окно приема' : 'В сделке'}
-                        </span>
+                        {(() => {
+                          const st = String(lot.status || '');
+                          const badgeClass =
+                            st === 'available' || st === 'active'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : st === 'closed' || st === 'sold'
+                              ? 'bg-slate-100 text-slate-700 border-slate-300'
+                              : st === 'in_deal' || st === 'deal_closing' || st === 'reserved'
+                              ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : 'bg-indigo-50 text-indigo-700 border-indigo-200';
+                          const label =
+                            st === 'available' || st === 'active'
+                              ? 'Доступен (Открыто окно приема)'
+                              : st === 'closed' || st === 'sold'
+                              ? 'Закрыт / Продан'
+                              : st === 'in_deal' || st === 'deal_closing' || st === 'reserved'
+                              ? 'В сделке'
+                              : st === 'rejected' || st === 'withdrawn'
+                              ? 'Отклонён / Снят'
+                              : 'На аудите / упаковке';
+                          return (
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badgeClass}`}>
+                              {label}
+                            </span>
+                          );
+                        })()}
                       </div>
                       <span className="text-xs text-slate-500">
                         {lot.developer} • {lot.areaM2} м² • #{lot.lotCode} • Куратор:{' '}
@@ -279,14 +320,16 @@ export const AdminMatchmakerPage: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                   {[
-                    { type: 'nda_viewing_act', label: 'NDA покупателя (ПЭП)' },
-                    { type: 'buyer_reservation_terms', label: 'Оферта бронирования 2.5%' },
-                    { type: 'seller_exclusive_consent', label: 'Согласие продавца (ПЭП)' },
+                    { types: ['nda_viewing_act', 'buyer_nda'], label: 'NDA покупателя (ПЭП)' },
+                    { types: ['buyer_reservation_terms', 'buyer_offer', 'application_offer'], label: 'Оферта бронирования 2.5%' },
+                    { types: ['seller_exclusive_consent', 'seller_consent'], label: 'Согласие продавца (ПЭП)' },
                   ].map((docItem) => {
-                    const sig = lotPepSignatures.find((s) => s.documentType === docItem.type && s.status === 'signed');
+                    const sig = lotPepSignatures.find(
+                      (s) => docItem.types.includes(String(s.documentType || '')) && s.status === 'signed'
+                    );
                     return (
                       <div
-                        key={docItem.type}
+                        key={docItem.types[0]}
                         className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
                           sig ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-slate-50 border-slate-200 text-slate-600'
                         }`}
