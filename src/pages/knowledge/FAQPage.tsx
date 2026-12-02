@@ -16,8 +16,10 @@ import {
 import { FAQRepository } from '../../dal/repositories/FAQRepository';
 import { FaqItem, FaqCategory } from '../../types';
 import { JsonLdStructuredData } from '../../components/seo/JsonLdStructuredData';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export const FAQPage: React.FC = () => {
+  const { language } = useLanguage();
   const [faqItems, setFaqItems] = useState<FaqItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -256,7 +258,9 @@ export const FAQPage: React.FC = () => {
                         {/* Legal References */}
                         {item.lawReferences && item.lawReferences.length > 0 && (
                           <div className="flex items-center space-x-2">
-                            <span className="text-slate-400 font-semibold">Нормы права:</span>
+                            <span className="text-slate-400 font-semibold">
+                              {language === 'ru' ? 'Нормы права:' : 'Legal Basis:'}
+                            </span>
                             <div className="flex flex-wrap gap-1.5">
                               {item.lawReferences.map((law, idx) => (
                                 <span
@@ -276,7 +280,7 @@ export const FAQPage: React.FC = () => {
                             to={`/knowledge/${item.relatedArticleSlug}`}
                             className="inline-flex items-center space-x-1 font-bold text-emerald-700 hover:text-emerald-800"
                           >
-                            <span>Подробный правовой разбор</span>
+                            <span>{language === 'ru' ? 'Подробный правовой разбор' : 'Full Legal Analysis'}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
                         )}
@@ -293,17 +297,19 @@ export const FAQPage: React.FC = () => {
         <div className="bg-white border border-slate-200 rounded-3xl p-8 sm:p-10 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="space-y-2 text-center sm:text-left">
             <h3 className="text-xl font-black text-slate-900">
-              Не нашли ответ на свой вопрос?
+              {language === 'ru' ? 'Не нашли ответ на свой вопрос?' : 'Didn’t find an answer?'}
             </h3>
             <p className="text-sm text-slate-500 max-w-lg">
-              Направьте ваш договор на экспресс-аудит. Юристы DomExit бесплатно проанализируют риски за 24 часа.
+              {language === 'ru'
+                ? 'Направьте ваш договор на экспресс-аудит. Юристы DomExit бесплатно проанализируют риски за 24 часа.'
+                : 'Submit your contract for an express audit. DomExit legal team will review risks within 24 hours for free.'}
             </p>
           </div>
           <Link
             to="/sellers"
             className="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition-all shadow-md shrink-0 flex items-center space-x-2"
           >
-            <span>Отправить договор на аудит</span>
+            <span>{language === 'ru' ? 'Отправить договор на аудит' : 'Submit Contract for Audit'}</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>

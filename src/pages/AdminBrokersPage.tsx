@@ -2,9 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
 import { PartnersRepository } from '../dal/repositories/PartnersRepository';
+import { PartnerRequestsRepository } from '../dal/repositories/PartnerRequestsRepository';
+import { LotsRepository } from '../dal/repositories/LotsRepository';
+import { DealsRepository } from '../dal/repositories/DealsRepository';
 import { AuditLogsRepository } from '../dal/repositories/AuditLogsRepository';
 import { PartnerEntry } from '../types';
-import { formatRubles } from '../utils/formatters';
+import { formatRubles, pluralizeRu } from '../utils/formatters';
 import { formatRussianPhoneInput, isValidRussianPhone } from '../utils/validators';
 import { generateBrokerReferralLink } from '../utils/referralTracker';
 import { useAuth } from '../context/AuthContext';
@@ -73,8 +76,48 @@ export const AdminBrokersPage: React.FC = () => {
   const [rejectReasonInput, setRejectReasonInput] = useState<string>('Несоответствие критериям аккредитации');
   const [isRejectingPartner, setIsRejectingPartner] = useState(false);
 
+  const [partnerLeadCounts, setPartnerLeadCounts] = useState<Record<string, number>>({});
+
   const loadData = async () => {
-    const list = await PartnersRepository.getAll();
+    const [list, prelimReqs, allLots, allDeals] = await Promise.all([
+      PartnersRepository.getAll(),
+      PartnerRequestsRepository.getAll().catch(() => []),
+      LotsRepository.getAll({ status: 'all', includePendingApproval: true }).catch(() => []),
+      DealsRepository.getAll().catch(() => []),
+    ]);
+
+    const countsMap: Record<string, number> = {};
+    for (const p of list) {
+      const refClean = (p.referralCode || '').trim().toUpperCase();
+      const seenKeys = new Set<string>();
+
+      for (const r of prelimReqs) {
+        const rRef = (r.partnerRefCode || '').trim().toUpperCase();
+        if ((p.id && r.partnerId === p.id) || (refClean && rRef === refClean)) {
+          seenKeys.add(`req:${r.id || (r as any).lotCode || r.clientCode}`);
+        }
+      }
+      for (const l of allLots) {
+        const lRef = ((l as any).referralPartnerCode || (l as any).partnerRefCode || '').trim().toUpperCase();
+        const lPid = (l as any).partnerId;
+        if ((p.id && lPid === p.id) || (refClean && lRef === refClean)) {
+          seenKeys.add(`lot:${(l.lotCode || l.id || '').toUpperCase()}`);
+        }
+      }
+      for (const d of allDeals) {
+        const dRef = ((d as any).partnerRefCode || '').trim().toUpperCase();
+        const dPid = (d as any).partnerId;
+        if ((p.id && dPid === p.id) || (refClean && dRef === refClean)) {
+          const lotKey = (d.lotCode || '').toUpperCase();
+          if (lotKey && seenKeys.has(`lot:${lotKey}`)) continue;
+          seenKeys.add(`deal:${d.dealId || d.id || lotKey}`);
+        }
+      }
+
+      countsMap[p.id] = Math.max(seenKeys.size, p.leadsCountMonthly || 0);
+    }
+
+    setPartnerLeadCounts(countsMap);
     setPartners(list);
   };
 
@@ -225,9 +268,10 @@ export const AdminBrokersPage: React.FC = () => {
   };
 
   // Metrics
+  const getPartnerLeads = (p: PartnerEntry) => partnerLeadCounts[p.id] ?? p.leadsCountMonthly ?? 0;
   const totalPaidRub = partners.reduce((sum, p) => sum + (p.paidBonusesRub || 0), 0);
   const totalPendingRub = partners.reduce((sum, p) => sum + (p.pendingBonusesRub || 0), 0);
-  const totalLeads = partners.reduce((sum, p) => sum + (p.leadsCountMonthly || 0), 0);
+  const totalLeads = partners.reduce((sum, p) => sum + getPartnerLeads(p), 0);
 
   // Filtered partners
   const pendingPartners = partners.filter((p) => p.status === 'pending' || (!p.isApproved && p.status !== 'rejected'));
@@ -236,7 +280,7 @@ export const AdminBrokersPage: React.FC = () => {
   const filteredPartners = approvedPartners.filter((p) => {
     if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
 
-    if (commissionStatusFilter === 'in_progress' && (p.leadsCountMonthly === 0 || p.pendingBonusesRub === 0)) {
+    if (commissionStatusFilter === 'in_progress' && (getPartnerLeads(p) === 0 || p.pendingBonusesRub === 0)) {
       return false;
     }
     if (commissionStatusFilter === 'payable' && (!p.pendingBonusesRub || p.pendingBonusesRub <= 0)) {
@@ -357,7 +401,7 @@ export const AdminBrokersPage: React.FC = () => {
                   ? 'bg-amber-100 text-amber-900 border border-amber-300'
                   : 'bg-slate-100 text-slate-600'
               }`}>
-                {pendingPartners.length} {pendingPartners.length === 1 ? 'заявка' : 'заявок'}
+                {pendingPartners.length} {pluralizeRu(pendingPartners.length, ['заявка', 'заявки', 'заявок'])}
               </span>
             </div>
 
@@ -564,7 +608,7 @@ export const AdminBrokersPage: React.FC = () => {
 
                           <td className="py-3.5 px-4">
                             <div className="font-mono font-bold text-slate-900 text-sm">
-                              {partner.leadsCountMonthly} заявок
+                              {getPartnerLeads(partner)} {pluralizeRu(getPartnerLeads(partner), ['заявка', 'заявки', 'заявок'])}
                             </div>
                             <span className="text-[10px] text-slate-500">
                               30 000 ₽ за закрытый лот
@@ -923,7 +967,7 @@ export const AdminBrokersPage: React.FC = () => {
                       <tr>
                         <td className="py-2.5 px-3">Количество переданных заявок (лидов)</td>
                         <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900">
-                          {reconciliationPartner.leadsCountMonthly}
+                          {getPartnerLeads(reconciliationPartner)}
                         </td>
                       </tr>
                       <tr>

@@ -148,39 +148,65 @@ export const CookieConsentBanner: React.FC = () => {
               </div>
               <div className="space-y-1 text-xs text-slate-600 max-w-3xl leading-snug sm:leading-relaxed min-w-0">
                 <div className="font-black text-slate-900 text-xs sm:text-sm flex flex-wrap items-center gap-1.5">
-                  <span>Файлы Cookie и конфиденциальность</span>
+                  <span>{language === 'ru' ? 'Файлы Cookie и конфиденциальность' : 'Cookies & Privacy'}</span>
                   <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold">
-                    {language === 'ru' ? 'Безопасный просмотр' : 'Safe Browsing'}
+                    {language === 'ru' ? 'Для безопасного просмотра' : 'Privacy & Security'}
                   </span>
                 </div>
                 <p className="md:hidden text-xs text-slate-600 line-clamp-2">
-                  Мы используем технические cookie и (с согласия) аналитику.{' '}
+                  {language === 'ru'
+                    ? 'Мы используем технические cookie и (с согласия) аналитику.'
+                    : 'We use essential cookies and optional analytics.'}{' '}
                   <button
                     type="button"
                     onClick={() => setShowSettingsModal(true)}
                     className="text-emerald-700 underline font-semibold cursor-pointer"
                   >
-                    Подробнее
+                    {language === 'ru' ? 'Подробнее' : 'Learn more'}
                   </button>
                 </p>
                 <p className="hidden md:block">
-                  Платформа DomExit использует необходимые технические файлы cookie для безопасной
-                  авторизации и работы расчетов эскроу. Аналитические трекеры запускаются только с
-                  вашего явного согласия с анонимизацией IP-адресов. Подробнее в нашей{' '}
-                  <Link
-                    to="/legal/cookies"
-                    className="text-emerald-700 underline font-semibold hover:text-emerald-800"
-                  >
-                    Политике файлов cookie
-                  </Link>
-                  {' '}и{' '}
-                  <Link
-                    to="/legal/privacy"
-                    className="text-emerald-700 underline font-semibold hover:text-emerald-800"
-                  >
-                    Политике конфиденциальности
-                  </Link>
-                  .
+                  {language === 'ru' ? (
+                    <>
+                      Платформа DomExit использует необходимые технические файлы cookie для безопасной
+                      авторизации и работы расчетов эскроу. Аналитические трекеры запускаются только с
+                      вашего явного согласия с анонимизацией IP-адресов. Подробнее в нашей{' '}
+                      <Link
+                        to="/legal/cookies"
+                        className="text-emerald-700 underline font-semibold hover:text-emerald-800"
+                      >
+                        Политике файлов cookie
+                      </Link>
+                      {' '}и{' '}
+                      <Link
+                        to="/legal/privacy"
+                        className="text-emerald-700 underline font-semibold hover:text-emerald-800"
+                      >
+                        Политике конфиденциальности
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      DomExit uses essential technical cookies for secure authentication and escrow
+                      calculations. Analytics trackers run only with your explicit consent and IP
+                      anonymization. See our{' '}
+                      <Link
+                        to="/legal/cookies"
+                        className="text-emerald-700 underline font-semibold hover:text-emerald-800"
+                      >
+                        Cookie Policy
+                      </Link>
+                      {' '}and{' '}
+                      <Link
+                        to="/legal/privacy"
+                        className="text-emerald-700 underline font-semibold hover:text-emerald-800"
+                      >
+                        Privacy Policy
+                      </Link>
+                      .
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -192,7 +218,7 @@ export const CookieConsentBanner: React.FC = () => {
                 className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer"
               >
                 <Sliders className="w-3.5 h-3.5" />
-                <span>Настроить</span>
+                <span>{language === 'ru' ? 'Настроить' : 'Settings'}</span>
               </button>
 
               <button
@@ -200,7 +226,7 @@ export const CookieConsentBanner: React.FC = () => {
                 onClick={handleEssentialOnly}
                 className="hidden sm:inline-flex min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold transition-all cursor-pointer items-center"
               >
-                Только технические
+                {language === 'ru' ? 'Только технические' : 'Essential Only'}
               </button>
 
               <button
@@ -208,7 +234,7 @@ export const CookieConsentBanner: React.FC = () => {
                 onClick={handleAcceptAll}
                 className="min-h-[44px] px-4 sm:px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs transition-all cursor-pointer"
               >
-                Принять
+                {language === 'ru' ? 'Принять' : 'Accept All'}
               </button>
             </div>
           </div>
@@ -231,13 +257,13 @@ export const CookieConsentBanner: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-5 h-5 text-emerald-600" />
                 <h3 id="cookie-settings-title" className="text-base font-black text-slate-900">
-                  Настройки файлов cookie и трекинга
+                  {language === 'ru' ? 'Настройки файлов cookie и трекинга' : 'Cookie & Tracking Preferences'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                aria-label="Закрыть настройки cookie"
+                aria-label={language === 'ru' ? 'Закрыть настройки cookie' : 'Close cookie settings'}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -249,13 +275,15 @@ export const CookieConsentBanner: React.FC = () => {
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-start justify-between gap-3">
                 <div className="space-y-1">
                   <div className="font-bold text-slate-900 flex items-center space-x-2">
-                    <span>Технические cookie (Обязательные)</span>
+                    <span>{language === 'ru' ? 'Технические cookie (Обязательные)' : 'Essential Cookies (Required)'}</span>
                     <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                      Всегда активны
+                      {language === 'ru' ? 'Всегда активны' : 'Always active'}
                     </span>
                   </div>
                   <p className="text-slate-500 text-[11px]">
-                    Обеспечивают сессию, безопасное депонирование эскроу-траншей и защиту от CSRF-атак.
+                    {language === 'ru'
+                      ? 'Обеспечивают сессию, безопасное депонирование эскроу-траншей и защиту от CSRF-атак.'
+                      : 'Provide session authentication, escrow calculation state, and CSRF protection.'}
                   </p>
                 </div>
                 <input type="checkbox" checked disabled className="w-4 h-4 rounded text-emerald-600" />
@@ -264,10 +292,13 @@ export const CookieConsentBanner: React.FC = () => {
               {/* Category 2: Analytics */}
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="font-bold text-slate-900">Аналитика и веб-визор (Анонимно)</div>
+                  <div className="font-bold text-slate-900">
+                    {language === 'ru' ? 'Аналитика и веб-визор (Анонимно)' : 'Anonymized Analytics'}
+                  </div>
                   <p className="text-slate-500 text-[11px]">
-                    Сбор обезличенной статистики посещаемости с автоматической маскировкой IP-адресов
-                    в соответствии с политикой конфиденциальности.
+                    {language === 'ru'
+                      ? 'Сбор обезличенной статистики посещаемости с автоматической маскировкой IP-адресов в соответствии с политикой конфиденциальности.'
+                      : 'Collects anonymized usage statistics with automatic IP masking in accordance with our privacy policy.'}
                   </p>
                 </div>
                 <input
@@ -283,9 +314,13 @@ export const CookieConsentBanner: React.FC = () => {
               {/* Category 3: Marketing */}
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-start justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="font-bold text-slate-900">Рекламные сервисы (ФЗ-38)</div>
+                  <div className="font-bold text-slate-900">
+                    {language === 'ru' ? 'Рекламные сервисы (ФЗ-38)' : 'Marketing Preferences'}
+                  </div>
                   <p className="text-slate-500 text-[11px]">
-                    Персонализация предложений по дисконтным лотам уступки и скидкам банков.
+                    {language === 'ru'
+                      ? 'Персонализация предложений по дисконтным лотам уступки и скидкам банков.'
+                      : 'Personalization of discounted assignment offers and bank partner rates.'}
                   </p>
                 </div>
                 <input
@@ -305,7 +340,7 @@ export const CookieConsentBanner: React.FC = () => {
                 onClick={() => setShowSettingsModal(false)}
                 className="px-4 py-2 rounded-xl text-xs text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
-                Отмена
+                {language === 'ru' ? 'Отмена' : 'Cancel'}
               </button>
               <button
                 type="button"
@@ -317,7 +352,7 @@ export const CookieConsentBanner: React.FC = () => {
                 }
                 className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md cursor-pointer"
               >
-                Сохранить настройки
+                {language === 'ru' ? 'Сохранить настройки' : 'Save Preferences'}
               </button>
             </div>
           </div>

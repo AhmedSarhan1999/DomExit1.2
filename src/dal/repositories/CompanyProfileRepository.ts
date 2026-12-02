@@ -1,27 +1,28 @@
 import { CompanyLegalProfile } from '../../types';
 import { DatabaseGateway } from '../DatabaseGateway';
+import { COMPANY_PROFILE } from '../../config/companyProfile';
 
 const COLLECTION = 'platform_settings';
 const PROFILE_ID = 'company_legal_profile';
 
 export const DEFAULT_COMPANY_LEGAL_PROFILE: CompanyLegalProfile = {
   id: PROFILE_ID,
-  fullName: 'Общество с ограниченной ответственностью «ДОМЭКЗИТ»',
-  shortName: 'ООО «ДОМЭКЗИТ» (DomExit LLC)',
-  entityType: 'ООО',
-  inn: '7814892015',
-  kpp: '781401001',
-  ogrn: '1267800045120',
-  legalAddress: '197342, Россия, г. Санкт-Петербург, Ланское шоссе, д. 14, корп. 1, лит. А, пом. 12-Н',
-  postalAddress: '197342, г. Санкт-Петербург, Ланское шоссе, д. 14, корп. 1',
-  generalDirector: 'Абдаллах Ахмед Мохамед',
-  dpoName: 'Абдаллах Ахмед Мохамед',
-  privacyEmail: 'privacy@domexit.ru',
-  officialPhone: '+7 (812) 900-00-00',
-  bankName: 'Северо-Западный банк ПАО Сбербанк г. Санкт-Петербург',
-  bik: '044030653',
-  checkingAccount: '40702810955000012345',
-  correspondentAccount: '30101810500000000653',
+  fullName: COMPANY_PROFILE.name,
+  shortName: COMPANY_PROFILE.shortName,
+  entityType: COMPANY_PROFILE.entityType,
+  inn: COMPANY_PROFILE.inn,
+  kpp: COMPANY_PROFILE.kpp,
+  ogrn: COMPANY_PROFILE.ogrn,
+  legalAddress: COMPANY_PROFILE.legalAddress,
+  postalAddress: COMPANY_PROFILE.postalAddress,
+  generalDirector: COMPANY_PROFILE.generalDirector,
+  dpoName: COMPANY_PROFILE.dpoName,
+  privacyEmail: COMPANY_PROFILE.privacyEmail,
+  officialPhone: COMPANY_PROFILE.supportPhone,
+  bankName: COMPANY_PROFILE.bankName,
+  bik: COMPANY_PROFILE.bik,
+  checkingAccount: COMPANY_PROFILE.checkingAccount,
+  correspondentAccount: COMPANY_PROFILE.correspondentAccount,
   updatedAt: '2026-01-15T00:00:00.000Z',
 };
 

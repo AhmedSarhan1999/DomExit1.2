@@ -24,10 +24,18 @@ import {
 } from '../utils/validators';
 import { RussianCityCode } from '../types';
 import { showErrorToast } from '../utils/globalToast';
+import { useMarketSettings } from '../utils/useMarketSettings';
 
 export const PartnersPublicPage: React.FC = () => {
   const { language } = useLanguage();
   const { user, login } = useAuth();
+  const marketSettings = useMarketSettings();
+  const cbrRateLabel = Number.isFinite(Number(marketSettings?.cbrKeyRatePercent))
+    ? `${Number(marketSettings.cbrKeyRatePercent)}%`
+    : 'ЦБ РФ';
+  const buyerCommissionLabel = Number.isFinite(Number(marketSettings?.buyerCommissionPercent))
+    ? `${Number(marketSettings.buyerCommissionPercent)}%`
+    : '2.5%';
 
   const [fullName, setFullName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone ? formatRussianPhoneInput(user.phone) : '+7 (');
@@ -169,37 +177,61 @@ export const PartnersPublicPage: React.FC = () => {
 
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight text-slate-900">
             {language === 'ru'
-              ? 'Фиксированное вознаграждение 30 000 – 50 000 ₽ за каждый переданный ДДУ'
-              : 'Fixed 30,000 – 50,000 ₽ Reward for Every Referred DDU Contract'}
+              ? 'Фиксированное вознаграждение 30 000 ₽ за каждый переданный ДДУ'
+              : 'Fixed 30,000 ₽ Reward for Every Referred DDU Contract'}
           </h1>
 
           <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
             {language === 'ru'
-              ? 'Для менеджеров отделов расторжений застройщиков, ипотечных центров, агентств недвижимости и юристов в 7 регионах РФ. Помогите клиенту сохранить 100% капитала и получите официальное вознаграждение в день раскрытия аккредитива.'
-              : 'For developer cancellation managers, mortgage centers, real estate agencies, and attorneys across 7 Russian regions.'}
+              ? 'Для менеджеров отделов расторжений застройщиков, ипотечных центров, агентств недвижимости и юристов в 7 регионах РФ. Помогите клиенту сохранить 100% капитала и получите фиксированное вознаграждение после регистрации в Росреестре и раскрытия аккредитива.'
+              : 'For developer cancellation managers, mortgage centers, real estate agencies, and attorneys across 7 Russian regions. Help your client preserve 100% of capital and earn a fixed 30,000 ₽ reward upon closing.'}
           </p>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-8 pt-8 border-t border-slate-200">
           <div>
-            <span className="text-xs text-slate-500">Вознаграждение агента</span>
-            <div className="text-2xl font-black text-emerald-600 mt-0.5">от 30 000 ₽</div>
-            <span className="text-[11px] text-slate-500">За каждый закрытый лот</span>
+            <span className="text-xs text-slate-500">
+              {language === 'ru' ? 'Вознаграждение партнера' : 'Partner Reward'}
+            </span>
+            <div className="text-2xl font-black text-emerald-600 mt-0.5">30 000 ₽</div>
+            <span className="text-[11px] text-slate-500">
+              {language === 'ru' ? 'Фиксированно за закрытый лот' : 'Fixed per closed deal'}
+            </span>
           </div>
           <div>
-            <span className="text-xs text-slate-500">Срок закрытия сделки</span>
-            <div className="text-2xl font-black text-slate-900 mt-0.5">7–14 дней</div>
-            <span className="text-[11px] text-slate-500">Прямой пул покупателей</span>
+            <span className="text-xs text-slate-500">
+              {language === 'ru' ? 'Срок закрытия сделки' : 'Closing Window'}
+            </span>
+            <div className="text-2xl font-black text-slate-900 mt-0.5">
+              {language === 'ru' ? '7–14 дней' : '7–14 days'}
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {language === 'ru' ? 'Прямой пул покупателей' : 'Verified buyer pool'}
+            </span>
           </div>
           <div>
-            <span className="text-xs text-slate-500">Комиссия с продавца</span>
-            <div className="text-2xl font-black text-emerald-600 mt-0.5">0 ₽</div>
-            <span className="text-[11px] text-slate-500">Клиент возвращает 100%</span>
+            <span className="text-xs text-slate-500">
+              {language === 'ru' ? 'Условия комиссий' : 'Commission Terms'}
+            </span>
+            <div className="text-2xl font-black text-emerald-600 mt-0.5">
+              {language === 'ru' ? '0% / 2.5%' : '0% / 2.5%'}
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {language === 'ru'
+                ? `0% для продавца, ${buyerCommissionLabel} для покупателя при успешном закрытии`
+                : `0% for seller, ${buyerCommissionLabel} for buyer on closing`}
+            </span>
           </div>
           <div>
-            <span className="text-xs text-slate-500">Безопасность</span>
-            <div className="text-2xl font-black text-slate-900 mt-0.5">Эскроу</div>
-            <span className="text-[11px] text-slate-500">Сбербанк / ВТБ</span>
+            <span className="text-xs text-slate-500">
+              {language === 'ru' ? 'Безопасность' : 'Escrow Security'}
+            </span>
+            <div className="text-2xl font-black text-slate-900 mt-0.5">
+              {language === 'ru' ? 'Эскроу' : 'Escrow'}
+            </div>
+            <span className="text-[11px] text-slate-500">
+              {language === 'ru' ? 'Сбербанк / ВТБ' : 'Sberbank / VTB'}
+            </span>
           </div>
         </div>
       </div>
@@ -228,9 +260,13 @@ export const PartnersPublicPage: React.FC = () => {
               <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center">
                 <Users className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-slate-900 text-sm">Ипотечным брокерам</h3>
+              <h3 className="font-bold text-slate-900 text-sm">
+                {language === 'ru' ? 'Ипотечным брокерам' : 'Mortgage Brokers'}
+              </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Помогите клиенту, получившему отказ банка по ПДН или не тянущему ставку 21%, вернуть 100% внесенных средств.
+                {language === 'ru'
+                  ? `Помогите клиенту, получившему отказ банка по ПДН или при высокой ключевой ставке ${cbrRateLabel}, вернуть 100% внесенных средств.`
+                  : `Help clients facing high CBR key rates (${cbrRateLabel}) or DTI refusals recover 100% of their paid capital.`}
               </p>
             </div>
 
@@ -238,9 +274,13 @@ export const PartnersPublicPage: React.FC = () => {
               <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-slate-900 text-sm">Юристам и адвокатам</h3>
+              <h3 className="font-bold text-slate-900 text-sm">
+                {language === 'ru' ? 'Юристам и адвокатам' : 'Attorneys & Legal Counsel'}
+              </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Обеспечьте доверителю защиту от исполнительных производств и штрафов девелопера через согласованную уступку прав.
+                {language === 'ru'
+                  ? 'Обеспечьте доверителю защиту от исполнительных производств и штрафов девелопера через согласованную уступку прав.'
+                  : 'Protect clients from enforcement proceedings and developer penalties via approved assignment.'}
               </p>
             </div>
 
@@ -248,9 +288,13 @@ export const PartnersPublicPage: React.FC = () => {
               <div className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center">
                 <DollarSign className="w-5 h-5" />
               </div>
-              <h3 className="font-bold text-slate-900 text-sm">Риелторам и агентствам</h3>
+              <h3 className="font-bold text-slate-900 text-sm">
+                {language === 'ru' ? 'Риелторам и агентствам' : 'Real Estate Agencies'}
+              </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Переуступки с траншевой ипотекой или рассрочкой мы упаковываем, проводим 42 проверки и реализуем за 9–14 дней.
+                {language === 'ru'
+                  ? 'Переуступки с траншевой ипотекой или рассрочкой мы упаковываем, проверяем по 5 разделам правового аудита и реализуем за 7–14 дней.'
+                  : 'We package installment assignments, run 5 legal audit axes, and close within 7–14 days.'}
               </p>
             </div>
           </div>

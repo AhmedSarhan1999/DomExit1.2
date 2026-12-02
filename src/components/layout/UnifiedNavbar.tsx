@@ -373,31 +373,40 @@ export const UnifiedNavbar: React.FC = () => {
               <span>Telegram</span>
             </a>
 
-            {/* Dual Language Switcher: RU / EN strictly */}
-            <div className="flex items-center bg-slate-800/90 rounded-xl p-0.5 border border-slate-700 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setLanguage('ru')}
-                className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
-                  language === 'ru'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-400 hover:text-white'
-                }`}
+            {/* Dual Language Switcher: RU only inside Admin CRM (BUG-619), RU / EN on public routes */}
+            {location.pathname.startsWith('/admin') ? (
+              <span
+                className="px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700 text-[11px] font-bold text-emerald-300 whitespace-nowrap"
+                title="Внутренняя CRM работает на русском языке (контур РФ)"
               >
-                RU
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage('en')}
-                className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
-                  language === 'en'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                EN
-              </button>
-            </div>
+                RU (Контур РФ)
+              </span>
+            ) : (
+              <div className="flex items-center bg-slate-800/90 rounded-xl p-0.5 border border-slate-700 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setLanguage('ru')}
+                  className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                    language === 'ru'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  RU
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLanguage('en')}
+                  className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                    language === 'en'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
+            )}
 
             {/* "Want to Buy" Button */}
             <Link
@@ -456,14 +465,16 @@ export const UnifiedNavbar: React.FC = () => {
                 <span className="hidden sm:inline truncate max-w-[80px]">{user?.name?.split(' ')[0]}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')}
-              aria-label="Сменить язык"
-              className="min-w-[44px] min-h-[44px] px-2.5 bg-slate-800 rounded-xl text-xs font-bold text-slate-200 border border-slate-700 cursor-pointer flex items-center justify-center shrink-0"
-            >
-              {language.toUpperCase()}
-            </button>
+            {!location.pathname.startsWith('/admin') && (
+              <button
+                type="button"
+                onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')}
+                aria-label={language === 'ru' ? 'Сменить язык' : 'Switch language'}
+                className="min-w-[44px] min-h-[44px] px-2.5 bg-slate-800 rounded-xl text-xs font-bold text-slate-200 border border-slate-700 cursor-pointer flex items-center justify-center shrink-0"
+              >
+                {language.toUpperCase()}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -574,26 +585,32 @@ export const UnifiedNavbar: React.FC = () => {
                 <span>Telegram-канал</span>
               </a>
             )}
-            <div className="inline-flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setLanguage('ru')}
-                className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                  language === 'ru' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                RU
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage('en')}
-                className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                  language === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                EN
-              </button>
-            </div>
+            {location.pathname.startsWith('/admin') ? (
+              <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-emerald-300">
+                RU (Контур РФ)
+              </span>
+            ) : (
+              <div className="inline-flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => setLanguage('ru')}
+                  className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                    language === 'ru' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  RU
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLanguage('en')}
+                  className={`min-h-[36px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                    language === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Mobile Role Switcher */}

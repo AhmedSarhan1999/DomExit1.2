@@ -1,7 +1,7 @@
 import React, { useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Lot } from '../../types';
-import { formatRubles, formatPercent } from '../../utils/formatters';
+import { formatRubles, formatPercent, stripComplexPrefix } from '../../utils/formatters';
 import { finiteNum } from '../../utils/lotGuards';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
@@ -164,7 +164,7 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
           </div>
           <div className="flex items-start justify-between gap-2 min-w-0">
             <h3 className="text-lg font-bold text-slate-900 group-hover:text-emerald-700 transition-colors min-w-0 break-words">
-              {lot.complexName || 'Объект DomExit'}
+              {stripComplexPrefix(lot.complexName) || (language === 'ru' ? 'Объект DomExit' : 'DomExit Property')}
             </h3>
             {lot.lotCode && lot.lotCode.length <= 12 && !/^[0-9a-f]{8}-/i.test(lot.lotCode) && !/^doc-/i.test(lot.lotCode) && (
               <span className="font-mono text-[11px] font-bold text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded shrink-0 mt-0.5">
@@ -211,22 +211,31 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
           </div>
         </div>
 
-        {/* Green Savings Box */}
-        <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-emerald-800 font-semibold">{t.common.marketAdvantage}</span>
-            <span className="text-emerald-700 font-extrabold">
-              -{formatPercent(savingsPercent)}
-            </span>
+        {/* Green Savings Box (never render -0% or -0 ₽) */}
+        {savingsRub > 0 && savingsPercent > 0 ? (
+          <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-emerald-800 font-semibold">{t.common.marketAdvantage}</span>
+              <span className="text-emerald-700 font-extrabold">
+                -{formatPercent(savingsPercent)}
+              </span>
+            </div>
+            <div className="text-lg font-black text-emerald-800 tracking-tight">
+              +{formatRubles(savingsRub)}
+            </div>
+            {todayDev > 0 && (
+              <div className="text-[11px] text-emerald-700/80 pt-1 border-t border-emerald-200/60 flex justify-between">
+                <span>{t.common.todayPrice}</span>
+                <span className="font-semibold">{formatRubles(todayDev)}</span>
+              </div>
+            )}
           </div>
-          <div className="text-lg font-black text-emerald-800 tracking-tight">
-            +{formatRubles(savingsRub)}
+        ) : todayDev > 0 ? (
+          <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs flex justify-between items-center">
+            <span className="text-slate-600 font-medium">{t.common.todayPrice}</span>
+            <span className="font-bold text-slate-900">{formatRubles(todayDev)}</span>
           </div>
-          <div className="text-[11px] text-emerald-700/80 pt-1 border-t border-emerald-200/60 flex justify-between">
-            <span>{t.common.todayPrice}</span>
-            <span className="font-semibold">{formatRubles(lot.todayDeveloperPrice)}</span>
-          </div>
-        </div>
+        ) : null}
 
         {/* 3-Row Compact Specifications Table */}
         <div className="text-xs space-y-1.5 pt-1 text-slate-600 border-t border-slate-100">

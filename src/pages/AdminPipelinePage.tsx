@@ -214,31 +214,31 @@ export const AdminPipelinePage: React.FC = () => {
 
 
 
-  const dduCount = deals.filter((d) => d.route === 'ddu_assignment').length;
+  const normalizeRoute = (r?: string) => r || 'ddu_assignment';
 
-  const fastCashCount = deals.filter((d) => d.route === 'fast_cash').length;
+  const dduCount = deals.filter((d) => normalizeRoute(d.route) === 'ddu_assignment').length;
 
-  const tradeInCount = deals.filter((d) => d.route === 'trade_in_6').length;
+  const fastCashCount = deals.filter((d) => normalizeRoute(d.route) === 'fast_cash').length;
 
-  const urgentCount = deals.filter((d) => d.daysLeft <= 14).length;
+  const tradeInCount = deals.filter((d) => normalizeRoute(d.route) === 'trade_in_6').length;
 
+  const urgentCount = deals.filter((d) => {
+    const days = Number(d.daysLeft);
+    return Number.isFinite(days) && days > 0 && days <= 14;
+  }).length;
 
+  const validDayDeals = deals.filter((d) => Number.isFinite(Number(d.daysLeft)) && Number(d.daysLeft) > 0);
 
   const avgDays =
-
-    deals.length > 0
-
-      ? (deals.reduce((acc, d) => acc + Math.max(1, d.daysLeft), 0) / deals.length).toFixed(1)
-
+    validDayDeals.length > 0
+      ? (validDayDeals.reduce((acc, d) => acc + Number(d.daysLeft), 0) / validDayDeals.length).toFixed(1)
       : '—';
 
-
-
   const filteredDeals = deals.filter((d) => {
+    if (activeRouteFilter !== 'all' && normalizeRoute(d.route) !== activeRouteFilter) return false;
 
-    if (activeRouteFilter !== 'all' && d.route !== activeRouteFilter) return false;
-
-    if (urgentOnly && d.daysLeft > 14) return false;
+    const days = Number(d.daysLeft);
+    if (urgentOnly && (!Number.isFinite(days) || days <= 0 || days > 14)) return false;
 
     if (urlSearchQuery) {
       const q = urlSearchQuery.toLowerCase();
@@ -250,7 +250,6 @@ export const AdminPipelinePage: React.FC = () => {
     }
 
     return true;
-
   });
 
 
@@ -658,7 +657,7 @@ export const AdminPipelinePage: React.FC = () => {
                                     : 'bg-slate-100 text-slate-600'
                                 }`}
                               >
-                                {deal.daysLeft === 0 ? 'Закрыто' : `SLA: ${deal.daysLeft} дн.`}
+                                {deal.daysLeft === 0 ? 'Закрыто' : Number.isFinite(Number(deal.daysLeft)) ? `SLA: ${deal.daysLeft} дн.` : 'SLA: —'}
                               </span>
                             </div>
                           </div>
@@ -675,7 +674,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                             <span className="text-[10px] text-slate-500 block mt-0.5">
 
-                              {deal.developer} • Клиент: {deal.clientName}
+                              {deal.developer} • Клиент: {deal.clientName?.trim() || 'Не указан'}
 
                             </span>
 
@@ -846,7 +845,7 @@ export const AdminPipelinePage: React.FC = () => {
                   {selectedDealForDrawer.lotTitle || selectedDealForDrawer.developer}
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Клиент: {selectedDealForDrawer.clientName} • Ответственный: {selectedDealForDrawer.curatorName}
+                  Клиент: {selectedDealForDrawer.clientName?.trim() || 'Не указан'} • Ответственный: {selectedDealForDrawer.curatorName?.trim() || 'Куратор DomExit'}
                 </p>
               </div>
 

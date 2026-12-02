@@ -54,6 +54,18 @@ export function isValidLotRecord(item: any): boolean {
   return Boolean(lc) && !id.startsWith('doc-') && !lc.toLowerCase().startsWith('doc-');
 }
 
+export function isTestNoiseLot(item: any): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const lc = String(item.lotCode || item.code || '').trim();
+  if (/^U-TEMP/i.test(lc)) return true;
+  const textBlob = `${item.complexName || ''} ${item.developer || ''} ${item.lotTitle || ''}`.toLowerCase();
+  if (/(qa\s*тест|тест\s*раунд)/i.test(textBlob)) return true;
+  const ddu = Number(item.dduContractPrice || 0);
+  const cash = Number(item.cashPaidBySeller || 0);
+  if (ddu <= 0 && cash <= 0) return true;
+  return false;
+}
+
 function resolveEnvAwarePublicChannels(rawItem?: Record<string, any> | null): Record<string, any> {
   const cfg = getConfig();
   const envBotUser = String(cfg.TELEGRAM_BOT_USERNAME || '').replace(/^@+/, '').trim();
@@ -1605,7 +1617,8 @@ export async function handleData(
           const isPublicAvailable =
             item.status === 'available' &&
             item.isPublished === true &&
-            item.isApproved === true;
+            item.isApproved === true &&
+            !isTestNoiseLot(item);
 
           const isSeller = Boolean(
             authUser?.id && (
@@ -1838,7 +1851,8 @@ export async function handleData(
             const isPublicCatalogLot =
               lot.status === 'available' &&
               lot.isPublished === true &&
-              lot.isApproved === true;
+              lot.isApproved === true &&
+              !isTestNoiseLot(lot);
 
             const isOwnSellerLot = Boolean(
               authUser?.id &&
@@ -4098,9 +4112,60 @@ export async function handleData(
       }
     }
 
+    let deletedPartnerRecord: any = null;
+    if (collection === 'partners' || collection === 'partner_applications') {
+      deletedPartnerRecord = await ydb.getItem<any>(collection, id);
+    }
+
     await ydb.deleteItem(collection, id);
     if (collection === 'users') {
       invalidateAuthUserCache(id);
+    }
+
+    // Cleanup sibling partner table & linked user partner flags when deleting a partner (BUG-331)
+    if (collection === 'partners' || collection === 'partner_applications') {
+      const siblingCollection = collection === 'partners' ? 'partner_applications' : 'partners';
+      try {
+        if (!deletedPartnerRecord) {
+          deletedPartnerRecord = await ydb.getItem<any>(siblingCollection, id);
+        }
+        await ydb.deleteItem(siblingCollection, id);
+      } catch {
+        // non-fatal
+      }
+
+      try {
+        const targetUid = deletedPartnerRecord?.uid || deletedPartnerRecord?.userId;
+        const targetRef = deletedPartnerRecord?.referralCode;
+        const usersList = await ydb.scanAll<any>('users', 500);
+        const linkedUsers = (usersList || []).filter(
+          (u: any) =>
+            (targetUid && u.id === targetUid) ||
+            (targetRef && u.partnerRefCode === targetRef)
+        );
+        for (const linkedUser of linkedUsers) {
+          const nextRoles = Array.isArray(linkedUser.roles)
+            ? linkedUser.roles.filter((r: string) => r !== 'partner')
+            : [];
+          const nextUser = {
+            ...linkedUser,
+            isPartnerApproved: false,
+            partnerRefCode: undefined,
+            roles: nextRoles.length > 0 ? nextRoles : ['buyer'],
+            activeRole: linkedUser.activeRole === 'partner' ? 'buyer' : linkedUser.activeRole,
+            role: linkedUser.role === 'partner' ? 'buyer' : linkedUser.role,
+          };
+          await ydb.putItem('users', nextUser);
+          invalidateAuthUserCache(linkedUser.id);
+        }
+        memoryCache.invalidate('users');
+        appCache.invalidatePrefix('users');
+      } catch {
+        // non-fatal
+      }
+
+      memoryCache.invalidate(siblingCollection);
+      appCache.invalidatePrefix(siblingCollection);
     }
 
     // Invalidate cache

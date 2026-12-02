@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
-import { formatRubles } from '../utils/formatters';
+import { formatRubles, pluralizeRu, pluralizeEn, stripComplexPrefix } from '../utils/formatters';
+import { isValidLotRecord, isTestNoiseLot, finiteNum } from '../utils/lotGuards';
 import { useAuth } from '../context/AuthContext';
 import { DealsRepository } from '../dal/repositories/DealsRepository';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
@@ -30,6 +31,8 @@ export const HomePage: React.FC = () => {
   const [paidAmount, setPaidAmount] = useState<number>(3500000);
   const [calcPhone, setCalcPhone] = useState<string>('');
   const [calcSubmitted, setCalcSubmitted] = useState<boolean>(false);
+  const [calcError, setCalcError] = useState<string | null>(null);
+  const [allPublishedLots, setAllPublishedLots] = useState<Lot[]>([]);
   const [publishedLots, setPublishedLots] = useState<Lot[]>([]);
 
   useEffect(() => {
@@ -38,8 +41,12 @@ export const HomePage: React.FC = () => {
       .then((lots) => {
         if (!isMounted) return;
         const available = (lots || []).filter(
-          (l) => l.status === 'available' || (l.isPublished && l.approvalStatus === 'approved')
+          (l) =>
+            isValidLotRecord(l) &&
+            !isTestNoiseLot(l) &&
+            (l.status === 'available' || (l.isPublished && l.approvalStatus === 'approved'))
         );
+        setAllPublishedLots(available);
         setPublishedLots(available.slice(0, 3));
       })
       .catch((err) => {
@@ -66,6 +73,16 @@ export const HomePage: React.FC = () => {
 
   const handleCalcSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCalcError(null);
+    const digits = calcPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      setCalcError(
+        language === 'ru'
+          ? 'Укажите корректный номер телефона РФ для получения расчёта.'
+          : 'Please enter a valid Russian phone number.'
+      );
+      return;
+    }
     try {
       await DealsRepository.addDeal({
         lotTitle: `Заявка с калькулятора (${formatRubles(paidAmount)})`,
@@ -225,18 +242,60 @@ export const HomePage: React.FC = () => {
       <section className="bg-white text-slate-900 py-10 border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
           
-          {/* Top Stats & Bank Endorsements */}
+          {/* Top Stats & Bank Endorsements (Live Registry or Factual Value Props when empty) */}
           <div className="flex flex-col lg:flex-row items-center justify-between gap-6 pb-6 border-b border-slate-200">
             <div className="flex items-center space-x-8">
-              <div>
-                <div className="text-2xl sm:text-3xl font-black text-slate-900">{t.statsBar.lotsCount}</div>
-                <div className="text-xs text-slate-500 font-medium">{language === 'ru' ? 'Активные переуступки ДДУ' : 'Active DDU assignments'}</div>
-              </div>
-              <div className="h-10 w-px bg-slate-200" />
-              <div>
-                <div className="text-2xl sm:text-3xl font-black text-emerald-600">{t.statsBar.assetsVolume}</div>
-                <div className="text-xs text-slate-500 font-medium">{language === 'ru' ? 'Общий объем реестра' : 'Total portfolio volume'}</div>
-              </div>
+              {allPublishedLots.length > 0 ? (
+                <>
+                  <div>
+                    <div className="text-2xl sm:text-3xl font-black text-slate-900">
+                      {allPublishedLots.length}{' '}
+                      {language === 'ru'
+                        ? pluralizeRu(allPublishedLots.length, ['активный лот', 'активных лота', 'активных лотов'])
+                        : pluralizeEn(allPublishedLots.length, 'active unit', 'active units')}
+                    </div>
+                    <div className="text-xs text-slate-500 font-medium">
+                      {language === 'ru' ? 'Проверенные переуступки ДДУ в каталоге' : 'Verified DDU assignments in catalog'}
+                    </div>
+                  </div>
+                  <div className="h-10 w-px bg-slate-200" />
+                  <div>
+                    <div className="text-2xl sm:text-3xl font-black text-emerald-600">
+                      {(() => {
+                        const vol = allPublishedLots.reduce(
+                          (acc, l) => acc + finiteNum(l.dduContractPrice, 0),
+                          0
+                        );
+                        const m = (vol / 1_000_000).toFixed(1);
+                        return language === 'ru' ? `${m} млн ₽` : `${m}M ₽`;
+                      })()}
+                    </div>
+                    <div className="text-xs text-slate-500 font-medium">
+                      {language === 'ru' ? 'Суммарный объём активного реестра' : 'Total verified catalog volume'}
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <div className="text-2xl sm:text-3xl font-black text-slate-900">
+                      {language === 'ru' ? '0% комиссия' : '0% seller fee'}
+                    </div>
+                    <div className="text-xs text-slate-500 font-medium">
+                      {language === 'ru' ? '100% возврат внесённых средств продавцу' : '100% capital return to seller'}
+                    </div>
+                  </div>
+                  <div className="h-10 w-px bg-slate-200" />
+                  <div>
+                    <div className="text-2xl sm:text-3xl font-black text-emerald-600">
+                      {language === 'ru' ? '7–14 дней' : '7–14 days'}
+                    </div>
+                    <div className="text-xs text-slate-500 font-medium">
+                      {language === 'ru' ? 'Расчёт через аккредитив и Росреестр' : 'Escrow & Rosreestr closing'}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
@@ -471,23 +530,32 @@ export const HomePage: React.FC = () => {
           {/* Hot Cards: Real published lots or illustrative deal cases if catalog is empty */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {publishedLots.length > 0 ? (
-              publishedLots.map((lot) => (
+              publishedLots.map((lot) => {
+                const lotToday = finiteNum(lot.todayDeveloperPrice, 0);
+                const lotDdu = finiteNum(lot.dduContractPrice, 0);
+                const computedDisc =
+                  lotToday > 0 && lotDdu > 0 && lotToday > lotDdu
+                    ? Math.round(((lotToday - lotDdu) / lotToday) * 100)
+                    : finiteNum(lot.discountPercent, 0);
+                return (
                 <div
                   key={lot.id}
                   className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-xl transition-all space-y-4"
                 >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="text-[11px] font-bold text-slate-400 uppercase">
-                        {lot.city || 'РФ'} • {lot.district || lot.streetAddress || 'Центральный р-н'}
+                  <div className="flex justify-between items-start gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase block">
+                        {lot.city || 'РФ'} • {lot.district || lot.streetAddress || (language === 'ru' ? 'Район' : 'District')}
                       </span>
-                      <h3 className="font-bold text-base text-slate-900 mt-0.5">{lot.complexName}</h3>
+                      <h3 className="font-bold text-base text-slate-900 mt-0.5 break-words">
+                        {stripComplexPrefix(lot.complexName)}
+                      </h3>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold">
-                      {Number.isFinite(Number(lot.discountPercent)) && Number(lot.discountPercent) > 0
-                        ? `-${lot.discountPercent}%`
-                        : '-15%'}
-                    </span>
+                    {computedDisc > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-extrabold shrink-0">
+                        -{computedDisc}%
+                      </span>
+                    )}
                   </div>
                   <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
                     <div className="flex justify-between">
@@ -497,27 +565,30 @@ export const HomePage: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ 2023 г.:' : 'Original DDU Price:'}</span>
+                      <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ:' : 'Original DDU Price:'}</span>
                       <span className="font-semibold text-slate-700">
                         {formatRubles(lot.dduContractPrice || 0)}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">{language === 'ru' ? 'Цена застройщика сейчас:' : 'Current Developer Price:'}</span>
-                      <span className="font-semibold text-rose-600 line-through">
-                        {formatRubles(lot.todayDeveloperPrice || 0)}
-                      </span>
-                    </div>
+                    {lotToday > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{language === 'ru' ? 'Цена застройщика сейчас:' : 'Current Developer Price:'}</span>
+                        <span className="font-semibold text-rose-600 line-through">
+                          {formatRubles(lotToday)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <Link
                     to={`/opportunities/${lot.lotCode}`}
                     className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
                   >
-                    <span>{language === 'ru' ? 'Запросить аудит лота' : 'Request Lot Audit'}</span>
+                    <span>{language === 'ru' ? 'Подробнее о лоте' : 'View Lot Details'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
-              ))
+                );
+              })
             ) : (
               <>
                 {/* Demo Case 1: Primorsky Kvartal */}
@@ -759,7 +830,7 @@ export const HomePage: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <form onSubmit={handleCalcSubmit} className="space-y-6">
+                <form onSubmit={handleCalcSubmit} noValidate className="space-y-6">
                   
                   {/* Slider: Paid to Developer (Mission 1: 2,000,000 ₽ to 20,000,000 ₽) */}
                   <div className="space-y-2">
@@ -819,19 +890,25 @@ export const HomePage: React.FC = () => {
                     <div className="flex flex-col sm:flex-row gap-3">
                       <input
                         type="tel"
-                        required
+                        aria-label={language === 'ru' ? 'Номер телефона РФ' : 'Phone number'}
                         placeholder={t.calc2Min.phonePlaceholder}
                         value={calcPhone}
-                        onChange={(e) => setCalcPhone(e.target.value)}
-                        className="flex-1 px-4 py-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-emerald-500"
+                        onChange={(e) => {
+                          setCalcPhone(e.target.value);
+                          if (calcError) setCalcError(null);
+                        }}
+                        className="flex-1 px-4 py-3.5 rounded-xl border border-slate-300 text-base sm:text-sm focus:outline-none focus:border-emerald-500"
                       />
                       <button
                         type="submit"
-                        className="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all shrink-0"
+                        className="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 transition-all shrink-0 cursor-pointer"
                       >
                         {t.calc2Min.submitBtn}
                       </button>
                     </div>
+                    {calcError && (
+                      <p className="text-xs font-semibold text-rose-600">{calcError}</p>
+                    )}
                     <p className="text-[11px] text-slate-500 text-center">
                       {language === 'ru'
                         ? 'Нажимая кнопку, вы подтверждаете согласие с политикой конфиденциальности. Никакого спама.'

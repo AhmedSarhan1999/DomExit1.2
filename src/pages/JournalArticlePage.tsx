@@ -33,6 +33,7 @@ import { apiClient } from '../services/apiClient';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import { SafeMarkdownRenderer } from '../components/journal/SafeMarkdownRenderer';
 import { LotThumbnail } from '../components/shared/LotThumbnail';
+import { useLanguage } from '../i18n/LanguageContext';
 
 const CATEGORY_NAMES: Record<string, string> = {
   ddu_214fz: '214-ФЗ и ДДУ',
@@ -47,6 +48,7 @@ const CATEGORY_NAMES: Record<string, string> = {
 
 export const JournalArticlePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const { language } = useLanguage();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const isPreview = searchParams.get('preview') === '1';
@@ -70,16 +72,31 @@ export const JournalArticlePage: React.FC = () => {
           setRelatedArticles(res.relatedArticles || []);
           setFeaturedLots(res.featuredLots || []);
         } else {
-          setError('Статья не найдена или еще не опубликована');
+          setError(
+            language === 'ru'
+              ? 'Статья не найдена или еще не опубликована'
+              : 'Article not found or not published yet'
+          );
         }
       } catch (err: any) {
-        setError(err.message || 'Ошибка загрузки статьи');
+        const msg = String(err?.message || '');
+        if (msg.includes('JOURNAL_NOT_PUBLIC_YET')) {
+          setError(
+            language === 'ru'
+              ? 'Журнал готовится к публикации. Материал скоро станет доступен.'
+              : 'DomExit Journal is being prepared for public release. This article will be available soon.'
+          );
+        } else {
+          setError(
+            msg || (language === 'ru' ? 'Ошибка загрузки статьи' : 'Failed to load article')
+          );
+        }
       } finally {
         setLoading(false);
       }
     };
     fetchArticle();
-  }, [slug, isPreview]);
+  }, [slug, isPreview, language]);
 
   // Dynamic SEO & OpenGraph metadata
   useSeoMeta({

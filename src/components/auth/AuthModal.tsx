@@ -99,10 +99,20 @@ export const AuthModal: React.FC = () => {
     try {
       setForgotLoading(true);
       const res = await apiClient.auth.forgotPassword(cleanEmail);
-      setForgotSuccess(res.message || 'Код восстановления отправлен на ваш email.');
+      setForgotSuccess(
+        res.message ||
+          (language === 'ru'
+            ? 'Код восстановления отправлен на ваш email.'
+            : 'Recovery code has been sent to your email.')
+      );
       setForgotStep(2);
     } catch (err: any) {
-      setLocalError(err?.message || 'Не удалось отправить код восстановления');
+      setLocalError(
+        err?.message ||
+          (language === 'ru'
+            ? 'Не удалось отправить код восстановления'
+            : 'Failed to send recovery code')
+      );
     } finally {
       setForgotLoading(false);
     }
@@ -134,7 +144,12 @@ export const AuthModal: React.FC = () => {
     try {
       setForgotLoading(true);
       const res = await apiClient.auth.resetPassword(cleanEmail, cleanCode, forgotNewPassword);
-      setForgotSuccess(res.message || 'Пароль успешно изменен! Вход с новым паролем...');
+      setForgotSuccess(
+        res.message ||
+          (language === 'ru'
+            ? 'Пароль успешно изменен! Вход с новым паролем...'
+            : 'Password updated successfully! Signing you in...')
+      );
       setPassword(forgotNewPassword);
       setTimeout(() => {
         setMode('signin');
@@ -142,10 +157,19 @@ export const AuthModal: React.FC = () => {
         setForgotCode('');
         setForgotNewPassword('');
         setForgotConfirmPassword('');
-        setForgotSuccess('Пароль успешно обновлен! Войдите в личный кабинет.');
+        setForgotSuccess(
+          language === 'ru'
+            ? 'Пароль успешно обновлен! Войдите в личный кабинет.'
+            : 'Password updated! Please sign in to your account.'
+        );
       }, 1500);
     } catch (err: any) {
-      setLocalError(err?.message || 'Ошибка сброса пароля. Проверьте код.');
+      setLocalError(
+        err?.message ||
+          (language === 'ru'
+            ? 'Ошибка сброса пароля. Проверьте код.'
+            : 'Failed to reset password. Check the verification code.')
+      );
     } finally {
       setForgotLoading(false);
     }

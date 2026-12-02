@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ShieldCheck, CheckCircle2, ExternalLink, Copy } from 'lucide-react';
 import { ProofOfConsentRecord } from '../../types';
 import { CANONICAL_POLICY_NAMES } from '../../dal/repositories/LegalPoliciesRepository';
+import { COMPANY_PROFILE } from '../../config/companyProfile';
 
 export interface ConsentsArchiveTabProps {
   userConsents: ProofOfConsentRecord[];
@@ -180,8 +181,8 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
         </div>
         <p>
           Вы имеете право в любой момент полностью или частично отозвать ранее предоставленные согласия на обработку персональных данных. Для отзыва направьте заявление в свободной форме на адрес ответственного лица по защите данных:{' '}
-          <a href="mailto:help@domexit.ru" className="text-emerald-700 font-bold underline">
-            help@domexit.ru
+          <a href={`mailto:${COMPANY_PROFILE.privacyEmail}`} className="text-emerald-700 font-bold underline">
+            {COMPANY_PROFILE.privacyEmail}
           </a>{' '}
           или обратитесь к персональному юридическому куратору. Обработка данных будет прекращена в установленный законом срок до 30 календарных дней с оформлением акта об уничтожении.
         </p>

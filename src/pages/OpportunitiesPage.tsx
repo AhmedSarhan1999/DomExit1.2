@@ -6,7 +6,8 @@ import { Lot } from '../types';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { RUSSIAN_REGIONS, getDistrictsForRegion, getRegionByCode } from '../data/russianGeography';
-import { isValidLotRecord, safeLower, finiteNum } from '../utils/lotGuards';
+import { isValidLotRecord, isTestNoiseLot, safeLower, finiteNum } from '../utils/lotGuards';
+import { pluralizeRu, pluralizeEn } from '../utils/formatters';
 import { LotCard } from '../components/catalog/LotCard';
 import { YandexCatalogMap } from '../components/maps/YandexCatalogMap';
 import { AdvancedFilterDrawer } from '../components/catalog/AdvancedFilterDrawer';
@@ -119,8 +120,8 @@ export const OpportunitiesPage: React.FC = () => {
         LotsRepository.getAll({ status: 'all' }),
         LotsRepository.getPaginated(filterObj),
       ]);
-      setAllRegistryLots((baseline || []).filter(isValidLotRecord));
-      setLots((paginated.items || []).filter(isValidLotRecord));
+      setAllRegistryLots((baseline || []).filter((l) => isValidLotRecord(l) && !isTestNoiseLot(l)));
+      setLots((paginated.items || []).filter((l) => isValidLotRecord(l) && !isTestNoiseLot(l)));
       setNextCursor(paginated.nextCursor);
       setHasMore(paginated.hasMore);
       setTotalMatching(paginated.totalMatching);
@@ -152,7 +153,7 @@ export const OpportunitiesPage: React.FC = () => {
 
     try {
       const paginated = await LotsRepository.getPaginated(filterObj);
-      setLots((prev) => [...prev, ...(paginated.items || []).filter(isValidLotRecord)]);
+      setLots((prev) => [...prev, ...(paginated.items || []).filter((l) => isValidLotRecord(l) && !isTestNoiseLot(l))]);
       setNextCursor(paginated.nextCursor);
       setHasMore(paginated.hasMore);
       setTotalMatching(paginated.totalMatching);
@@ -246,20 +247,61 @@ export const OpportunitiesPage: React.FC = () => {
     loadLots({}, '', 'all', 'all', 'all', 'all');
   };
 
-  // Filter baseline array with active search/city/district/quick filters so chips & Found count derive from the same filtered pool
+  // Filter baseline array with all active search/city/district/quick/drawer filters so chips & Found count derive from the same filtered pool
   const filteredRegistryBase = useMemo(() => {
     const cleanQuery = safeLower(debouncedSearchQuery);
     const activeCity = selectedCity !== 'all' ? selectedCity : appliedFilters.city;
     const activeDist = safeLower(selectedDistrict !== 'all' ? selectedDistrict : appliedFilters.district);
     return allRegistryLots.filter((l) => {
-      if (!isValidLotRecord(l)) return false;
+      if (!isValidLotRecord(l) || isTestNoiseLot(l)) return false;
       if (activeCity && activeCity !== 'all' && l.city !== activeCity) return false;
       if (activeDist && activeDist !== 'all' && safeLower(l.district) !== activeDist) return false;
       if (activeQuickFilter === 'urgent' && !l.isUrgentExit) return false;
       if (activeQuickFilter === 'ready2026' && finiteNum(l.deliveryYear, 9999) > 2026) return false;
       if (activeQuickFilter === 'under3m' && finiteNum(l.cashPaidBySeller, 0) > 3_000_000) return false;
+      if (
+        activeQuickFilter === 'subsidized' &&
+        !(l as any).familyMortgageEligible &&
+        !(l as any).isInstallment &&
+        (l as any).installmentInterestRate !== 0 &&
+        !safeLower(l.dealTrack).includes('installment')
+      ) {
+        return false;
+      }
+      if (appliedFilters.developer && appliedFilters.developer !== 'all') {
+        if (!safeLower(l.developer).includes(safeLower(appliedFilters.developer))) return false;
+      }
       if (appliedFilters.maxCash && finiteNum(l.cashPaidBySeller, 0) > finiteNum(appliedFilters.maxCash, 0)) return false;
-      if (appliedFilters.maxMonthly && Math.round(finiteNum(l.installmentQuarterlyPayment, 0) / 3) > finiteNum(appliedFilters.maxMonthly, 0)) return false;
+      if (
+        appliedFilters.maxMonthly &&
+        Math.round(finiteNum(l.installmentQuarterlyPayment, 0) / 3) > finiteNum(appliedFilters.maxMonthly, 0)
+      ) {
+        return false;
+      }
+      if (appliedFilters.minDiscount && finiteNum(appliedFilters.minDiscount, 0) > 0) {
+        const today = finiteNum(l.todayDeveloperPrice, 0);
+        const ddu = finiteNum(l.dduContractPrice, 0);
+        if (today <= 0 || ddu <= 0) return false;
+        const disc = ((today - ddu) / today) * 100;
+        if (disc < finiteNum(appliedFilters.minDiscount, 0)) return false;
+      }
+      if (appliedFilters.deliveryYear && appliedFilters.deliveryYear !== 'all') {
+        const dy = finiteNum(l.deliveryYear, 0);
+        if (appliedFilters.deliveryYear === 'ready') {
+          if (dy > 2025 && !safeLower(l.deliveryDate).includes('сдан')) return false;
+        } else if (appliedFilters.deliveryYear === '2025' && dy !== 2025) {
+          return false;
+        } else if (appliedFilters.deliveryYear === '2026' && dy !== 2026) {
+          return false;
+        } else if (appliedFilters.deliveryYear === '2027+' && dy < 2027) {
+          return false;
+        }
+      }
+      if (appliedFilters.interestFreeOnly) {
+        if (!(l as any).isInstallment && (l as any).installmentInterestRate !== 0 && !safeLower(l.dealTrack).includes('installment')) {
+          return false;
+        }
+      }
       if (appliedFilters.rooms && appliedFilters.rooms !== 'all' && l.rooms !== appliedFilters.rooms) return false;
       if (appliedFilters.urgentOnly && !l.isUrgentExit) return false;
       if (cleanQuery) {
@@ -271,6 +313,31 @@ export const OpportunitiesPage: React.FC = () => {
       return true;
     });
   }, [allRegistryLots, selectedCity, selectedDistrict, debouncedSearchQuery, activeQuickFilter, appliedFilters]);
+
+  const filteredRegistryByStatus = useMemo(() => {
+    if (statusFilter === 'all') return filteredRegistryBase;
+    if (statusFilter === 'processing') {
+      return filteredRegistryBase.filter((l) => l.status === 'processing' || l.status === 'in_deal');
+    }
+    return filteredRegistryBase.filter((l) => (l.status || 'available') === statusFilter);
+  }, [filteredRegistryBase, statusFilter]);
+
+  const hasClientOnlyFilter = Boolean(
+    activeQuickFilter !== 'all' ||
+      appliedFilters.maxCash ||
+      appliedFilters.maxMonthly ||
+      appliedFilters.minDiscount ||
+      (appliedFilters.deliveryYear && appliedFilters.deliveryYear !== 'all') ||
+      appliedFilters.interestFreeOnly ||
+      appliedFilters.urgentOnly
+  );
+
+  const displayedLots = useMemo(() => {
+    if (allRegistryLots.length > 0 && hasClientOnlyFilter) {
+      return filteredRegistryByStatus.slice(0, Math.max(pageSize, lots.length || pageSize));
+    }
+    return lots;
+  }, [allRegistryLots.length, hasClientOnlyFilter, filteredRegistryByStatus, lots, pageSize]);
 
   // Live Registry Metrics (100% NaN-safe)
   const registryMetrics = useMemo(() => {
@@ -364,7 +431,9 @@ export const OpportunitiesPage: React.FC = () => {
               <span className="text-2xl sm:text-3xl font-black text-slate-900 mt-1 block">
                 {registryMetrics.totalCount}{' '}
                 <span className="text-sm font-semibold text-slate-500">
-                  {language === 'ru' ? 'объектов' : 'units'}
+                  {language === 'ru'
+                    ? pluralizeRu(registryMetrics.totalCount, ['объект', 'объекта', 'объектов'])
+                    : pluralizeEn(registryMetrics.totalCount, 'unit', 'units')}
                 </span>
               </span>
               <span className="text-[11px] text-slate-400 mt-0.5 block">
@@ -407,7 +476,9 @@ export const OpportunitiesPage: React.FC = () => {
               </span>
               <span className="text-2xl sm:text-3xl font-black text-emerald-700 mt-1 block">
                 {registryMetrics.maxSavingsPct > 0
-                  ? `до -${registryMetrics.maxSavingsPct}%`
+                  ? language === 'ru'
+                    ? `до -${registryMetrics.maxSavingsPct}%`
+                    : `up to -${registryMetrics.maxSavingsPct}%`
                   : (language === 'ru' ? 'Дисконт ДДУ' : 'DDU Discount')}
               </span>
               <span className="text-[11px] font-medium text-emerald-700 mt-0.5 block">
@@ -728,7 +799,7 @@ export const OpportunitiesPage: React.FC = () => {
               <LotCardSkeleton key={n} />
             ))}
           </div>
-        ) : lots.length === 0 ? (
+        ) : displayedLots.length === 0 ? (
           allRegistryLots.length === 0 ? (
             <div className="bg-white rounded-3xl border-2 border-emerald-500/20 p-10 sm:p-14 text-center space-y-6 my-8 shadow-xs">
               <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto shadow-xs">
@@ -736,13 +807,15 @@ export const OpportunitiesPage: React.FC = () => {
               </div>
               <div className="max-w-xl mx-auto space-y-2">
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200 uppercase tracking-wider">
-                  КАТАЛОГ ПЕРЕУСТУПОК
+                  {language === 'ru' ? 'КАТАЛОГ ПЕРЕУСТУПОК' : 'ASSIGNMENT CATALOG'}
                 </span>
                 <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-                  Каталог лотов формируется
+                  {language === 'ru' ? 'Каталог лотов формируется' : 'Verified Catalog Is Being Curated'}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Каталог лотов формируется — ведется юридический аудит первых объектов. Вы можете подать заявку на безопасный выход из ДДУ или запросить подбор встречного лота.
+                  {language === 'ru'
+                    ? 'Каталог лотов формируется — ведется юридический аудит первых объектов. Вы можете подать заявку на безопасный выход из ДДУ или запросить подбор встречного лота.'
+                    : 'Our legal team is currently completing the 5-axis audit of incoming properties. You can submit an asset for a 0% seller exit or request a custom Buy-Box match.'}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -751,7 +824,7 @@ export const OpportunitiesPage: React.FC = () => {
                   className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md shadow-emerald-600/20 transition-all inline-flex items-center justify-center gap-2"
                 >
                   <Building className="w-4 h-4" />
-                  <span>Подать заявку на безопасный выход</span>
+                  <span>{language === 'ru' ? 'Подать заявку на безопасный выход' : 'Submit Seller Exit Request'}</span>
                 </Link>
                 <button
                   type="button"
@@ -759,7 +832,7 @@ export const OpportunitiesPage: React.FC = () => {
                   className="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <span>Запросить подбор встречного лота</span>
+                  <span>{language === 'ru' ? 'Запросить подбор встречного лота' : 'Request Custom Buy-Box Match'}</span>
                 </button>
               </div>
             </div>
@@ -789,7 +862,7 @@ export const OpportunitiesPage: React.FC = () => {
         ) : viewMode === 'map' ? (
           <div className="py-2">
             <YandexCatalogMap
-              lots={lots}
+              lots={allRegistryLots.length > 0 ? filteredRegistryByStatus : displayedLots}
               selectedCity={selectedCity}
               onSelectCity={(cityCode) => handleCityChange(cityCode)}
             />
@@ -797,7 +870,7 @@ export const OpportunitiesPage: React.FC = () => {
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 py-4">
-              {lots.map((lot) => (
+              {displayedLots.map((lot) => (
                 <LotCard key={lot.id} lot={lot} />
               ))}
             </div>
@@ -806,15 +879,21 @@ export const OpportunitiesPage: React.FC = () => {
             <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="text-xs text-slate-500 font-medium">
                 {language === 'ru'
-                  ? `Показано ${lots.length} из ${totalMatching || lots.length} верифицированных лотов`
-                  : `Showing ${lots.length} of ${totalMatching || lots.length} verified lots`}
+                  ? `Показано ${displayedLots.length} из ${activeMatchingCount || displayedLots.length} верифицированных лотов`
+                  : `Showing ${displayedLots.length} of ${activeMatchingCount || displayedLots.length} verified lots`}
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-2">
-                {hasMore && (
+                {(hasClientOnlyFilter ? displayedLots.length < filteredRegistryByStatus.length : hasMore) && (
                   <button
                     type="button"
-                    onClick={handleLoadMore}
+                    onClick={() => {
+                      if (hasClientOnlyFilter) {
+                        setPageSize((prev) => prev + 12);
+                      } else {
+                        handleLoadMore();
+                      }
+                    }}
                     disabled={loadingMore}
                     className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center space-x-2 transition-all shadow-xs cursor-pointer disabled:opacity-50"
                   >
@@ -825,8 +904,8 @@ export const OpportunitiesPage: React.FC = () => {
                     )}
                     <span>
                       {language === 'ru'
-                        ? `Показать ещё (${Math.min(pageSize, Math.max(0, (totalMatching || 0) - lots.length)) || pageSize})`
-                        : `Show more (${Math.min(pageSize, Math.max(0, (totalMatching || 0) - lots.length)) || pageSize})`}
+                        ? `Показать ещё (${Math.min(12, Math.max(1, (activeMatchingCount || 0) - displayedLots.length))})`
+                        : `Show more (${Math.min(12, Math.max(1, (activeMatchingCount || 0) - displayedLots.length))})`}
                     </span>
                   </button>
                 )}

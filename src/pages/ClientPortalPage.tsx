@@ -792,21 +792,27 @@ export const ClientPortalPage: React.FC = () => {
               <div className="flex items-center space-x-2 text-indigo-700">
                 <ShieldCheck className="w-5 h-5 text-indigo-600" />
                 <span className="text-xs font-bold uppercase tracking-wider">
-                  РЕЕСТР ЭЛЕКТРОННЫХ ПОДПИСЕЙ (ПЭП • 63-ФЗ)
+                  {language === 'ru'
+                    ? 'РЕЕСТР ЭЛЕКТРОННЫХ ПОДПИСЕЙ (ПЭП • 63-ФЗ)'
+                    : 'SIMPLE E-SIGNATURE REGISTRY (63-FZ)'}
                 </span>
               </div>
               <h3 className="text-base font-black text-slate-900">
-                Мои подписанные юридические документы и соглашения
+                {language === 'ru'
+                  ? 'Мои подписанные юридические документы и соглашения'
+                  : 'My Signed Legal Documents & Agreements'}
               </h3>
             </div>
             <span className="text-xs text-slate-400 font-mono">
-              {signatures.length} документов
+              {signatures.length} {language === 'ru' ? 'документов' : 'documents'}
             </span>
           </div>
 
           {signatures.length === 0 ? (
             <div className="py-6 text-center text-xs text-slate-500 bg-slate-50 rounded-2xl border border-slate-200">
-              Пока нет подписанных соглашений. При запросе просмотра или бронировании объектов здесь будут отображаться ваши акты и сертификаты ПЭП.
+              {language === 'ru'
+                ? 'Пока нет подписанных соглашений. При запросе просмотра или бронировании объектов здесь будут отображаться ваши акты и сертификаты ПЭП.'
+                : 'No signed agreements yet. Your NDA viewing acts and e-signature certificates will appear here once you book a viewing or reserve a lot.'}
             </div>
           ) : (
             <div className="space-y-4">

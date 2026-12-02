@@ -58,8 +58,8 @@ export const StoryPage: React.FC = () => {
                     <span className="text-[11px] text-slate-500">в девелопменте и PropTech</span>
                   </div>
                   <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-xs">
-                    <span className="text-lg font-black text-emerald-600 block">133 млрд ₽</span>
-                    <span className="text-[11px] text-slate-500">реестр проверенных ДДУ</span>
+                    <span className="text-lg font-black text-emerald-600 block">7 регионов РФ</span>
+                    <span className="text-[11px] text-slate-500">эскроу и реестр 214-ФЗ</span>
                   </div>
                 </div>
               </div>
@@ -289,9 +289,9 @@ export const StoryPage: React.FC = () => {
 
           <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-2 shadow-sm">
             <span className="text-emerald-600 font-black text-lg">2025–2026 гг.</span>
-            <h3 className="text-sm font-bold text-slate-900">Федеральный статус — 9,200+ квартир</h3>
+            <h3 className="text-sm font-bold text-slate-900">Федеральный контур — 7 регионов РФ</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Официальное партнерство с отделами расторжений крупнейших застройщиков (Сетл Групп, ПИК, ЛСР). Объем активов превысил 133 млрд ₽.
+              Единый стандарт 5-ступенчатого правового аудита (214-ФЗ / 127-ФЗ), подписание ПЭП по 63-ФЗ и безопасные расчёты через аккредитивы и СБР банков-партнёров.
             </p>
           </div>
         </div>

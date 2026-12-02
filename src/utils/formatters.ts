@@ -39,6 +39,34 @@ export function pluralizeRu(n: number, forms: [string, string, string]): string 
 }
 
 /**
+ * Standard English grammatical pluralization.
+ */
+export function pluralizeEn(n: number, singular: string, plural?: string): string {
+  return Math.abs(Math.round(n)) === 1 ? singular : plural || `${singular}s`;
+}
+
+/**
+ * Strips duplicate `ЖК «ЖК «...»` prefixes from residential complex names.
+ */
+export function stripComplexPrefix(name: string | undefined | null): string {
+  if (!name) return '';
+  let clean = String(name).trim();
+  // Collapse repeated ЖК prefix (e.g. `ЖК «ЖК «Чистое Небо»»` -> `ЖК «Чистое Небо»`)
+  clean = clean.replace(/^ЖК\s*[«"]\s*ЖК\s*[«"]([^»"]+)[»"]\s*[»"]$/i, 'ЖК «$1»');
+  clean = clean.replace(/^(ЖК\s+){2,}/i, 'ЖК ');
+  return clean.trim();
+}
+
+/**
+ * Rounds floating-point percentage/rate values cleanly without IEEE-754 noise (e.g. 0.037999998 -> 0.038).
+ */
+export function roundRateClean(val: number | undefined | null, decimals = 3): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 0;
+  return Number(n.toFixed(decimals));
+}
+
+/**
  * Removes any markdown or latex math artifacts like $\ge 50\%$
  * and formats clean professional Russian legal/banking text
  */

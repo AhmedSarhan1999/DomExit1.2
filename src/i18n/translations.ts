@@ -1,3 +1,5 @@
+import { COMPANY_PROFILE } from '../config/companyProfile';
+
 export interface TranslationDict {
   brandName: string;
   brandTagline: string;
@@ -120,11 +122,11 @@ export const translations: Record<'ru' | 'en', TranslationDict> = {
       mskOffice: 'Москва: Пресненская наб., 12, ММДЦ «Москва-Сити», Башня Федерация',
       spbOffice: 'Санкт-Петербург: Малоохтинский пр., 64, лит. Б, БЦ «Санкт-Петербург Плаза»',
       supportTitle: 'Связь и поддержка',
-      hotline: '+7 (800) 555-34-29',
-      email: 'deal@domexit.ru',
+      hotline: COMPANY_PROFILE.supportPhone,
+      email: COMPANY_PROFILE.supportEmail,
       rosreestrBadge: 'Электронная регистрация Росреестр',
-      disclaimer: 'ООО «ДомЭкзит Технологии». ОГРН 1247800049210. Сервис не является риелторским агентством. Все расчеты производятся через номинальные счета и аккредитивы аккредитованных банков РФ (ПАО Сбербанк, Банк ВТБ ПАО) с государственной регистрацией в Росреестре согласно Федеральному закону № 214-ФЗ.',
-      rightsReserved: '© 2024–2026 DomExit. Все права защищены.',
+      disclaimer: `${COMPANY_PROFILE.shortName}. ОГРН ${COMPANY_PROFILE.ogrn}. Сервис не является риелторским агентством. Все расчеты производятся через номинальные счета и аккредитивы аккредитованных банков РФ (ПАО Сбербанк, Банк ВТБ ПАО) с государственной регистрацией в Росреестре согласно Федеральному закону № 214-ФЗ.`,
+      rightsReserved: `© 2024–2026 ${COMPANY_PROFILE.shortName}. Все права защищены.`,
     },
     hero: {
       badgeLocations: 'САНКТ-ПЕТЕРБУРГ & МОСКВА',
@@ -152,8 +154,8 @@ export const translations: Record<'ru' | 'en', TranslationDict> = {
       cardDomExitBuyerBadge: 'Покупателю: -3 млн ₽',
     },
     statsBar: {
-      lotsCount: '9,227 ЛОТОВ В БАЗЕ',
-      assetsVolume: '133 млрд ₽ АКТИВОВ',
+      lotsCount: '7 РЕГИОНОВ РФ',
+      assetsVolume: '0% КОМИССИИ ПРОДАВЦУ',
       bankAccreditation: 'Взаимодействие с топ-10 банками РФ',
       escrowEndorsement: 'Безопасные расчеты через эскроу',
       rosreestrEndorsement: 'Прямая регистрация в Росреестре',
@@ -178,7 +180,7 @@ export const translations: Record<'ru' | 'en', TranslationDict> = {
       loading: 'Загрузка данных...',
       noResults: 'По вашему запросу ничего не найдено',
       resetFilters: 'Сбросить фильтры',
-      verified42: 'Документы проверены (42/42)',
+      verified42: 'Правовой аудит (5 разделов)',
       cashToSeller: 'Наличными продавцу сейчас:',
       todayPrice: 'Текущая цена у застройщика:',
       marketAdvantage: 'Ваша выгода от цены рынка:',
@@ -213,11 +215,11 @@ export const translations: Record<'ru' | 'en', TranslationDict> = {
       mskOffice: 'Moscow: Presnenskaya Embankment, 12, Moscow-City, Federation Tower',
       spbOffice: 'St. Petersburg: Malookhtinsky Ave, 64B, St. Petersburg Plaza',
       supportTitle: 'Contact & Support',
-      hotline: '+7 (800) 555-34-29',
-      email: 'deal@domexit.ru',
+      hotline: COMPANY_PROFILE.supportPhone,
+      email: COMPANY_PROFILE.supportEmail,
       rosreestrBadge: 'Rosreestr Digital Escrow Verification',
-      disclaimer: 'DomExit Technologies LLC. Reg. 1247800049210. Not a brokerage agency. All transactions are executed via Central Bank accredited letters of credit with direct federal title registration under 214-FZ.',
-      rightsReserved: '© 2024–2026 DomExit. All rights reserved.',
+      disclaimer: `${COMPANY_PROFILE.shortNameEn} (OGRN ${COMPANY_PROFILE.ogrn}). Not a brokerage agency. All transactions are executed via Central Bank accredited letters of credit with direct federal title registration under 214-FZ.`,
+      rightsReserved: `© 2024–2026 ${COMPANY_PROFILE.shortNameEn}. All rights reserved.`,
     },
     hero: {
       badgeLocations: 'ST. PETERSBURG & MOSCOW',
@@ -245,8 +247,8 @@ export const translations: Record<'ru' | 'en', TranslationDict> = {
       cardDomExitBuyerBadge: 'Buyer saves: -3M ₽',
     },
     statsBar: {
-      lotsCount: '9,227 ACTIVE LOTS',
-      assetsVolume: '133B ₽ ASSETS REGISTRY',
+      lotsCount: '7 RUSSIAN REGIONS',
+      assetsVolume: '0% SELLER FEE',
       bankAccreditation: 'Partnership with Top 10 Russian Banks',
       escrowEndorsement: 'Secure Settlements via Escrow & SBR',
       rosreestrEndorsement: 'Direct Rosreestr Digital Title Escrow',
@@ -271,7 +273,7 @@ export const translations: Record<'ru' | 'en', TranslationDict> = {
       loading: 'Loading data...',
       noResults: 'No lots found matching your criteria',
       resetFilters: 'Reset filters',
-      verified42: 'Documents verified (42/42 points)',
+      verified42: 'Legal audit passed (5/5 sections)',
       cashToSeller: 'Cash to seller now:',
       todayPrice: 'Current developer price:',
       marketAdvantage: 'Your savings vs. today market:',

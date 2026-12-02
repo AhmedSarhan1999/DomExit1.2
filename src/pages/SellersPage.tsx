@@ -692,8 +692,17 @@ export const SellersPage: React.FC = () => {
               <span className="text-[11px] text-slate-500">Без скрытых комиссий</span>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
-              <span className="font-bold text-slate-900 block">0 ₽ НДФЛ</span>
-              <span className="text-[11px] text-slate-500">Уступка по цене ДДУ без наценки</span>
+              <span className="font-bold text-slate-900 block">
+                {language === 'ru' ? '0 ₽ НДФЛ*' : '0 ₽ Income Tax*'}
+              </span>
+              <span className="text-[11px] text-slate-500 block">
+                {language === 'ru' ? 'Уступка по цене ДДУ без наценки' : 'Assignment at DDU price (0% markup)'}
+              </span>
+              <span className="text-[10px] text-slate-400 leading-tight block mt-1">
+                {language === 'ru'
+                  ? '* При уступке по цене, не превышающей цену ДДУ (ст. 220 НК РФ); не является индивидуальной налоговой консультацией.'
+                  : '* When assigned at or below original DDU price (Art. 220 Tax Code RF); not individual tax advice.'}
+              </span>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
               <span className="font-bold text-slate-900 block">7–14 ДНЕЙ</span>
@@ -748,7 +757,9 @@ export const SellersPage: React.FC = () => {
                 </span>
               </div>
               <span className="font-mono font-bold text-indigo-800 bg-white px-2.5 py-0.5 rounded border border-sky-200">
-                Резерв лота: #{draftLotCode}
+                {currentStep === 4 && createdLotCode
+                  ? (language === 'ru' ? `Лот #${createdLotCode}` : `Lot #${createdLotCode}`)
+                  : (language === 'ru' ? 'Черновик заявки' : 'Application Draft')}
               </span>
             </div>
           </div>

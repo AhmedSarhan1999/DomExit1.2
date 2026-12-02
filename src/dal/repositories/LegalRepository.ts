@@ -7,6 +7,7 @@ import {
 } from '../../types/legal';
 import { DatabaseGateway } from '../DatabaseGateway';
 import { computeSha256 } from '../../utils/crypto';
+import { COMPANY_PROFILE, interpolateCompanyTemplates } from '../../config/companyProfile';
 
 const SETTINGS_COLLECTION = 'legal_settings';
 const DOCUMENTS_COLLECTION = 'legal_documents';
@@ -17,29 +18,29 @@ const SETTINGS_SINGLETON_ID = 'legal_settings_singleton';
 
 export const DEFAULT_LEGAL_SETTINGS: LegalSettings = {
   id: SETTINGS_SINGLETON_ID,
-  company_name: 'Общество с ограниченной ответственностью «ДОМЭКЗИТ»',
-  company_short_name: 'ООО «ДОМЭКЗИТ» (DomExit LLC)',
-  ogrn: '1267800045120',
-  inn: '7814892015',
-  kpp: '781401001',
-  legal_address: '197342, Россия, г. Санкт-Петербург, Ланское шоссе, д. 14, корп. 1, лит. А, пом. 12-Н',
-  moscow_office: 'Москва, Пресненская наб., 12 (Башня Федерация)',
-  bank_details: 'Северо-Западный банк ПАО Сбербанк г. Санкт-Петербург (БИК 044030653, р/с 40702810955000012345, к/с 30101810500000000653)',
-  dpo_name: 'Абдаллах Ахмед Мохамед',
-  support_phone: '+7 (999) 249-98-59',
-  legal_email: 'info@domexit.ru',
-  privacy_email: 'privacy@domexit.ru',
-  partners_email: 'partners@domexit.ru',
-  banks_email: 'banks@domexit.ru',
-  security_email: 'security@domexit.ru',
-  security_phone: '+7 (999) 249-98-59',
-  domain_url: typeof window !== 'undefined' ? window.location.origin : 'https://domexit.ru',
-  hosting_info: 'Российская Федерация (Yandex Cloud, 152-ФЗ)',
+  company_name: COMPANY_PROFILE.name,
+  company_short_name: COMPANY_PROFILE.shortName,
+  ogrn: COMPANY_PROFILE.ogrn,
+  inn: COMPANY_PROFILE.inn,
+  kpp: COMPANY_PROFILE.kpp,
+  legal_address: COMPANY_PROFILE.legalAddress,
+  moscow_office: COMPANY_PROFILE.moscowOffice,
+  bank_details: COMPANY_PROFILE.bankDetails,
+  dpo_name: COMPANY_PROFILE.dpoName,
+  support_phone: COMPANY_PROFILE.supportPhone,
+  legal_email: COMPANY_PROFILE.supportEmail,
+  privacy_email: COMPANY_PROFILE.privacyEmail,
+  partners_email: COMPANY_PROFILE.partnersEmail,
+  banks_email: COMPANY_PROFILE.banksEmail,
+  security_email: COMPANY_PROFILE.securityEmail,
+  security_phone: COMPANY_PROFILE.supportPhone,
+  domain_url: COMPANY_PROFILE.websiteUrl,
+  hosting_info: COMPANY_PROFILE.hostingInfo,
   social_links: {
-    telegram_channel: 'https://t.me/domexit_official',
-    telegram_bot: 'https://t.me/domexit_bot',
-    vk: 'https://vk.com/domexit',
-    max: 'https://max.im/domexit',
+    telegram_channel: COMPANY_PROFILE.telegramChannelUrl,
+    telegram_bot: COMPANY_PROFILE.telegramBotUrl,
+    vk: COMPANY_PROFILE.vkUrl,
+    max: COMPANY_PROFILE.maxUrl,
   },
   updated_at: new Date().toISOString(),
 };
@@ -49,36 +50,38 @@ export const DEFAULT_LEGAL_SETTINGS: LegalSettings = {
  */
 export function substituteLegalVariables(text: string, settings: LegalSettings): string {
   if (!text) return '';
-  const map: Record<string, string> = {
-    'company.name': settings.company_name,
-    'company.short_name': settings.company_short_name,
-    'company.ogrn': settings.ogrn,
-    'company.inn': settings.inn,
-    'company.kpp': settings.kpp,
-    'company.address': settings.legal_address,
-    'company.legal_address': settings.legal_address,
-    'company.moscow_office': settings.moscow_office,
-    'company.bank_details': settings.bank_details,
-    'company.dpo_name': settings.dpo_name,
-    'company.support_phone': settings.support_phone,
-    'company.phone': settings.support_phone,
-    'company.legal_email': settings.legal_email,
-    'company.privacy_email': settings.privacy_email,
-    'company.partners_email': settings.partners_email,
-    'company.banks_email': settings.banks_email,
-    'company.security_email': settings.security_email,
-    'company.security_phone': settings.security_phone,
-    'company.domain_url': settings.domain_url,
-    'company.hosting_info': settings.hosting_info,
-    'company.telegram_channel': settings.social_links?.telegram_channel || '',
-    'company.telegram_bot': settings.social_links?.telegram_bot || '',
-    'company.vk': settings.social_links?.vk || '',
-    'company.max': settings.social_links?.max || '',
+  const cleanShortName =
+    settings.company_short_name?.replace(/\s*\(DomExit LLC\)/g, '').trim() ||
+    COMPANY_PROFILE.shortName;
+  const overrides: Record<string, string> = {
+    'company.name': settings.company_name || COMPANY_PROFILE.name,
+    'company.short_name': cleanShortName,
+    'company.ogrn': settings.ogrn || COMPANY_PROFILE.ogrn,
+    'company.inn': settings.inn || COMPANY_PROFILE.inn,
+    'company.kpp': settings.kpp || COMPANY_PROFILE.kpp,
+    'company.address': settings.legal_address || COMPANY_PROFILE.legalAddress,
+    'company.legal_address': settings.legal_address || COMPANY_PROFILE.legalAddress,
+    'company.moscow_office': settings.moscow_office || COMPANY_PROFILE.moscowOffice,
+    'company.bank_details': settings.bank_details || COMPANY_PROFILE.bankDetails,
+    'company.dpo_name': settings.dpo_name || COMPANY_PROFILE.dpoName,
+    'company.support_phone': settings.support_phone || COMPANY_PROFILE.supportPhone,
+    'company.phone': settings.support_phone || COMPANY_PROFILE.supportPhone,
+    'company.email': settings.legal_email || COMPANY_PROFILE.supportEmail,
+    'company.legal_email': settings.legal_email || COMPANY_PROFILE.supportEmail,
+    'company.privacy_email': settings.privacy_email || COMPANY_PROFILE.privacyEmail,
+    'company.partners_email': settings.partners_email || COMPANY_PROFILE.partnersEmail,
+    'company.banks_email': settings.banks_email || COMPANY_PROFILE.banksEmail,
+    'company.security_email': settings.security_email || COMPANY_PROFILE.securityEmail,
+    'company.security_phone': settings.security_phone || COMPANY_PROFILE.supportPhone,
+    'company.domain_url': settings.domain_url || COMPANY_PROFILE.websiteUrl,
+    'company.hosting_info': settings.hosting_info || COMPANY_PROFILE.hostingInfo,
+    'company.telegram_channel': settings.social_links?.telegram_channel || COMPANY_PROFILE.telegramChannelUrl,
+    'company.telegram_bot': settings.social_links?.telegram_bot || COMPANY_PROFILE.telegramBotUrl,
+    'company.vk': settings.social_links?.vk || COMPANY_PROFILE.vkUrl,
+    'company.max': settings.social_links?.max || COMPANY_PROFILE.maxUrl,
   };
 
-  return text.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (match, key) => {
-    return map[key] !== undefined ? map[key] : match;
-  });
+  return interpolateCompanyTemplates(text, overrides);
 }
 
 export const INITIAL_LEGAL_DOCUMENTS: LegalDocument[] = [
@@ -1119,23 +1122,47 @@ export class LegalRepository {
   /**
    * 2. Legal Documents Management
    */
+  private static interpolateDoc(doc: LegalDocument, settings: LegalSettings): LegalDocument {
+    return {
+      ...doc,
+      title: substituteLegalVariables(doc.title, settings),
+      short_title: substituteLegalVariables(doc.short_title, settings),
+      subtitle_badge: substituteLegalVariables(doc.subtitle_badge, settings),
+      legal_basis: substituteLegalVariables(doc.legal_basis, settings),
+      summary_box_title: doc.summary_box_title
+        ? substituteLegalVariables(doc.summary_box_title, settings)
+        : doc.summary_box_title,
+      summary_box_items: Array.isArray(doc.summary_box_items)
+        ? doc.summary_box_items.map((item) => substituteLegalVariables(item, settings))
+        : doc.summary_box_items,
+    };
+  }
+
   static async getDocuments(filter?: {
     stage?: LegalDocumentStage;
     is_visible?: boolean;
   }): Promise<LegalDocument[]> {
-    const all = await DatabaseGateway.getAll<LegalDocument>(DOCUMENTS_COLLECTION, INITIAL_LEGAL_DOCUMENTS);
+    const [all, settings] = await Promise.all([
+      DatabaseGateway.getAll<LegalDocument>(DOCUMENTS_COLLECTION, INITIAL_LEGAL_DOCUMENTS),
+      this.getSettings(),
+    ]);
     const list = all && all.length > 0 ? all : INITIAL_LEGAL_DOCUMENTS;
-    return list.filter((doc) => {
-      if (filter?.stage && doc.stage !== filter.stage) return false;
-      if (filter?.is_visible !== undefined && doc.is_visible !== filter.is_visible) return false;
-      return true;
-    });
+    return list
+      .filter((doc) => {
+        if (filter?.stage && doc.stage !== filter.stage) return false;
+        if (filter?.is_visible !== undefined && doc.is_visible !== filter.is_visible) return false;
+        return true;
+      })
+      .map((doc) => this.interpolateDoc(doc, settings));
   }
 
   static async getDocumentBySlug(slug: string): Promise<LegalDocument | null> {
     const cleanSlug = (slug || '').toLowerCase().trim();
     if (!cleanSlug) return null;
-    const all = await DatabaseGateway.getAll<LegalDocument>(DOCUMENTS_COLLECTION, INITIAL_LEGAL_DOCUMENTS);
+    const [all, settings] = await Promise.all([
+      DatabaseGateway.getAll<LegalDocument>(DOCUMENTS_COLLECTION, INITIAL_LEGAL_DOCUMENTS),
+      this.getSettings(),
+    ]);
     const list = all && all.length > 0 ? all : INITIAL_LEGAL_DOCUMENTS;
     const match = (d: LegalDocument) =>
       d.slug.toLowerCase() === cleanSlug ||
@@ -1143,7 +1170,8 @@ export class LegalRepository {
       d.id.toLowerCase() === `doc-${cleanSlug}` ||
       cleanSlug === `doc-${d.slug.toLowerCase()}`;
 
-    return list.find(match) || INITIAL_LEGAL_DOCUMENTS.find(match) || null;
+    const found = list.find(match) || INITIAL_LEGAL_DOCUMENTS.find(match) || null;
+    return found ? this.interpolateDoc(found, settings) : null;
   }
 
   static async saveDocument(doc: Partial<LegalDocument> & { slug: string; title: string }): Promise<LegalDocument> {
@@ -1230,6 +1258,13 @@ export class LegalRepository {
         effective_to: null,
         created_by: 'Генеральный директор',
         created_at: doc.updated_at || '2026-03-01T00:00:00.000Z',
+      };
+    } else {
+      const settings = await this.getSettings();
+      active = {
+        ...active,
+        raw_content: substituteLegalVariables(active.raw_content || active.rendered_snapshot || '', settings),
+        rendered_snapshot: substituteLegalVariables(active.rendered_snapshot || active.raw_content || '', settings),
       };
     }
 

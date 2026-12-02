@@ -18,6 +18,7 @@ import { CuratorChatRepository } from '../dal/repositories/CuratorChatRepository
 import { CuratorChatWidget } from '../components/chat/CuratorChatWidget';
 import { TelegramConnectCard } from '../components/telegram/TelegramConnectCard';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
+import { isValidLotRecord, safeLower } from '../utils/lotGuards';
 
 // Modular Dashboard Subcomponents
 import { AdminGovernanceCard } from '../components/admin/AdminGovernanceCard';
@@ -241,22 +242,59 @@ export const AdminDashboardPage: React.FC = () => {
     : 0;
 
   const pendingSellerCount = useMemo(() => {
-    const pendingLots = lots.filter(
-      (l: any) =>
-        l.approvalStatus === 'pending_owner_approval' ||
-        l.approvalStatus === 'pending_curator_assignment' ||
-        l.status === 'intake_moderation' ||
-        !l.assignedEmployeeId
+    const validLots = lots.filter(isValidLotRecord);
+    const existingLotCodes = new Set(
+      validLots.map((l) => safeLower(l.lotCode || l.id).toUpperCase())
     );
-    const pendingRequests = sellerRequests.filter(
-      (sr: any) =>
-        sr.status === 'pending_owner_review' ||
-        sr.status === 'new' ||
-        sr.status === 'intake_moderation' ||
-        !sr.assignedCuratorId
-    );
-    return Math.max(pendingLots.length, pendingRequests.length);
-  }, [lots, sellerRequests]);
+    const missingSellerLots = sellerRequests
+      .filter(
+        (sr) =>
+          sr.lotCode &&
+          !safeLower(sr.id).startsWith('doc-') &&
+          !safeLower(sr.lotCode).startsWith('doc-') &&
+          !existingLotCodes.has(safeLower(sr.lotCode).toUpperCase())
+      )
+      .map((sr: any) => ({
+        id: sr.id,
+        lotCode: sr.lotCode,
+        complexName: sr.complexName || `Заявка #${sr.lotCode}`,
+        developer: sr.developer || 'Застройщик РФ',
+        approvalStatus:
+          sr.status === 'pending_owner_review' || sr.status === 'new' || sr.status === 'intake_moderation'
+            ? 'pending_curator_assignment'
+            : 'pending_owner_approval',
+        assignedEmployeeId: sr.assignedEmployeeId || sr.assignedCuratorId,
+        assignedCuratorId: sr.assignedCuratorId,
+      }));
+
+    const mergedRows = [...validLots, ...missingSellerLots];
+    return mergedRows.filter((lot: any) => {
+      const srMatch = sellerRequests.find(
+        (r) => safeLower(r.lotCode) === safeLower(lot.lotCode)
+      );
+      const rawCuratorId =
+        lot.assignedEmployeeId ||
+        lot.assignedCuratorId ||
+        lot.curatorId ||
+        srMatch?.assignedEmployeeId ||
+        (srMatch as any)?.assignedCuratorId;
+      const matchedEmp = employees.find(
+        (e) =>
+          e.id === rawCuratorId ||
+          (e as any).userId === rawCuratorId ||
+          (e as any).assignedEmployeeId === rawCuratorId ||
+          (rawCuratorId &&
+            ((e.email && rawCuratorId.includes(e.email)) ||
+              (e.name && rawCuratorId.includes(e.name))))
+      );
+      const hasCurator = Boolean(matchedEmp ? matchedEmp.id : rawCuratorId);
+      return (
+        lot.approvalStatus === 'pending_owner_approval' ||
+        lot.approvalStatus === 'pending_curator_assignment' ||
+        !hasCurator
+      );
+    }).length;
+  }, [lots, sellerRequests, employees]);
   const pendingPartnerCount = partners.filter((p) => p.status === 'pending').length;
   const pendingDevReqCount = developerRequests.filter((r) => r.status === 'pending').length;
 

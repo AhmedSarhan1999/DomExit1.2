@@ -448,11 +448,11 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
 
                   return (
                     <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-3">
+                      <td className="py-2.5 px-3">
                         <div className="font-bold text-slate-900 flex items-center space-x-1.5">
-                          <span>{u.name}</span>
+                          <span className="max-w-[200px] truncate block" title={u.name}>{u.name}</span>
                           {isMasterOwner && (
-                            <span className="px-1.5 py-0.5 rounded-sm bg-amber-500 text-slate-950 text-[10px] font-black uppercase">
+                            <span className="px-1.5 py-0.5 rounded-sm bg-amber-500 text-slate-950 text-[10px] font-black uppercase shrink-0">
                               Владелец
                             </span>
                           )}
@@ -461,15 +461,15 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                           {u.clientCode}
                         </div>
                       </td>
-                      <td className="py-3 px-3 font-mono font-semibold text-slate-800">
+                      <td className="py-2.5 px-3 font-mono font-semibold text-slate-800 max-w-[200px] truncate" title={u.email}>
                         {u.email}
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-2.5 px-3">
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
                           {currentRole}
                         </span>
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-2.5 px-3">
                         <select
                           disabled={updatingUserId === u.id}
                           value={currentRole === 'admin' ? 'owner' : (currentRole === 'seller' ? 'buyer' : currentRole)}
@@ -699,7 +699,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800"
                 >
                   <option value="Куратор сделок">Куратор сделок (Координатор)</option>
-                  <option value="Старший юрист комплаенса">Старший юрист комплаенса (42 проверки)</option>
+                  <option value="Старший юрист комплаенса">Старший юрист комплаенса (5 разделов аудита)</option>
                   <option value="Кредитный офицер банка">Кредитный офицер банка-партнера</option>
                   <option value="Совладелец (Co-Owner)">Совладелец платформы (Co-Owner)</option>
                 </select>
@@ -810,7 +810,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-semibold text-slate-800"
                 >
                   <option value="Куратор сделок">Куратор сделок (Координатор)</option>
-                  <option value="Старший юрист комплаенса">Старший юрист комплаенса (42 проверки)</option>
+                  <option value="Старший юрист комплаенса">Старший юрист комплаенса (5 разделов аудита)</option>
                   <option value="Кредитный офицер банка">Кредитный офицер банка-партнера</option>
                   <option value="Ведущий куратор отдела выходов">Ведущий куратор отдела выходов</option>
                   <option value="Совладелец (Co-Owner)">Совладелец платформы (Co-Owner)</option>

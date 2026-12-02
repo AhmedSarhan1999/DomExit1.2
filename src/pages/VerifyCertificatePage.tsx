@@ -19,6 +19,7 @@ import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { Lot } from '../types';
 import { formatRubles } from '../utils/formatters';
+import { isTestNoiseLot } from '../utils/lotGuards';
 import { useLanguage } from '../i18n/LanguageContext';
 import { resolveLotLegalAxes, HONEST_STATUS_CONFIG } from '../data/legalAuditAxes';
 
@@ -31,7 +32,7 @@ export const VerifyCertificatePage: React.FC = () => {
   const fetchLot = async () => {
     if (lotCode) {
       const found = await LotsRepository.getByLotCode(lotCode);
-      setLot(found || null);
+      setLot(found && !isTestNoiseLot(found) ? found : null);
     }
     setLoading(false);
   };

@@ -82,11 +82,11 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
                     (user as any)?.tier === 'gold'
                 ) ? (
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider">
-                    Верифицированный профиль
+                    {language === 'ru' ? 'Верифицированный профиль' : 'Verified Profile'}
                   </span>
                 ) : (
                   <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold uppercase tracking-wider">
-                    Базовый профиль
+                    {language === 'ru' ? 'Базовый профиль' : 'Standard Profile'}
                   </span>
                 )}
               </div>
@@ -126,7 +126,7 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
           <div className="flex items-center space-x-3">
             <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>Безопасный контур</span>
+              <span>{language === 'ru' ? 'Безопасный контур' : 'Secure Perimeter'}</span>
             </div>
 
             <button

@@ -22,8 +22,9 @@ import {
 import { apiClient } from '../services/apiClient';
 import { useSeoMeta } from '../hooks/useSeoMeta';
 import { useAiFeatureFlags } from '../hooks/useAiFeatureFlags';
+import { useLanguage } from '../i18n/LanguageContext';
 
-const CATEGORY_NAMES: Record<string, string> = {
+const CATEGORY_NAMES_RU: Record<string, string> = {
   all: 'Все темы',
   ddu_214fz: '214-ФЗ и ДДУ',
   mortgage_cbr: 'Ипотека и ставка ЦБ',
@@ -34,7 +35,20 @@ const CATEGORY_NAMES: Record<string, string> = {
   rosreestr_egrn: 'Росреестр и ЕГРН',
 };
 
+const CATEGORY_NAMES_EN: Record<string, string> = {
+  all: 'All Topics',
+  ddu_214fz: '214-FZ & DDU',
+  mortgage_cbr: 'Mortgage & CBR Rate',
+  tax_ndfl: 'Taxes & PIT',
+  matkapital: 'Maternity Capital',
+  bankruptcy_127fz: 'Bankruptcy 127-FZ',
+  court_practice: 'Court Practice',
+  rosreestr_egrn: 'Rosreestr & EGRN',
+};
+
 export const JournalListPage: React.FC = () => {
+  const { language } = useLanguage();
+  const CATEGORY_NAMES = language === 'ru' ? CATEGORY_NAMES_RU : CATEGORY_NAMES_EN;
   const { isFeatureEnabled, loading: flagsLoading } = useAiFeatureFlags();
   const isJournalAllowed = isFeatureEnabled('publicJournalSeo');
 
@@ -45,11 +59,17 @@ export const JournalListPage: React.FC = () => {
   const [hasMore, setHasMore] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [loadNotice, setLoadNotice] = useState<string | null>(null);
 
   useSeoMeta({
-    title: 'DomExit Журнал — Переуступка ДДУ, законы 214-ФЗ, ипотека и налоги',
+    title:
+      language === 'ru'
+        ? 'DomExit Журнал — Переуступка ДДУ, законы 214-ФЗ, ипотека и налоги'
+        : 'DomExit Journal — DDU Assignment, 214-FZ Law, Mortgage & Taxes',
     description:
-      'Экспертный журнал платформы DomExit: разбор законов 214-ФЗ, безопасная переуступка прав, налоги при продаже ДДУ, ключевая ставка ЦБ и судебная практика в СПб и Москве.',
+      language === 'ru'
+        ? 'Экспертный журнал платформы DomExit: разбор законов 214-ФЗ, безопасная переуступка прав, налоги при продаже ДДУ, ключевая ставка ЦБ и судебная практика в СПб и Москве.'
+        : 'DomExit expert journal: 214-FZ legal guides, safe DDU assignments, taxation, CBR key rate, and court practice.',
     canonicalUrl: 'https://domexit.ru/journal',
     ogType: 'website',
   });
@@ -57,6 +77,7 @@ export const JournalListPage: React.FC = () => {
   const loadArticles = useCallback(
     async (reset = true) => {
       try {
+        setLoadNotice(null);
         if (reset) {
           setLoading(true);
         } else {
@@ -77,21 +98,31 @@ export const JournalListPage: React.FC = () => {
           setNextCursor(res.nextCursor || null);
           setHasMore(Boolean(res.hasMore));
         }
-      } catch (err) {
+      } catch (err: any) {
+        const msg = String(err?.message || '');
+        if (msg.includes('JOURNAL_NOT_PUBLIC_YET')) {
+          setLoadNotice(
+            language === 'ru'
+              ? 'Журнал готовится к открытию. Статьи появятся в открытом доступе после завершения модерации.'
+              : 'DomExit Journal is preparing for public release. Articles will appear here once published.'
+          );
+        }
         console.warn('Failed loading journal articles:', err);
       } finally {
         setLoading(false);
         setLoadingMore(false);
       }
     },
-    [selectedCategory, nextCursor]
+    [selectedCategory, nextCursor, language]
   );
 
   useEffect(() => {
     if (isJournalAllowed) {
       loadArticles(true);
+    } else if (!flagsLoading) {
+      setLoading(false);
     }
-  }, [selectedCategory, isJournalAllowed]);
+  }, [selectedCategory, isJournalAllowed, flagsLoading]);
 
   // Client-side quick search filter
   const filteredArticles = articles.filter((a) => {
@@ -111,13 +142,17 @@ export const JournalListPage: React.FC = () => {
           <div className="max-w-5xl mx-auto space-y-4 text-center">
             <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-400/20 text-indigo-300 text-xs font-bold uppercase tracking-wider">
               <BookOpen className="w-3.5 h-3.5" />
-              <span>DomExit Журнал</span>
+              <span>{language === 'ru' ? 'DomExit Журнал' : 'DomExit Journal'}</span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight">
-              Всё о переуступках ДДУ, законах и налогах
+              {language === 'ru'
+                ? 'Всё о переуступках ДДУ, законах и налогах'
+                : 'Everything about DDU Assignments, Law & Taxes'}
             </h1>
             <p className="text-slate-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
-              Практические разборы 214-ФЗ, налоговых изменений НДФЛ, решений Верховного Суда и ипотечных программ для безопасных сделок в СПб и Москве.
+              {language === 'ru'
+                ? 'Практические разборы 214-ФЗ, налоговых изменений НДФЛ, решений Верховного Суда и ипотечных программ для безопасных сделок в СПб и Москве.'
+                : 'Practical analysis of 214-FZ regulations, personal income tax rules, court practice, and mortgage programs for safe property assignments.'}
             </p>
 
             {/* Quick Search */}
@@ -128,7 +163,7 @@ export const JournalListPage: React.FC = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Поиск по темам, законам или статьям..."
+                  placeholder={language === 'ru' ? 'Поиск по темам, законам или статьям...' : 'Search topics, laws, or articles...'}
                   className="w-full bg-slate-800/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
                 />
               </div>
@@ -142,15 +177,19 @@ export const JournalListPage: React.FC = () => {
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto">
               <Lock className="w-6 h-6" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900">Журнал готовится к открытию</h3>
+            <h3 className="text-lg font-bold text-slate-900">
+              {language === 'ru' ? 'Журнал готовится к открытию' : 'Journal Launching Soon'}
+            </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              В данный момент раздел «DomExit Журнал» наполняется экспертными материалами. Доступ открыт для владельца платформы через AI Лабораторию.
+              {language === 'ru'
+                ? 'В данный момент раздел «DomExit Журнал» наполняется экспертными материалами и скоро станет доступен всем пользователям.'
+                : 'DomExit Journal is currently being curated with expert legal guides and will open to the public shortly.'}
             </p>
             <Link
               to="/opportunities"
               className="inline-flex items-center space-x-2 px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all cursor-pointer"
             >
-              <span>Смотреть доступные лоты ДДУ</span>
+              <span>{language === 'ru' ? 'Смотреть доступные лоты ДДУ' : 'Browse Available DDU Lots'}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
@@ -178,13 +217,26 @@ export const JournalListPage: React.FC = () => {
             {loading ? (
               <div className="py-20 flex flex-col items-center justify-center text-slate-400 space-y-2">
                 <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
-                <p className="text-xs">Загрузка статей DomExit Журнала...</p>
+                <p className="text-xs">
+                  {language === 'ru' ? 'Загрузка статей DomExit Журнала...' : 'Loading DomExit Journal articles...'}
+                </p>
+              </div>
+            ) : loadNotice ? (
+              <div className="py-16 text-center bg-white rounded-2xl border border-slate-200 p-8 space-y-2">
+                <Lock className="w-8 h-8 text-amber-500 mx-auto" />
+                <h4 className="text-sm font-bold text-slate-800">{loadNotice}</h4>
               </div>
             ) : filteredArticles.length === 0 ? (
               <div className="py-16 text-center bg-white rounded-2xl border border-dashed border-slate-200 p-8 space-y-2">
                 <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
-                <h4 className="text-sm font-bold text-slate-700">Статей в выбранной теме пока нет</h4>
-                <p className="text-xs text-slate-400">Попробуйте выбрать другую категорию или сбросить поиск.</p>
+                <h4 className="text-sm font-bold text-slate-700">
+                  {language === 'ru' ? 'Статей в выбранной теме пока нет' : 'No articles in this category yet'}
+                </h4>
+                <p className="text-xs text-slate-400">
+                  {language === 'ru'
+                    ? 'Попробуйте выбрать другую категорию или сбросить поиск.'
+                    : 'Try selecting another category or clearing your search.'}
+                </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

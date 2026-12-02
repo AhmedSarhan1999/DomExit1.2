@@ -16,7 +16,8 @@ import {
   LockKeyhole,
 } from 'lucide-react';
 import { LegalDocument, LegalSettings } from '../../types/legal';
-import { LegalRepository } from '../../dal/repositories/LegalRepository';
+import { LegalRepository, substituteLegalVariables } from '../../dal/repositories/LegalRepository';
+import { interpolateCompanyTemplates } from '../../config/companyProfile';
 
 export const LegalIndexPage: React.FC = () => {
   const [documents, setDocuments] = useState<LegalDocument[]>([]);
@@ -220,7 +221,9 @@ export const LegalIndexPage: React.FC = () => {
                       {doc.summary_box_items.slice(0, 2).map((item, idx) => (
                         <li key={idx} className="flex items-start space-x-1.5 truncate">
                           <span className="text-emerald-600 font-bold">•</span>
-                          <span className="truncate">{item}</span>
+                          <span className="truncate">
+                            {settings ? substituteLegalVariables(item, settings) : interpolateCompanyTemplates(item)}
+                          </span>
                         </li>
                       ))}
                     </ul>

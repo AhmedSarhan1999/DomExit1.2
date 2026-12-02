@@ -3,6 +3,7 @@ import { Sliders, Save, Loader2 } from 'lucide-react';
 import { DistrictYieldConfig, MarketSettings, RussianCityCode } from '../../../types';
 import { MarketSettingsRepository } from '../../../dal/repositories/MarketSettingsRepository';
 import { RUSSIAN_REGIONS, getDistrictsForRegion } from '../../../data/russianGeography';
+import { roundRateClean } from '../../../utils/formatters';
 
 export interface MarketSettingsTabProps {
   marketSettings: MarketSettings;
@@ -19,24 +20,24 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
   showToast,
   showError,
 }) => {
-  const [cbrStr, setCbrStr] = useState<string>(String(initialMarketSettings.cbrKeyRatePercent ?? 14));
-  const [familyStr, setFamilyStr] = useState<string>(String(initialMarketSettings.familyMortgageRatePercent ?? 6));
-  const [penaltyStr, setPenaltyStr] = useState<string>(String(initialMarketSettings.developerPenaltyPercent ?? 15));
-  const [commissionStr, setCommissionStr] = useState<string>(String(initialMarketSettings.buyerCommissionPercent ?? 2.5));
+  const [cbrStr, setCbrStr] = useState<string>(String(roundRateClean(initialMarketSettings.cbrKeyRatePercent ?? 14, 2)));
+  const [familyStr, setFamilyStr] = useState<string>(String(roundRateClean(initialMarketSettings.familyMortgageRatePercent ?? 6, 2)));
+  const [penaltyStr, setPenaltyStr] = useState<string>(String(roundRateClean(initialMarketSettings.developerPenaltyPercent ?? 15, 2)));
+  const [commissionStr, setCommissionStr] = useState<string>(String(roundRateClean(initialMarketSettings.buyerCommissionPercent ?? 2.5, 2)));
   const [isSavingMarket, setIsSavingMarket] = useState<boolean>(false);
 
   useEffect(() => {
     if (Number.isFinite(Number(initialMarketSettings.cbrKeyRatePercent))) {
-      setCbrStr(String(initialMarketSettings.cbrKeyRatePercent));
+      setCbrStr(String(roundRateClean(Number(initialMarketSettings.cbrKeyRatePercent), 2)));
     }
     if (Number.isFinite(Number(initialMarketSettings.familyMortgageRatePercent))) {
-      setFamilyStr(String(initialMarketSettings.familyMortgageRatePercent));
+      setFamilyStr(String(roundRateClean(Number(initialMarketSettings.familyMortgageRatePercent), 2)));
     }
     if (Number.isFinite(Number(initialMarketSettings.developerPenaltyPercent))) {
-      setPenaltyStr(String(initialMarketSettings.developerPenaltyPercent));
+      setPenaltyStr(String(roundRateClean(Number(initialMarketSettings.developerPenaltyPercent), 2)));
     }
     if (Number.isFinite(Number(initialMarketSettings.buyerCommissionPercent))) {
-      setCommissionStr(String(initialMarketSettings.buyerCommissionPercent));
+      setCommissionStr(String(roundRateClean(Number(initialMarketSettings.buyerCommissionPercent), 2)));
     }
   }, [initialMarketSettings]);
 
@@ -288,8 +289,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 step="0.005"
                 min="0"
                 max="1"
-                value={districtDailyRentPct}
-                onChange={(e) => setDistrictDailyRentPct(parseFloat(e.target.value) || 0)}
+                value={roundRateClean(districtDailyRentPct, 3)}
+                onChange={(e) => setDistrictDailyRentPct(roundRateClean(parseFloat(e.target.value) || 0, 3))}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-bold text-base text-slate-900 font-mono focus:outline-none focus:border-sky-600"
               />
               <span className="text-[10px] text-slate-400 block">
@@ -306,8 +307,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 step="0.05"
                 min="0"
                 max="5"
-                value={districtMonthlyRentPct}
-                onChange={(e) => setDistrictMonthlyRentPct(parseFloat(e.target.value) || 0)}
+                value={roundRateClean(districtMonthlyRentPct, 2)}
+                onChange={(e) => setDistrictMonthlyRentPct(roundRateClean(parseFloat(e.target.value) || 0, 2))}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-bold text-base text-slate-900 font-mono focus:outline-none focus:border-sky-600"
               />
               <span className="text-[10px] text-slate-400 block">
@@ -324,8 +325,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 step="0.5"
                 min="0"
                 max="100"
-                value={districtAnnualGrowthPct}
-                onChange={(e) => setDistrictAnnualGrowthPct(parseFloat(e.target.value) || 0)}
+                value={roundRateClean(districtAnnualGrowthPct, 2)}
+                onChange={(e) => setDistrictAnnualGrowthPct(roundRateClean(parseFloat(e.target.value) || 0, 2))}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-bold text-base text-emerald-700 font-mono focus:outline-none focus:border-emerald-600"
               />
               <span className="text-[10px] text-slate-400 block">

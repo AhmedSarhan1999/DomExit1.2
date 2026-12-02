@@ -41,10 +41,13 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
   const [activeSectionId, setActiveSectionId] = useState<string>('');
   const [sections, setSections] = useState<ParsedSection[]>([]);
 
-  // Substitute tags into raw content or use frozen rendered_snapshot
-  const renderedText = isHistoricalSnapshot
-    ? revision.rendered_snapshot || substituteLegalVariables(revision.raw_content, settings)
-    : substituteLegalVariables(revision.raw_content, settings);
+  // Substitute tags into raw content or use frozen rendered_snapshot (always interpolate any residual {{company.*}})
+  const renderedText = substituteLegalVariables(
+    isHistoricalSnapshot
+      ? revision.rendered_snapshot || revision.raw_content
+      : revision.raw_content || revision.rendered_snapshot,
+    settings
+  );
 
   // Extract sections for Table of Contents
   useEffect(() => {
@@ -462,7 +465,7 @@ export const SmartLegalDocumentView: React.FC<SmartLegalDocumentViewProps> = ({
               </div>
               <ul className="list-disc pl-5 space-y-1 leading-relaxed">
                 {document.summary_box_items.map((item, idx) => (
-                  <li key={idx}>{item}</li>
+                  <li key={idx}>{substituteLegalVariables(item, settings)}</li>
                 ))}
               </ul>
             </div>

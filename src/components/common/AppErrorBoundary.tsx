@@ -56,6 +56,10 @@ export class AppErrorBoundary extends React.Component<
     const isChunkError = /chunk|dynamically imported module|loading css chunk|failed to fetch/i.test(
       this.state.errorMessage || ''
     );
+    const isEn =
+      typeof window !== 'undefined' &&
+      (localStorage.getItem('domexit_lang') === 'en' ||
+        localStorage.getItem('domexit_language') === 'en');
 
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans text-slate-900">
@@ -66,11 +70,21 @@ export class AppErrorBoundary extends React.Component<
 
           <div className="space-y-2">
             <h1 className="text-xl font-bold text-slate-900">
-              {isChunkError ? 'Доступно обновление платформы' : 'Произошла ошибка интерфейса'}
+              {isChunkError
+                ? isEn
+                  ? 'Platform Update Available'
+                  : 'Доступно обновление платформы'
+                : isEn
+                ? 'Interface Error Occurred'
+                : 'Произошла ошибка интерфейса'}
             </h1>
             <p className="text-sm text-slate-600 leading-relaxed">
               {isChunkError
-                ? 'Не удалось загрузить модуль страницы после обновления. Нажмите «Обновить страницу», чтобы подтянуть актуальную версию.'
+                ? isEn
+                  ? 'Could not load a page module after an update. Click "Reload page" to load the latest version.'
+                  : 'Не удалось загрузить модуль страницы после обновления. Нажмите «Обновить страницу», чтобы подтянуть актуальную версию.'
+                : isEn
+                ? 'Some data could not be displayed properly. Please reload the page or return to the home page.'
                 : 'Часть данных не удалось отобразить корректно. Обновите страницу или вернитесь на главную.'}
             </p>
             {this.state.errorMessage && (
@@ -87,7 +101,7 @@ export class AppErrorBoundary extends React.Component<
               className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              Обновить страницу
+              {isEn ? 'Reload page' : 'Обновить страницу'}
             </button>
             <button
               type="button"
@@ -95,7 +109,7 @@ export class AppErrorBoundary extends React.Component<
               className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-sm font-semibold transition-colors"
             >
               <Home className="w-4 h-4" />
-              Вернуться на главную
+              {isEn ? 'Go home' : 'Вернуться на главную'}
             </button>
           </div>
         </div>

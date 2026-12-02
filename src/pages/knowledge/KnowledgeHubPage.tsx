@@ -15,8 +15,10 @@ import {
 } from 'lucide-react';
 import { KnowledgeRepository } from '../../dal/repositories/KnowledgeRepository';
 import { KnowledgeArticle, KnowledgeArticleCategory } from '../../types';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export const KnowledgeHubPage: React.FC = () => {
+  const { language } = useLanguage();
   const [articles, setArticles] = useState<KnowledgeArticle[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -36,11 +38,11 @@ export const KnowledgeHubPage: React.FC = () => {
   }, []);
 
   const categories = [
-    { id: 'all', label: 'Все статьи' },
-    { id: 'ddu', label: 'Рассрочки и ДДУ' },
-    { id: 'law140', label: '140-ФЗ и Залог' },
-    { id: 'matkapital', label: 'Материнский капитал' },
-    { id: 'mortgage', label: 'Семейная ипотека 6%' },
+    { id: 'all', label: language === 'ru' ? 'Все статьи' : 'All Articles' },
+    { id: 'ddu', label: language === 'ru' ? 'Рассрочки и ДДУ' : 'Installments & DDU' },
+    { id: 'law140', label: language === 'ru' ? '140-ФЗ и Залог' : '140-FZ & Pledge' },
+    { id: 'matkapital', label: language === 'ru' ? 'Материнский капитал' : 'Maternity Capital' },
+    { id: 'mortgage', label: language === 'ru' ? 'Семейная ипотека 6%' : 'Family Mortgage 6%' },
   ];
 
   const filteredArticles = useMemo(() => {
@@ -160,14 +162,20 @@ export const KnowledgeHubPage: React.FC = () => {
         {isLoading ? (
           <div className="py-20 text-center space-y-3">
             <div className="inline-block w-8 h-8 border-3 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-            <p className="text-sm text-slate-500 font-medium">Загрузка экспертных материалов...</p>
+            <p className="text-sm text-slate-500 font-medium">
+              {language === 'ru' ? 'Загрузка экспертных материалов...' : 'Loading expert articles...'}
+            </p>
           </div>
         ) : filteredArticles.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center space-y-4 shadow-xs">
             <FileText className="w-12 h-12 text-slate-300 mx-auto" />
-            <h3 className="text-lg font-bold text-slate-900">Материалы не найдены</h3>
+            <h3 className="text-lg font-bold text-slate-900">
+              {language === 'ru' ? 'Материалы не найдены' : 'No articles found'}
+            </h3>
             <p className="text-sm text-slate-500 max-w-md mx-auto">
-              По вашему запросу «{searchQuery}» статей не обнаружено. Попробуйте изменить ключевые слова или сбросить фильтры.
+              {language === 'ru'
+                ? `По вашему запросу «${searchQuery}» статей не обнаружено. Попробуйте изменить ключевые слова или сбросить фильтры.`
+                : `No articles matched "${searchQuery}". Try adjusting your keywords or resetting filters.`}
             </p>
             <button
               onClick={() => {
@@ -176,7 +184,7 @@ export const KnowledgeHubPage: React.FC = () => {
               }}
               className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-slate-800 transition-colors"
             >
-              Сбросить все фильтры
+              {language === 'ru' ? 'Сбросить все фильтры' : 'Reset All Filters'}
             </button>
           </div>
         ) : (
@@ -194,7 +202,9 @@ export const KnowledgeHubPage: React.FC = () => {
                     </span>
                     <span className="flex items-center space-x-1 text-slate-400">
                       <Clock className="w-3.5 h-3.5" />
-                      <span>{article.readTimeMinutes} мин чтения</span>
+                      <span>
+                        {article.readTimeMinutes} {language === 'ru' ? 'мин чтения' : 'min read'}
+                      </span>
                     </span>
                   </div>
 
@@ -243,7 +253,7 @@ export const KnowledgeHubPage: React.FC = () => {
                     to={`/knowledge/${article.slug}`}
                     className="inline-flex items-center space-x-1 text-xs font-black text-emerald-700 group-hover:text-emerald-800 group-hover:translate-x-1 transition-all"
                   >
-                    <span>Читать</span>
+                    <span>{language === 'ru' ? 'Читать' : 'Read'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -256,27 +266,31 @@ export const KnowledgeHubPage: React.FC = () => {
         <div className="bg-slate-900 text-white rounded-3xl p-8 sm:p-10 shadow-lg relative overflow-hidden">
           <div className="relative z-10 max-w-2xl space-y-4">
             <span className="inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-bold uppercase tracking-wider">
-              Персональная экспертиза лота
+              {language === 'ru' ? 'Персональная экспертиза лота' : 'Personal Lot Audit'}
             </span>
             <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Оказались в сложной ситуации с рассрочкой или ипотекой?
+              {language === 'ru'
+                ? 'Оказались в сложной ситуации с рассрочкой или ипотекой?'
+                : 'Facing a difficult installment or mortgage exit?'}
             </h3>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Не ждите начисления пеней и одностороннего расторжения ДДУ. Наши юристы проведут аудит вашего договора бесплатно за 24 часа и рассчитают точную сумму чистого выхода.
+              {language === 'ru'
+                ? 'Не ждите начисления пеней и одностороннего расторжения ДДУ. Наши юристы проведут аудит вашего договора бесплатно за 24 часа и рассчитают точную сумму чистого выхода.'
+                : 'Do not wait for penalties or unilateral DDU termination. Our legal team will audit your contract for free within 24 hours and calculate your exact net exit value.'}
             </p>
             <div className="pt-2 flex flex-wrap gap-4">
               <Link
                 to="/sellers"
                 className="px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-sm transition-all shadow-md flex items-center space-x-2"
               >
-                <span>Рассчитать сумму выхода</span>
+                <span>{language === 'ru' ? 'Рассчитать сумму выхода' : 'Calculate Net Exit'}</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/faq"
                 className="px-6 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded-xl text-sm transition-all border border-slate-700"
               >
-                Смотреть все вопросы (FAQ)
+                {language === 'ru' ? 'Смотреть все вопросы (FAQ)' : 'Browse All FAQ'}
               </Link>
             </div>
           </div>
