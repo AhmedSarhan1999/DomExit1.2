@@ -79,6 +79,7 @@ export const AdminLegalAuditPage: React.FC = () => {
   // AI Legal Copilot State
   const [copilotAnalysis, setCopilotAnalysis] = useState<AiLegalAnalysisData | null>(null);
   const [copilotLoading, setCopilotLoading] = useState<boolean>(false);
+  const [copilotError, setCopilotError] = useState<string | null>(null);
   const [suggestedDrafts, setSuggestedDrafts] = useState<Record<string, string>>({});
 
   // Modals State
@@ -153,6 +154,7 @@ export const AdminLegalAuditPage: React.FC = () => {
     if (!lot) return;
     setCopilotLoading(true);
     setErrorMsg(null);
+    setCopilotError(null);
     try {
       const res = await apiClient.aiLab.analyzeDduContract({
         lotCode: lot.lotCode,
@@ -178,7 +180,13 @@ export const AdminLegalAuditPage: React.FC = () => {
         throw new Error('Не удалось сформировать анализ договора ДДУ');
       }
     } catch (err: any) {
-      const msg = showErrorToast(err, 'Ошибка запуска YandexGPT Legal Copilot');
+      const exactMsg =
+        err?.data?.message ||
+        err?.data?.error ||
+        err?.message ||
+        'Ошибка запуска YandexGPT Legal Copilot';
+      const msg = showErrorToast(exactMsg, 'Ошибка запуска YandexGPT Legal Copilot');
+      setCopilotError(msg);
       setErrorMsg(msg);
     } finally {
       setCopilotLoading(false);
@@ -769,6 +777,22 @@ export const AdminLegalAuditPage: React.FC = () => {
                       )}
                     </button>
                   </div>
+
+                  {copilotError && (
+                    <div className="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-semibold flex items-start justify-between gap-3">
+                      <div className="flex items-start space-x-2">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{copilotError}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCopilotError(null)}
+                        className="text-rose-700 hover:text-rose-950 font-bold cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
 
                   {copilotAnalysis && (
                     <AiLegalCopilotCard

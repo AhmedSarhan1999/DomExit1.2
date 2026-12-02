@@ -107,6 +107,40 @@ function extractTextFromAnnotation(annotation: any): { fullText: string; blocksC
   };
 }
 
+function formatNetworkCause(err: any): string {
+  const cause = err?.cause;
+  const code = cause?.code ? `[${cause.code}] ` : '';
+  const msg = cause?.message || err?.message || 'Network error';
+  return `${code}${msg}`.trim();
+}
+
+async function fetchVisionWithRetry(
+  url: string,
+  init: RequestInit,
+  step: string,
+  retries = 1
+): Promise<Response> {
+  let lastErr: any = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      return await fetch(url, init);
+    } catch (err: any) {
+      lastErr = err;
+      const causeMsg = formatNetworkCause(err);
+      logger.warn(`[VisionOCR] Network error at step [${step}] (attempt ${attempt + 1}/${retries + 1})`, {
+        meta: { url, step, cause: causeMsg },
+      });
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 350));
+      }
+    }
+  }
+  const upstreamErr = new Error(`[${step}] Сетевой сбой обращения к Yandex Vision OCR: ${formatNetworkCause(lastErr)}`);
+  (upstreamErr as any).isUpstream = true;
+  (upstreamErr as any).step = step;
+  throw upstreamErr;
+}
+
 /**
  * Recognizes a document (image or PDF) using Yandex Vision OCR.
  */
@@ -131,26 +165,32 @@ export async function recognizeDocumentWithYandexVision(
   // Images & 1-page documents can be processed synchronously
   if (mimeType.startsWith('image/')) {
     logger.info('[VisionOCR] Calling sync recognizeText for image', { meta: { mimeType, sizeBytes: buffer.length } });
-    const res = await fetch('https://ocr.api.cloud.yandex.net/ocr/v1/recognizeText', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${iamToken}`,
-        'x-folder-id': folderId,
-        'x-data-logging-enabled': 'true',
+    const res = await fetchVisionWithRetry(
+      'https://ocr.api.cloud.yandex.net/ocr/v1/recognizeText',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${iamToken}`,
+          'x-folder-id': folderId,
+          'x-data-logging-enabled': 'true',
+        },
+        body: JSON.stringify({
+          mimeType,
+          languageCodes: ['ru', 'en'],
+          model: 'page',
+          content: base64Content,
+        }),
+        signal: AbortSignal.timeout(30000),
       },
-      body: JSON.stringify({
-        mimeType,
-        languageCodes: ['ru', 'en'],
-        model: 'page',
-        content: base64Content,
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
+      'vision_sync_image'
+    );
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`Yandex Vision OCR error (${res.status}): ${errText}`);
+      const err = new Error(`Yandex Vision OCR error (${res.status}): ${errText}`);
+      (err as any).isUpstream = true;
+      throw err;
     }
 
     const data = await res.json() as any;
@@ -168,34 +208,17 @@ export async function recognizeDocumentWithYandexVision(
     ];
   }
 
-  // Multi-page PDF or complex documents: use recognizeTextAsync
-  logger.info('[VisionOCR] Calling recognizeTextAsync for PDF', { meta: { sizeBytes: buffer.length } });
-  const asyncInitRes = await fetch('https://ocr.api.cloud.yandex.net/ocr/v1/recognizeTextAsync', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${iamToken}`,
-      'x-folder-id': folderId,
-    },
-    body: JSON.stringify({
-      mimeType: 'application/pdf',
-      languageCodes: ['ru', 'en'],
-      model: 'page',
-      content: base64Content,
-    }),
-    signal: AbortSignal.timeout(35000),
-  });
-
-  if (!asyncInitRes.ok) {
-    const errText = await asyncInitRes.text();
-    // Fallback: If recognizeTextAsync is unavailable, attempt synchronous recognizeText
-    logger.warn('[VisionOCR] recognizeTextAsync returned error, attempting sync recognizeText fallback', { meta: { error: errText } });
-    const syncFallback = await fetch('https://ocr.api.cloud.yandex.net/ocr/v1/recognizeText', {
+  // Multi-page PDF or complex documents: use recognizeTextAsync with explicit mimeType: 'application/pdf'
+  logger.info('[VisionOCR] Calling recognizeTextAsync for PDF', { meta: { sizeBytes: buffer.length, mimeType: 'application/pdf' } });
+  const asyncInitRes = await fetchVisionWithRetry(
+    'https://ocr.api.cloud.yandex.net/ocr/v1/recognizeTextAsync',
+    {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${iamToken}`,
         'x-folder-id': folderId,
+        'x-data-logging-enabled': 'true',
       },
       body: JSON.stringify({
         mimeType: 'application/pdf',
@@ -203,8 +226,37 @@ export async function recognizeDocumentWithYandexVision(
         model: 'page',
         content: base64Content,
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: AbortSignal.timeout(35000),
+    },
+    'vision_async_pdf_init'
+  );
+
+  if (!asyncInitRes.ok) {
+    const errText = await asyncInitRes.text();
+    // Fallback: If recognizeTextAsync is unavailable, attempt synchronous recognizeText for single-page PDF
+    logger.warn('[VisionOCR] recognizeTextAsync returned error, attempting sync recognizeText fallback', {
+      meta: { status: asyncInitRes.status, error: errText },
     });
+    const syncFallback = await fetchVisionWithRetry(
+      'https://ocr.api.cloud.yandex.net/ocr/v1/recognizeText',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${iamToken}`,
+          'x-folder-id': folderId,
+          'x-data-logging-enabled': 'true',
+        },
+        body: JSON.stringify({
+          mimeType: 'application/pdf',
+          languageCodes: ['ru', 'en'],
+          model: 'page',
+          content: base64Content,
+        }),
+        signal: AbortSignal.timeout(45000),
+      },
+      'vision_sync_pdf_fallback'
+    );
 
     if (syncFallback.ok) {
       const syncData = await syncFallback.json() as any;
@@ -212,13 +264,17 @@ export async function recognizeDocumentWithYandexVision(
       return [{ pageNumber: 1, fullText, blocksCount }];
     }
 
-    throw new Error(`Failed to initiate Yandex Vision async OCR (${asyncInitRes.status}): ${errText}`);
+    const err = new Error(`Failed to initiate Yandex Vision async OCR (${asyncInitRes.status}): ${errText}`);
+    (err as any).isUpstream = true;
+    throw err;
   }
 
   const asyncInitData = await asyncInitRes.json() as any;
   const operationId = asyncInitData?.id;
   if (!operationId) {
-    throw new Error('Yandex Vision OCR did not return an operation ID');
+    const err = new Error('Yandex Vision OCR did not return an operation ID');
+    (err as any).isUpstream = true;
+    throw err;
   }
 
   logger.info('[VisionOCR] Polling async recognition operation', { meta: { operationId } });
@@ -231,32 +287,46 @@ export async function recognizeDocumentWithYandexVision(
   while (Date.now() - startTime < timeoutMs) {
     await new Promise((r) => setTimeout(r, pollIntervalMs));
 
-    // Poll via dms.api.cloud.yandex.net or operation API
-    let pollUrl = `https://dms.api.cloud.yandex.net/ocr/v1/getRecognition?operationId=${encodeURIComponent(operationId)}`;
-    let pollRes = await fetch(pollUrl, {
-      headers: { Authorization: `Bearer ${iamToken}` },
-      signal: AbortSignal.timeout(10000),
-    });
+    let pollRes: Response | null = null;
+    const pollEndpoints = [
+      `https://ocr.api.cloud.yandex.net/ocr/v1/getRecognition?operationId=${encodeURIComponent(operationId)}`,
+      `https://operation.api.cloud.yandex.net/operations/${encodeURIComponent(operationId)}`,
+    ];
 
-    if (pollRes.status === 404 || !pollRes.ok) {
-      pollUrl = `https://operation.api.cloud.yandex.net/operations/${encodeURIComponent(operationId)}`;
-      pollRes = await fetch(pollUrl, {
-        headers: { Authorization: `Bearer ${iamToken}` },
-        signal: AbortSignal.timeout(10000),
-      });
+    for (const pollUrl of pollEndpoints) {
+      try {
+        const resCandidate = await fetch(pollUrl, {
+          headers: {
+            Authorization: `Bearer ${iamToken}`,
+            'x-folder-id': folderId,
+          },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (resCandidate.ok) {
+          pollRes = resCandidate;
+          break;
+        }
+      } catch (pollErr: any) {
+        logger.warn('[VisionOCR] Poll endpoint transient error', {
+          meta: { pollUrl, cause: formatNetworkCause(pollErr) },
+        });
+      }
     }
 
-    if (!pollRes.ok) continue;
+    if (!pollRes) continue;
 
     const opData = await pollRes.json() as any;
-    if (opData.done === true) {
+    const isCompleted = opData.done === true || Boolean(opData?.result?.textAnnotation) || Array.isArray(opData?.result?.results);
+    if (isCompleted) {
       if (opData.error) {
-        throw new Error(`Yandex Vision OCR operation failed: ${JSON.stringify(opData.error)}`);
+        const err = new Error(`Yandex Vision OCR operation failed: ${JSON.stringify(opData.error)}`);
+        (err as any).isUpstream = true;
+        throw err;
       }
 
-      // Check results structure
+      // Check results structure (supports both Operation response and direct getRecognition payload)
       const pages: OcrPageResult[] = [];
-      const resp = opData.response || opData.result;
+      const resp = opData.response || opData.result || opData;
 
       if (Array.isArray(resp?.results)) {
         for (let i = 0; i < Math.min(resp.results.length, maxPages); i++) {
@@ -284,5 +354,7 @@ export async function recognizeDocumentWithYandexVision(
     }
   }
 
-  throw new Error(`Yandex Vision OCR timed out after 120s for operation: ${operationId}`);
+  const timeoutErr = new Error(`Yandex Vision OCR timed out after 120s for operation: ${operationId}`);
+  (timeoutErr as any).isUpstream = true;
+  throw timeoutErr;
 }

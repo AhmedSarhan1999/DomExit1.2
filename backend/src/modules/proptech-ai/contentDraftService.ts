@@ -38,12 +38,18 @@ export interface JournalArticleRecord {
   sourceOriginalUrl?: string;
   status: JournalArticleStatus;
   humanEdited: boolean;
+  aiOriginalHash?: string;
   publishedAt?: string;
   publishedBy?: string;
   telegramPublishedAt?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export function computeJournalContentHash(titleRu?: string, markdownBodyRu?: string): string {
+  const normalized = `${String(titleRu || '').trim()}\n${String(markdownBodyRu || '').trim()}`;
+  return crypto.createHash('sha256').update(normalized, 'utf-8').digest('hex');
 }
 
 export interface GenerateDraftOptions {
@@ -204,25 +210,30 @@ ${customAngleRu ? `Особый фокус автора: ${customAngleRu}` : ''}
     ctaTarget = 'sellers';
   }
 
-  // 4. Construct Journal Article record
+  // 4. Construct Journal Article record with SHA-256 baseline hash of AI draft
+  const finalTitleRu = d.titleRu || radarItem.originalTitle;
+  const finalMarkdownBodyRu = d.markdownBodyRu || `# ${radarItem.originalTitle}\n\n${radarItem.summaryRu}`;
+  const aiOriginalHash = computeJournalContentHash(finalTitleRu, finalMarkdownBodyRu);
+
   const article: JournalArticleRecord = {
     id: articleId,
     slug: slug || `article-${Date.now()}`,
-    titleRu: d.titleRu || radarItem.originalTitle,
+    titleRu: finalTitleRu,
     subtitleRu: d.subtitleRu || radarItem.summaryRu,
     category: radarItem.category,
     tagsRu: Array.isArray(d.tagsRu) && d.tagsRu.length > 0 ? d.tagsRu : ['Переуступка', '214-ФЗ', 'Недвижимость'],
-    seoTitleRu: (d.seoTitleRu || d.titleRu).slice(0, 65),
+    seoTitleRu: (d.seoTitleRu || finalTitleRu).slice(0, 65),
     seoDescriptionRu: (d.seoDescriptionRu || d.subtitleRu).slice(0, 160),
     readingTimeMin: typeof d.readingTimeMin === 'number' ? Math.max(1, Math.min(20, d.readingTimeMin)) : 5,
-    markdownBodyRu: d.markdownBodyRu || `# ${radarItem.originalTitle}\n\n${radarItem.summaryRu}`,
+    markdownBodyRu: finalMarkdownBodyRu,
     telegramPostDraftRu: d.telegramPostDraftRu || `${radarItem.originalTitle}\n\n${radarItem.summaryRu}`,
     newsletterSnippetRu: d.newsletterSnippetRu || radarItem.summaryRu,
     ctaTarget,
     sourceRadarItemId: radarItem.id,
     sourceOriginalUrl: radarItem.originalUrl,
     status: 'ai_draft', // ALWAYS starts as ai_draft (YMYL protection)
-    humanEdited: false, // ALWAYS false until manual editor save
+    humanEdited: false, // ALWAYS false until content hash diverges on manual edit
+    aiOriginalHash,
     createdBy: requestedBy,
     createdAt: nowIso,
     updatedAt: nowIso,

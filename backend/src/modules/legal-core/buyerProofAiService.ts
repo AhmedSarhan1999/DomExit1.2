@@ -171,47 +171,100 @@ export async function verifyBuyerProofDocument(params: {
     }
   }
 
-  // 2. Download File from S3
+  // 2. Normalize key & read bytes directly from private S3 bucket (never via HTTP fetch(url))
+  let normalizedKey = String(params.objectKey || '').trim().split('?')[0];
+  const bucketMarker = `/${privateBucket}/`;
+  if (/^https?:\/\//i.test(normalizedKey)) {
+    const markerIdx = normalizedKey.indexOf(bucketMarker);
+    if (markerIdx >= 0) {
+      normalizedKey = normalizedKey.slice(markerIdx + bucketMarker.length);
+    } else {
+      try {
+        normalizedKey = new URL(normalizedKey).pathname.replace(/^\/+/, '');
+      } catch {
+        // leave trimmed
+      }
+    }
+  }
+  normalizedKey = normalizedKey.replace(/^\/+/, '');
+  if (normalizedKey.startsWith(`${privateBucket}/`)) {
+    normalizedKey = normalizedKey.slice(privateBucket.length + 1);
+  }
+
   let fileBuffer: Buffer;
   let mimeType: string;
   let isPdf: boolean;
   try {
-    const s3Res = await s3.send(
-      new GetObjectCommand({
-        Bucket: privateBucket,
-        Key: params.objectKey,
-      })
-    );
+    let s3Res: any;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        s3Res = await s3.send(
+          new GetObjectCommand({
+            Bucket: privateBucket,
+            Key: normalizedKey,
+          })
+        );
+        break;
+      } catch (retryErr: any) {
+        const cause = retryErr?.cause?.code || retryErr?.cause?.message || retryErr?.message;
+        logger.warn(`[BuyerProofAi] S3 GetObject transient failure (attempt ${attempt + 1}/2)`, {
+          meta: { step: 's3_read', key: normalizedKey, cause },
+        });
+        if (attempt === 1) throw retryErr;
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
 
     const bytes = await s3Res.Body?.transformToByteArray();
     if (!bytes || bytes.length === 0) {
       throw new Error('Файл подтверждения платежеспособности отсутствует или пуст в S3 хранилище.');
     }
 
-    // 10 MB limit for financial proofs
-    const MAX_FILE_SIZE = 10 * 1024 * 1024;
+    // 15 MB limit for financial proofs
+    const MAX_FILE_SIZE = 15 * 1024 * 1024;
     if (bytes.length > MAX_FILE_SIZE) {
-      throw new Error('Размер файла превышает допустимый лимит 10 МБ.');
+      throw new Error('Размер файла превышает допустимый лимит 15 МБ.');
     }
 
     fileBuffer = Buffer.from(bytes);
-    const ext = params.objectKey.split('.').pop()?.toLowerCase() || '';
-    isPdf = ext === 'pdf';
-    mimeType = isPdf
-      ? 'application/pdf'
-      : ext === 'png'
-      ? 'image/png'
-      : ext === 'webp'
-      ? 'image/webp'
-      : 'image/jpeg';
+    const headerAscii = fileBuffer.slice(0, 12).toString('ascii');
+    const isPdfMagic = headerAscii.startsWith('%PDF-');
+    const isPngMagic = fileBuffer[0] === 0x89 && fileBuffer[1] === 0x50 && fileBuffer[2] === 0x4e && fileBuffer[3] === 0x47;
+    const isJpgMagic = fileBuffer[0] === 0xff && fileBuffer[1] === 0xd8 && fileBuffer[2] === 0xff;
+    const isWebpMagic = headerAscii.startsWith('RIFF') && fileBuffer.slice(8, 12).toString('ascii') === 'WEBP';
+
+    const ext = normalizedKey.split('.').pop()?.toLowerCase() || '';
+    const s3ContentType = String(s3Res.ContentType || '').toLowerCase();
+
+    if (isPdfMagic || s3ContentType.includes('pdf') || ext === 'pdf') {
+      isPdf = true;
+      mimeType = 'application/pdf';
+    } else if (isPngMagic || s3ContentType.includes('png') || ext === 'png') {
+      isPdf = false;
+      mimeType = 'image/png';
+    } else if (isWebpMagic || s3ContentType.includes('webp') || ext === 'webp') {
+      isPdf = false;
+      mimeType = 'image/webp';
+    } else if (isJpgMagic || s3ContentType.includes('jpeg') || s3ContentType.includes('jpg') || ext === 'jpg' || ext === 'jpeg') {
+      isPdf = false;
+      mimeType = 'image/jpeg';
+    } else {
+      throw new Error('Недопустимый формат файла: поддерживаются только PDF, JPG, PNG и WEBP.');
+    }
   } catch (s3Err: any) {
-    logger.error('[BuyerProofAi] Step [s3_read] failed', { meta: { key: params.objectKey, error: s3Err.message } });
-    throw new Error(`[s3_read] Ошибка чтения документа из хранилища: ${s3Err.message}`);
+    const causeMsg = s3Err?.cause?.code || s3Err?.cause?.message || s3Err?.message;
+    logger.error('[BuyerProofAi] Step [s3_read] failed', {
+      meta: { step: 's3_read', key: normalizedKey, cause: causeMsg, error: s3Err.message },
+    });
+    const wrapped = new Error(`[s3_read] Ошибка чтения документа из S3 (${causeMsg || s3Err.message})`);
+    (wrapped as any).step = 's3_read';
+    (wrapped as any).isUpstream = Boolean(s3Err?.cause?.code);
+    throw wrapped;
   }
 
   // 3. Extract Text via Yandex Vision OCR (max 3 pages for statements)
   logger.info('[BuyerProofAi] Running Yandex Vision OCR on proof doc', {
-    meta: { sizeBytes: fileBuffer.length, isPdf },
+    meta: { sizeBytes: fileBuffer.length, mimeType, isPdf, key: normalizedKey },
   });
 
   let fullOcrText = '';
@@ -227,8 +280,14 @@ export async function verifyBuyerProofDocument(params: {
       throw new Error('Текст в документе не распознан. Возможно, скан низкого качества или размыт.');
     }
   } catch (ocrErr: any) {
-    logger.error('[BuyerProofAi] Step [vision_ocr] failed', { meta: { key: params.objectKey, error: ocrErr.message } });
-    throw new Error(`[vision_ocr] Ошибка оптического распознавания Vision OCR: ${ocrErr.message}`);
+    const causeMsg = ocrErr?.cause?.code || ocrErr?.cause?.message || ocrErr?.message;
+    logger.error('[BuyerProofAi] Step [vision_ocr] failed', {
+      meta: { step: 'vision_ocr', key: normalizedKey, cause: causeMsg, error: ocrErr.message },
+    });
+    const wrapped = new Error(`[vision_ocr] Ошибка распознавания документа (${causeMsg || ocrErr.message})`);
+    (wrapped as any).step = 'vision_ocr';
+    (wrapped as any).isUpstream = true;
+    throw wrapped;
   }
 
   // 4. Invoke YandexGPT Lite (Tier: lite, temperature: 0.05, maxTokens: 900)
@@ -245,8 +304,14 @@ export async function verifyBuyerProofDocument(params: {
       overrideIamToken: params.overrideIamToken,
     });
   } catch (gptErr: any) {
-    logger.error('[BuyerProofAi] Step [yandex_gpt] failed', { meta: { error: gptErr.message } });
-    throw new Error(`[yandex_gpt] Ошибка структурирования YandexGPT: ${gptErr.message}`);
+    const causeMsg = gptErr?.cause?.code || gptErr?.cause?.message || gptErr?.message;
+    logger.error('[BuyerProofAi] Step [yandex_gpt] failed', {
+      meta: { step: 'yandex_gpt', cause: causeMsg, error: gptErr.message },
+    });
+    const wrapped = new Error(`[yandex_gpt] Ошибка структурирования YandexGPT: ${causeMsg || gptErr.message}`);
+    (wrapped as any).step = 'yandex_gpt';
+    (wrapped as any).isUpstream = true;
+    throw wrapped;
   }
 
   const gptData = gptRes.data;

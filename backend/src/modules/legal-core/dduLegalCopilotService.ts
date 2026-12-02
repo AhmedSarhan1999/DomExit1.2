@@ -254,7 +254,7 @@ export async function analyzeLotFromOcr(params: {
 
   if (!ocrJob || ocrJob.status !== 'completed') {
     throw new Error(
-      `По лоту #${lotCode} отсутствует завершённая задача OCR. Сначала выполните распознавание ДДУ (Yandex Vision OCR).`
+      `Сначала запустите OCR-распознавание договора ДДУ для лота #${lotCode} (в разделе документов ДДУ нажмите кнопку «Vision OCR»).`
     );
   }
 

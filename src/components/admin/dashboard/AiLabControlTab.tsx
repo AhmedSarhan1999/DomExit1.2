@@ -38,7 +38,22 @@ interface AiLabControlTabProps {
   showError: (msg: string) => void;
 }
 
+function formatMskDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return `${d.toLocaleString('ru-RU', {
+    timeZone: 'Europe/Moscow',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })} МСК`;
+}
+
 export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, showError }) => {
+  const sandboxSectionRef = React.useRef<HTMLDivElement>(null);
   const [config, setConfig] = useState<any>(null);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [connectors, setConnectors] = useState<any>(null);
@@ -78,9 +93,9 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
   const [manualEiszhQuarter, setManualEiszhQuarter] = useState('2027-Q2');
   const [manualEiszhSaving, setManualEiszhSaving] = useState(false);
 
-  const loadConfig = useCallback(async () => {
+  const loadConfig = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await apiClient.aiLab.getConfig();
       setConfig(data.config);
       setCatalog(data.catalog || []);
@@ -91,18 +106,18 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
       const msg = showErrorToast(err, 'Ошибка загрузки конфигурации AI Lab');
       showError(msg);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [showError]);
 
-  useEffect(() => { loadConfig(); }, [loadConfig]);
+  useEffect(() => { loadConfig(false); }, [loadConfig]);
 
   const handleSave = async () => {
     setSaving(true);
     try {
       await apiClient.aiLab.updateConfig({ masterLabEnabled: masterEnabled, features });
       showToast('✅ Конфигурация AI Lab сохранена');
-      await loadConfig();
+      await loadConfig(true);
     } catch (err: any) {
       const msg = showErrorToast(err, 'Ошибка сохранения конфигурации');
       showError(msg);
@@ -116,8 +131,22 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
     try {
       const result = await apiClient.aiLab.syncCbrRate();
       if (result.ok) {
+        const nowIso = new Date().toISOString();
+        setConnectors((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                cbr: {
+                  ...prev.cbr,
+                  currentKeyRate: result.keyRate ?? prev.cbr?.currentKeyRate,
+                  effectiveDate: result.effectiveDate ?? prev.cbr?.effectiveDate,
+                  lastUpdatedAt: nowIso,
+                },
+              }
+            : prev
+        );
         showToast(`✅ Ставка ЦБ РФ обновлена: ${result.keyRate}% (с ${result.effectiveDate}), источник: ${result.source}`);
-        await loadConfig();
+        await loadConfig(true);
       } else {
         const msg = showErrorToast(result, 'Ошибка синхронизации ЦБ РФ');
         showError(msg);
@@ -134,18 +163,29 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
     setSyncingEiszh(true);
     try {
       const res = await apiClient.aiLab.syncEiszh({ limitPerDeveloper: 2 });
-      if (res.ok && res.result?.ok !== false) {
-        showToast(`✅ Синхронизация ЕИСЖС: проверено ${res.result?.developersChecked || 0} застройщиков, сохранено ${res.result?.syncedCount || 0} проектов`);
+      const synced = res?.result?.syncedCount ?? (res as any)?.syncedCount ?? 0;
+      const failed = res?.result?.failedDevelopers?.length ?? (res as any)?.failedCount ?? 0;
+      if (res.ok && res.result?.ok !== false && !(failed > 0 && synced === 0)) {
+        showToast(`✅ Синхронизация ЕИСЖС: проверено ${res.result?.developersChecked || 0} застройщиков, сохранено ${synced} проектов`);
       } else {
-        const msg = showErrorToast(res?.error || res?.result?.lastErrorRu || 'Ошибка синхронизации ЕИСЖС');
+        const reason =
+          (res as any)?.error ||
+          res?.result?.lastErrorRu ||
+          'Источник наш.дом.рф отклонил запросы (HTTP 403/бот-защита)';
+        const msg = showErrorToast(reason, 'Ошибка синхронизации ЕИСЖС');
         showError(msg);
       }
     } catch (err: any) {
-      const msg = showErrorToast(err, 'Ошибка запроса к ЕИСЖС (Наш.Дом.РФ)');
+      const exactReason =
+        err?.data?.error ||
+        err?.data?.result?.lastErrorRu ||
+        err?.message ||
+        'Ошибка запроса к ЕИСЖС (Наш.Дом.РФ)';
+      const msg = showErrorToast(exactReason, 'Ошибка запроса к ЕИСЖС (Наш.Дом.РФ)');
       showError(msg);
     } finally {
       setSyncingEiszh(false);
-      await loadConfig();
+      await loadConfig(true);
     }
   };
 
@@ -171,7 +211,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
       setManualEiszhComplex('');
       setManualEiszhDevName('');
       setManualEiszhInn('');
-      await loadConfig();
+      await loadConfig(true);
     } catch (err: any) {
       const msg = showErrorToast(err, 'Ошибка ручного добавления проекта ЕИСЖС');
       showError(msg);
@@ -185,8 +225,20 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
     try {
       const res = await apiClient.aiLab.exportDataLensSnapshots();
       if (res?.ok) {
+        setConnectors((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                dataLens: {
+                  ...(prev.dataLens || {}),
+                  ...(res.meta || {}),
+                  lastExportAt: res.meta?.exportedAt || res.meta?.lastExportAt || new Date().toISOString(),
+                },
+              }
+            : prev
+        );
         showToast(`✅ Срез для DataLens успешно выгружен в S3 (${res.meta.files.length} NDJSON файлов, Zero-PII проверено)`);
-        await loadConfig();
+        await loadConfig(true);
       } else {
         const msg = showErrorToast('Ошибка экспорта DataLens');
         showError(msg);
@@ -363,7 +415,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                 <p className="text-xs text-slate-500">С {connectors.cbr.effectiveDate || '—'}</p>
                 {connectors.cbr.lastUpdatedAt && (
                   <p className="text-[10px] text-slate-400">
-                    Обновлено: {new Date(connectors.cbr.lastUpdatedAt).toLocaleString('ru-RU')}
+                    Обновлено: {formatMskDateTime(connectors.cbr.lastUpdatedAt)}
                   </p>
                 )}
               </>
@@ -388,8 +440,8 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                 <Building2 className="w-5 h-5 text-sky-600" />
                 <span className="font-bold text-sm text-slate-900">ЕИСЖС & AVM</span>
               </div>
-              {connectors.eiszhAvm?.lastStatus === 'failed' ? (
-                <span className="px-2 py-0.5 bg-rose-100 text-rose-800 rounded-full text-[10px] font-bold">Ошибка WAF</span>
+              {connectors.eiszhAvm?.lastStatus === 'failed' || (connectors.eiszhAvm?.failedCount > 0 && (connectors.eiszhAvm?.syncedCount || 0) === 0) ? (
+                <span className="px-2 py-0.5 bg-rose-600 text-white rounded-full text-[10px] font-bold">Ошибка WAF</span>
               ) : connectors.eiszhAvm?.lastStatus === 'partial' ? (
                 <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full text-[10px] font-bold">Частично</span>
               ) : (
@@ -400,23 +452,23 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <div>Проектов в базе: <span className="font-bold">{connectors.eiszhAvm?.eiszhProjectsCount || 0}</span></div>
               <div>Оценок AVM: <span className="font-bold">{connectors.eiszhAvm?.totalAvmEstimates || 0}</span></div>
             </div>
-            {connectors.eiszhAvm?.lastStatus === 'failed' ? (
-              <div className="p-2 rounded-lg bg-rose-50 border border-rose-200 text-[10px] text-rose-800 space-y-0.5">
+            {connectors.eiszhAvm?.lastStatus === 'failed' || (connectors.eiszhAvm?.failedCount > 0 && (connectors.eiszhAvm?.syncedCount || 0) === 0) ? (
+              <div className="p-2 rounded-lg bg-rose-50 border border-rose-300 text-[10px] text-rose-900 space-y-0.5">
                 <div className="font-bold">
-                  Сбой ({connectors.eiszhAvm.lastAttemptAt ? new Date(connectors.eiszhAvm.lastAttemptAt).toLocaleString('ru-RU') : 'недавно'})
+                  Сбой ({connectors.eiszhAvm.lastAttemptAt ? formatMskDateTime(connectors.eiszhAvm.lastAttemptAt) : 'недавно'})
                 </div>
                 <p className="line-clamp-2" title={connectors.eiszhAvm.lastErrorRu || ''}>
-                  {connectors.eiszhAvm.lastErrorRu || 'Портал наш.дом.рф отклонил запрос (HTTP 502/403).'}
+                  {connectors.eiszhAvm.lastErrorRu || 'Источник наш.дом.рф отклонил запросы (HTTP 403/бот-защита).'}
                 </p>
               </div>
             ) : connectors.eiszhAvm?.lastStatus === 'partial' ? (
               <p className="text-[10px] text-amber-700 font-medium truncate" title={connectors.eiszhAvm.lastErrorRu || ''}>
-                Частично ({new Date(connectors.eiszhAvm.lastAttemptAt).toLocaleTimeString('ru-RU')}): {connectors.eiszhAvm.syncedCount} загруж., {connectors.eiszhAvm.failedCount} сбой
+                Частично ({formatMskDateTime(connectors.eiszhAvm.lastAttemptAt)}): {connectors.eiszhAvm.syncedCount} загруж., {connectors.eiszhAvm.failedCount} сбой
               </p>
             ) : (
               <p className="text-[10px] text-slate-400 truncate">
                 {connectors.eiszhAvm?.eiszhLastSyncAt
-                  ? `Синхр: ${new Date(connectors.eiszhAvm.eiszhLastSyncAt).toLocaleString('ru-RU')}`
+                  ? `Синхр: ${formatMskDateTime(connectors.eiszhAvm.eiszhLastSyncAt)}`
                   : 'Синхронизация не выполнялась'}
               </p>
             )}
@@ -495,13 +547,16 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
             <p className="text-[10px] text-slate-400">Кэш 30 дн. (0 ₽) • 152-ФЗ протокол в S3</p>
             <button
               type="button"
+              disabled={testingKyc}
               onClick={() => {
                 setSandboxTab('kyc');
-                showToast('Переключено на вкладку проверки KYC в песочнице');
+                sandboxSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                void handleRunKycSandbox();
               }}
-              className="w-full py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg font-bold text-xs border border-emerald-200 transition-colors cursor-pointer"
+              className="w-full py-1.5 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-60 text-emerald-800 rounded-lg font-bold text-xs border border-emerald-200 transition-colors cursor-pointer flex items-center justify-center space-x-1"
             >
-              ⚡ Тест в Sandbox (0 ₽)
+              {testingKyc ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+              <span>{testingKyc ? 'Выполняется тест KYC...' : '⚡ Тест в Sandbox (0 ₽)'}</span>
             </button>
           </div>
 
@@ -513,7 +568,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">Zero-PII ✓</span>
             </div>
             <p className="text-xs text-slate-500 truncate">
-              Срез: {connectors.dataLens?.lastExportAt ? new Date(connectors.dataLens.lastExportAt).toLocaleTimeString('ru-RU') : 'Не выгружался'}
+              Срез: {connectors.dataLens?.lastExportAt ? formatMskDateTime(connectors.dataLens.lastExportAt) : 'Не выгружался'}
             </p>
             <div className="text-xs text-slate-700">
               AI FinOps расход: <span className="font-bold text-purple-700">{connectors.dataLens?.totalAiCostMonthRub || 0} ₽</span> / мес
@@ -594,7 +649,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
 
       {/* Live Sandbox */}
       {connectors?.dadata?.configured && (
-        <div className="bg-white border border-violet-200 rounded-2xl overflow-hidden">
+        <div ref={sandboxSectionRef} className="bg-white border border-violet-200 rounded-2xl overflow-hidden">
           <div className="px-5 py-4 border-b border-violet-100 bg-violet-50">
             <h3 className="font-bold text-violet-900 text-sm flex items-center space-x-2">
               <Bot className="w-4 h-4" />
@@ -779,6 +834,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
         connectors={connectors}
         showToast={showToast}
         showError={showError}
+        onRefreshConfig={() => loadConfig(true)}
       />
 
       {/* Legislative Radar & Journal Drafts Panel */}

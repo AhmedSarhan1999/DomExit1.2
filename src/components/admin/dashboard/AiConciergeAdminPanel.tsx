@@ -31,17 +31,27 @@ interface AiConciergeAdminPanelProps {
   connectors?: any;
   showToast: (msg: string) => void;
   showError: (msg: string) => void;
+  onRefreshConfig?: () => Promise<void> | void;
 }
 
 export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
   connectors,
   showToast,
   showError,
+  onRefreshConfig,
 }) => {
   const ragConnector = connectors?.conciergeRag;
 
   const [reindexing, setReindexing] = useState(false);
   const [indexMeta, setIndexMeta] = useState<any>(ragConnector || null);
+  const [dailyUsedOverride, setDailyUsedOverride] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (ragConnector) {
+      setIndexMeta(ragConnector);
+      setDailyUsedOverride(null);
+    }
+  }, [ragConnector]);
 
   // Testing Sandbox
   const [testQuery, setTestQuery] = useState('');
@@ -78,8 +88,9 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
       if (res.ok) {
         setIndexMeta(res.meta);
         showToast(
-          `Фهرس RAG обновлен: ${res.meta.chunksCount} مقاطع (جديد: ${res.meta.embeddedNewCount}, معاد استخدامه: ${res.meta.reusedCachedCount}, حجم: ${res.meta.compressedSizeKb} KB)`
+          `Индекс RAG обновлён: ${res.meta.chunksCount} чанков (новых: ${res.meta.embeddedNewCount}, из кэша: ${res.meta.reusedCachedCount}, размер: ${res.meta.compressedSizeKb} КБ)`
         );
+        await onRefreshConfig?.();
       }
     } catch (err: any) {
       showError('Ошибка переиндексации: ' + err.message);
@@ -100,6 +111,10 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
       });
       if (res.ok) {
         setTestResult(res);
+        setDailyUsedOverride((prev) =>
+          (res as any).dailyMessagesUsed ?? ((prev ?? ragConnector?.dailyMessagesUsed ?? 0) + 1)
+        );
+        void onRefreshConfig?.();
       }
     } catch (err: any) {
       showError('Ошибка тестирования RAG: ' + err.message);
@@ -177,7 +192,7 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80">
             <span className="text-[11px] font-semibold text-slate-500">Запросов сегодня</span>
             <p className="text-xl font-bold text-slate-900 mt-1">
-              {ragConnector?.dailyMessagesUsed || 0} / {ragConnector?.dailyMessagesCap || 200}
+              {dailyUsedOverride ?? ragConnector?.dailyMessagesUsed ?? 0} / {ragConnector?.dailyMessagesCap || 200}
             </p>
             <span className="text-[10px] text-slate-400 mt-0.5 block">Защита от перерасхода токенов</span>
           </div>

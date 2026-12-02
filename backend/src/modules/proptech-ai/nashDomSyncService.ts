@@ -118,6 +118,8 @@ async function fetchEiszhObjectsForInn(
         Accept: 'application/json, text/plain, */*',
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
         'Accept-Language': 'ru-RU,ru;q=0.9,en;q=0.8',
+        Origin: 'https://xn--80az8a.xn--d1aqf.xn--p1ai',
+        Referer: 'https://xn--80az8a.xn--d1aqf.xn--p1ai/',
       },
       signal: controller.signal,
     });
@@ -127,16 +129,25 @@ async function fetchEiszhObjectsForInn(
       const reason =
         res.status === 403
           ? 'HTTP 403 (портал наш.дом.рф заблокировал запрос WAF-защитой)'
+          : res.status === 429
+          ? 'HTTP 429 (превышен лимит запросов к наш.дом.рф)'
           : `HTTP ${res.status}: ${res.statusText || 'Upstream Error'}`;
+      logger.warn('[EiszhSync] Upstream rejected request', {
+        meta: { devInn, status: res.status, reason },
+      });
       return { ok: false, items: [], error: reason };
     }
 
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
+      const reason = `Некорректный формат ответа наш.дом.рф (${contentType || 'unknown'}) — вероятно WAF/CAPTCHA`;
+      logger.warn('[EiszhSync] Non-JSON upstream response', {
+        meta: { devInn, contentType, reason },
+      });
       return {
         ok: false,
         items: [],
-        error: `Некорректный формат ответа наш.дом.рф (${contentType || 'unknown'}) — вероятно WAF/CAPTCHA`,
+        error: reason,
       };
     }
 
@@ -144,7 +155,16 @@ async function fetchEiszhObjectsForInn(
     const list = data?.data?.list || data?.list || (Array.isArray(data) ? data : []);
     return { ok: true, items: list };
   } catch (err: any) {
-    return { ok: false, items: [], error: err.message || 'Network error / Timeout' };
+    const isTimeout = err?.name === 'AbortError' || err?.name === 'TimeoutError';
+    const cause = err?.cause?.code || err?.cause?.message || err?.message || 'Network error';
+    logger.warn('[EiszhSync] Fetch exception', {
+      meta: { devInn, isTimeout, cause },
+    });
+    return {
+      ok: false,
+      items: [],
+      error: isTimeout ? `Timeout (${EISZH_TIMEOUT_MS}ms) при обращении к наш.дом.рф` : cause,
+    };
   }
 }
 

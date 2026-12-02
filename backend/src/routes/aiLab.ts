@@ -111,12 +111,14 @@ import {
 import {
   generateArticleDraftFromRadar,
   JournalArticleRecord,
+  computeJournalContentHash,
 } from '../modules/proptech-ai/contentDraftService.js';
 import {
   publishJournalArticle,
   unpublishJournalArticle,
   createManualJournalArticle,
   validateArticleForPublish,
+  hasYmylPlaceholders,
 } from '../modules/proptech-ai/journalSeoService.js';
 import {
   rebuildRagKnowledgeIndex,
@@ -241,10 +243,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
 
       const ydb = getYdbClient();
       try {
-        const ms = await ydb.getItem('market_settings', 'market_parameters');
+        const rawMs =
+          (await ydb.getItem<any>('market_settings', 'market_parameters')) ||
+          (await ydb.getItem<any>('market_settings', 'main'));
+        const ms = rawMs?.item && typeof rawMs.item === 'object' ? rawMs.item : rawMs;
         currentKeyRate = ms?.cbrKeyRatePercent ? Number(ms.cbrKeyRatePercent) : ms?.keyRate ? Number(ms.keyRate) : null;
         cbrEffectiveDate = ms?.cbrEffectiveDate || null;
-        cbrUpdatedAt = ms?.cbrUpdatedAt || null;
+        cbrUpdatedAt = ms?.cbrUpdatedAt || ms?.updatedAt || null;
       } catch {
         // non-fatal
       }
@@ -297,7 +302,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       } catch {
         // non-fatal
       }
-      const conciergeStats = getDailyConciergeStats();
+      const conciergeStats = await getDailyConciergeStats();
 
       return json(event, 200, {
         ...publicResponse,
@@ -522,6 +527,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     }
 
     const result = await syncCbrKeyRate();
+    memoryCache.invalidate('ai:concierge:market_ctx');
     await writeServerAuditLog({
       actionType: 'market_settings_updated',
       title: `Синхронизация ключевой ставки ЦБ РФ (${result.keyRate ?? '—'}%)`,
@@ -865,10 +871,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/legal-copilot/analyze' && method === 'POST') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
+      const isOff = !config.masterLabEnabled || config.features?.gptLegalCopilot === 'off';
       return json(event, 403, {
-        error: 'AI_FEATURE_DISABLED',
+        error: isOff ? 'AI_FEATURE_DISABLED' : 'AI_ROLE_RESTRICTED',
         feature: 'gptLegalCopilot',
-        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+        message: isOff
+          ? 'Модуль «GPT Юридический Копилот» выключен в настройках AI Lab'
+          : 'Функция доступна только владельцу в текущем режиме AI Lab',
       });
     }
     if (!authUser) {
@@ -909,10 +918,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/legal-copilot/analyses' && method === 'GET') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
+      const isOff = !config.masterLabEnabled || config.features?.gptLegalCopilot === 'off';
       return json(event, 403, {
-        error: 'AI_FEATURE_DISABLED',
+        error: isOff ? 'AI_FEATURE_DISABLED' : 'AI_ROLE_RESTRICTED',
         feature: 'gptLegalCopilot',
-        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+        message: isOff
+          ? 'Модуль «GPT Юридический Копилот» выключен в настройках AI Lab'
+          : 'Функция доступна только владельцу в текущем режиме AI Lab',
       });
     }
 
@@ -937,10 +949,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/buyer-verify/run' && method === 'POST') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
+      const isOff = !config.masterLabEnabled || config.features?.gptLegalCopilot === 'off';
       return json(event, 403, {
-        error: 'AI_FEATURE_DISABLED',
+        error: isOff ? 'AI_FEATURE_DISABLED' : 'AI_ROLE_RESTRICTED',
         feature: 'gptLegalCopilot',
-        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+        message: isOff
+          ? 'Модуль ИИ-проверки документов платежеспособности выключен в настройках AI Lab'
+          : 'Функция доступна только владельцу в текущем режиме AI Lab',
       });
     }
     if (!authUser) {
@@ -1025,18 +1040,27 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
 
       return json(event, 200, { ok: true, verification });
     } catch (err: any) {
-      logger.error('Failed buyer proof verification', { meta: { targetId, error: err.message, stack: err.stack } });
+      logger.error('Failed buyer proof verification', {
+        meta: {
+          targetId,
+          step: err?.step,
+          cause: err?.cause?.code || err?.cause?.message,
+          error: err.message,
+        },
+      });
       const isUpstream =
+        Boolean(err?.isUpstream) ||
         err.message?.includes('Yandex') ||
         err.message?.includes('fetch failed') ||
         err.message?.includes('OCR') ||
-        err.message?.includes('vision_ocr') ||
-        err.message?.includes('yandex_gpt');
+        err.message?.includes('[vision_ocr]') ||
+        err.message?.includes('[yandex_gpt]');
       return json(event, isUpstream ? 502 : 400, {
         error: isUpstream
           ? `Сервис распознавания документов временно недоступен (${err.message})`
           : err.message || 'Ошибка проверки документа покупателя',
         detail: err.message,
+        step: err?.step || undefined,
       });
     }
   }
@@ -1047,10 +1071,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
   if (subPath === '/buyer-verify/results' && method === 'GET') {
     const config = await getAiLabConfig();
     if (!canUseAiFeature(config, 'gptLegalCopilot', userRole)) {
+      const isOff = !config.masterLabEnabled || config.features?.gptLegalCopilot === 'off';
       return json(event, 403, {
-        error: 'AI_FEATURE_DISABLED',
+        error: isOff ? 'AI_FEATURE_DISABLED' : 'AI_ROLE_RESTRICTED',
         feature: 'gptLegalCopilot',
-        message: 'Модуль ИИ-проверки документов платежеспособности отключен в настройках платформы',
+        message: isOff
+          ? 'Модуль ИИ-проверки документов платежеспособности выключен в настройках AI Lab'
+          : 'Функция доступна только владельцу в текущем режиме AI Lab',
       });
     }
 
@@ -1084,15 +1111,19 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
         limitPerDeveloper: body.limitPerDeveloper ? Number(body.limitPerDeveloper) : undefined,
       });
 
-      if (result.syncedCount === 0 && result.failedDevelopers.length > 0) {
+      if (
+        result.developersChecked > 0 &&
+        result.syncedCount === 0 &&
+        result.failedDevelopers.length === result.developersChecked
+      ) {
         return json(event, 502, {
           ok: false,
           code: 'EISZH_UPSTREAM_FAILED',
-          error:
-            result.lastErrorRu ||
-            `Портал наш.дом.рф отклонил запрос для ${result.failedDevelopers.length} застройщиков (${result.errors[0] || 'HTTP 403/5xx'}).`,
-          failedDevelopers: result.failedDevelopers,
+          syncedCount: 0,
+          developersChecked: result.developersChecked,
+          failedCount: result.failedDevelopers.length,
           errors: result.errors,
+          error: 'Источник наш.дом.рф отклонил запросы (HTTP 403/бот-защита)',
           result,
         });
       }
@@ -1714,16 +1745,28 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       const nextTitleRu = body.titleRu !== undefined ? String(body.titleRu).trim() : existing.titleRu;
       const nextMarkdownBodyRu = body.markdownBodyRu !== undefined ? String(body.markdownBodyRu) : existing.markdownBodyRu;
 
-      const titleChanged =
-        body.titleRu !== undefined &&
-        nextTitleRu.length > 0 &&
-        nextTitleRu !== String(existing.titleRu || '').trim();
-      const bodyChanged =
-        body.markdownBodyRu !== undefined &&
-        nextMarkdownBodyRu.trim().length > 0 &&
-        nextMarkdownBodyRu.trim() !== String(existing.markdownBodyRu || '').trim();
+      // Ignore any client-supplied humanEdited flag: compute strictly from SHA-256 content diff
+      const baselineHash =
+        existing.aiOriginalHash ||
+        (existing.status === 'ai_draft' || existing.humanEdited !== true
+          ? computeJournalContentHash(existing.titleRu, existing.markdownBodyRu)
+          : undefined);
+      const nextHash = computeJournalContentHash(nextTitleRu || existing.titleRu, nextMarkdownBodyRu);
+      const containsPlaceholders = hasYmylPlaceholders(nextMarkdownBodyRu);
+      const materiallyEditedFromBaseline = baselineHash
+        ? nextHash !== baselineHash && nextMarkdownBodyRu.trim().length >= 100 && !containsPlaceholders
+        : existing.humanEdited === true && !containsPlaceholders;
 
-      const nextHumanEdited = existing.humanEdited === true || titleChanged || bodyChanged;
+      const nextHumanEdited = Boolean(materiallyEditedFromBaseline);
+      const requestedStatus = body.status;
+      const nextStatus =
+        requestedStatus === 'published'
+          ? 'published'
+          : existing.status === 'ai_draft'
+          ? nextHumanEdited
+            ? 'in_review'
+            : 'ai_draft'
+          : requestedStatus || existing.status;
 
       const updated: JournalArticleRecord = {
         ...existing,
@@ -1732,8 +1775,9 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
         markdownBodyRu: nextMarkdownBodyRu,
         telegramPostDraftRu: body.telegramPostDraftRu !== undefined ? String(body.telegramPostDraftRu) : existing.telegramPostDraftRu,
         newsletterSnippetRu: body.newsletterSnippetRu !== undefined ? String(body.newsletterSnippetRu) : existing.newsletterSnippetRu,
-        status: body.status || (existing.status === 'ai_draft' && nextHumanEdited ? 'in_review' : existing.status),
+        status: nextStatus,
         tagsRu: Array.isArray(body.tagsRu) ? body.tagsRu : existing.tagsRu,
+        aiOriginalHash: baselineHash,
         humanEdited: nextHumanEdited,
         updatedAt: nowIso,
       };
@@ -1742,11 +1786,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       if (updated.status === 'published') {
         const validation = validateArticleForPublish(updated);
         if (!validation.ready) {
-          const isHumanEditMissing = updated.humanEdited !== true;
+          const isHumanEditMissing =
+            updated.humanEdited !== true ||
+            Boolean(updated.aiOriginalHash && nextHash === updated.aiOriginalHash);
           return json(event, 400, {
             ok: false,
-            code: isHumanEditMissing ? 'ARTICLE_YMYL_NOT_HUMAN_EDITED' : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED',
-            errorCode: isHumanEditMissing ? 'ARTICLE_YMYL_NOT_HUMAN_EDITED' : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED',
+            code: isHumanEditMissing ? 'ARTICLE_NOT_HUMAN_EDITED' : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED',
+            errorCode: isHumanEditMissing ? 'ARTICLE_NOT_HUMAN_EDITED' : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED',
             error: validation.blockers.join(' | '),
             blockers: validation.blockers,
           });
@@ -1988,9 +2034,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     const sessionId = subPath.replace('/concierge/sessions/', '').replace('/apply-buybox', '').trim();
     try {
       const res = await applyConciergeBuyBoxDraft(sessionId, authUser);
+      if (!res?.ok || !res?.buyBox) {
+        return json(event, 500, { ok: false, error: 'Не удалось сохранить параметры Buy-Box' });
+      }
       return json(event, 200, res);
     } catch (err: any) {
-      return json(event, 400, { error: err.message || 'Ошибка сохранения Buy-Box' });
+      const isPersistenceFail = err.message === 'BUYBOX_WRITE_VERIFICATION_FAILED';
+      return json(event, isPersistenceFail ? 500 : 400, { ok: false, error: err.message || 'Ошибка сохранения Buy-Box' });
     }
   }
 

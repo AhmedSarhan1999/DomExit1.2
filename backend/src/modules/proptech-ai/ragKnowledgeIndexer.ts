@@ -22,11 +22,22 @@ import { getYdbClient } from '../../lib/ydbClient.js';
 import { getConfig } from '../../lib/config.js';
 import { logger } from '../../lib/logger.js';
 import { appCache } from '../../lib/cache.js';
+import { memoryCache } from '../../lib/memoryCache.js';
 import {
   cosineSimilarity,
   embedDocument,
   embedQuery,
 } from '../legal-core/yandexEmbeddingsClient.js';
+
+export function isPublishEligibleLot(lot: any): boolean {
+  if (!lot || typeof lot !== 'object') return false;
+  const id = String(lot.id || '').trim().toLowerCase();
+  const lc = String(lot.lotCode || lot.code || '').trim();
+  if (!lc || id.startsWith('doc-') || lc.toLowerCase().startsWith('doc-')) return false;
+  if (lot.status !== 'available' || lot.isPublished !== true || lot.isApproved !== true) return false;
+  const priceVal = Number(lot.cashPaidBySeller || lot.priceOfferRub || lot.dduContractPrice || 0);
+  return Number.isFinite(priceVal) && priceVal > 0;
+}
 
 export interface KnowledgeChunk {
   id: string;
@@ -59,7 +70,8 @@ export interface RagSearchResult {
 
 export const S3_RAG_INDEX_KEY = '_ai_rag/knowledge_index.json.gz';
 const RAG_CACHE_KEY = 'rag_s3_index_data';
-const RAG_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const RAG_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const RAG_MEM_CACHE_TTL_SEC = 15 * 60; // 15 minutes
 
 // 1. Core Platform Knowledge Chunks (Static high-fidelity reference)
 export const DOMEXIT_CORE_KNOWLEDGE_CHUNKS: Array<Omit<KnowledgeChunk, 'contentHash' | 'vector'>> = [
@@ -91,19 +103,19 @@ export const DOMEXIT_CORE_KNOWLEDGE_CHUNKS: Array<Omit<KnowledgeChunk, 'contentH
     sourceType: 'core_faq',
     sourceId: 'core_faq_commissions',
     title: 'Тарифы и комиссии: 0% для продавца, 2.5% для покупателя',
-    url: '/pricing',
-    text: `Платформа DomExit предлагает революционную модель монетизации на рынке переуступок:
-Комиссия для продавца составляет ровно 0 ₽ (0%). Продавец получает полную чистую сумму сделки без скрытых вычетов.
-Комиссия для покупателя составляет фиксированные 2.5% от суммы сделки, включая полный юридический аудит ДДУ, подготовку пакета документов, координацию с застройщиком и сопровождение расчетов.
-Платформа не навязывает скрытых агентских платежей и гарантирует полную прозрачность всех финансовых условий на этапе согласования оферты.`,
+    url: '/how-it-works',
+    text: `Платформа DomExit предлагает прозрачную модель монетизации на рынке переуступок по 214-ФЗ:
+Комиссия продавца составляет 0% (0 ₽). Продавец получает 100% внесённых по ДДУ средств без скрытых вычетов.
+Комиссия покупателя составляет 2.5% при успешном закрытии сделки (оплачивается через расчётный контур / аккредитив и включает полный юридический аудит ДДУ по 5 разделам, подготовку документов, проверку по ФССП/ЕФРСБ, координацию с застройщиком и сопровождение СБР/эскроу).
+Все договоры и согласия подписываются ПЭП по 63-ФЗ и защищены по 152-ФЗ.`,
   },
   {
     id: 'core_faq_04',
     sourceType: 'core_faq',
     sourceId: 'core_faq_pep_63fz',
-    title: 'Простая электронная подпись (ПЭП) по 63-ФЗ',
-    url: '/legal',
-    text: `Согласование условий сделки, оферт и промежуточных соглашений на платформе DomExit осуществляется с использованием Простой электронной подписи (ПЭП) в строгом соответствии с Федеральным законом № 63-ФЗ «Об электронной подписи».
+    title: 'Простая электронная подпись (ПЭП) по 63-ФЗ и защита 152-ФЗ',
+    url: '/legal/terms',
+    text: `Согласование условий сделки, оферт и промежуточных соглашений на платформе DomExit осуществляется с использованием Простой электронной подписи (ПЭП) в строгом соответствии с Федеральным законом № 63-ФЗ «Об электронной подписи» и политикой обработки персональных данных 152-ФЗ.
 Каждое подписание верифицируется через защищенный SMS-код или привязанный подтвержденный Telegram-аккаунт.
 Для каждого документа формируется неизменяемый протокол подписания с фиксацией IP-адреса, времени UTC, хэша документа SHA-256 и персонального идентификатора участника.
 Итоговая регистрация цессии в Росреестре осуществляется через нотариуса или усиленную квалифицированную электронную подпись (УКЭП).`,
@@ -329,7 +341,7 @@ async function collectWhitelistedKnowledgeChunks(): Promise<Array<Omit<Knowledge
     logger.warn(`RAG_COLLECT_JOURNAL_WARN: ${err.message}`);
   }
 
-  // Source 4: Available Lots Summaries (status === 'available' - strictly public data, ZERO seller PII)
+  // Source 4: Strictly Published & Approved Available Lots Summaries (ZERO seller PII, ZERO drafts)
   try {
     let lotItems: any[] = [];
     if (ydb.isV2TablesEnabled()) {
@@ -338,51 +350,63 @@ async function collectWhitelistedKnowledgeChunks(): Promise<Array<Omit<Knowledge
         indexName: 'status-publishedAt-index',
         hashKey: 'status',
         hashValue: 'available',
-        limit: 40,
+        limit: 60,
       }).catch(async () => {
-        const all = await ydb.scanAll<any>('lots', 40).catch(() => []);
+        const all = await ydb.scanAll<any>('lots', 100).catch(() => []);
         return all.filter((l: any) => l.status === 'available');
       });
     } else {
-      const all = await ydb.scanAll<any>('lots', 40).catch(() => []);
+      const all = await ydb.scanAll<any>('lots', 100).catch(() => []);
       lotItems = all.filter((l: any) => l.status === 'available');
     }
 
-    for (const lot of lotItems) {
-      const lotCode = lot.lotCode || lot.id;
-      if (!lotCode) continue;
+    const publishedLots = (lotItems || []).filter(isPublishEligibleLot);
 
-      const complex = lot.complexTitle || lot.housingComplex || 'Жилой комплекс';
+    for (const lot of publishedLots) {
+      const lotCode = String(lot.lotCode || lot.id).trim();
+      const complex = lot.complexName || lot.complexTitle || lot.housingComplex || 'Жилой комплекс';
       const district = lot.district || lot.city || 'Санкт-Петербург';
-      const rooms = lot.roomsCount ? `${lot.roomsCount}-комнатная квартира` : 'Квартира';
-      const area = lot.areaTotal ? `${lot.areaTotal} м²` : '';
-      const price = lot.priceOfferRub ? `${(lot.priceOfferRub / 1000000).toFixed(2)} млн ₽` : '';
-      const discount = lot.discountPercent ? `скидка ${lot.discountPercent}%` : '';
+      const rooms = lot.rooms || (lot.roomsCount ? `${lot.roomsCount}-комнатная квартира` : 'Квартира');
+      const areaVal = Number(lot.areaM2 || lot.areaTotal || 0);
+      const area = areaVal > 0 ? `${areaVal} м²` : '';
+      const priceVal = Number(lot.dduContractPrice || lot.priceOfferRub || lot.cashPaidBySeller || 0);
+      const cashVal = Number(lot.cashPaidBySeller || 0);
+      const price = priceVal > 0 ? `${(priceVal / 1000000).toFixed(2)} млн ₽` : '';
+      const cashLabel = cashVal > 0 ? `первоначальный кэш продавцу ${(cashVal / 1000000).toFixed(2)} млн ₽` : '';
+      const discount = lot.discountPercent ? `дисконт ${lot.discountPercent}%` : '';
       const savings = lot.estimatedNetSavingsRub
         ? `выгода до ${(lot.estimatedNetSavingsRub / 1000).toFixed(0)} тыс. ₽`
         : '';
-      const metro = lot.metroStation ? `м. ${lot.metroStation}` : '';
+      const metroName = lot.metroStations?.[0]?.name || lot.metroStation || '';
+      const metro = metroName ? `м. ${metroName}` : '';
 
       const summaryText = `Квартира в продаже по переуступке: Лот #${lotCode}.
-Жилой комплекс: ${complex}. Район / локация: ${district}${metro ? `, ${metro}` : ''}.
-Параметры: ${rooms}, площадь ${area}.
-Стоимость: ${price} (${discount}${savings ? `, ${savings}` : ''}).
-Оформление через аккредитив или СБР. Без комиссии для покупателя (всего 2.5% сопровождение).
+Жилой комплекс: ${complex}. Город: ${lot.city || 'spb'}. Район / локация: ${district}${metro ? `, ${metro}` : ''}.
+Параметры: ${rooms}${area ? `, площадь ${area}` : ''}.
+Цена договора / предложения: ${price}${cashLabel ? `, ${cashLabel}` : ''} (${[discount, savings].filter(Boolean).join(', ') || 'выгодные условия'}).
+Оформление через аккредитив или СБР. Комиссия продавца 0%, комиссия покупателя 2.5% при закрытии сделки.
 Ссылка для просмотра предложения: /opportunities/${encodeURIComponent(lotCode)}`;
 
       chunks.push({
         id: `lot_${lotCode}`,
         sourceType: 'available_lot',
-        sourceId: String(lotCode),
-        title: `${complex}: ${rooms} (${price})`,
+        sourceId: lotCode,
+        title: `${complex}: ${rooms}${price ? ` (${price})` : ''}`,
         url: `/opportunities/${encodeURIComponent(lotCode)}`,
         text: summaryText,
         contentHash: computeHash(summaryText),
         metadata: {
           lotCode,
+          city: lot.city || 'spb',
           district,
-          roomsCount: lot.roomsCount,
-          priceRub: lot.priceOfferRub,
+          complexName: complex,
+          rooms,
+          areaM2: areaVal,
+          priceRub: priceVal,
+          cashPaidBySeller: cashVal,
+          status: lot.status,
+          isPublished: lot.isPublished === true,
+          isApproved: lot.isApproved === true,
         },
       });
     }
@@ -459,8 +483,9 @@ export async function rebuildRagKnowledgeIndex(options?: {
     })
   );
 
-  // Update in-memory cache
+  // Update in-memory caches
   appCache.set(RAG_CACHE_KEY, finalChunks, RAG_CACHE_TTL_MS);
+  memoryCache.set(RAG_CACHE_KEY, finalChunks, RAG_MEM_CACHE_TTL_SEC);
 
   // Record metadata in platform_settings
   const meta: RagIndexMetadata = {
@@ -498,8 +523,14 @@ export async function rebuildRagKnowledgeIndex(options?: {
  * Loads knowledge chunks from memory cache or downloads from S3.
  */
 export async function getLoadedRagChunks(): Promise<KnowledgeChunk[]> {
+  const memCached = memoryCache.get<KnowledgeChunk[]>(RAG_CACHE_KEY);
+  if (memCached && Array.isArray(memCached) && memCached.length > 0) {
+    return memCached;
+  }
+
   const cached = appCache.get<KnowledgeChunk[]>(RAG_CACHE_KEY);
   if (cached && Array.isArray(cached) && cached.length > 0) {
+    memoryCache.set(RAG_CACHE_KEY, cached, RAG_MEM_CACHE_TTL_SEC);
     return cached;
   }
 
@@ -507,7 +538,9 @@ export async function getLoadedRagChunks(): Promise<KnowledgeChunk[]> {
   const bucket = cfg.S3_PRIVATE_BUCKET;
   if (!bucket) {
     const raw = await collectWhitelistedKnowledgeChunks();
-    return raw.map((c) => ({ ...c, vector: new Array(256).fill(0) }));
+    const mapped = raw.map((c) => ({ ...c, vector: new Array(256).fill(0) }));
+    memoryCache.set(RAG_CACHE_KEY, mapped, 60);
+    return mapped;
   }
 
   try {
@@ -531,6 +564,7 @@ export async function getLoadedRagChunks(): Promise<KnowledgeChunk[]> {
 
       if (Array.isArray(data.chunks)) {
         appCache.set(RAG_CACHE_KEY, data.chunks, RAG_CACHE_TTL_MS);
+        memoryCache.set(RAG_CACHE_KEY, data.chunks, RAG_MEM_CACHE_TTL_SEC);
         return data.chunks;
       }
     }
@@ -542,11 +576,56 @@ export async function getLoadedRagChunks(): Promise<KnowledgeChunk[]> {
   const fallbackRaw = await collectWhitelistedKnowledgeChunks();
   const fallback = fallbackRaw.map((c) => ({ ...c, vector: new Array(256).fill(0) }));
   appCache.set(RAG_CACHE_KEY, fallback, 60 * 1000); // 1 min fallback cache
+  memoryCache.set(RAG_CACHE_KEY, fallback, 60);
   return fallback;
 }
 
+const KEYWORD_SYNONYM_MAP: Array<[RegExp, string[]]> = [
+  [/commission|fee|pricing|tariff|cost|комисс|тариф|стоим|процент/i, ['комисс', '0%', '2.5%', 'продавц', 'покупател']],
+  [/escrow|sbr|safety|safe|аккредитив|сбр|эскроу|безопас/i, ['сбр', 'аккредитив', 'эскроу', 'росреестр']],
+  [/key rate|interest rate|cbr|mortgage|ставк|цб|ключев|ипотек/i, ['ставк', 'цб', 'ипотек', '14%', '6%']],
+  [/pep|signature|signed|63-fz|152-fz|пэп|подпис|63-фз|152-фз/i, ['пэп', '63-фз', 'ша-256', 'sha-256']],
+  [/bankrupt|127-fz|61\.2|банкрот|риск|аудит/i, ['банкрот', '127-фз', 'фссп', 'ефрсб']],
+  [/buybox|buy-box|slot|gold|слот|подбор/i, ['buy-box', 'слот', 'gold']],
+];
+
+function computeLexicalScore(queryLower: string, chunk: KnowledgeChunk): number {
+  const haystack = `${chunk.title} ${chunk.text}`.toLowerCase();
+  let boost = 0;
+  for (const [pattern, targetTerms] of KEYWORD_SYNONYM_MAP) {
+    if (pattern.test(queryLower)) {
+      const hits = targetTerms.filter((t) => haystack.includes(t)).length;
+      if (hits > 0) {
+        boost = Math.max(boost, 0.42 + Math.min(0.25, hits * 0.06));
+      }
+    }
+  }
+  const tokens = queryLower.split(/[^a-zа-яё0-9]+/i).filter((t) => t.length >= 4);
+  if (tokens.length > 0) {
+    const tokenHits = tokens.filter((t) => haystack.includes(t)).length;
+    boost = Math.max(boost, Math.min(0.55, tokenHits * 0.14));
+  }
+  return boost;
+}
+
+async function getCachedQueryEmbedding(cleanQuery: string): Promise<number[] | null> {
+  const key = `rag:qvec:${computeHash(cleanQuery.toLowerCase())}`;
+  const cached = memoryCache.get<number[]>(key);
+  if (cached && Array.isArray(cached)) return cached;
+  try {
+    const vec = await embedQuery(cleanQuery);
+    if (Array.isArray(vec) && vec.length === 256) {
+      memoryCache.set(key, vec, 600);
+    }
+    return vec;
+  } catch (err: any) {
+    logger.warn(`RAG_EMBED_QUERY_WARN: ${err.message}`);
+    return null;
+  }
+}
+
 /**
- * High-speed Cosine Vector Search across loaded RAG index (<5ms).
+ * High-speed Cosine Vector + Lexical Search across cached RAG index (<5ms warm).
  */
 export async function searchRagKnowledge(
   queryText: string,
@@ -558,32 +637,68 @@ export async function searchRagKnowledge(
   }
 
   const [queryVec, chunks] = await Promise.all([
-    embedQuery(cleanQuery),
+    getCachedQueryEmbedding(cleanQuery),
     getLoadedRagChunks(),
   ]);
 
+  const queryLower = cleanQuery.toLowerCase();
   const scored: RagSearchResult[] = [];
 
   for (const chunk of chunks) {
-    if (!chunk.vector || chunk.vector.length !== 256) continue;
-    const score = cosineSimilarity(queryVec, chunk.vector);
-    if (score >= 0.38) {
-      scored.push({ chunk, score });
+    // Never include non-published/non-approved/unpriced lot chunks even from a stale S3 index
+    if (chunk.sourceType === 'available_lot') {
+      const meta = chunk.metadata || {};
+      const validMetaLot =
+        Boolean(meta.lotCode) &&
+        !String(meta.lotCode).toLowerCase().startsWith('doc-') &&
+        meta.status === 'available' &&
+        meta.isPublished === true &&
+        meta.isApproved === true &&
+        Number(meta.priceRub || meta.cashPaidBySeller || 0) > 0;
+      if (!validMetaLot) continue;
+    }
+
+    const vectorScore =
+      queryVec && chunk.vector && chunk.vector.length === 256
+        ? cosineSimilarity(queryVec, chunk.vector)
+        : 0;
+    const lexicalScore = computeLexicalScore(queryLower, chunk);
+    const combinedScore = Math.max(vectorScore, lexicalScore);
+    if (combinedScore >= 0.35) {
+      scored.push({ chunk, score: combinedScore });
     }
   }
 
   scored.sort((a, b) => b.score - a.score);
   const results = scored.slice(0, topK);
 
-  // Fast lot match if user mentions specific district or rooms
+  // Fast published-only lot match by city, district, or complex
   const matchedLots: any[] = [];
-  const queryLower = cleanQuery.toLowerCase();
   for (const chunk of chunks) {
-    if (chunk.sourceType === 'available_lot' && chunk.metadata?.lotCode) {
-      const district = (chunk.metadata.district || '').toLowerCase();
-      if (district && queryLower.includes(district)) {
-        matchedLots.push(chunk.metadata);
-      }
+    if (chunk.sourceType !== 'available_lot') continue;
+    const meta = chunk.metadata || {};
+    if (
+      !meta.lotCode ||
+      String(meta.lotCode).toLowerCase().startsWith('doc-') ||
+      meta.status !== 'available' ||
+      meta.isPublished !== true ||
+      meta.isApproved !== true ||
+      Number(meta.priceRub || meta.cashPaidBySeller || 0) <= 0
+    ) {
+      continue;
+    }
+    const district = String(meta.district || '').toLowerCase();
+    const complex = String(meta.complexName || '').toLowerCase();
+    const city = String(meta.city || '').toLowerCase();
+    const spbMatch = city === 'spb' && (queryLower.includes('спб') || queryLower.includes('петербург') || queryLower.includes('petersburg'));
+    const mskMatch = city === 'msk' && (queryLower.includes('москв') || queryLower.includes('мск') || queryLower.includes('moscow'));
+    if (
+      (district && queryLower.includes(district)) ||
+      (complex && queryLower.includes(complex)) ||
+      spbMatch ||
+      mskMatch
+    ) {
+      matchedLots.push(meta);
     }
     if (matchedLots.length >= 3) break;
   }

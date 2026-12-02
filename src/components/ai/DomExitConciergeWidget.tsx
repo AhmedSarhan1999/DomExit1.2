@@ -71,6 +71,7 @@ export const DomExitConciergeWidget: React.FC = () => {
   const [requestingHandoff, setRequestingHandoff] = useState(false);
   const [handoffDone, setHandoffDone] = useState(false);
   const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
+  const [dailyUsageText, setDailyUsageText] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isHiddenByModal, setIsHiddenByModal] = useState<boolean>(false);
 
@@ -147,6 +148,9 @@ export const DomExitConciergeWidget: React.FC = () => {
           if (res.remainingDailyQuota !== undefined) {
             setQuotaRemaining(res.remainingDailyQuota);
           }
+          if ((res as any).dailyMessagesUsed !== undefined && (res as any).dailyMessagesCap !== undefined) {
+            setDailyUsageText(`${(res as any).dailyMessagesUsed} / ${(res as any).dailyMessagesCap}`);
+          }
 
           const assistantMsg: MessageItem = {
             id: 'asst_' + Date.now(),
@@ -171,11 +175,19 @@ export const DomExitConciergeWidget: React.FC = () => {
 
   const handleApplyBuyBox = async () => {
     if (!sessionId || savingBuyBox) return;
+    setErrorMessage(null);
     try {
       setSavingBuyBox(true);
       const res = await apiClient.aiLab.applyConciergeBuyBox(sessionId);
-      if (res.ok) {
+      if (res?.ok && res?.buyBox) {
         setBuyBoxSaved(true);
+        try {
+          window.dispatchEvent(new CustomEvent('domexit:buybox_updated', { detail: res.buyBox }));
+        } catch {
+          // non-browser safe
+        }
+      } else {
+        setErrorMessage('Не удалось подтвердить сохранение Buy-Box. Попробуйте ещё раз.');
       }
     } catch (err: any) {
       if (err.status === 401 || err.message?.includes('AUTH_REQUIRED')) {
@@ -447,9 +459,11 @@ export const DomExitConciergeWidget: React.FC = () => {
               </button>
             </form>
 
-            {quotaRemaining !== null && (
+            {(quotaRemaining !== null || dailyUsageText) && (
               <p className="text-[9px] text-center text-slate-400">
-                Осталось сообщений на сегодня: {quotaRemaining}
+                {quotaRemaining !== null ? `Осталось запросов на сегодня: ${quotaRemaining}` : ''}
+                {quotaRemaining !== null && dailyUsageText ? ' • ' : ''}
+                {dailyUsageText ? `Всего сегодня: ${dailyUsageText}` : ''}
               </p>
             )}
           </div>

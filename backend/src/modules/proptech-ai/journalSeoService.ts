@@ -14,7 +14,21 @@ import { logger } from '../../lib/logger.js';
 import { getYdbClient } from '../../lib/ydbClient.js';
 import { memoryCache, appCache } from '../../lib/memoryCache.js';
 import { callTelegramApi, escapeHtml } from '../../lib/telegramClient.js';
-import { JournalArticleRecord, transliterateToSlug } from './contentDraftService.js';
+import {
+  JournalArticleRecord,
+  transliterateToSlug,
+  computeJournalContentHash,
+} from './contentDraftService.js';
+
+export function hasYmylPlaceholders(body?: string): boolean {
+  const text = String(body || '');
+  return (
+    text.includes('[Добавьте') ||
+    text.includes('TODO:') ||
+    text.includes('PLACEHOLDER') ||
+    text.includes('[Вставьте')
+  );
+}
 
 export interface YmylValidationResult {
   ready: boolean;
@@ -55,21 +69,18 @@ export function validateArticleForPublish(article: JournalArticleRecord): YmylVa
 
   // 2. Strict Check for Unfinished Template Placeholders (YMYL Anti-Spam Gate)
   const body = article.markdownBodyRu || '';
-  if (
-    body.includes('[Добавьте') ||
-    body.includes('TODO:') ||
-    body.includes('PLACEHOLDER') ||
-    body.includes('[Вставьте')
-  ) {
+  if (hasYmylPlaceholders(body)) {
     blockers.push(
       'ARTICLE_YMYL_PLACEHOLDER_UNEDITED: В статье остался шаблонный текст "[Добавьте...]" или "TODO:". Добавьте реальный комментарий эксперта DomExit перед публикацией.'
     );
   }
 
-  // 3. Mandatory Expert Human-Edit Gate (YMYL E-E-A-T Requirement)
-  if (article.humanEdited !== true) {
+  // 3. Mandatory Expert Human-Edit & Content-Hash Gate (YMYL E-E-A-T Requirement)
+  const currentHash = computeJournalContentHash(article.titleRu, article.markdownBodyRu);
+  const hashUnchangedFromAi = Boolean(article.aiOriginalHash && currentHash === article.aiOriginalHash);
+  if (article.humanEdited !== true || article.status === 'ai_draft' || hashUnchangedFromAi) {
     blockers.push(
-      'Публикация заблокирована (YMYL): AI-черновик должен быть отредактирован экспертом (humanEdited: true).'
+      'ARTICLE_NOT_HUMAN_EDITED: Публикация заблокирована (YMYL) — AI-черновик должен быть содержательно отредактирован и сохранён экспертом перед публикацией.'
     );
   }
 
@@ -132,11 +143,17 @@ export async function publishJournalArticle(
   // YMYL Quality Gate check
   const validation = validateArticleForPublish(article);
   if (!validation.ready) {
-    const isHumanEditMissing = article.humanEdited !== true;
+    const isHumanEditMissing =
+      article.humanEdited !== true ||
+      article.status === 'ai_draft' ||
+      Boolean(
+        article.aiOriginalHash &&
+          computeJournalContentHash(article.titleRu, article.markdownBodyRu) === article.aiOriginalHash
+      );
     const err = new Error(validation.blockers.join(' | '));
     (err as any).statusCode = 400;
     (err as any).errorCode = isHumanEditMissing
-      ? 'ARTICLE_YMYL_NOT_HUMAN_EDITED'
+      ? 'ARTICLE_NOT_HUMAN_EDITED'
       : 'ARTICLE_YMYL_PLACEHOLDER_UNEDITED';
     (err as any).blockers = validation.blockers;
     throw err;
@@ -288,7 +305,7 @@ export async function createManualJournalArticle(
     seoTitleRu: (data.seoTitleRu || title).slice(0, 65),
     seoDescriptionRu: (data.seoDescriptionRu || data.subtitleRu || '').slice(0, 160),
     readingTimeMin: data.readingTimeMin || 5,
-    markdownBodyRu: data.markdownBodyRu || `# ${title}\n\nТекст статьи...`,
+    markdownBodyRu: String(data.markdownBodyRu || '').trim(),
     telegramPostDraftRu: data.telegramPostDraftRu || `${title}\n\n${data.subtitleRu || ''}`,
     newsletterSnippetRu: data.newsletterSnippetRu || data.subtitleRu || '',
     ctaTarget: data.ctaTarget || 'opportunities',
