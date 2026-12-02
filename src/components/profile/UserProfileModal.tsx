@@ -30,6 +30,8 @@ import { formatRussianPhoneInput, isValidRussianPhone, validateIndividualInn, sa
 import { UserProfile, Employee } from '../../types';
 import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
 import { LotsRepository } from '../../dal/repositories/LotsRepository';
+import { useModalHistory } from '../../hooks/useModalHistory';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -95,6 +97,18 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const [isChangingPass, setIsChangingPass] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const profileDialogRef = React.useRef<HTMLDivElement>(null);
+
+  useModalHistory({
+    isOpen,
+    onClose,
+    modalKey: 'user-profile',
+  });
+  useFocusTrap({
+    isOpen,
+    containerRef: profileDialogRef,
+    onClose,
+  });
 
   // Initialize data on modal open
   useEffect(() => {
@@ -332,8 +346,16 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const roleDisplay = roleLabelsRu[activeRoleName] || activeRoleName;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-fadeIn"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="user-profile-modal-title"
+    >
+      <div
+        ref={profileDialogRef}
+        className="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+      >
         
         {/* Header */}
         <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
@@ -343,7 +365,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h2 className="text-sm sm:text-base font-black text-slate-900">
+                <h2 id="user-profile-modal-title" className="text-sm sm:text-base font-black text-slate-900">
                   {language === 'ru' ? 'Профиль и безопасность' : 'Profile & Security'}
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono whitespace-nowrap shrink-0">

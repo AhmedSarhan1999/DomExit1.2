@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { useAiFeatureFlags } from '../../hooks/useAiFeatureFlags';
 import { apiClient } from '../../services/apiClient';
+import { useModalHistory } from '../../hooks/useModalHistory';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface MessageItem {
   id: string;
@@ -93,6 +95,18 @@ export const DomExitConciergeWidget: React.FC = () => {
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const chatDialogRef = useRef<HTMLDivElement>(null);
+
+  useModalHistory({
+    isOpen,
+    onClose: () => setIsOpen(false),
+    modalKey: 'concierge',
+  });
+  useFocusTrap({
+    isOpen,
+    containerRef: chatDialogRef,
+    onClose: () => setIsOpen(false),
+  });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -221,12 +235,12 @@ export const DomExitConciergeWidget: React.FC = () => {
     }
   };
 
-  if (flagsLoading || !isEnabled || isHiddenByModal) {
+  if (flagsLoading || !isEnabled || (isHiddenByModal && !isOpen)) {
     return null;
   }
 
   return (
-    <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-30 font-sans">
+    <div className={isOpen ? 'fixed inset-0 sm:inset-auto sm:bottom-5 sm:right-5 z-[90] font-sans' : 'fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-30 font-sans'}>
       {/* Floating Trigger Button: compact 48x48 circle on <sm, pill on >=sm */}
       {!isOpen && (
         <button
@@ -243,18 +257,26 @@ export const DomExitConciergeWidget: React.FC = () => {
         </button>
       )}
 
-      {/* Chat Window */}
+      {/* Full-screen mobile sheet (<sm) / floating panel (>=sm) */}
       {isOpen && (
-        <div className="w-[calc(100vw-2rem)] sm:w-[420px] h-[540px] sm:h-[580px] max-h-[82vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div
+          ref={chatDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="concierge-dialog-title"
+          className="fixed inset-0 w-full h-[100dvh] rounded-none z-[90] sm:static sm:w-[420px] sm:h-[580px] sm:max-h-[82vh] sm:rounded-3xl bg-white shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200"
+        >
           {/* Header */}
-          <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+          <div className="px-4 sm:px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
             <div className="flex items-center space-x-2.5">
               <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
                 <Bot className="w-4 h-4" />
               </div>
               <div>
                 <div className="flex items-center space-x-1.5">
-                  <h4 className="text-xs font-bold text-white">AI-Консьерж DomExit</h4>
+                  <h4 id="concierge-dialog-title" className="text-xs font-bold text-white">
+                    AI-Консьерж DomExit
+                  </h4>
                   <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 rounded text-[9px] font-bold border border-emerald-500/30">
                     152-ФЗ
                   </span>
@@ -410,13 +432,13 @@ export const DomExitConciergeWidget: React.FC = () => {
 
           {/* Quick Starter Prompts */}
           {messages.length <= 2 && (
-            <div className="px-4 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
+            <div className="px-4 py-2.5 bg-white border-t border-slate-100 flex flex-wrap gap-2 shrink-0">
               {STARTER_PROMPTS.map((prompt, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => handleSendMessage(prompt)}
-                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-medium transition-colors cursor-pointer"
+                  className="min-h-[44px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium transition-colors cursor-pointer text-left"
                 >
                   {prompt}
                 </button>
@@ -452,7 +474,7 @@ export const DomExitConciergeWidget: React.FC = () => {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder="Задайте вопрос о переуступке ДДУ..."
-                className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                className="flex-1 min-h-[44px] bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
               />
               <button
                 type="submit"

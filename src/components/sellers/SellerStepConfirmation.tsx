@@ -47,11 +47,11 @@ export const SellerStepConfirmation: React.FC<SellerStepConfirmationProps> = ({
         <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-800 text-xs font-bold font-mono">
           Сделка #{createdDealId} • Лот #{createdLotCode}
         </span>
-        <h3 className="text-2xl font-black text-slate-950">
+        <h1 className="text-2xl sm:text-3xl font-black text-slate-950">
           {language === 'ru'
             ? 'Заявка сохранена в живом реестре DomExit!'
             : 'Request Saved in Live DomExit Registry!'}
-        </h3>
+        </h1>
         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
           Зафиксирована сумма чистого возврата{' '}
           <strong>{formatRubles(cleanReturnDomExit)}</strong>. Заявка поступила на стол
@@ -60,28 +60,28 @@ export const SellerStepConfirmation: React.FC<SellerStepConfirmationProps> = ({
         </p>
       </div>
 
-      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-2 text-left">
-        <div className="flex justify-between">
-          <span className="text-slate-500">Объект и регион:</span>
-          <span className="font-bold text-slate-900">
+      <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-2.5 text-left">
+        <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 border-b border-slate-200/60 pb-2 sm:border-0 sm:pb-0">
+          <span className="text-slate-500 shrink-0">Объект и регион:</span>
+          <span className="font-bold text-slate-900 sm:text-right break-words">
             {complexName} ({activeRegionConfig.shortLabelRu}, {district})
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-slate-500">Правообладатель / ИНН:</span>
-          <span className="font-mono font-bold text-slate-900">
+        <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 border-b border-slate-200/60 pb-2 sm:border-0 sm:pb-0">
+          <span className="text-slate-500 shrink-0">Правообладатель / ИНН:</span>
+          <span className="font-mono font-bold text-slate-900 sm:text-right break-words">
             {sellerName} • ИНН {sellerInn}
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-slate-500">Выплата на руки (100%):</span>
-          <span className="font-black text-emerald-700 font-mono">
+        <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 border-b border-slate-200/60 pb-2 sm:border-0 sm:pb-0">
+          <span className="text-slate-500 shrink-0">Выплата на руки (100%):</span>
+          <span className="font-black text-emerald-700 font-mono sm:text-right whitespace-nowrap">
             {formatRubles(cleanReturnDomExit)}
           </span>
         </div>
-        <div className="flex justify-between">
-          <span className="text-slate-500">Документов к заявке:</span>
-          <span className="font-bold text-indigo-700">{vaultDocsCount} шт.</span>
+        <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
+          <span className="text-slate-500 shrink-0">Документов к заявке:</span>
+          <span className="font-bold text-indigo-700 sm:text-right">{vaultDocsCount} шт.</span>
         </div>
       </div>
 

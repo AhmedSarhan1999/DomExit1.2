@@ -93,7 +93,11 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
   }
 
   if (isStaff) {
-    return <>{children || <Outlet />}</>;
+    return (
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        {children || <Outlet />}
+      </main>
+    );
   }
 
   return (

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
 import { formatRubles } from '../../utils/formatters';
+import { sanitizeDigitsOnly } from '../../utils/validators';
 import { BuyerBuyBox, BuyBoxTier, BuyBoxPaymentMethod, BuyerApplication, TierVerificationRequest } from '../../types';
 import { RUSSIAN_REGIONS } from '../../data/russianGeography';
 import { PepSignatureModal } from '../legal/PepSignatureModal';
@@ -532,10 +533,10 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Target Cities */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-700 block">
+            <span className="text-xs font-bold text-slate-700 block">
               1. Регионы поиска (выберите один или несколько):
-            </label>
-            <div className="flex flex-wrap gap-2">
+            </span>
+            <div className="grid grid-cols-2 gap-2">
               {RUSSIAN_REGIONS.map((reg) => {
                 const isSelected = (buyBox.cities || []).includes(reg.code);
                 return (
@@ -543,13 +544,13 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                     key={reg.code}
                     type="button"
                     onClick={() => toggleCity(reg.code)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left leading-snug ${
                       isSelected
                         ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
-                    {reg.labelRu}
+                    {reg.shortLabelRu || reg.labelRu}
                   </button>
                 );
               })}
@@ -621,10 +622,11 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
 
           {/* Payment Method */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-700 block">
+            <label htmlFor="buybox-payment-method" className="text-xs font-bold text-slate-700 block">
               4. Форма оплаты и ликвидность:
             </label>
             <select
+              id="buybox-payment-method"
               value={buyBox.paymentMethod || 'cash_100'}
               onChange={(e) =>
                 setBuyBox((prev) => ({
@@ -632,39 +634,44 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                   paymentMethod: e.target.value as BuyBoxPaymentMethod,
                 }))
               }
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className="w-full min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-500 cursor-pointer"
             >
-              <option value="cash_100">100% Собственные средства (Кэш на аккредитив)</option>
-              <option value="family_mortgage_approved">Одобренная семейная ипотека (с ПВ 20%+)</option>
-              <option value="standard_mortgage_approved">Одобренная стандартная ипотека</option>
-              <option value="alternative">Альтернативная сделка / Продажа имеющегося</option>
+              <option value="cash_100">100% свои средства (Кэш / аккредитив)</option>
+              <option value="family_mortgage_approved">Семейная ипотека (одобрена, ПВ 20%+)</option>
+              <option value="standard_mortgage_approved">Стандартная ипотека (одобрена)</option>
+              <option value="alternative">Альтернативная сделка</option>
             </select>
           </div>
 
           {/* Max Budget */}
           <div className="space-y-2">
-            <label className="text-xs font-bold text-slate-700 block">
-              5. Максимальный бюджет сделки (₽):
-            </label>
-            <div className="relative">
-              <input
-                type="number"
-                step="500000"
-                min="3000000"
-                max="100000000"
-                value={buyBox.maxBudgetRub || 15000000}
-                onChange={(e) =>
-                  setBuyBox((prev) => ({
-                    ...prev,
-                    maxBudgetRub: Number(e.target.value),
-                  }))
-                }
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
-              />
-              <span className="absolute right-3 top-2 text-xs font-bold text-slate-400">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="buybox-max-budget" className="text-xs font-bold text-slate-700">
+                5. Максимальный бюджет (₽):
+              </label>
+              <span className="text-xs font-bold text-indigo-700 font-mono whitespace-nowrap shrink-0">
                 {formatRubles(buyBox.maxBudgetRub || 0)}
               </span>
             </div>
+            <input
+              id="buybox-max-budget"
+              type="text"
+              inputMode="numeric"
+              value={
+                buyBox.maxBudgetRub && buyBox.maxBudgetRub > 0
+                  ? Number(buyBox.maxBudgetRub).toLocaleString('ru-RU')
+                  : ''
+              }
+              placeholder="15 000 000"
+              onChange={(e) => {
+                const digits = sanitizeDigitsOnly(e.target.value, 9);
+                setBuyBox((prev) => ({
+                  ...prev,
+                  maxBudgetRub: digits ? Number(digits) : 0,
+                }));
+              }}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-xs font-bold font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
+            />
           </div>
 
           {/* Min Discount Percent */}
@@ -699,7 +706,7 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
           <button
             type="submit"
             disabled={saving}
-            className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs shadow-md transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
           >
             {saving ? (
               <span>Сохранение...</span>
@@ -774,10 +781,10 @@ export const BuyerBuyBoxTab: React.FC<BuyerBuyBoxTabProps> = ({ user }) => {
                   </div>
 
                   <div className="p-3 bg-slate-50 rounded-2xl space-y-1">
-                    <div className="flex items-baseline justify-between">
+                    <div className="flex items-baseline justify-between gap-2">
                       <span className="text-xs text-slate-500">Цена предложения:</span>
-                      <span className="font-mono font-black text-slate-900 text-sm">
-                        {formatRubles(lot.priceRub || lot.price)}
+                      <span className="font-mono font-black text-slate-900 text-sm whitespace-nowrap">
+                        {formatRubles(lot.cashPaidBySeller || lot.dduContractPrice || lot.priceRub || lot.price)}
                       </span>
                     </div>
                     {lot.discountPercent && (

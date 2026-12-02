@@ -79,6 +79,70 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
+// Per-route document.title synchronization (WCAG 2.4.2 Page Titled)
+const RouteTitleSync: React.FC = () => {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    // Journal pages manage detailed SEO titles via useSeoMeta
+    if (pathname === '/journal' || pathname.startsWith('/journal/')) return;
+
+    const exactTitles: Record<string, string> = {
+      '/': 'DomExit — Безопасный выход из ДДУ без штрафов и потери капитала',
+      '/sellers': 'Продавцам ДДУ — Калькулятор возврата 100% | DomExit',
+      '/opportunities': 'Каталог переуступок ДДУ без наценки | DomExit',
+      '/how-it-works': 'Как работает платформа DomExit',
+      '/story': 'История и миссия DomExit',
+      '/partners': 'Партнёрам B2B — Вознаграждение до 50 000 ₽ | DomExit',
+      '/portal': 'Личный кабинет | DomExit',
+      '/knowledge': 'Центр правовых знаний | DomExit',
+      '/faq': 'Частые вопросы (FAQ) | DomExit',
+      '/legal': 'Правовая документация 152-ФЗ и 63-ФЗ | DomExit',
+      '/legal/archive': 'Архив версий правовых документов | DomExit',
+      '/admin/dashboard': 'Дашборд — DomExit CRM',
+      '/admin/pipeline': 'Пайплайн сделок — DomExit CRM',
+      '/admin/packaging': 'Упаковка лотов — DomExit CRM',
+      '/admin/legal-audit': 'Юридический аудит — DomExit CRM',
+      '/admin/matchmaker': 'Матчмейкер и очереди — DomExit CRM',
+      '/admin/closing': 'Закрытие сделок — DomExit CRM',
+      '/admin/brokers': 'Брокеры и партнёры — DomExit CRM',
+      '/admin/archive-logs': 'Архив и журнал решений — DomExit CRM',
+      '/admin/profile': 'Профиль куратора — DomExit CRM',
+    };
+
+    if (exactTitles[pathname]) {
+      document.title = exactTitles[pathname];
+      return;
+    }
+
+    if (pathname.startsWith('/admin/packaging/')) {
+      document.title = 'Упаковка лота — DomExit CRM';
+    } else if (pathname.startsWith('/admin/legal-audit/')) {
+      document.title = 'Юридический аудит — DomExit CRM';
+    } else if (pathname.startsWith('/admin/matchmaker/')) {
+      document.title = 'Матчмейкер лота — DomExit CRM';
+    } else if (pathname.startsWith('/admin/closing/')) {
+      document.title = 'Закрытие сделки — DomExit CRM';
+    } else if (pathname.startsWith('/admin/')) {
+      document.title = 'CRM DomExit — Панель управления';
+    } else if (pathname.startsWith('/opportunities/')) {
+      document.title = 'Карточка объекта ДДУ | DomExit';
+    } else if (pathname.startsWith('/portal/')) {
+      document.title = 'Личный кабинет | DomExit';
+    } else if (pathname.startsWith('/track/')) {
+      document.title = 'Трекер сделки | DomExit';
+    } else if (pathname.startsWith('/verify/')) {
+      document.title = 'Проверка сертификата ПЭП | DomExit';
+    } else if (pathname.startsWith('/knowledge/')) {
+      document.title = 'Статья базы знаний | DomExit';
+    } else if (pathname.startsWith('/legal/')) {
+      document.title = 'Правовой документ | DomExit';
+    }
+  }, [pathname]);
+
+  return null;
+};
+
 const RouteResetBoundary: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname, search } = useLocation();
   return <AppErrorBoundary resetKey={`${pathname}${search}`}>{children}</AppErrorBoundary>;
@@ -90,7 +154,14 @@ export const App: React.FC = () => {
       <LanguageProvider>
         <AuthProvider>
         <BrowserRouter>
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-white focus:px-4 focus:py-2 focus:rounded focus:shadow-lg focus:text-slate-900"
+          >
+            Перейти к основному содержимому
+          </a>
           <ScrollToTop />
+          <RouteTitleSync />
           <CookieConsentBanner />
           <ConsentGateModal />
           <RouteResetBoundary>

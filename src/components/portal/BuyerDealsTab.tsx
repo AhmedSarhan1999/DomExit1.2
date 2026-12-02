@@ -135,6 +135,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
 }) => {
   const { channels } = usePublicChannelsStore();
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
+  const [queueWithdrawConfirmId, setQueueWithdrawConfirmId] = useState<string | null>(null);
   const [dealWithdrawTarget, setDealWithdrawTarget] = useState<BuyerApplication | null>(null);
   const [withdrawReason, setWithdrawReason] = useState<string>('');
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -202,6 +203,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
       });
     } finally {
       setWithdrawingId(null);
+      setQueueWithdrawConfirmId(null);
     }
   };
 
@@ -230,6 +232,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
       });
     } finally {
       setWithdrawingId(null);
+      setQueueWithdrawConfirmId(null);
     }
   };
 
@@ -743,17 +746,39 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                           setDealWithdrawTarget(app);
                           setWithdrawReason('');
                         }}
-                        className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="w-3.5 h-3.5 text-rose-600" />
                         <span>Отказаться от сделки</span>
                       </button>
+                    ) : queueWithdrawConfirmId === app.id ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-rose-800">
+                          Точно отозвать заявку?
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isWithdrawing}
+                          onClick={() => handleQueueWithdraw(app)}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {isWithdrawing ? 'Отзыв...' : 'Подтвердить отзыв'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isWithdrawing}
+                          onClick={() => setQueueWithdrawConfirmId(null)}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs transition-colors cursor-pointer"
+                        >
+                          Отмена
+                        </button>
+                      </div>
                     ) : (
                       <button
                         type="button"
                         disabled={isWithdrawing}
-                        onClick={() => handleQueueWithdraw(app)}
-                        className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                        onClick={() => setQueueWithdrawConfirmId(app.id)}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-xs flex items-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
                       >
                         <XCircle className="w-3.5 h-3.5 text-slate-500" />
                         <span>{isWithdrawing ? 'Отзыв...' : 'Отозвать заявку (без штрафа)'}</span>

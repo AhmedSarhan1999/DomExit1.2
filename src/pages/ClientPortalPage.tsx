@@ -114,6 +114,7 @@ export const ClientPortalPage: React.FC = () => {
   };
 
   const [activeTab, setActiveTab] = useState<PortalTab>(resolveDefaultTab);
+  const tabContentRef = React.useRef<HTMLDivElement>(null);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isSetPasswordModalOpen, setIsSetPasswordModalOpen] = useState(false);
   const [isPasswordBannerDismissed, setIsPasswordBannerDismissed] = useState(() => {
@@ -143,6 +144,11 @@ export const ClientPortalPage: React.FC = () => {
   const handleSelectTab = (tab: PortalTab) => {
     setActiveTab(tab);
     setSearchParams({ tab }, { replace: true });
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      requestAnimationFrame(() => {
+        tabContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   };
 
   // Buyer & General State
@@ -618,7 +624,7 @@ export const ClientPortalPage: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-8 space-y-8">
         {user?.hasPassword === false && (Boolean(user?.yandexId) || Boolean(user?.authProviders?.includes('yandex'))) && !isPasswordBannerDismissed && (
           <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
             <div className="flex items-start sm:items-center space-x-3">
@@ -688,6 +694,7 @@ export const ClientPortalPage: React.FC = () => {
         )}
 
         {/* TAB 0: BUY-BOX & DETERMINISTIC QUEUE */}
+        <div ref={tabContentRef} className="scroll-mt-4" />
         {dataLoading ? (
           <PortalTabSkeleton />
         ) : (
@@ -945,7 +952,7 @@ export const ClientPortalPage: React.FC = () => {
           onSelectFile={handleSelectPreliminaryDduFile}
           onSubmit={handleCompletePreliminaryRequest}
         />
-      </main>
+      </div>
 
       {/* Interactive Cloud Document Vault Modal for Seller */}
       {activeSellerLot && (

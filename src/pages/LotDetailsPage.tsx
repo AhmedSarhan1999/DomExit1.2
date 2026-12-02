@@ -380,8 +380,16 @@ export const LotDetailsPage: React.FC = () => {
     setTimeout(() => setCopiedToast(false), 2500);
   };
 
+  const isOwnLot = Boolean(
+    user &&
+      (lot.sellerUserId === user.id ||
+        (lot as any).sellerId === user.id ||
+        (user.email && safeLower((lot as any).sellerEmail) === safeLower(user.email)))
+  );
+  const mobilePrimaryPrice = lot.cashPaidBySeller || lot.dduContractPrice || 0;
+
   return (
-    <div className="min-h-screen bg-slate-50 pb-20">
+    <div className="min-h-screen bg-slate-50 pb-24 md:pb-20">
       
       {/* 1. Top Breadcrumbs & Header Bar */}
       <section className="bg-white border-b border-slate-200 py-6">
@@ -751,9 +759,9 @@ export const LotDetailsPage: React.FC = () => {
                     <span className="text-[11px] font-bold uppercase tracking-wider text-sky-700 block">
                       АНАЛИТИКА ЛОКАЦИИ И СТОИМОСТИ ЖИЛЬЯ
                     </span>
-                    <h3 className="text-lg sm:text-xl font-black text-slate-950">
+                    <h2 className="text-lg sm:text-xl font-black text-slate-950">
                       Арендный потенциал и рыночная оценка локации ({lot.district})
-                    </h3>
+                    </h2>
                   </div>
                 </div>
                 <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold">
@@ -874,9 +882,9 @@ export const LotDetailsPage: React.FC = () => {
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
                     РЕЗУЛЬТАТ КОМПЛАЕНС-АУДИТА DOMEXIT
                   </span>
-                  <h3 className="text-xl font-black text-slate-950">
+                  <h2 className="text-xl font-black text-slate-950">
                     Юридический паспорт цессии #{lot.lotCode}
-                  </h3>
+                  </h2>
                 </div>
                 <span className="px-3 py-1.5 rounded-full bg-emerald-500 text-slate-950 text-xs font-black shadow-md flex items-center space-x-1.5">
                   <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
@@ -999,9 +1007,9 @@ export const LotDetailsPage: React.FC = () => {
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2">
                     <MapPin className="w-5 h-5 text-emerald-600" />
-                    <h3 className="text-lg sm:text-xl font-black text-slate-950">
+                    <h2 className="text-lg sm:text-xl font-black text-slate-950">
                       Инфраструктура и локация
-                    </h3>
+                    </h2>
                   </div>
                   <p className="text-xs text-slate-600">
                     {geo.region.labelRu} • <strong>{lot.district}</strong> • {geo.streetAddress}
@@ -1056,9 +1064,9 @@ export const LotDetailsPage: React.FC = () => {
             {/* 1. Unified Financial Summary Card */}
             <div className="bg-white rounded-3xl border-2 border-emerald-500 shadow-xl p-6 sm:p-7 space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h3 className="text-base font-black text-slate-950 uppercase tracking-wider">
+                <h2 className="text-base font-black text-slate-950 uppercase tracking-wider">
                   Финансовая сводка
-                </h3>
+                </h2>
                 <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
                   0% наценки
                 </span>
@@ -1152,7 +1160,7 @@ export const LotDetailsPage: React.FC = () => {
               </div>
 
               {/* Actions based on lot status */}
-              <div className="space-y-3 pt-2">
+              <div id="lot-action-panel" className="space-y-3 pt-2">
                 {/* Staged Drop Quick Application Card */}
                 {lot.dropConfig && lot.dropConfig.mode === 'staged_drop' && (
                   <LotDropApplicationCard
@@ -1514,7 +1522,7 @@ export const LotDetailsPage: React.FC = () => {
 
       {/* NDA Signed Success Notification Toast */}
       {ndaSignedToast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-white text-slate-900 border-2 border-indigo-500 rounded-2xl p-5 shadow-2xl space-y-2 max-w-sm animate-fade-in">
+        <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-white text-slate-900 border-2 border-indigo-500 rounded-2xl p-5 shadow-2xl space-y-2 max-w-sm animate-fade-in">
           <div className="flex items-center space-x-2 text-indigo-700 font-bold text-xs">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <span>NDA успешно подписан (ПЭП 63-ФЗ)!</span>
@@ -1533,6 +1541,70 @@ export const LotDetailsPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Mobile Sticky Bottom CTA Bar (<md) */}
+      <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2.5 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block leading-none">
+              {lot.cashPaidBySeller ? 'Наличными продавцу' : 'Цена по ДДУ'}
+            </span>
+            <span className="text-base font-black text-slate-950 font-mono whitespace-nowrap">
+              {formatRubles(mobilePrimaryPrice)}
+            </span>
+          </div>
+
+          {isOwnLot || lotStatus !== 'available' ? (
+            <button
+              type="button"
+              onClick={() => setIsCuratorChatOpen(true)}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
+            >
+              <MessageSquare className="w-4 h-4 text-emerald-400" />
+              <span>Чат с куратором</span>
+            </button>
+          ) : lot.dropConfig?.mode === 'staged_drop' ? (
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!user) {
+                    openAuthModal(
+                      'Авторизуйтесь для подписания NDA (ПЭП 63-ФЗ)',
+                      () => setIsNdaModalOpen(true)
+                    );
+                    return;
+                  }
+                  setIsNdaModalOpen(true);
+                }}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0 cursor-pointer"
+              >
+                Подписать ПЭП
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById('lot-action-panel');
+                  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center space-x-1 shrink-0 cursor-pointer shadow-sm"
+              >
+                <span>Подать заявку</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleOpenBooking}
+              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
+            >
+              <span>Подать заявку</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

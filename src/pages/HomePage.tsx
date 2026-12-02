@@ -154,10 +154,10 @@ export const HomePage: React.FC = () => {
               {/* Card A: Developer Cancellation (Light Red #FEF2F2) */}
               <div className="bg-[#FEF2F2] text-slate-900 rounded-3xl p-6 border border-rose-200 shadow-xl space-y-4 relative">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm text-rose-950 flex items-center space-x-2">
+                  <h2 className="font-bold text-sm text-rose-950 flex items-center space-x-2">
                     <XCircle className="w-4 h-4 text-rose-600" />
                     <span>{t.hero.cardDevTitle}</span>
-                  </h3>
+                  </h2>
                   <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold uppercase">
                     {t.hero.cardDevBadge}
                   </span>
@@ -183,10 +183,10 @@ export const HomePage: React.FC = () => {
               {/* Card B: DomExit Assignment (White with Emerald Border & Glow) */}
               <div className="bg-white text-slate-900 rounded-3xl p-6 border-2 border-emerald-500 shadow-2xl space-y-4 relative">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-bold text-sm text-slate-950 flex items-center space-x-2">
+                  <h2 className="font-bold text-sm text-slate-950 flex items-center space-x-2">
                     <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                     <span>{t.hero.cardDomExitTitle}</span>
-                  </h3>
+                  </h2>
                   <span className="px-2.5 py-1 rounded-full bg-emerald-500 text-slate-950 text-[10px] font-black uppercase shadow-xs">
                     {t.hero.cardDomExitBadge}
                   </span>
@@ -262,7 +262,7 @@ export const HomePage: React.FC = () => {
                 01
               </span>
               <div>
-                <h4 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage1}</h4>
+                <h2 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage1}</h2>
                 <p className="text-[11px] text-slate-600 mt-0.5">
                   {language === 'ru' ? '5 разделов правового аудита: ЕФРСБ, ФССП, застройщик' : '5 legal audit sections: EFRSB, FSSP, Developer'}
                 </p>
@@ -274,7 +274,7 @@ export const HomePage: React.FC = () => {
                 02
               </span>
               <div>
-                <h4 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage2}</h4>
+                <h2 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage2}</h2>
                 <p className="text-[11px] text-slate-600 mt-0.5">
                   {language === 'ru' ? 'Смарт-матчмейкинг и персональный подбор' : 'Smart matchmaking & bespoke matching'}
                 </p>
@@ -286,7 +286,7 @@ export const HomePage: React.FC = () => {
                 03
               </span>
               <div>
-                <h4 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage3}</h4>
+                <h2 className="text-xs font-bold text-slate-900 uppercase">{t.statsBar.stage3}</h2>
                 <p className="text-[11px] text-slate-600 mt-0.5">
                   {language === 'ru' ? 'Аккредитив Сбербанка / ВТБ с раскрытием после Росреестра' : 'Sber/VTB letter of credit released after Rosreestr'}
                 </p>

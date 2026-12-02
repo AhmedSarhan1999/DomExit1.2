@@ -185,6 +185,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
   onGoToStep2,
 }) => {
   const { language } = useLanguage();
+  const [showAllBanks, setShowAllBanks] = React.useState(false);
   const regionDistricts = getDistrictsForRegion(locationRegion);
   const activeRegionConfig = getRegionByCode(locationRegion);
   const isSecondary = dealTrack === 'secondary_dkp';
@@ -224,7 +225,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
 
       {/* DYNAMIC PROPERTY TYPE & DEAL FORMAT SELECTOR */}
       <div className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-emerald-500/40 shadow-xs space-y-2">
-        <label className="block text-xs font-black text-slate-900 flex items-center space-x-2">
+        <label htmlFor="seller-deal-track" className="block text-xs font-black text-slate-900 flex items-center space-x-2">
           {isSecondary ? (
             <Home className="w-4 h-4 text-emerald-600 shrink-0" />
           ) : (
@@ -233,6 +234,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           <span>{language === 'ru' ? 'Тип объекта и формат сделки *' : 'Property Type & Deal Format *'}</span>
         </label>
         <select
+          id="seller-deal-track"
           value={dealTrack}
           onChange={(e) => {
             const nextTrack = e.target.value as PropertyDealTrack;
@@ -241,7 +243,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               onPaidAmountStrChange(contractPriceStr);
             }
           }}
-          className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-xs sm:text-sm font-black text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner cursor-pointer"
+          className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-base sm:text-sm font-black text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner cursor-pointer"
         >
           <option value="ddu_cession">
             Новостройка — переуступка по ДДУ / рассрочка (214-ФЗ)
@@ -263,14 +265,15 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
       {/* Hierarchical Russian Region, District, Address & Metro */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
         <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center space-x-1">
+          <label htmlFor="seller-region" className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center space-x-1">
             <MapPin className="w-3.5 h-3.5 text-emerald-600" />
             <span>{language === 'ru' ? 'Город / Субъект РФ *' : 'Region / City *'}</span>
           </label>
           <select
+            id="seller-region"
             value={locationRegion}
             onChange={(e) => onRegionChange(e.target.value as RussianCityCode)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
           >
             {RUSSIAN_REGIONS.map((reg) => (
               <option key={reg.code} value={reg.code}>
@@ -281,13 +284,14 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1.5">
+          <label htmlFor="seller-district" className="block text-xs font-bold text-slate-800 mb-1.5">
             {language === 'ru' ? 'Район / Локация *' : 'District *'}
           </label>
           <select
+            id="seller-district"
             value={district}
             onChange={(e) => onDistrictChange(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
           >
             {regionDistricts.map((dist) => (
               <option key={dist.nameRu} value={dist.nameRu}>
@@ -299,11 +303,13 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
 
         {/* Complete Location Address Input with Yandex Suggest & Geocoder */}
         <div className="sm:col-span-2">
-          <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
+          <label htmlFor="seller-street-address" className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
             <Compass className="w-3.5 h-3.5 text-emerald-600" />
             <span>{language === 'ru' ? 'Адрес объекта: улица, дом / корпус' : 'Property Address: Street, House / Building'}</span>
           </label>
           <AddressAutocompleteInput
+            id="seller-street-address"
+            autoComplete="street-address"
             value={streetAddress}
             onChange={onStreetAddressChange}
             onBlur={() => markTouched('streetAddress')}
@@ -315,35 +321,37 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
 
         {/* Nearest Metro Station */}
         <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
+          <label htmlFor="seller-metro-name" className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
             <Train className="w-3.5 h-3.5 text-sky-600" />
             <span>{language === 'ru' ? 'Ближайшая станция метро' : 'Nearest Metro Station'}</span>
           </label>
           <input
+            id="seller-metro-name"
             type="text"
             value={metroName}
             onChange={(e) => onMetroNameChange(e.target.value)}
             onBlur={() => markTouched('metroName')}
             placeholder="Например: Комендантский проспект"
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
           />
         </div>
 
         {/* Travel Time & Mode */}
         <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
+          <label htmlFor="seller-metro-time" className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
             <Clock className="w-3.5 h-3.5 text-slate-500" />
             <span>{language === 'ru' ? 'Время и способ до метро' : 'Time & Mode to Metro'}</span>
           </label>
           <div className="flex items-center space-x-2">
             <div className="relative w-1/2">
               <input
+                id="seller-metro-time"
                 type="text"
                 inputMode="numeric"
                 value={metroTime}
                 onChange={(e) => onMetroTimeChange(sanitizeDigitsOnly(e.target.value, 2))}
                 placeholder="10"
-                className="w-full px-3 py-2.5 pr-8 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900 placeholder:text-slate-400 text-center focus:outline-none focus:border-emerald-500"
+                className="w-full px-3 py-2.5 pr-8 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-mono font-bold text-slate-900 placeholder:text-slate-400 text-center focus:outline-none focus:border-emerald-500"
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 font-bold">
                 мин
@@ -382,7 +390,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-bold text-slate-800">
+              <label htmlFor={isAddingNewDeveloper ? 'seller-new-developer-name' : 'seller-developer-select'} className="block text-xs font-bold text-slate-800">
                 {language === 'ru' ? 'Застройщик *' : 'Developer *'}
               </label>
               <button
@@ -399,6 +407,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             {!isAddingNewDeveloper ? (
               <>
                 <select
+                  id="seller-developer-select"
                   value={developerName}
                   onChange={(e) => {
                     if (e.target.value === '__ADD_NEW__') {
@@ -485,10 +494,12 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label htmlFor="seller-new-developer-name" className="block text-[11px] font-bold text-slate-700 mb-1">
                     Наименование нового застройщика *
                   </label>
                   <input
+                    id="seller-new-developer-name"
+                    autoComplete="organization"
                     data-seller-field="developerName"
                     aria-invalid={Boolean(touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid)}
                     type="text"
@@ -510,10 +521,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                   )}
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label htmlFor="seller-new-developer-inn" className="block text-[11px] font-bold text-slate-700 mb-1">
                     ИНН застройщика (10 цифр) *
                   </label>
                   <input
+                    id="seller-new-developer-inn"
                     data-seller-field="developerInn"
                     aria-invalid={Boolean(touched['developerInn'] && !validateDeveloperInn(developerInn).valid)}
                     type="text"
@@ -551,10 +563,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1">
+            <label htmlFor="seller-complex-name" className="block text-xs font-bold text-slate-800 mb-1">
               {language === 'ru' ? 'Название Жилого Комплекса *' : 'Residential Complex *'}
             </label>
             <input
+              id="seller-complex-name"
               data-seller-field="complexName"
               aria-invalid={Boolean(touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid)}
               type="text"
@@ -579,10 +592,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
       ) : (
         /* Secondary Housing: Developer is not required, Complex is optional/landmark */
         <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
-          <label className="block text-xs font-bold text-slate-800 mb-1">
+          <label htmlFor="seller-complex-name" className="block text-xs font-bold text-slate-800 mb-1">
             {language === 'ru' ? 'ЖК или ориентир (необязательно)' : 'Complex or Landmark (Optional)'}
           </label>
           <input
+            id="seller-complex-name"
             type="text"
             value={complexName}
             onChange={(e) => onComplexNameChange(e.target.value)}
@@ -596,7 +610,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
       {/* DDU Number / Cadastral Number + Rooms + Area + Floors */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="col-span-2 sm:col-span-1">
-          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-ddu-code" className="block text-[11px] font-bold text-slate-700 mb-1">
             {isSecondary
               ? 'Кадастровый номер / Право собственности *'
               : language === 'ru'
@@ -604,6 +618,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               : 'DDU Number *'}
           </label>
           <input
+            id="seller-ddu-code"
             data-seller-field="dduCode"
             aria-invalid={Boolean(touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid)}
             type="text"
@@ -611,7 +626,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={(e) => onDduCodeChange(e.target.value)}
             onBlur={() => markTouched('dduCode')}
             placeholder={isSecondary ? '78:34:0004123:4567' : 'Например: ДДУ-78/10566'}
-            className={`w-full px-3 py-2.5 rounded-xl border text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
+            className={`w-full px-3 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
               touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid
                 ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                 : 'border-slate-300 focus:border-emerald-500'
@@ -625,13 +640,14 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-rooms" className="block text-[11px] font-bold text-slate-700 mb-1">
             {language === 'ru' ? 'Комнатность' : 'Rooms'}
           </label>
           <select
+            id="seller-rooms"
             value={rooms}
             onChange={(e) => onRoomsChange(e.target.value as Lot['rooms'])}
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold focus:outline-none focus:border-emerald-500"
+            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold focus:outline-none focus:border-emerald-500"
           >
             <option value="studio">Студия</option>
             <option value="1-room">1-комн.</option>
@@ -642,10 +658,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-area-m2" className="block text-[11px] font-bold text-slate-700 mb-1">
             {language === 'ru' ? 'Площадь (м²) *' : 'Area (m²) *'}
           </label>
           <input
+            id="seller-area-m2"
             data-seller-field="areaM2"
             aria-invalid={Boolean(touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500))}
             type="text"
@@ -656,7 +673,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             }
             onBlur={() => markTouched('areaM2')}
             placeholder="Например: 42.5"
-            className={`w-full px-3 py-2.5 rounded-xl border text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
+            className={`w-full px-3 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
               touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500)
                 ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                 : 'border-slate-300 focus:border-emerald-500'
@@ -668,11 +685,12 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         </div>
 
         <div>
-          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-floor" className="block text-[11px] font-bold text-slate-700 mb-1">
             {language === 'ru' ? 'Этаж / Всего' : 'Floor / Total'}
           </label>
           <div className="flex items-center space-x-1">
             <input
+              id="seller-floor"
               data-seller-field="floor"
               aria-invalid={Boolean(
                 (touched['floor'] || touched['totalFloors']) &&
@@ -683,7 +701,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               value={floor}
               onChange={(e) => onFloorChange(sanitizeDigitsOnly(e.target.value, 3))}
               onBlur={() => markTouched('floor')}
-              className={`w-1/2 px-2.5 py-2.5 rounded-xl border text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none ${
+              className={`w-1/2 px-2.5 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none ${
                 (touched['floor'] || touched['totalFloors']) &&
                 (!Number.isInteger(Number(floor)) || Number(floor) < 1 || Number(totalFloors) < Number(floor))
                   ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
@@ -693,12 +711,14 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             />
             <span className="text-slate-400 font-bold">/</span>
             <input
+              id="seller-total-floors"
+              aria-label={language === 'ru' ? 'Общая этажность дома' : 'Total building floors'}
               type="text"
               inputMode="numeric"
               value={totalFloors}
               onChange={(e) => onTotalFloorsChange(sanitizeDigitsOnly(e.target.value, 3))}
               onBlur={() => markTouched('totalFloors')}
-              className="w-1/2 px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              className="w-1/2 px-2.5 py-2.5 rounded-xl border border-slate-300 text-base sm:text-xs font-mono font-bold text-center placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
               placeholder="24"
             />
           </div>
@@ -708,7 +728,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
       {/* Dynamic Financial Inputs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1">
+          <label htmlFor="seller-contract-price" className="block text-xs font-bold text-slate-800 mb-1">
             {isSecondary
               ? 'Рыночная стоимость аналогов (₽) *'
               : language === 'ru'
@@ -716,6 +736,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               : 'Total DDU Contract Price (₽) *'}
           </label>
           <input
+            id="seller-contract-price"
             data-seller-field="contractPrice"
             aria-invalid={Boolean(touched.contractPrice && financialValidation.contractErrorRu)}
             type="text"
@@ -730,7 +751,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               }
             }}
             onBlur={() => markTouched('contractPrice')}
-            className={`w-full px-4 py-3 rounded-xl border text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
+            className={`w-full px-4 py-3 rounded-xl border text-base sm:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
               touched.contractPrice && financialValidation.contractErrorRu
                 ? 'border-rose-400 bg-rose-50/40 text-slate-900'
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
@@ -743,7 +764,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
 
         <div>
           <div className="flex justify-between items-center mb-1">
-            <label className="text-xs font-bold text-slate-800">
+            <label htmlFor="seller-paid-amount" className="text-xs font-bold text-slate-800">
               {isSecondary
                 ? 'Желаемая цена срочного выхода (₽) *'
                 : language === 'ru'
@@ -755,6 +776,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             </span>
           </div>
           <input
+            id="seller-paid-amount"
             data-seller-field="paidAmount"
             aria-invalid={Boolean(touched.paidAmount && financialValidation.paidErrorRu)}
             type="text"
@@ -763,7 +785,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             placeholder={isSecondary ? 'Например: 10 200 000' : 'Например: 3 500 000'}
             onChange={(e) => onPaidAmountStrChange(sanitizeDigitsOnly(e.target.value, 10))}
             onBlur={() => markTouched('paidAmount')}
-            className={`w-full px-4 py-3 rounded-xl border text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
+            className={`w-full px-4 py-3 rounded-xl border text-base sm:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
               touched.paidAmount && financialValidation.paidErrorRu
                 ? 'border-rose-500 bg-rose-50/40 text-slate-900'
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'
@@ -798,7 +820,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1">
+          <label htmlFor="seller-today-price" className="block text-xs font-bold text-slate-800 mb-1">
             {isSecondary
               ? 'Ориентировочная скидка для срочной продажи (₽)'
               : language === 'ru'
@@ -806,6 +828,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               : 'Current Developer Price (₽)'}
           </label>
           <input
+            id="seller-today-price"
             type="text"
             inputMode="numeric"
             value={todayMarketPriceStr}
@@ -817,18 +840,19 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={(e) =>
               onTodayMarketPriceStrChange(sanitizeDigitsOnly(e.target.value, 10))
             }
-            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-semibold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-emerald-500"
+            className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-base sm:text-xs font-mono font-semibold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none focus:border-emerald-500"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-slate-800 mb-1">
+          <label htmlFor="seller-exit-route" className="block text-xs font-bold text-slate-800 mb-1">
             {isSecondary ? 'Формат срочного выхода' : language === 'ru' ? 'Маршрут выхода из ДДУ' : 'Exit Route'}
           </label>
           <select
+            id="seller-exit-route"
             value={exitRoute}
             onChange={(e) => onExitRouteChange(e.target.value as any)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-bold focus:outline-none focus:border-emerald-500"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base sm:text-xs font-bold focus:outline-none focus:border-emerald-500"
           >
             {isSecondary ? (
               <>
@@ -1082,27 +1106,30 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         </div>
 
         <div>
-          <label className="text-xs font-black text-slate-900 block mb-1">
+          <span className="text-xs font-black text-slate-900 block mb-1">
             {language === 'ru'
               ? 'Банки продавца для проведения аккредитивных расчетов'
               : 'Seller Banks for Letter of Credit Settlements'}
-          </label>
+          </span>
           <p className="text-[11px] text-slate-500 mb-2">
             Покупатель сможет выбрать один из этих банков при подаче предложения о покупке:
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
-            {RUSSIAN_BANKS.map((b) => {
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {(showAllBanks ? RUSSIAN_BANKS : RUSSIAN_BANKS.slice(0, 6)).map((b) => {
               const isSelected = sellerBanks.includes(b.name);
+              const bankInputId = `seller-bank-${b.id}`;
               return (
                 <label
                   key={b.id}
-                  className={`flex items-center space-x-2 p-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                  htmlFor={bankInputId}
+                  className={`min-h-[44px] flex items-center space-x-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
                     isSelected
                       ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
                       : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   <input
+                    id={bankInputId}
                     type="checkbox"
                     checked={isSelected}
                     onChange={(e) => {
@@ -1113,13 +1140,24 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                         onSellerBanksChange(sellerBanks.filter((n) => n !== b.name));
                       }
                     }}
-                    className="rounded text-emerald-600 focus:ring-emerald-500 w-3.5 h-3.5"
+                    className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 shrink-0"
                   />
                   <span className="truncate">{b.shortName || b.name}</span>
                 </label>
               );
             })}
           </div>
+          {RUSSIAN_BANKS.length > 6 && (
+            <button
+              type="button"
+              onClick={() => setShowAllBanks((v) => !v)}
+              className="mt-2.5 min-h-[44px] w-full sm:w-auto px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+            >
+              {showAllBanks
+                ? 'Свернуть список банков'
+                : `Показать все банки (${RUSSIAN_BANKS.length})`}
+            </button>
+          )}
         </div>
       </div>
 
@@ -1130,8 +1168,9 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             : 'border-transparent pt-1'
         }`}
       >
-        <label className="flex items-start space-x-3 cursor-pointer text-xs text-slate-700">
+        <label htmlFor="seller-agree-terms" className="flex items-start space-x-3 cursor-pointer text-xs text-slate-700">
           <input
+            id="seller-agree-terms"
             data-seller-field="agreeTerms"
             aria-invalid={Boolean(touched['agreeTerms'] && !agreeTerms)}
             type="checkbox"

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Cookie, ShieldCheck, Sliders, X } from 'lucide-react';
 import { CookieConsentPreferences } from '../../types';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { useModalHistory } from '../../hooks/useModalHistory';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 const STORAGE_KEY = 'domexit_cookie_consent';
 
@@ -10,6 +12,18 @@ export const CookieConsentBanner: React.FC = () => {
   const { language } = useLanguage();
   const [isVisible, setIsVisible] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const settingsModalRef = React.useRef<HTMLDivElement>(null);
+
+  useModalHistory({
+    isOpen: showSettingsModal,
+    onClose: () => setShowSettingsModal(false),
+    modalKey: 'cookie-settings',
+  });
+  useFocusTrap({
+    isOpen: showSettingsModal,
+    containerRef: settingsModalRef,
+    onClose: () => setShowSettingsModal(false),
+  });
   const [isLegalWallOpen, setIsLegalWallOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isBlockingModalOpen, setIsBlockingModalOpen] = useState(false);
@@ -203,19 +217,28 @@ export const CookieConsentBanner: React.FC = () => {
 
       {/* Settings Modal */}
       {showSettingsModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl border border-slate-200">
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cookie-settings-title"
+        >
+          <div
+            ref={settingsModalRef}
+            className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                <h3 className="text-base font-black text-slate-900">
+                <h3 id="cookie-settings-title" className="text-base font-black text-slate-900">
                   Настройки файлов cookie и трекинга
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
+                aria-label="Закрыть настройки cookie"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

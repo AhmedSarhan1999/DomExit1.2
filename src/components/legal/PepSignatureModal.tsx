@@ -18,6 +18,8 @@ import { apiClient, ApiError } from '../../services/apiClient';
 import { TelegramConnectCard } from '../telegram/TelegramConnectCard';
 import { downloadPepCertificate, formatPepChannelRu } from '../../utils/pepCertificate';
 import { showErrorToast, showSuccessToast } from '../../utils/globalToast';
+import { useModalHistory } from '../../hooks/useModalHistory';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 export type PepModalDocumentType =
   | 'nda_viewing_act'
@@ -56,6 +58,19 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
   const [otpCode, setOtpCode] = useState('');
   const [signLoading, setSignLoading] = useState(false);
   const submitLockRef = useRef<boolean>(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [copiedHash, setCopiedHash] = useState(false);
+
+  useModalHistory({
+    isOpen,
+    onClose,
+    modalKey: `pep-${documentType}-${lotCode}`,
+  });
+  useFocusTrap({
+    isOpen,
+    containerRef: dialogRef,
+    onClose,
+  });
   const [timerSec, setTimerSec] = useState(300);
   const [resendCooldownSec, setResendCooldownSec] = useState(0);
   const [rateLimitSec, setRateLimitSec] = useState(0);
@@ -254,19 +269,29 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
 
   if (!isOpen) return null;
 
+  const hashVal = docPreview?.documentTextHashSha256 || '';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in overflow-y-auto">
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 sm:p-8 space-y-6 my-8 max-h-[92vh] overflow-y-auto font-sans">
-        {/* Header */}
-        <div className="flex items-start justify-between border-b border-slate-100 pb-4">
-          <div className="space-y-1">
+    <div
+      className="fixed inset-0 z-[90] flex items-stretch sm:items-center justify-center sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pep-modal-title"
+    >
+      <div
+        ref={dialogRef}
+        className="bg-white w-full h-[100dvh] sm:h-auto sm:max-h-[92vh] sm:max-w-2xl rounded-none sm:rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden font-sans"
+      >
+        {/* Sticky Header */}
+        <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-100 p-4 sm:px-8 sm:py-6 bg-white">
+          <div className="space-y-1 min-w-0">
             <div className="flex items-center space-x-2 text-emerald-700">
-              <Shield className="w-5 h-5 text-emerald-600" />
+              <Shield className="w-5 h-5 text-emerald-600 shrink-0" />
               <span className="text-xs font-bold uppercase tracking-wider">
                 ПРОСТАЯ ЭЛЕКТРОННАЯ ПОДПИСЬ (ПЭП • 63-ФЗ)
               </span>
             </div>
-            <h3 className="text-lg font-black text-slate-900">
+            <h3 id="pep-modal-title" className="text-base sm:text-lg font-black text-slate-900 break-words">
               {docPreview?.documentTitle || 'Подписание юридического соглашения'}
             </h3>
             <p className="text-xs text-slate-500">
@@ -277,12 +302,15 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+            aria-label="Закрыть окно ПЭП"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Single Main Scrolling Body */}
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:px-8 sm:py-6 space-y-5">
         {(error || rateLimitSec > 0) && (
           <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start space-x-2.5 animate-fade-in">
             <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -306,7 +334,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
           </div>
         ) : signedCertificate ? (
           /* Signature Certificate Screen */
-          <div className="p-6 rounded-3xl bg-emerald-50/80 border-2 border-emerald-300 space-y-5 animate-fade-in text-xs">
+          <div className="p-5 sm:p-6 rounded-3xl bg-emerald-50/80 border-2 border-emerald-300 space-y-5 animate-fade-in text-xs">
             <div className="flex items-center space-x-3 text-emerald-900">
               <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <CheckCircle2 className="w-6 h-6" />
@@ -319,60 +347,44 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
               </div>
             </div>
 
-            <div className="p-4 rounded-2xl bg-white border border-emerald-200 space-y-2 font-mono text-[11px] text-slate-800">
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
+            <div className="p-4 rounded-2xl bg-white border border-emerald-200 space-y-2.5 font-mono text-xs text-slate-800">
+              <div className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-100 pb-1.5">
                 <span className="text-slate-500">Реестровый ID:</span>
-                <span className="font-bold">{signedCertificate.id || '—'}</span>
+                <span className="font-bold break-all">{signedCertificate.id || '—'}</span>
               </div>
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
+              <div className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-100 pb-1.5">
                 <span className="text-slate-500">Документ:</span>
-                <span className="font-bold text-right">{signedCertificate.documentTitle}</span>
+                <span className="font-bold sm:text-right">{signedCertificate.documentTitle}</span>
               </div>
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
+              <div className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-100 pb-1.5">
                 <span className="text-slate-500">Подписант:</span>
                 <span className="font-bold">{signedCertificate.userName}</span>
               </div>
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
+              <div className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-100 pb-1.5">
                 <span className="text-slate-500">Дата и время (МСК):</span>
                 <span className="font-bold">{new Date(signedCertificate.signedAt).toLocaleString('ru-RU')}</span>
               </div>
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
-                <span className="text-slate-500">SHA-256 хеш текста:</span>
-                <span className="font-bold truncate max-w-xs">{signedCertificate.documentTextHashSha256}</span>
+              <div className="space-y-1 border-b border-slate-100 pb-2">
+                <span className="text-slate-500 block">SHA-256 хеш текста:</span>
+                <span className="font-bold break-all block text-[11px] bg-slate-50 p-2 rounded-lg">
+                  {signedCertificate.documentTextHashSha256}
+                </span>
               </div>
-              <div className="flex justify-between border-b border-slate-100 pb-1.5">
+              <div className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-100 pb-1.5">
                 <span className="text-slate-500">Канал доставки OTP:</span>
                 <span className="font-bold text-emerald-800">
                   {formatPepChannelRu(signedCertificate.deliveryChannel, signedCertificate.verificationMethod)}
                 </span>
               </div>
-              <div className="flex justify-between pt-0.5">
+              <div className="flex flex-col sm:flex-row sm:justify-between gap-1 pt-0.5">
                 <span className="text-slate-500">Правовой статус:</span>
                 <span className="font-bold text-emerald-700">ст. 5, 6, 9 ФЗ № 63-ФЗ</span>
               </div>
             </div>
 
-            <p className="text-emerald-950 font-sans leading-relaxed text-[11px]">
+            <p className="text-emerald-950 font-sans leading-relaxed text-xs">
               {signedCertificate.legalNote}
             </p>
-
-            <div className="flex flex-col sm:flex-row gap-2">
-              <button
-                type="button"
-                onClick={() => downloadPepCertificate(signedCertificate)}
-                className="flex-1 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-sm flex items-center justify-center space-x-2"
-              >
-                <Download className="w-4 h-4" />
-                <span>Скачать сертификат ПЭП</span>
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors cursor-pointer shadow-md"
-              >
-                Закрыть окно сертификата
-              </button>
-            </div>
           </div>
         ) : needsTelegramLink ? (
           /* Telegram Binding Option with 1-click Email fallback */
@@ -388,7 +400,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                   setDeliveryChannel('email');
                   handleRequestOtp('email');
                 }}
-                className="mt-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                className="mt-2 min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs inline-flex items-center space-x-1.5 cursor-pointer shadow-xs"
               >
                 <Mail className="w-3.5 h-3.5" />
                 <span>Получить код на Email прямо сейчас</span>
@@ -399,99 +411,86 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
         ) : (
           /* Document Preview & OTP Signing Flow */
           <div className="space-y-5">
-            {/* Canonical Document Text */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>Канонический текст документа ({docPreview?.documentVersion || '1.0'}):</span>
-                <span className="font-mono truncate max-w-xs">
-                  SHA-256: {docPreview?.documentTextHashSha256 || '—'}
+            {/* Canonical Document Text (No nested inner scrollbar — scrolls cleanly in modal sheet) */}
+            <div className="space-y-2">
+              <div className="flex flex-col gap-1.5 text-xs text-slate-600">
+                <span className="font-semibold">
+                  Канонический текст документа ({docPreview?.documentVersion || '1.0'}):
                 </span>
+                <div className="flex items-start justify-between gap-2 bg-slate-100/80 border border-slate-200 rounded-xl p-2.5">
+                  <code className="font-mono text-[11px] text-slate-700 break-all leading-snug">
+                    SHA-256: {hashVal || '—'}
+                  </code>
+                  {hashVal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(hashVal);
+                        setCopiedHash(true);
+                        setTimeout(() => setCopiedHash(false), 2000);
+                      }}
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 shrink-0 cursor-pointer"
+                    >
+                      {copiedHash ? '✓' : 'Копир.'}
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs font-mono text-slate-700 max-h-56 overflow-y-auto whitespace-pre-line leading-relaxed">
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs font-mono text-slate-700 whitespace-pre-line leading-relaxed">
                 {docPreview?.canonicalText || 'Загрузка текста документа...'}
               </div>
             </div>
 
-            {/* OTP Section */}
+            {/* Channel Selector & OTP Entry */}
             {!otpRequested ? (
               <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
                 <div className="space-y-0.5">
                   <span className="font-black text-xs text-emerald-950 block">
                     Подписание через одноразовый проверочный код (ПЭП • 63-ФЗ)
                   </span>
-                  <p className="text-[11px] text-emerald-900/80">
+                  <p className="text-xs text-emerald-900/80">
                     Выберите удобный способ получения 6-значного кода подтверждения:
                   </p>
                 </div>
 
-                {/* Channel Selector */}
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                {/* Full-width / 2-col Delivery Choice Cards (>=48px) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setDeliveryChannel('email')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center space-x-2.5 ${
+                    className={`min-h-[48px] p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center space-x-3 ${
                       deliveryChannel === 'email'
                         ? 'border-emerald-500 bg-white text-emerald-950 font-bold shadow-xs'
-                        : 'border-emerald-200/60 bg-emerald-50/50 text-slate-600 hover:bg-white'
+                        : 'border-emerald-200/60 bg-emerald-50/50 text-slate-700 hover:bg-white'
                     }`}
                   >
                     <Mail className="w-4 h-4 text-emerald-600 shrink-0" />
                     <div>
-                      <div className="text-xs">На Email (63-ФЗ)</div>
-                      <div className="text-[10px] text-slate-500 font-normal">Основной канал</div>
+                      <div className="text-xs font-bold">На Email (63-ФЗ)</div>
+                      <div className="text-xs text-slate-500 font-normal">Основной канал</div>
                     </div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setDeliveryChannel('telegram')}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center space-x-2.5 ${
+                    className={`min-h-[48px] p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-center space-x-3 ${
                       deliveryChannel === 'telegram'
                         ? 'border-emerald-500 bg-white text-emerald-950 font-bold shadow-xs'
-                        : 'border-emerald-200/60 bg-emerald-50/50 text-slate-600 hover:bg-white'
+                        : 'border-emerald-200/60 bg-emerald-50/50 text-slate-700 hover:bg-white'
                     }`}
                   >
                     <Send className="w-4 h-4 text-emerald-600 shrink-0" />
                     <div>
-                      <div className="text-xs">В Telegram-бот</div>
-                      <div className="text-[10px] text-slate-500 font-normal">Для привязанных</div>
+                      <div className="text-xs font-bold">В Telegram-бот</div>
+                      <div className="text-xs text-slate-500 font-normal">Для привязанных</div>
                     </div>
-                  </button>
-                </div>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="button"
-                    disabled={otpLoading || rateLimitSec > 0}
-                    onClick={() => handleRequestOtp()}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 disabled:text-slate-600 text-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer shadow-xs"
-                  >
-                    {otpLoading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Отправка...</span>
-                      </>
-                    ) : rateLimitSec > 0 ? (
-                      <>
-                        <Clock className="w-3.5 h-3.5" />
-                        <span>
-                          Ожидайте {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        {deliveryChannel === 'email' ? <Mail className="w-3.5 h-3.5" /> : <Send className="w-3.5 h-3.5" />}
-                        <span>
-                          {deliveryChannel === 'email' ? 'Получить код на Email' : 'Получить код в Telegram'}
-                        </span>
-                      </>
-                    )}
                   </button>
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleVerifyAndSign} className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4">
-                <div className="flex items-center justify-between text-xs">
+              <form id="pep-verify-form" onSubmit={handleVerifyAndSign} className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-bold text-emerald-950">
                     Код отправлен: {deliveryTargetText}
                   </span>
@@ -503,58 +502,38 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center space-x-3">
-                  <div className="relative flex-1">
-                    <Key className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      autoFocus
-                      required
-                      value={otpCode}
-                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="6 цифр из сообщения"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-300 font-mono font-bold text-base tracking-widest text-slate-900 focus:outline-none focus:border-emerald-600"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={signLoading || otpCode.length !== 6 || timerSec <= 0}
-                    className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 text-white font-black text-xs transition-colors cursor-pointer shadow-xs shrink-0 flex items-center space-x-1.5"
-                  >
-                    {signLoading ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Подписание...</span>
-                      </>
-                    ) : (
-                      <>
-                        <FileCheck className="w-3.5 h-3.5" />
-                        <span>Подписать (ПЭП 63-ФЗ)</span>
-                      </>
-                    )}
-                  </button>
+                <div className="relative">
+                  <Key className="w-4 h-4 text-slate-400 absolute left-3 top-3.5" />
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    autoFocus
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="6 цифр из сообщения"
+                    className="w-full min-h-[48px] pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-300 font-mono font-bold text-base tracking-widest text-slate-900 focus:outline-none focus:border-emerald-600"
+                  />
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
-                  <span>Осталось попыток: 3 (после 3 неверных попыток код аннулируется)</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1">
+                  <span>Осталось попыток: 3 (после 3 неверных код аннулируется)</span>
                   {rateLimitSec > 0 ? (
                     <span className="font-mono font-bold text-rose-700">
-                      Лимит исчерпан • Повтор через {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
+                      Лимит исчерпан • {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
                     </span>
                   ) : resendCooldownSec > 0 && timerSec > 0 ? (
                     <span className="font-mono text-slate-500">
-                      Запросить новый код через {resendCooldownSec} сек.
+                      Новый код через {resendCooldownSec} сек.
                     </span>
                   ) : (
                     <button
                       type="button"
                       disabled={otpLoading || rateLimitSec > 0}
                       onClick={() => handleRequestOtp()}
-                      className="text-emerald-700 hover:text-emerald-800 hover:underline font-bold cursor-pointer inline-flex items-center space-x-1 disabled:opacity-50"
+                      className="min-h-[44px] text-emerald-700 hover:text-emerald-800 hover:underline font-bold cursor-pointer inline-flex items-center space-x-1 disabled:opacity-50"
                     >
                       {otpLoading && <Loader2 className="w-3 h-3 animate-spin" />}
                       <span>{otpLoading ? 'Отправка...' : 'Запросить новый код'}</span>
@@ -563,6 +542,79 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                 </div>
               </form>
             )}
+          </div>
+        )}
+        </div>
+
+        {/* Sticky Bottom CTA Bar */}
+        {!loading && (
+          <div className="shrink-0 border-t border-slate-200 bg-white p-4 sm:px-8 sm:py-4 flex flex-col sm:flex-row gap-2.5">
+            {signedCertificate ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => downloadPepCertificate(signedCertificate)}
+                  className="flex-1 min-h-[48px] py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-sm flex items-center justify-center space-x-2"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Скачать сертификат ПЭП</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex-1 min-h-[48px] py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors cursor-pointer shadow-md"
+                >
+                  Закрыть окно сертификата
+                </button>
+              </>
+            ) : !needsTelegramLink && !otpRequested ? (
+              <button
+                type="button"
+                disabled={otpLoading || rateLimitSec > 0}
+                onClick={() => handleRequestOtp()}
+                className="w-full min-h-[48px] px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 disabled:text-slate-600 text-white font-black text-xs sm:text-sm flex items-center justify-center space-x-2 transition-colors cursor-pointer shadow-sm"
+              >
+                {otpLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Отправка...</span>
+                  </>
+                ) : rateLimitSec > 0 ? (
+                  <>
+                    <Clock className="w-4 h-4" />
+                    <span>
+                      Ожидайте {Math.floor(rateLimitSec / 60)}:{(rateLimitSec % 60).toString().padStart(2, '0')}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    {deliveryChannel === 'email' ? <Mail className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+                    <span>
+                      {deliveryChannel === 'email' ? 'Получить код на Email' : 'Получить код в Telegram'}
+                    </span>
+                  </>
+                )}
+              </button>
+            ) : !needsTelegramLink && otpRequested ? (
+              <button
+                type="submit"
+                form="pep-verify-form"
+                disabled={signLoading || otpCode.length !== 6 || timerSec <= 0}
+                className="w-full min-h-[48px] px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-300 text-white font-black text-xs sm:text-sm transition-colors cursor-pointer shadow-sm flex items-center justify-center space-x-2"
+              >
+                {signLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Подписание...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileCheck className="w-4 h-4" />
+                    <span>Подписать (ПЭП 63-ФЗ)</span>
+                  </>
+                )}
+              </button>
+            ) : null}
           </div>
         )}
       </div>

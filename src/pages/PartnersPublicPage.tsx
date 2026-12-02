@@ -306,10 +306,12 @@ export const PartnersPublicPage: React.FC = () => {
 
                 <form onSubmit={handleSubmit} noValidate className="space-y-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="partner-full-name" className="block text-xs font-bold text-slate-700 mb-1">
                       Ваше ФИО *
                     </label>
                     <input
+                      id="partner-full-name"
+                      autoComplete="name"
                       ref={fullNameInputRef}
                       type="text"
                       aria-invalid={Boolean(fieldErrors.fullName)}
@@ -319,7 +321,7 @@ export const PartnersPublicPage: React.FC = () => {
                         setFullName(e.target.value);
                         if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
                       }}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm focus:outline-none ${
+                      className={`w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border rounded-xl text-base sm:text-sm focus:outline-none ${
                         fieldErrors.fullName
                           ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                           : 'border-slate-200 focus:border-emerald-500'
@@ -331,10 +333,12 @@ export const PartnersPublicPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="partner-phone" className="block text-xs font-bold text-slate-700 mb-1">
                       Номер телефона РФ (+7) *
                     </label>
                     <input
+                      id="partner-phone"
+                      autoComplete="tel"
                       ref={phoneInputRef}
                       type="tel"
                       aria-invalid={Boolean(fieldErrors.phone)}
@@ -344,7 +348,7 @@ export const PartnersPublicPage: React.FC = () => {
                         setPhone(formatRussianPhoneInput(e.target.value));
                         if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                       }}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm font-mono focus:outline-none ${
+                      className={`w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border rounded-xl text-base sm:text-sm font-mono focus:outline-none ${
                         fieldErrors.phone
                           ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                           : 'border-slate-200 focus:border-emerald-500'
@@ -356,10 +360,12 @@ export const PartnersPublicPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="partner-email" className="block text-xs font-bold text-slate-700 mb-1">
                       Email для уведомлений и доступа *
                     </label>
                     <input
+                      id="partner-email"
+                      autoComplete="email"
                       ref={emailInputRef}
                       type="email"
                       aria-invalid={Boolean(fieldErrors.email)}
@@ -369,7 +375,7 @@ export const PartnersPublicPage: React.FC = () => {
                         setEmail(e.target.value);
                         if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
                       }}
-                      className={`w-full px-3.5 py-2.5 bg-slate-50 border rounded-xl text-sm focus:outline-none ${
+                      className={`w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border rounded-xl text-base sm:text-sm focus:outline-none ${
                         fieldErrors.email
                           ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                           : 'border-slate-200 focus:border-emerald-500'
@@ -382,27 +388,30 @@ export const PartnersPublicPage: React.FC = () => {
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                      <label htmlFor="partner-city" className="block text-xs font-bold text-slate-700 mb-1">
                         Регион работы *
                       </label>
                       <select
+                        id="partner-city"
                         value={city}
                         onChange={(e) => setCity(e.target.value as RussianCityCode)}
-                        className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-emerald-500"
+                        className="w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold focus:outline-none focus:border-emerald-500"
                       >
                         {RUSSIAN_REGIONS.map((reg) => (
                           <option key={reg.code} value={reg.code}>
-                            {reg.shortLabelRu}
+                            {reg.labelRu}
                           </option>
                         ))}
                       </select>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                      <label htmlFor="partner-inn" className="block text-xs font-bold text-slate-700 mb-1">
                         ИНН ИП/ООО (опц.)
                       </label>
                       <input
+                        id="partner-inn"
+                        autoComplete="off"
                         ref={innInputRef}
                         type="text"
                         inputMode="numeric"
@@ -414,7 +423,7 @@ export const PartnersPublicPage: React.FC = () => {
                           setInn(sanitizeDigitsOnly(e.target.value, 12));
                           if (fieldErrors.inn) setFieldErrors((prev) => ({ ...prev, inn: undefined }));
                         }}
-                        className={`w-full px-3 py-2.5 bg-slate-50 border rounded-xl text-xs font-mono focus:outline-none ${
+                        className={`w-full min-h-[44px] px-3 py-2.5 bg-slate-50 border rounded-xl text-base sm:text-xs font-mono focus:outline-none ${
                           fieldErrors.inn
                             ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                             : 'border-slate-200 focus:border-emerald-500'
@@ -427,31 +436,34 @@ export const PartnersPublicPage: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="partner-organization" className="block text-xs font-bold text-slate-700 mb-1">
                       Организация / агентство / девелопер
                     </label>
                     <input
+                      id="partner-organization"
+                      autoComplete="organization"
                       type="text"
                       placeholder="АН «Петербургская Недвижимость» / Ипотечный центр"
                       value={organization}
                       onChange={(e) => setOrganization(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm focus:outline-none focus:border-emerald-500"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label htmlFor="partner-category" className="block text-xs font-bold text-slate-700 mb-1">
                       Сфера деятельности
                     </label>
                     <select
+                      id="partner-category"
                       value={category}
                       onChange={(e: any) => setCategory(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-emerald-500"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm focus:outline-none focus:border-emerald-500"
                     >
-                      <option value="developer_cancellation">Отдел расторжений девелопера</option>
+                      <option value="developer_cancellation">Отдел расторжений застройщика</option>
                       <option value="mortgage_broker">Ипотечный брокер / Центр кредитования</option>
                       <option value="lawyer">Юрист / Адвокатское бюро</option>
-                      <option value="trade_in_developer">Менеджер по программе Trade-in</option>
+                      <option value="trade_in_developer">Менеджер программы Trade-in</option>
                     </select>
                   </div>
 
@@ -482,9 +494,9 @@ export const PartnersPublicPage: React.FC = () => {
                 <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
                   <CheckCircle className="w-8 h-8" />
                 </div>
-                <h3 className="text-xl font-bold text-slate-900">
+                <h2 className="text-xl font-bold text-slate-900">
                   Заявка партнера зарегистрирована!
-                </h3>
+                </h2>
                 <p className="text-xs text-slate-600">
                   Ваш предварительный реферальный код закреплен в системе:
                 </p>

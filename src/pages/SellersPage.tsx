@@ -645,6 +645,9 @@ export const SellersPage: React.FC = () => {
           setCreatedDealId(result.dealId);
           setCreatedLotCode(result.lot.lotCode);
           setCurrentStep(4);
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
         })(),
         15000
       );
@@ -657,8 +660,9 @@ export const SellersPage: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
-      {/* 1. Header & 4 Guarantee Badges */}
+    <div className={`flex flex-col min-h-screen bg-slate-50 ${currentStep === 1 ? 'pb-20 md:pb-0' : ''}`}>
+      {/* 1. Header & 4 Guarantee Badges (collapsed on Step 4 confirmation screen) */}
+      {currentStep !== 4 && (
       <section className="bg-white text-slate-900 pt-10 pb-12 border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="space-y-2 max-w-3xl">
@@ -704,6 +708,7 @@ export const SellersPage: React.FC = () => {
           </div>
         </div>
       </section>
+      )}
 
       {/* 2. Interactive 4-Step Operational Wizard */}
       <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
@@ -985,7 +990,7 @@ export const SellersPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
             <ShieldCheck className="w-6 h-6 text-emerald-600" />
-            <h4 className="font-bold text-sm text-slate-900">Государственная регистрация</h4>
+            <h2 className="font-bold text-sm text-slate-900">Государственная регистрация</h2>
             <p className="text-xs text-slate-600">
               Сделка и уступка прав регистрируются в Росреестре с полной юридической защитой участников.
             </p>
@@ -993,7 +998,7 @@ export const SellersPage: React.FC = () => {
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
             <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-            <h4 className="font-bold text-sm text-slate-900">Сбербанк / ВТБ аккредитив</h4>
+            <h2 className="font-bold text-sm text-slate-900">Сбербанк / ВТБ аккредитив</h2>
             <p className="text-xs text-slate-600">
               Деньги депонируются покупателем до подписания договора и выплачиваются продавцу автоматически.
             </p>
@@ -1001,7 +1006,7 @@ export const SellersPage: React.FC = () => {
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
             <Lock className="w-6 h-6 text-emerald-600" />
-            <h4 className="font-bold text-sm text-slate-900">0 ₽ комиссий с продавца</h4>
+            <h2 className="font-bold text-sm text-slate-900">0 ₽ комиссий с продавца</h2>
             <p className="text-xs text-slate-600">
               Все расходы по юридическому оформлению и вознаграждению сервиса несет покупатель.
             </p>
@@ -1010,7 +1015,7 @@ export const SellersPage: React.FC = () => {
 
         <div className="bg-gradient-to-r from-sky-50 via-teal-50 to-emerald-50 border border-sky-200 text-slate-900 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-sm">
           <div className="space-y-1 text-center sm:text-left">
-            <h3 className="text-lg font-bold text-slate-900">Сложная ситуация с ДДУ?</h3>
+            <h2 className="text-lg font-bold text-slate-900">Сложная ситуация с ДДУ?</h2>
             <p className="text-xs text-slate-600 max-w-lg">
               Использован материнский капитал, есть просроченный платеж или застройщик отказывает в уступке? Дежурный юрист решит вопрос индивидуально.
             </p>
@@ -1019,13 +1024,43 @@ export const SellersPage: React.FC = () => {
             href={channels.telegramBotUrl || channels.telegramChannelUrl}
             target="_blank"
             rel="noreferrer"
-            className="px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-2 shrink-0"
+            className="min-h-[44px] px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow-md transition-all flex items-center space-x-2 shrink-0"
           >
             <Send className="w-4 h-4" />
             <span>Консультация в Telegram</span>
           </a>
         </div>
       </section>
+
+      {/* Mobile Step 1 Sticky Live Summary Strip (<md) */}
+      {currentStep === 1 && (
+        <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-4 py-2.5 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block leading-none">
+                Возврат 100%
+              </span>
+              <span className="text-sm font-black text-emerald-700 font-mono whitespace-nowrap">
+                {paidAmount > 0 && (contractPrice <= 0 || paidAmount <= contractPrice)
+                  ? formatRubles(cleanReturnDomExit)
+                  : '—'}
+              </span>
+            </div>
+            <div className="text-right min-w-0">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block leading-none">
+                {isSecondary ? 'Комиссия' : 'Экономия на штрафе'}
+              </span>
+              <span className="text-sm font-black text-slate-950 font-mono whitespace-nowrap">
+                {!isSecondary
+                  ? contractPrice > 0
+                    ? `+${formatRubles(netFamilyBenefit)}`
+                    : '—'
+                  : '0\u00A0₽'}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Production-Ready Cloud Document Vault Modal */}
       <DocumentVaultModal

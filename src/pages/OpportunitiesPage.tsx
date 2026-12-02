@@ -712,7 +712,7 @@ export const OpportunitiesPage: React.FC = () => {
           isOpen={isFilterDrawerOpen}
           onClose={() => setIsFilterDrawerOpen(false)}
           onApply={handleApplyDrawerFilters}
-          lotsCount={lots.length}
+          lotsCount={activeMatchingCount}
           selectedCity={selectedCity}
           selectedDistrict={selectedDistrict}
           onLocationChange={(city, district) => {
@@ -738,9 +738,9 @@ export const OpportunitiesPage: React.FC = () => {
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-200 uppercase tracking-wider">
                   КАТАЛОГ ПЕРЕУСТУПОК
                 </span>
-                <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+                <h2 className="text-xl sm:text-2xl font-black text-slate-900">
                   Каталог лотов формируется
-                </h3>
+                </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                   Каталог лотов формируется — ведется юридический аудит первых объектов. Вы можете подать заявку на безопасный выход из ДДУ или запросить подбор встречного лота.
                 </p>
@@ -768,9 +768,9 @@ export const OpportunitiesPage: React.FC = () => {
               <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                 <Search className="w-8 h-8" />
               </div>
-              <h3 className="text-lg font-bold text-slate-900">
+              <h2 className="text-lg font-bold text-slate-900">
                 {language === 'ru' ? 'По заданным критериям лоты не найдены' : 'No lots found matching criteria'}
-              </h3>
+              </h2>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
                 {language === 'ru'
                   ? 'Попробуйте выбрать другой район/регион, увеличить лимит наличных или сбросить фильтры поиска.'

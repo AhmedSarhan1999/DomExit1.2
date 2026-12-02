@@ -7,6 +7,7 @@ import { UserConsentsRepository } from '../../dal/repositories/UserConsentsRepos
 import { clientCache } from '../../services/clientCache';
 import { LegalPolicyVersion } from '../../types';
 import { withAsyncTimeout, ASYNC_NETWORK_TIMEOUT_MESSAGE } from '../../utils/asyncGuard';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 const CURRENT_POLICY_VERSION = '2026.1';
 
@@ -19,6 +20,14 @@ export const ConsentGateModal: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isScrolledToBottom, setIsScrolledToBottom] = useState<boolean>(false);
   const contentRef = React.useRef<HTMLDivElement>(null);
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+
+  const isGateVisible = Boolean(user && !((typeof window !== 'undefined' ? localStorage.getItem(`last_agreed_version_${user?.id || user?.clientCode || 'guest'}`) : null) === CURRENT_POLICY_VERSION && Boolean(user?.id)) && user?.acceptedLegalVersion !== CURRENT_POLICY_VERSION && user?.agreedPolicyVersion !== CURRENT_POLICY_VERSION && isOpen && unconsentedPolicies.length > 0);
+  useFocusTrap({
+    isOpen: isGateVisible,
+    containerRef: dialogRef,
+    nonDismissible: true,
+  });
 
   const checkScrollBottom = useCallback(() => {
     const el = contentRef.current;
@@ -168,7 +177,10 @@ export const ConsentGateModal: React.FC = () => {
       aria-modal="true"
       aria-labelledby="consent-gate-title"
     >
-      <div className="bg-white rounded-3xl max-w-xl w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div
+        ref={dialogRef}
+        className="bg-white rounded-3xl max-w-xl w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+      >
         {/* Header */}
         <div className="bg-gradient-to-r from-emerald-800 to-teal-900 text-white p-5 sm:p-7 space-y-2.5 shrink-0">
           <div className="flex items-center space-x-3">

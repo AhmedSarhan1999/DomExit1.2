@@ -105,7 +105,7 @@ export const JournalListPage: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      <main className="flex-1 pb-20">
+      <div className="flex-1 pb-20">
         {/* Hero Header */}
         <div className="bg-gradient-to-b from-slate-900 via-slate-900 to-slate-800 text-white pt-12 pb-16 px-4 sm:px-6">
           <div className="max-w-5xl mx-auto space-y-4 text-center">
@@ -290,7 +290,7 @@ export const JournalListPage: React.FC = () => {
             </div>
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 };

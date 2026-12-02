@@ -20,6 +20,8 @@ import { SELLER_MANDATORY_DOC_SLOTS, StorageService } from '../../dal/StorageSer
 import { useLanguage } from '../../i18n/LanguageContext';
 import { showDownloadToast } from '../../utils/downloadManager';
 import { openSignedDocument } from '../../utils/openSignedDocument';
+import { useModalHistory } from '../../hooks/useModalHistory';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface DocumentVaultModalProps {
   isOpen: boolean;
@@ -85,6 +87,18 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
 
   const additionalFileInputRef = useRef<HTMLInputElement | null>(null);
   const slotInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const vaultDialogRef = useRef<HTMLDivElement | null>(null);
+
+  useModalHistory({
+    isOpen,
+    onClose,
+    modalKey: 'document-vault',
+  });
+  useFocusTrap({
+    isOpen,
+    containerRef: vaultDialogRef,
+    onClose,
+  });
 
   const loadVaultDocuments = async () => {
     if (!entityId) return;
@@ -234,8 +248,16 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
   ).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm animate-fade-in">
-      <div className="bg-white rounded-3xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="doc-vault-modal-title"
+    >
+      <div
+        ref={vaultDialogRef}
+        className="bg-white rounded-3xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
+      >
         {/* Top Vault Header */}
         <div className="bg-[#0F172A] text-white px-6 py-5 flex items-center justify-between border-b border-slate-800 shrink-0">
           <div className="flex items-center space-x-3.5">
@@ -244,7 +266,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base sm:text-lg font-black tracking-tight">
+                <h3 id="doc-vault-modal-title" className="text-base sm:text-lg font-black tracking-tight">
                   {language === 'ru'
                     ? 'Защищенное хранилище документов сделки'
                     : 'Secure Document Vault'}

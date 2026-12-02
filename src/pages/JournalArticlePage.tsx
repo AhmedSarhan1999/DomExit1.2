@@ -127,10 +127,10 @@ export const JournalArticlePage: React.FC = () => {
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col bg-slate-50">
-        <main className="flex-1 flex flex-col items-center justify-center py-24 text-slate-400">
+        <div className="flex-1 flex flex-col items-center justify-center py-24 text-slate-400">
           <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mb-3" />
           <p className="text-sm font-medium">Загрузка статьи...</p>
-        </main>
+        </div>
       </div>
     );
   }
@@ -138,11 +138,11 @@ export const JournalArticlePage: React.FC = () => {
   if (error || !article) {
     return (
       <div className="min-h-screen flex flex-col bg-slate-50">
-        <main className="flex-1 flex flex-col items-center justify-center py-20 px-4 text-center">
+        <div className="flex-1 flex flex-col items-center justify-center py-20 px-4 text-center">
           <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mb-4">
             <AlertCircle className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-2">{error || 'Статья не найдена'}</h2>
+          <h1 className="text-xl font-bold text-slate-900 mb-2">{error || 'Статья не найдена'}</h1>
           <p className="text-xs text-slate-500 max-w-md mb-6">
             Возможно, ссылка устарела или материал еще находится на стадии проверки редактором.
           </p>
@@ -152,14 +152,14 @@ export const JournalArticlePage: React.FC = () => {
           >
             ← Вернуться ко всем статьям
           </Link>
-        </main>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      <main className="flex-1 pb-20">
+      <div className="flex-1 pb-20">
         {/* Owner Preview Banner */}
         {isPreview && (
           <div className="bg-amber-400 text-slate-950 px-4 py-2 text-xs font-bold text-center flex items-center justify-center space-x-2 shadow-xs">
@@ -420,7 +420,7 @@ export const JournalArticlePage: React.FC = () => {
             </div>
           )}
         </div>
-      </main>
+      </div>
     </div>
   );
 };

@@ -73,12 +73,14 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
 
       <div className="bg-slate-50 p-6 rounded-2xl border border-slate-200 space-y-4">
         <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
+          <label htmlFor="seller-full-name" className="block text-xs font-bold text-slate-700 mb-1">
             {isSecondary
               ? 'ФИО собственника по выписке ЕГРН / ДКП *'
               : 'ФИО правообладателя по договору ДДУ *'}
           </label>
           <input
+            id="seller-full-name"
+            autoComplete="name"
             data-seller-field="sellerName"
             aria-invalid={Boolean(touched['sellerName'] && !validateTextEntityName(sellerName, 'ФИО дольщика').valid)}
             type="text"
@@ -86,7 +88,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
             onChange={(e) => onSellerNameChange(e.target.value)}
             onBlur={() => markTouched('sellerName')}
             placeholder={language === 'ru' ? 'Например: Иванов Иван Иванович' : 'Full Name'}
-            className={`w-full px-4 py-3 rounded-xl border bg-white text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
+            className={`w-full px-4 py-3 rounded-xl border bg-white text-base sm:text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
               touched['sellerName'] && !validateTextEntityName(sellerName, 'ФИО дольщика').valid
                 ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                 : 'border-slate-300 focus:border-emerald-500'
@@ -102,10 +104,12 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="seller-phone" className="block text-xs font-bold text-slate-700 mb-1">
               Телефон РФ (+7 (XXX) XXX-XX-XX) *
             </label>
             <input
+              id="seller-phone"
+              autoComplete="tel"
               data-seller-field="sellerPhone"
               aria-invalid={Boolean(touched['sellerPhone'] && !isValidRussianPhone(sellerPhone))}
               type="tel"
@@ -113,7 +117,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               onChange={(e) => onSellerPhoneChange(formatRussianPhoneInput(e.target.value))}
               onBlur={() => markTouched('sellerPhone')}
               placeholder="+7 (911) 409-44-12"
-              className={`w-full px-4 py-3 rounded-xl border bg-white text-sm font-mono font-bold focus:outline-none ${
+              className={`w-full px-4 py-3 rounded-xl border bg-white text-base sm:text-sm font-mono font-bold focus:outline-none ${
                 isValidRussianPhone(sellerPhone)
                   ? 'border-emerald-400'
                   : touched['sellerPhone']
@@ -130,12 +134,14 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="seller-inn" className="block text-xs font-bold text-slate-700 mb-1">
               {isSecondary
                 ? 'ИНН собственника / продавца (12 цифр для физлиц, 10 для юрлиц) *'
                 : 'ИНН правообладателя / продавца (12 цифр для физлиц, 10 для юрлиц) *'}
             </label>
             <input
+              id="seller-inn"
+              autoComplete="off"
               data-seller-field="sellerInn"
               aria-invalid={Boolean(touched['sellerInn'] && !validateRightHolderInn(sellerInn, false).valid)}
               type="text"
@@ -145,7 +151,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               onChange={(e) => onSellerInnChange(sanitizeDigitsOnly(e.target.value, 12))}
               onBlur={() => markTouched('sellerInn')}
               placeholder="Например: 781432994102"
-              className={`w-full px-4 py-3 rounded-xl border bg-white text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none ${
+              className={`w-full px-4 py-3 rounded-xl border bg-white text-base sm:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none ${
                 validateRightHolderInn(sellerInn, false).valid
                   ? 'border-emerald-400'
                   : touched['sellerInn']
@@ -170,7 +176,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
 
         <div>
           <div className="flex items-center justify-between mb-1">
-            <label className="block text-xs font-bold text-slate-700">
+            <label htmlFor="seller-partner-ref" className="block text-xs font-bold text-slate-700">
               Реферальный код партнера / брокера (необязательно)
             </label>
             {isPartnerLocked && (
@@ -181,6 +187,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
             )}
           </div>
           <input
+            id="seller-partner-ref"
             type="text"
             value={partnerRefCode}
             readOnly={isPartnerLocked}
@@ -190,7 +197,7 @@ export const SellerStepIdentity: React.FC<SellerStepIdentityProps> = ({
               }
             }}
             placeholder="Например: PARTNER-SPB-12"
-            className={`w-full px-4 py-2.5 rounded-xl border text-xs font-mono font-bold focus:outline-none ${
+            className={`w-full px-4 py-2.5 rounded-xl border text-base sm:text-xs font-mono font-bold focus:outline-none ${
               isPartnerLocked
                 ? 'border-emerald-400 bg-emerald-50/50 text-emerald-950 cursor-not-allowed shadow-inner'
                 : 'border-slate-300 bg-white text-slate-900 focus:border-emerald-500'

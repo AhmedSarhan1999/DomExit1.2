@@ -45,6 +45,8 @@ export const LotThumbnail: React.FC<LotThumbnailProps> = ({
     <img
       src={resolved}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       className={className}
       onError={() => setFailed(true)}
     />

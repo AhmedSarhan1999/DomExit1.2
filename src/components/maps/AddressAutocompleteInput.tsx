@@ -11,6 +11,8 @@ import { useAiFeatureFlags } from '../../hooks/useAiFeatureFlags';
 import { apiClient } from '../../services/apiClient';
 
 interface AddressAutocompleteInputProps {
+  id?: string;
+  autoComplete?: string;
   value: string;
   onChange: (value: string) => void;
   onSelectAddress?: (details: {
@@ -26,6 +28,8 @@ interface AddressAutocompleteInputProps {
 }
 
 export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> = ({
+  id,
+  autoComplete = 'street-address',
   value,
   onChange,
   onSelectAddress,
@@ -198,6 +202,7 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
     <div ref={wrapperRef} className="relative w-full">
       <div className="relative">
         <input
+          id={id}
           type="text"
           value={value}
           onChange={handleInputChange}
@@ -207,7 +212,7 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
           }}
           onBlur={onBlur}
           placeholder={placeholder}
-          autoComplete="off"
+          autoComplete={autoComplete}
           className={
             className ||
             'w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500'

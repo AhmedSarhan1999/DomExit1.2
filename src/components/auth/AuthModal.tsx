@@ -20,6 +20,8 @@ import { ConsentCheckboxes, ConsentState } from '../compliance/ConsentCheckboxes
 import { LegalRepository } from '../../dal/repositories/LegalRepository';
 import { sanitizeReturnUrl } from '../../utils/securityGuards';
 import { formatRussianPhoneInput, isValidRussianPhone } from '../../utils/validators';
+import { useModalHistory } from '../../hooks/useModalHistory';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 export const AuthModal: React.FC = () => {
   const navigate = useNavigate();
@@ -67,6 +69,19 @@ export const AuthModal: React.FC = () => {
       }
     };
   }, [isAuthModalOpen]);
+
+  const dialogRef = React.useRef<HTMLDivElement>(null);
+
+  useModalHistory({
+    isOpen: isAuthModalOpen,
+    onClose: closeAuthModal,
+    modalKey: 'auth',
+  });
+  useFocusTrap({
+    isOpen: isAuthModalOpen,
+    containerRef: dialogRef,
+    onClose: closeAuthModal,
+  });
 
   if (!isAuthModalOpen) return null;
 
@@ -227,8 +242,16 @@ export const AuthModal: React.FC = () => {
 
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
-      <div className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+    >
+      <div
+        ref={dialogRef}
+        className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] overflow-y-auto"
+      >
         
         {/* Top Accent Gradient & Sticky 44x44px Close Button */}
         <div className="h-2 bg-gradient-to-r from-emerald-500 via-sky-500 to-indigo-600" />
@@ -253,7 +276,7 @@ export const AuthModal: React.FC = () => {
               <span>{language === 'ru' ? 'Единая защищенная авторизация' : 'Unified Secure Auth'}</span>
             </div>
             
-            <h2 className="text-2xl font-black text-slate-950 tracking-tight">
+            <h2 id="auth-modal-title" className="text-2xl font-black text-slate-950 tracking-tight">
               {language === 'ru' ? 'Вход в платформу DomExit' : 'Sign In to DomExit'}
             </h2>
 
