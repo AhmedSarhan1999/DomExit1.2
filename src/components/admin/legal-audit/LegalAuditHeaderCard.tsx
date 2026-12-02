@@ -49,7 +49,7 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
           >
             {accessibleLots.map((l) => (
               <option key={l.id} value={l.lotCode}>
-                #{l.lotCode} — {l.complexName}
+                #{l.lotCode} — {l.complexName || 'Объект без названия'}
               </option>
             ))}
           </select>

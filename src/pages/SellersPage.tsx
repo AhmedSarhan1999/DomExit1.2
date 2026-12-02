@@ -9,6 +9,7 @@ import { MarketSettingsRepository } from '../dal/repositories/MarketSettingsRepo
 import { DevelopersRepository } from '../dal/repositories/DevelopersRepository';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { StorageService } from '../dal/StorageService';
+import { validateFileSignature } from '../utils/fileSignatureValidator';
 import { DocumentVaultModal } from '../components/documents/DocumentVaultModal';
 import {
   getDistrictsForRegion,
@@ -419,6 +420,10 @@ export const SellersPage: React.FC = () => {
 
       setIsUploadingPhoto(true);
       try {
+        const sig = await validateFileSignature(file);
+        if (!sig.valid) {
+          throw new Error(sig.error || 'Файл поврежден или имеет недопустимую бинарную сигнатуру.');
+        }
         const optimized = await optimizeImageFile(file);
         const { publicUrl } = await StorageService.uploadPhoto({
           file: optimized,
@@ -427,6 +432,7 @@ export const SellersPage: React.FC = () => {
           isDraft: true,
           contentType: optimized.type || 'image/webp',
           purpose: 'lot_photo',
+          category: 'public_photos',
         });
         setUploadedPhotos((prev) => [...prev, publicUrl]);
       } catch (err: any) {

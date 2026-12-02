@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { isValidLotRecord } from '../utils/lotGuards';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { formatRubles } from '../utils/formatters';
@@ -25,7 +26,8 @@ import {
 
 export const AdminMatchmakerPage: React.FC = () => {
   const { lotId } = useParams<{ lotId: string }>();
-  const currentLotCode = lotId || '';
+  const [searchParams] = useSearchParams();
+  const currentLotCode = (lotId || searchParams.get('lot') || '').trim();
   const { language } = useLanguage();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -44,12 +46,19 @@ export const AdminMatchmakerPage: React.FC = () => {
     user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
 
   const loadData = async () => {
-    const lotsData = await (isEmployee
+    const rawLots = await (isEmployee
       ? LotsRepository.getByAssignedEmployee(currentEmployeeId)
       : LotsRepository.getAll({ includePendingApproval: true }));
 
-    setAllLots(lotsData);
-    const current = currentLotCode
+    let lotsData = rawLots
+      .filter(isValidLotRecord)
+      .sort((a, b) =>
+        String((b as any).updatedAt || (b as any).createdAt || b.publishedAt || '').localeCompare(
+          String((a as any).updatedAt || (a as any).createdAt || a.publishedAt || '')
+        )
+      );
+
+    let current = currentLotCode
       ? lotsData.find(
           (l) =>
             l.lotCode.toUpperCase() === currentLotCode.toUpperCase() ||
@@ -57,9 +66,25 @@ export const AdminMatchmakerPage: React.FC = () => {
         )
       : lotsData[0] || null;
 
+    if (!current && currentLotCode) {
+      const fetched = await LotsRepository.getByCode(currentLotCode);
+      if (fetched && isValidLotRecord(fetched)) {
+        current = fetched;
+        lotsData = [fetched, ...lotsData];
+      }
+    }
+
+    if (!current && lotsData.length > 0) {
+      current = lotsData[0];
+    }
+
+    setAllLots(lotsData);
     setLot(current || null);
 
     if (current) {
+      if (!lotId || current.lotCode.toUpperCase() !== currentLotCode.toUpperCase()) {
+        navigate(`/admin/matchmaker/${current.lotCode}`, { replace: true });
+      }
       const [deal, pepRes] = await Promise.all([
         DealsRepository.getById(current.lotCode),
         apiClient.pep.getMySignatures(current.lotCode).catch(() => null),
@@ -184,7 +209,7 @@ export const AdminMatchmakerPage: React.FC = () => {
                     >
                       {allLots.map((l) => (
                         <option key={l.id} value={l.lotCode}>
-                          #{l.lotCode} — {l.complexName}
+                          #{l.lotCode} — {l.complexName || 'Объект без названия'}
                         </option>
                       ))}
                     </select>

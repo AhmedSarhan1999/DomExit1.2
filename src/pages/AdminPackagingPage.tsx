@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isValidLotRecord } from '../utils/lotGuards';
+import { validateFileSignature } from '../utils/fileSignatureValidator';
 import { formatRubles, formatPercent } from '../utils/formatters';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
@@ -48,6 +50,8 @@ import { clientCache } from '../services/clientCache';
 
 export const AdminPackagingPage: React.FC = () => {
   const { lotId } = useParams<{ lotId: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedLotParam = (lotId || searchParams.get('lot') || '').trim();
   const navigate = useNavigate();
   const { user } = useAuth();
 
@@ -55,6 +59,7 @@ export const AdminPackagingPage: React.FC = () => {
   const [accessibleLots, setAccessibleLots] = useState<Lot[]>([]);
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [missingPublishFields, setMissingPublishFields] = useState<Set<string>>(new Set());
 
   // 152-FZ Privacy & Floor
   const [hideFloor, setHideFloor] = useState<boolean>(true);
@@ -202,16 +207,30 @@ export const AdminPackagingPage: React.FC = () => {
         ? await LotsRepository.getByAssignedEmployee(currentEmployeeId)
         : await LotsRepository.getAll({ includePendingApproval: true });
 
-      const code = (lotId || '').toUpperCase();
+      pool = pool
+        .filter(isValidLotRecord)
+        .sort((a, b) =>
+          String((b as any).updatedAt || (b as any).createdAt || b.publishedAt || '').localeCompare(
+            String((a as any).updatedAt || (a as any).createdAt || a.publishedAt || '')
+          )
+        );
+
+      const code = requestedLotParam.toUpperCase();
       let matched: Lot | null = code
         ? pool.find((l) => l.lotCode.toUpperCase() === code || l.id.toUpperCase() === code) || null
         : pool[0] || null;
 
       if (!matched && code) {
-        matched = (await LotsRepository.getByCode(code)) || null;
+        const fetched = await LotsRepository.getByCode(code);
+        matched = fetched && isValidLotRecord(fetched) ? fetched : null;
         if (matched && !pool.some((p) => p.lotCode.toUpperCase() === matched!.lotCode.toUpperCase())) {
           pool = [matched, ...pool];
         }
+      }
+
+      // If requested lotCode wasn't matched and pool has real lots, fall back cleanly to latest real lot
+      if (!matched && pool.length > 0) {
+        matched = pool[0];
       }
 
       const seenPoolCodes = new Set<string>();
@@ -226,12 +245,15 @@ export const AdminPackagingPage: React.FC = () => {
 
       if (matched) {
         hydrateLotState(matched);
+        if (!lotId || matched.lotCode.toUpperCase() !== code) {
+          navigate(`/admin/packaging/${matched.lotCode}`, { replace: true });
+        }
       } else {
         setLot(null);
       }
     }
     load();
-  }, [lotId, isEmployee, currentEmployeeId, user]);
+  }, [requestedLotParam, isEmployee, currentEmployeeId, user]);
 
   useEffect(() => {
     if (lot?.lotCode) {
@@ -358,38 +380,81 @@ export const AdminPackagingPage: React.FC = () => {
     const files = e.target.files;
     if (files && files.length > 0 && lot) {
       try {
-        setNotificationMsg('Загрузка фото в Yandex S3...');
+        setPublishError(null);
+        setNotificationMsg('Загрузка фото в публичный S3 каталог...');
         const newAddedUrls: string[] = [];
         for (let i = 0; i < files.length; i++) {
           const rawFile = files[i];
+          const sig = await validateFileSignature(rawFile);
+          if (!sig.valid) {
+            throw new Error(sig.error || `Файл «${rawFile.name}» поврежден или имеет недопустимый формат.`);
+          }
+
           const compressed = await compressImageToWebP(rawFile, { maxWidth: 1600, quality: 0.82 });
           const fileToUpload = compressed.file;
-          const savedDoc = await StorageService.uploadDocument({
+          const uploadedType = (fileToUpload.type || '').toLowerCase();
+          if (sig.detectedType === 'image/heic' && !['image/webp', 'image/jpeg', 'image/png'].includes(uploadedType)) {
+            throw new Error(
+              sig.warning ||
+                'Формат HEIC/HEIF не удалось конвертировать в браузере — пожалуйста, загрузите фото в JPG, PNG или WebP.'
+            );
+          }
+
+          const uploaded = await StorageService.uploadPhoto({
             file: fileToUpload,
-            category: 'additional',
-            categoryLabelRu: `HD-фото упаковки: ${fileToUpload.name}`,
-            entityType: 'lot',
-            entityId: lot.lotCode,
-            uploadedByUid: user?.id || 'curator-packaging',
-            clientCode: user?.clientCode || 'DEX-STAFF',
+            fileName: fileToUpload.name,
+            lotCode: lot.lotCode,
+            contentType: uploadedType || 'image/webp',
+            purpose: 'lot_photo',
+            category: 'public_photos',
           });
 
-          const uploadedUrl = savedDoc.cloudUrl || savedDoc.file_url || savedDoc.url || savedDoc.previewDataUrl || '';
+          const uploadedUrl = uploaded.cdnUrl || uploaded.publicUrl || '';
           if (uploadedUrl) {
             newAddedUrls.push(uploadedUrl);
           }
         }
 
         if (newAddedUrls.length > 0) {
-          setSellerPhotos((prev) => [...prev, ...newAddedUrls]);
-          setApprovedPhotos((prev) => [...prev, ...newAddedUrls]);
-          setCoverImageUrl((prev) => prev || newAddedUrls[0]);
-          setNotificationMsg(`Загружено ${newAddedUrls.length} фото в Yandex S3 и включено в каталог!`);
+          const nextSellerPhotos = Array.from(new Set([...sellerPhotos, ...newAddedUrls]));
+          const nextApprovedPhotos = Array.from(new Set([...approvedPhotos, ...newAddedUrls]));
+          const nextCover = coverImageUrl || lot.imageUrl || nextApprovedPhotos[0] || '';
+
+          setSellerPhotos(nextSellerPhotos);
+          setApprovedPhotos(nextApprovedPhotos);
+          setCoverImageUrl(nextCover);
+          setMissingPublishFields((prev) => {
+            if (!prev.has('photos')) return prev;
+            const next = new Set(prev);
+            next.delete('photos');
+            return next;
+          });
+
+          const baseLot = buildUpdatedLotData();
+          const updatedLotWithPhotos: Lot = {
+            ...baseLot,
+            imageUrl: nextCover,
+            images: nextApprovedPhotos,
+            galleryImages: nextApprovedPhotos,
+            approvedGalleryImages: nextApprovedPhotos,
+            sellerUploadedPhotos: nextSellerPhotos,
+            sellerSubmittedImages: nextSellerPhotos,
+          };
+          await LotsRepository.update(updatedLotWithPhotos);
+          setLot(updatedLotWithPhotos);
+          clientCache.invalidatePrefix('/api/data/lots');
+
+          const okMsg = `Загружено ${newAddedUrls.length} фото в публичный S3 и сохранено в галерею лота!`;
+          setNotificationMsg(okMsg);
+          showSuccessToast(okMsg);
         }
-        setTimeout(() => setNotificationMsg(null), 4000);
+        setTimeout(() => setNotificationMsg(null), 5000);
       } catch (err: any) {
         console.error('Packaging media upload error:', err);
-        showErrorToast(err, 'Ошибка загрузки файла в хранилище. Пожалуйста, повторите попытку.');
+        const msg = showErrorToast(err, 'Ошибка загрузки фото в облако S3.');
+        setPublishError(msg);
+      } finally {
+        e.target.value = '';
       }
     }
   };
@@ -504,13 +569,47 @@ export const AdminPackagingPage: React.FC = () => {
     if (!lot) return;
     setPublishError(null);
     setNotificationMsg(null);
+
+    const updatedLot = buildUpdatedLotData();
+    const missingFields: string[] = [];
+    const missingKeys = new Set<string>();
     if (!hasAssignedCurator) {
-      const msg = 'Этап 0: Сначала назначьте персонального куратора перед публикацией лота.';
+      missingFields.push('Куратор (Этап 0)');
+      missingKeys.add('curator');
+    }
+    if (!Array.isArray(updatedLot.images) || updatedLot.images.length === 0) {
+      missingFields.push('Фотографии');
+      missingKeys.add('photos');
+    }
+    if (!String(updatedLot.complexName || '').trim()) {
+      missingFields.push('Название ЖК');
+      missingKeys.add('complexName');
+    }
+    if (!Number.isFinite(Number(updatedLot.areaM2)) || Number(updatedLot.areaM2) <= 0) {
+      missingFields.push('Площадь (м²)');
+      missingKeys.add('areaM2');
+    }
+    if (
+      (!Number.isFinite(Number(updatedLot.dduContractPrice)) || Number(updatedLot.dduContractPrice) <= 0) &&
+      (!Number.isFinite(Number(updatedLot.cashPaidBySeller)) || Number(updatedLot.cashPaidBySeller) <= 0)
+    ) {
+      missingFields.push('Цена по ДДУ / Кэш продавцу');
+      missingKeys.add('price');
+    }
+    if (!String(updatedLot.escrowBank || '').trim()) {
+      missingFields.push('Эскроу-банк');
+      missingKeys.add('escrowBank');
+    }
+
+    if (missingFields.length > 0) {
+      setMissingPublishFields(missingKeys);
+      const msg = `Не заполнено: ${missingFields.join(', ')}.`;
       setPublishError(msg);
       showErrorToast(msg);
       return;
     }
-    const updatedLot = buildUpdatedLotData();
+    setMissingPublishFields(new Set());
+
     try {
       const result = await LotsRepository.publishToOpenCatalog(
         lot.lotCode,
@@ -528,7 +627,13 @@ export const AdminPackagingPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Packaging publication error:', err);
-      const errMsg = showErrorToast(err, 'Сбой публикации лота');
+      const serverMissing = Array.isArray(err?.data?.missingRequirements)
+        ? ` (${err.data.missingRequirements.join('; ')})`
+        : '';
+      const errMsg = showErrorToast(
+        err?.message ? `${err.message}${serverMissing}` : err,
+        'Сбой публикации лота'
+      );
       setPublishError(errMsg);
       setTimeout(() => setPublishError(null), 10000);
     }
@@ -654,7 +759,7 @@ export const AdminPackagingPage: React.FC = () => {
                   >
                     {accessibleLots.map((l) => (
                       <option key={l.id} value={l.lotCode}>
-                        #{l.lotCode} — {l.complexName} ({l.district})
+                        #{l.lotCode} — {l.complexName || 'Объект без названия'}{l.district ? ` (${l.district})` : ''}
                       </option>
                     ))}
                   </select>
@@ -695,12 +800,11 @@ export const AdminPackagingPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={!hasAssignedCurator}
                     onClick={handlePublishOpenCatalog}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center space-x-1.5 ${
+                    className={`px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-colors flex items-center space-x-1.5 cursor-pointer ${
                       hasAssignedCurator
-                        ? 'bg-slate-900 hover:bg-slate-800 text-white cursor-pointer'
-                        : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                        ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                        : 'bg-slate-200 hover:bg-slate-300 text-slate-700'
                     }`}
                     title={
                       hasAssignedCurator
@@ -1028,9 +1132,23 @@ export const AdminPackagingPage: React.FC = () => {
                         <input
                           type="text"
                           value={complexName}
-                          onChange={(e) => setComplexName(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-bold focus:bg-white focus:border-emerald-500"
+                          onChange={(e) => {
+                            setComplexName(e.target.value);
+                            if (missingPublishFields.has('complexName')) {
+                              setMissingPublishFields((prev) => {
+                                const next = new Set(prev);
+                                next.delete('complexName');
+                                return next;
+                              });
+                            }
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl bg-slate-50 border text-slate-900 font-bold focus:bg-white focus:border-emerald-500 ${
+                            missingPublishFields.has('complexName') ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-200'
+                          }`}
                         />
+                        {missingPublishFields.has('complexName') && (
+                          <span className="text-[10px] font-bold text-rose-600 mt-1 block">Обязательное поле</span>
+                        )}
                       </div>
 
                       <div>
@@ -1049,9 +1167,23 @@ export const AdminPackagingPage: React.FC = () => {
                           type="number"
                           step="0.1"
                           value={areaM2}
-                          onChange={(e) => setAreaM2(Number(e.target.value))}
-                          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-mono font-bold focus:bg-white focus:border-emerald-500"
+                          onChange={(e) => {
+                            setAreaM2(Number(e.target.value));
+                            if (missingPublishFields.has('areaM2')) {
+                              setMissingPublishFields((prev) => {
+                                const next = new Set(prev);
+                                next.delete('areaM2');
+                                return next;
+                              });
+                            }
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl bg-slate-50 border text-slate-900 font-mono font-bold focus:bg-white focus:border-emerald-500 ${
+                            missingPublishFields.has('areaM2') ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-200'
+                          }`}
                         />
+                        {missingPublishFields.has('areaM2') && (
+                          <span className="text-[10px] font-bold text-rose-600 mt-1 block">Укажите площадь &gt; 0</span>
+                        )}
                       </div>
 
                       <div>
@@ -1275,8 +1407,17 @@ export const AdminPackagingPage: React.FC = () => {
                             const val = Number(e.target.value);
                             setOldDduPrice(val);
                             setDebtToDev(Math.max(0, val - cashToSeller));
+                            if (missingPublishFields.has('price')) {
+                              setMissingPublishFields((prev) => {
+                                const next = new Set(prev);
+                                next.delete('price');
+                                return next;
+                              });
+                            }
                           }}
-                          className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-mono font-bold focus:bg-white focus:border-emerald-500"
+                          className={`w-full px-3 py-2 rounded-xl bg-slate-50 border text-slate-900 font-mono font-bold focus:bg-white focus:border-emerald-500 ${
+                            missingPublishFields.has('price') ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-200'
+                          }`}
                         />
                         <span className="text-[10px] text-slate-400 mt-1 block">
                           Сумма переуступки по договору: {formatRubles(dduPricePerM2)}/м²
@@ -1463,8 +1604,19 @@ export const AdminPackagingPage: React.FC = () => {
                             </label>
                             <select
                               value={escrowBank}
-                              onChange={(e) => setEscrowBank(e.target.value)}
-                              className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-900 font-bold text-xs focus:border-emerald-500"
+                              onChange={(e) => {
+                                setEscrowBank(e.target.value);
+                                if (missingPublishFields.has('escrowBank')) {
+                                  setMissingPublishFields((prev) => {
+                                    const next = new Set(prev);
+                                    next.delete('escrowBank');
+                                    return next;
+                                  });
+                                }
+                              }}
+                              className={`w-full px-3 py-2 rounded-xl bg-white border text-slate-900 font-bold text-xs focus:border-emerald-500 ${
+                                missingPublishFields.has('escrowBank') ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-200'
+                              }`}
                             >
                               <option value="Сбербанк">ПАО Сбербанк</option>
                               <option value="ВТБ">Банк ВТБ (ПАО)</option>
@@ -1581,7 +1733,11 @@ export const AdminPackagingPage: React.FC = () => {
                   </div>
 
                   {/* Card 5: Multi-Photo Admin Curation & Media Manager */}
-                  <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-xs">
+                  <div
+                    className={`bg-white border rounded-3xl p-6 space-y-4 shadow-xs ${
+                      missingPublishFields.has('photos') ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-200'
+                    }`}
+                  >
                     {(() => {
                       const allAvailablePhotos = Array.from(new Set([...approvedPhotos, ...sellerPhotos]));
                       const approvedCount = approvedPhotos.length;

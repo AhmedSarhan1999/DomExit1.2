@@ -89,7 +89,7 @@ class YandexS3CompatibleStorageService implements IStorageService {
     }
 
     const sha256Hash = await computeSha256Hex(file);
-    const contentType = file.type || 'application/pdf';
+    const contentType = file.type || signatureCheck.detectedType || 'application/pdf';
 
     // 1. Request Presigned Upload URL from backend
     const presignLotCode = entityType === 'buyer_application' ? 'general' : entityId;
@@ -101,6 +101,7 @@ class YandexS3CompatibleStorageService implements IStorageService {
       publicUrl: string | null;
     }>('/api/storage/presign-upload', {
       scope: 'document',
+      category: 'private_docs',
       lotCode: presignLotCode,
       isDraft: Boolean(isDraft),
       fileName: file.name,
@@ -170,7 +171,7 @@ class YandexS3CompatibleStorageService implements IStorageService {
   }
 
   /**
-   * Uploads public gallery photos via presigned PUT.
+   * Uploads public gallery photos strictly to public S3 bucket via presigned PUT (never documents_vault).
    */
   async uploadPhoto(options: {
     file: Blob | File;
@@ -178,9 +179,25 @@ class YandexS3CompatibleStorageService implements IStorageService {
     lotCode: string;
     contentType?: string;
     purpose?: 'avatar' | 'lot_photo';
+    category?: 'public_photos' | 'avatars';
     isDraft?: boolean;
-  }): Promise<{ publicUrl: string; storageKey: string }> {
-    const { file, fileName, lotCode, contentType = 'image/webp', purpose = 'lot_photo', isDraft } = options;
+  }): Promise<{ publicUrl: string; cdnUrl?: string; storageKey: string }> {
+    const {
+      file,
+      fileName,
+      lotCode,
+      contentType = file.type || 'image/webp',
+      purpose = 'lot_photo',
+      category = purpose === 'avatar' ? 'avatars' : 'public_photos',
+      isDraft,
+    } = options;
+
+    if (file instanceof File) {
+      const signatureCheck = await validateFileSignature(file);
+      if (!signatureCheck.valid) {
+        throw new Error(signatureCheck.error || 'Недопустимый формат изображения');
+      }
+    }
 
     const presignRes = await apiClient.post<{
       success: boolean;
@@ -188,9 +205,11 @@ class YandexS3CompatibleStorageService implements IStorageService {
       storageKey: string;
       bucketType: string;
       publicUrl: string;
+      cdnUrl?: string;
       uploadHeaders?: Record<string, string>;
     }>('/api/storage/presign-upload', {
       scope: 'photo',
+      category,
       purpose,
       lotCode,
       isDraft: Boolean(isDraft),
@@ -217,8 +236,10 @@ class YandexS3CompatibleStorageService implements IStorageService {
       throw new Error(`Ошибка загрузки фото в облако S3 (HTTP ${putRes.status})`);
     }
 
+    const cleanPublicUrl = presignRes.cdnUrl || presignRes.publicUrl;
     return {
-      publicUrl: presignRes.publicUrl,
+      publicUrl: cleanPublicUrl,
+      cdnUrl: cleanPublicUrl,
       storageKey: presignRes.storageKey,
     };
   }

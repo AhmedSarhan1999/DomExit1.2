@@ -39,6 +39,13 @@ import {
   toPublicPlatformSettingsDto,
 } from '../lib/dtoProjectors.js';
 
+export function isValidLotRecord(item: any): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const id = String(item.id || '').trim().toLowerCase();
+  const lc = String(item.lotCode || item.code || '').trim();
+  return Boolean(lc) && !id.startsWith('doc-') && !lc.toLowerCase().startsWith('doc-');
+}
+
 const PUBLIC_COLLECTIONS = new Set([
   'lots',
   'developers',
@@ -1430,8 +1437,15 @@ export async function handleData(
         }
 
         if (collection === 'lots') {
+          if (!isValidLotRecord(item)) {
+            return json(event, 404, { error: 'Запись лота не найдена' });
+          }
           if (authUser?.role === 'employee') {
-            if (!isEmployeeAssignedToRecord(authUser, item)) {
+            const isOwnSellerLot =
+              item.sellerUserId === authUser.id ||
+              item.sellerId === authUser.id ||
+              item.ownerId === authUser.id;
+            if (!isEmployeeAssignedToRecord(authUser, item) && !isOwnSellerLot) {
               return json(event, 403, {
                 error: 'Доступ ограничен: вы не назначены куратором этого объекта',
                 code: 'NOT_ASSIGNED_TO_LOT',
@@ -1665,6 +1679,8 @@ export async function handleData(
         } else {
           all = await ydb.scanAll('lots');
         }
+
+        all = (all || []).filter(isValidLotRecord);
 
         // Strict layer enforcement & DTO projection BEFORE any caching
         let projectedList: any[] = [];
@@ -3258,6 +3274,13 @@ export async function handleData(
       // Lots special business logic
       if (collection === 'lots') {
         if (!authUser) return json(event, 401, { error: 'Требуется авторизация' });
+
+        if (!isValidLotRecord({ ...itemToSave, id: itemToSave.id || docId })) {
+          return json(event, 400, {
+            error: 'Некорректная запись лота: отсутствует lotCode или передан ID документа (doc-*)',
+            code: 'INVALID_LOT_RECORD',
+          });
+        }
 
         if (!isStaff && method === 'POST') {
           // Regular seller submitting a lot: force moderation status and link sellerId

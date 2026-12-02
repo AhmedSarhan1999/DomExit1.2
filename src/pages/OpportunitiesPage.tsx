@@ -6,6 +6,7 @@ import { Lot } from '../types';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { RUSSIAN_REGIONS, getDistrictsForRegion, getRegionByCode } from '../data/russianGeography';
+import { isValidLotRecord, safeLower, finiteNum } from '../utils/lotGuards';
 import { LotCard } from '../components/catalog/LotCard';
 import { YandexCatalogMap } from '../components/maps/YandexCatalogMap';
 import { AdvancedFilterDrawer } from '../components/catalog/AdvancedFilterDrawer';
@@ -118,8 +119,8 @@ export const OpportunitiesPage: React.FC = () => {
         LotsRepository.getAll({ status: 'all' }),
         LotsRepository.getPaginated(filterObj),
       ]);
-      setAllRegistryLots(baseline);
-      setLots(paginated.items);
+      setAllRegistryLots((baseline || []).filter(isValidLotRecord));
+      setLots((paginated.items || []).filter(isValidLotRecord));
       setNextCursor(paginated.nextCursor);
       setHasMore(paginated.hasMore);
       setTotalMatching(paginated.totalMatching);
@@ -151,7 +152,7 @@ export const OpportunitiesPage: React.FC = () => {
 
     try {
       const paginated = await LotsRepository.getPaginated(filterObj);
-      setLots((prev) => [...prev, ...paginated.items]);
+      setLots((prev) => [...prev, ...(paginated.items || []).filter(isValidLotRecord)]);
       setNextCursor(paginated.nextCursor);
       setHasMore(paginated.hasMore);
       setTotalMatching(paginated.totalMatching);
@@ -245,32 +246,70 @@ export const OpportunitiesPage: React.FC = () => {
     loadLots({}, '', 'all', 'all', 'all', 'all');
   };
 
-  // Live Registry Metrics
+  // Filter baseline array with active search/city/district/quick filters so chips & Found count derive from the same filtered pool
+  const filteredRegistryBase = useMemo(() => {
+    const cleanQuery = safeLower(debouncedSearchQuery);
+    const activeCity = selectedCity !== 'all' ? selectedCity : appliedFilters.city;
+    const activeDist = safeLower(selectedDistrict !== 'all' ? selectedDistrict : appliedFilters.district);
+    return allRegistryLots.filter((l) => {
+      if (!isValidLotRecord(l)) return false;
+      if (activeCity && activeCity !== 'all' && l.city !== activeCity) return false;
+      if (activeDist && activeDist !== 'all' && safeLower(l.district) !== activeDist) return false;
+      if (activeQuickFilter === 'urgent' && !l.isUrgentExit) return false;
+      if (activeQuickFilter === 'ready2026' && finiteNum(l.deliveryYear, 9999) > 2026) return false;
+      if (activeQuickFilter === 'under3m' && finiteNum(l.cashPaidBySeller, 0) > 3_000_000) return false;
+      if (appliedFilters.maxCash && finiteNum(l.cashPaidBySeller, 0) > finiteNum(appliedFilters.maxCash, 0)) return false;
+      if (appliedFilters.maxMonthly && Math.round(finiteNum(l.installmentQuarterlyPayment, 0) / 3) > finiteNum(appliedFilters.maxMonthly, 0)) return false;
+      if (appliedFilters.rooms && appliedFilters.rooms !== 'all' && l.rooms !== appliedFilters.rooms) return false;
+      if (appliedFilters.urgentOnly && !l.isUrgentExit) return false;
+      if (cleanQuery) {
+        const hay = [l.complexName, l.developer, l.district, l.lotCode, l.streetAddress]
+          .map(safeLower)
+          .join(' ');
+        if (!hay.includes(cleanQuery)) return false;
+      }
+      return true;
+    });
+  }, [allRegistryLots, selectedCity, selectedDistrict, debouncedSearchQuery, activeQuickFilter, appliedFilters]);
+
+  // Live Registry Metrics (100% NaN-safe)
   const registryMetrics = useMemo(() => {
-    const totalCount = allRegistryLots.length;
-    const availableCount = allRegistryLots.filter((l) => (l.status || 'available') === 'available').length;
-    const processingCount = allRegistryLots.filter((l) => l.status === 'processing' || l.status === 'in_deal').length;
-    const closedCount = allRegistryLots.filter((l) => l.status === 'closed').length;
-    const totalVolumeRub = allRegistryLots.reduce((acc, l) => acc + (l.dduContractPrice || 0), 0);
+    const totalCount = filteredRegistryBase.length;
+    const availableCount = filteredRegistryBase.filter((l) => (l.status || 'available') === 'available').length;
+    const processingCount = filteredRegistryBase.filter((l) => l.status === 'processing' || l.status === 'in_deal').length;
+    const closedCount = filteredRegistryBase.filter((l) => l.status === 'closed').length;
+    const totalVolumeRub = filteredRegistryBase.reduce((acc, l) => acc + finiteNum(l.dduContractPrice, 0), 0);
     const maxSavingsPct =
-      allRegistryLots.length > 0
-        ? allRegistryLots.reduce((max, l) => {
-            if (!l.todayDeveloperPrice) return max;
-            const pct = Math.round(
-              ((l.todayDeveloperPrice - l.dduContractPrice) / l.todayDeveloperPrice) * 100
-            );
-            return pct > max ? pct : max;
+      filteredRegistryBase.length > 0
+        ? filteredRegistryBase.reduce((max, l) => {
+            const today = finiteNum(l.todayDeveloperPrice, 0);
+            const ddu = finiteNum(l.dduContractPrice, 0);
+            if (today <= 0 || ddu <= 0 || today <= ddu) return max;
+            const pct = Math.round(((today - ddu) / today) * 100);
+            return Number.isFinite(pct) && pct > max ? pct : max;
           }, 0)
         : 0;
+    const volMillions = totalVolumeRub / 1_000_000;
     return {
       totalCount,
       availableCount,
       processingCount,
       closedCount,
-      totalVolumeMillions: (totalVolumeRub / 1_000_000).toFixed(1),
-      maxSavingsPct,
+      totalVolumeMillions: Number.isFinite(volMillions) ? volMillions.toFixed(1) : '0.0',
+      maxSavingsPct: Number.isFinite(maxSavingsPct) ? maxSavingsPct : 0,
     };
-  }, [allRegistryLots]);
+  }, [filteredRegistryBase]);
+
+  const activeMatchingCount =
+    allRegistryLots.length > 0
+      ? statusFilter === 'available'
+        ? registryMetrics.availableCount
+        : statusFilter === 'processing'
+        ? registryMetrics.processingCount
+        : statusFilter === 'closed'
+        ? registryMetrics.closedCount
+        : registryMetrics.totalCount
+      : Math.max(lots.length, totalMatching);
 
   const availableDistricts = selectedCity !== 'all' ? getDistrictsForRegion(selectedCity) : [];
 
@@ -613,7 +652,7 @@ export const OpportunitiesPage: React.FC = () => {
             </div>
 
             <span className="font-semibold text-slate-600">
-              {language === 'ru' ? `Найдено: ${lots.length}` : `Found: ${lots.length}`}
+              {language === 'ru' ? `Найдено: ${activeMatchingCount}` : `Found: ${activeMatchingCount}`}
             </span>
             {viewMode === 'grid' && (
               <div className="inline-flex items-center bg-white border border-slate-200 rounded-xl p-0.5">

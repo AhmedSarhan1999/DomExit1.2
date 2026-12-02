@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { isValidLotRecord } from '../utils/lotGuards';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
 import { DocumentVaultModal } from '../components/documents/DocumentVaultModal';
@@ -52,6 +53,8 @@ type LegalAuditTab = 1 | 2 | 3;
 
 export const AdminLegalAuditPage: React.FC = () => {
   const { lotId } = useParams<{ lotId: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedLotParam = (lotId || searchParams.get('lot') || '').trim();
   const navigate = useNavigate();
   const { user } = useAuth();
 
@@ -186,16 +189,29 @@ export const AdminLegalAuditPage: React.FC = () => {
       ? await LotsRepository.getByAssignedEmployee(currentEmployeeId)
       : await LotsRepository.getAll({ includePendingApproval: true });
 
-    const code = (lotId || '').toUpperCase();
+    pool = pool
+      .filter(isValidLotRecord)
+      .sort((a, b) =>
+        String((b as any).updatedAt || (b as any).createdAt || b.publishedAt || '').localeCompare(
+          String((a as any).updatedAt || (a as any).createdAt || a.publishedAt || '')
+        )
+      );
+
+    const code = requestedLotParam.toUpperCase();
     let found: Lot | null = code
       ? pool.find((l) => l.lotCode.toUpperCase() === code || l.id.toUpperCase() === code) || null
       : pool[0] || null;
 
     if (!found && code) {
-      found = await LotsRepository.getByCode(code);
+      const fetched = await LotsRepository.getByCode(code);
+      found = fetched && isValidLotRecord(fetched) ? fetched : null;
       if (found && !pool.some((p) => p.lotCode.toUpperCase() === found!.lotCode.toUpperCase())) {
         pool = [found, ...pool];
       }
+    }
+
+    if (!found && pool.length > 0) {
+      found = pool[0];
     }
 
     const seenPoolCodes = new Set<string>();
@@ -210,6 +226,9 @@ export const AdminLegalAuditPage: React.FC = () => {
 
     if (found) {
       setLot(found);
+      if (!lotId || found.lotCode.toUpperCase() !== code) {
+        navigate(`/admin/legal-audit/${found.lotCode}`, { replace: true });
+      }
       const loadedAxes =
         Array.isArray(found.legalAuditAxes) && found.legalAuditAxes.length === 5
           ? found.legalAuditAxes
@@ -232,7 +251,7 @@ export const AdminLegalAuditPage: React.FC = () => {
 
   useEffect(() => {
     loadLotData();
-  }, [lotId, isEmployee, currentEmployeeId]);
+  }, [requestedLotParam, isEmployee, currentEmployeeId]);
 
   const progress = useMemo(() => {
     if (!lot) {

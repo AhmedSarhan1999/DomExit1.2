@@ -125,9 +125,12 @@ export async function getEmployeeAssignedScope(
   const lotMap = new Map<string, any>();
   const assignedLotCodes = new Set<string>();
   for (const l of rawLots || []) {
+    const lid = String(l?.id || '').trim().toLowerCase();
+    const lc = String(l?.lotCode || l?.code || '').trim();
+    if (!lc || lid.startsWith('doc-') || lc.toLowerCase().startsWith('doc-')) continue;
     if (isEmployeeAssignedToRecord(authUser, l)) {
       if (l.id) lotMap.set(l.id, l);
-      if (l.lotCode) assignedLotCodes.add(String(l.lotCode).trim().toUpperCase());
+      assignedLotCodes.add(lc.toUpperCase());
       if (l.id) assignedLotCodes.add(String(l.id).trim().toUpperCase());
     }
   }

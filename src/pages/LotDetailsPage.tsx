@@ -12,6 +12,7 @@ import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { resolveLotGeoDetails } from '../data/russianGeography';
 import { resolveLotLegalAxes, HONEST_STATUS_CONFIG } from '../data/legalAuditAxes';
 import { formatRubles, formatPercent } from '../utils/formatters';
+import { isValidLotRecord, safeLower, finiteNum } from '../utils/lotGuards';
 import { BookingModal } from '../components/booking/BookingModal';
 import { SmartMortgageCalculator } from '../components/lot/SmartMortgageCalculator';
 import { YandexLotMap } from '../components/maps/YandexLotMap';
@@ -113,7 +114,8 @@ export const LotDetailsPage: React.FC = () => {
       }
       try {
         // Strictly read-only on mount (BUG-129): never trigger PUT /api/data/lots from buyer/guest views
-        const data = await LotsRepository.getByCode(code);
+        const rawData = await LotsRepository.getByCode(code);
+        const data = rawData && isValidLotRecord(rawData) ? rawData : null;
         setLot(data);
 
         if (data) {
@@ -125,8 +127,8 @@ export const LotDetailsPage: React.FC = () => {
               DevelopersRepository.resolvePropertyFinancing(data),
             ]);
 
-            const similar = results[0].status === 'fulfilled' ? results[0].value : [];
-            const districtMatches = results[1].status === 'fulfilled' ? results[1].value : [];
+            const similar = results[0].status === 'fulfilled' ? (results[0].value || []).filter(isValidLotRecord) : [];
+            const districtMatches = results[1].status === 'fulfilled' ? (results[1].value || []).filter(isValidLotRecord) : [];
             const yieldCfg = results[2].status === 'fulfilled' ? results[2].value : null;
             const financingList = results[3].status === 'fulfilled' ? results[3].value : [];
 
@@ -144,11 +146,11 @@ export const LotDetailsPage: React.FC = () => {
               const emp = curators.find((e) => e.id === data.assignedEmployeeId) || (await EmployeesRepository.getById(data.assignedEmployeeId));
               if (emp) setCuratorEmployee(emp);
             } else if (data.curator?.name) {
-              const curatorNameStr = data.curator.name.toLowerCase();
+              const curatorNameStr = safeLower(data.curator.name);
               const match = curators.find(
                 (e) =>
-                  e.name.toLowerCase().includes(curatorNameStr) ||
-                  curatorNameStr.includes(e.name.toLowerCase())
+                  safeLower(e.name).includes(curatorNameStr) ||
+                  curatorNameStr.includes(safeLower(e.name))
               );
               if (match) setCuratorEmployee(match);
             }
@@ -251,18 +253,18 @@ export const LotDetailsPage: React.FC = () => {
       : []
   ).filter(Boolean);
 
-  const todayDevPrice = Number(lot.todayDeveloperPrice || 0);
-  const dduPrice = Number(lot.dduContractPrice || 0);
-  const lotArea = Math.max(Number(lot.areaM2 || 1), 1);
-  const cashPaid = Number(lot.cashPaidBySeller || 0);
-  const commission = Number(lot.serviceCommissionRub || 0);
+  const todayDevPrice = finiteNum(lot.todayDeveloperPrice, 0);
+  const dduPrice = finiteNum(lot.dduContractPrice, 0);
+  const lotArea = Math.max(finiteNum(lot.areaM2, 1), 1);
+  const cashPaid = finiteNum(lot.cashPaidBySeller, 0);
+  const commission = finiteNum(lot.serviceCommissionRub, 0);
 
   const isConsentPaidByBuyer = lot.developerConsentPolicy === 'paid_by_buyer';
-  const consentFee = isConsentPaidByBuyer ? Number(lot.developerConsentFeeRub || 0) : 0;
-  const grossSavingsRub = todayDevPrice - dduPrice;
+  const consentFee = isConsentPaidByBuyer ? finiteNum(lot.developerConsentFeeRub, 0) : 0;
+  const grossSavingsRub = todayDevPrice > 0 && dduPrice > 0 ? Math.max(0, todayDevPrice - dduPrice) : 0;
   const buyerNetSavings = Math.max(0, grossSavingsRub - consentFee);
   const savingsRub = buyerNetSavings;
-  const savingsPercent = todayDevPrice > 0 ? (buyerNetSavings / todayDevPrice) * 100 : 0;
+  const savingsPercent = todayDevPrice > 0 ? (buyerNetSavings / todayDevPrice) * 100 : finiteNum(lot.discountPercent, 0);
   const dduPricePerM2 = Math.round(dduPrice / lotArea);
   const devPricePerM2 = Math.round(todayDevPrice / lotArea);
   const savingsPerM2 = Math.max(0, devPricePerM2 - dduPricePerM2);
@@ -326,18 +328,19 @@ export const LotDetailsPage: React.FC = () => {
     ? `${lot.ownerDossier.floorRangeDisplay} (из ${lot.totalFloors})`
     : `${lot.floor} из ${lot.totalFloors}`;
 
+  const roomsStr = String(lot.rooms || '1-room');
   const roomsLabel =
-    lot.rooms === 'studio'
+    roomsStr === 'studio'
       ? language === 'ru'
         ? 'Студия'
         : 'Studio'
       : language === 'ru'
-      ? `${lot.rooms.replace('-room', '')}-комнатная`
-      : `${lot.rooms}`;
+      ? `${roomsStr.replace('-room', '')}-комнатная`
+      : `${roomsStr}`;
 
   const similarDistrictUrl = `/opportunities?city=${encodeURIComponent(
-    lot.city
-  )}&district=${encodeURIComponent(lot.district)}`;
+    String(lot.city || '')
+  )}&district=${encodeURIComponent(String(lot.district || ''))}`;
 
   const handleShare = () => {
     navigator.clipboard?.writeText(window.location.href);
@@ -775,7 +778,7 @@ export const LotDetailsPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 block">
-                      ПРОГНОЗ КАПИТАЛИЗАЦИИ РАЙОНА ({lot.district.toUpperCase()})
+                      ПРОГНОЗ КАПИТАЛИЗАЦИИ РАЙОНА ({String(lot.district || 'Район').toUpperCase()})
                     </span>
                     <h4 className="text-sm sm:text-base font-black text-slate-900">
                       Прогноз рыночной стоимости актива через 3 года и 5 лет
@@ -1124,7 +1127,7 @@ export const LotDetailsPage: React.FC = () => {
                 )}
 
                 {lotStatus === 'available' && (!lot.dropConfig || lot.dropConfig.mode !== 'staged_drop') && (
-                  user && (lot.sellerUserId === user.id || (lot as any).sellerId === user.id || (user.email && (lot as any).sellerEmail?.toLowerCase() === user.email.toLowerCase())) ? (
+                  user && (lot.sellerUserId === user.id || (lot as any).sellerId === user.id || (user.email && safeLower((lot as any).sellerEmail) === safeLower(user.email))) ? (
                     <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 space-y-1">
                       <div className="flex items-center space-x-2 font-bold text-xs">
                         <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
@@ -1343,9 +1346,12 @@ export const LotDetailsPage: React.FC = () => {
         {similarLots.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {similarLots.map((sim) => {
-              const simSavings = sim.todayDeveloperPrice - sim.dduContractPrice;
+              const simToday = finiteNum(sim.todayDeveloperPrice, 0);
+              const simDdu = finiteNum(sim.dduContractPrice, 0);
+              const simSavings = simToday > 0 && simDdu > 0 ? Math.max(0, simToday - simDdu) : 0;
+              const simRoomsStr = String(sim.rooms || '1-room');
               const simRooms =
-                sim.rooms === 'studio' ? 'Студия' : `${sim.rooms.replace('-room', '')}-комн.`;
+                simRoomsStr === 'studio' ? 'Студия' : `${simRoomsStr.replace('-room', '')}-комн.`;
               return (
                 <div
                   key={sim.lotCode}

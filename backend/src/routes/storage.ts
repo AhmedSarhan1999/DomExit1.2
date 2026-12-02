@@ -16,10 +16,13 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
   'image/png',
   'image/webp',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'video/mp4',
+  'video/quicktime',
 ]);
 
 const MAX_PHOTO_SIZE = 15 * 1024 * 1024; // 15MB
 const MAX_DOC_SIZE = 25 * 1024 * 1024; // 25MB
+const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50MB
 
 function sanitizeFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9._-]/g, '_').toLowerCase();
@@ -61,6 +64,7 @@ export async function handleStorage(
 
     const body = parseBody<{
       scope?: 'photo' | 'document';
+      category?: string;
       purpose?: 'avatar' | 'lot_photo' | 'document';
       lotCode?: string;
       entityId?: string;
@@ -71,8 +75,14 @@ export async function handleStorage(
       includeCacheControl?: boolean;
     }>(event);
 
+    const category = typeof body?.category === 'string' ? body.category.trim().toLowerCase() : '';
     const purpose = body?.purpose;
-    const scope = body?.scope || (purpose === 'avatar' ? 'photo' : undefined);
+    const scope =
+      category === 'public_photos' || category === 'avatars'
+        ? 'photo'
+        : category === 'private_docs' || category === 'closing_docs'
+        ? 'document'
+        : body?.scope || (purpose === 'avatar' || purpose === 'lot_photo' ? 'photo' : undefined);
     const rawFileName = typeof body?.fileName === 'string' ? body.fileName : '';
     const rawLotCode = typeof body?.lotCode === 'string' ? body.lotCode : (typeof body?.entityId === 'string' ? body.entityId : '');
 
@@ -126,7 +136,12 @@ export async function handleStorage(
       }
 
       if (isStaff) {
-        if (!lotRecord || !isEmployeeAssignedToRecord(authUser, lotRecord)) {
+        const isOwnSellerLot =
+          Boolean(lotRecord) &&
+          (lotRecord.sellerUserId === authUser.id ||
+            lotRecord.sellerId === authUser.id ||
+            lotRecord.ownerId === authUser.id);
+        if (!lotRecord || (!isEmployeeAssignedToRecord(authUser, lotRecord) && !isOwnSellerLot)) {
           return json(event, 403, {
             error: 'У вас нет прав на загрузку файлов для данного объекта',
             code: 'FORBIDDEN_LOT_UPLOAD',
@@ -200,6 +215,7 @@ export async function handleStorage(
         storageKey: key,
         bucketType: 'public-photos',
         publicUrl,
+        cdnUrl: publicUrl,
         ...(cacheControl
           ? {
               uploadHeaders: {
@@ -214,11 +230,12 @@ export async function handleStorage(
     // scope === 'document' (Private 100%)
     if (!ALLOWED_DOCUMENT_TYPES.has(contentType)) {
       return json(event, 400, {
-        error: 'Недопустимый формат документа (разрешены PDF, JPG, PNG, WebP, DOCX)',
+        error: 'Недопустимый формат документа (разрешены PDF, JPG, PNG, WebP, DOCX, MP4/MOV)',
       });
     }
-    if (fileSize && fileSize > MAX_DOC_SIZE) {
-      return json(event, 400, { error: 'Размер документа превышает 25 МБ' });
+    const maxDocLimit = contentType.startsWith('video/') ? MAX_VIDEO_SIZE : MAX_DOC_SIZE;
+    if (fileSize && fileSize > maxDocLimit) {
+      return json(event, 400, { error: `Размер файла превышает ${maxDocLimit / (1024 * 1024)} МБ` });
     }
 
     const key = body?.isDraft

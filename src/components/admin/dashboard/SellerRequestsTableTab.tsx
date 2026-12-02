@@ -29,6 +29,7 @@ import {
   SellerExitRequest,
 } from '../../../types';
 import { formatRubles, pluralizeRu } from '../../../utils/formatters';
+import { isValidLotRecord, safeLower } from '../../../utils/lotGuards';
 import { getRegionByCode } from '../../../data/russianGeography';
 import { LotsRepository } from '../../../dal/repositories/LotsRepository';
 import { SellerRequestsRepository } from '../../../dal/repositories/SellerRequestsRepository';
@@ -234,10 +235,11 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
 
   const [editingDeveloper, setEditingDeveloper] = useState<{ id: string; name: string; inn: string } | null>(null);
 
-  // Merge lots with any sellerRequests that don't have a lot entry so no seller request is ever dropped
-  const existingLotCodes = new Set(lots.map((l) => (l.lotCode || l.id || '').toUpperCase()));
+  // Merge lots with any valid sellerRequests that don't have a lot entry so no valid seller request is dropped
+  const validLots = lots.filter(isValidLotRecord);
+  const existingLotCodes = new Set(validLots.map((l) => safeLower(l.lotCode || l.id).toUpperCase()));
   const missingSellerLots: Lot[] = sellerRequests
-    .filter((sr) => sr.lotCode && !existingLotCodes.has(sr.lotCode.toUpperCase()))
+    .filter((sr) => sr.lotCode && !safeLower(sr.id).startsWith('doc-') && !safeLower(sr.lotCode).startsWith('doc-') && !existingLotCodes.has(safeLower(sr.lotCode).toUpperCase()))
     .map((sr: any) => ({
       id: sr.id,
       lotCode: sr.lotCode,
@@ -269,12 +271,15 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
       finishing: sr.finishing || 'subordinated',
       imageUrl: '',
       tags: [],
-    } as unknown as Lot));
+    } as unknown as Lot))
+    .filter(isValidLotRecord);
 
-  const allDisplayLots = [...lots, ...missingSellerLots];
+  const allDisplayLots = [...validLots, ...missingSellerLots];
 
-  const findSellerRequestForLot = (lotCode: string): SellerExitRequest | undefined =>
-    sellerRequests.find((r) => r.lotCode.toUpperCase() === lotCode.toUpperCase());
+  const findSellerRequestForLot = (lotCode: string): SellerExitRequest | undefined => {
+    const target = safeLower(lotCode);
+    return sellerRequests.find((r) => safeLower(r.lotCode) === target);
+  };
 
   const handlePartnerModalSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

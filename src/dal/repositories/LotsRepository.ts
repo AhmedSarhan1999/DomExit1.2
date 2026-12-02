@@ -6,6 +6,7 @@ import { PropertyLifecycleService } from '../../services/propertyLifecycleServic
 import { swrCache } from '../cache/SWRCache';
 import { apiClient } from '../../services/apiClient';
 import { clientCache } from '../../services/clientCache';
+import { isValidLotRecord, safeLower } from '../../utils/lotGuards';
 
 const COLLECTION = 'lots';
 
@@ -53,11 +54,12 @@ export class LotsRepository {
       fresh: params.fresh,
     });
 
+    const validItems = (res.items || []).filter(isValidLotRecord);
     return {
-      items: res.items || [],
+      items: validItems,
       nextCursor: res.nextCursor || null,
       hasMore: Boolean(res.hasMore),
-      totalMatching: res.totalMatching ?? res.total ?? (res.items?.length || 0),
+      totalMatching: res.totalMatching ?? res.total ?? validItems.length,
       stats: res.stats,
     };
   }
@@ -68,7 +70,7 @@ export class LotsRepository {
   static async getSummary(): Promise<Lot[]> {
     try {
       const res = await apiClient.get<{ items?: Lot[] }>('/api/data/lots?fields=summary');
-      const items = Array.isArray(res?.items) ? res.items : [];
+      const items = Array.isArray(res?.items) ? res.items.filter(isValidLotRecord) : [];
       const seenCodes = new Set<string>();
       return items.filter((l) => {
         const code = (l.lotCode || l.id || '').toUpperCase();
@@ -95,7 +97,7 @@ export class LotsRepository {
     status?: 'all' | 'available' | 'processing' | 'closed';
     includePendingApproval?: boolean;
   }): Promise<Lot[]> {
-    let list = await DatabaseGateway.getAll<Lot>(COLLECTION, []);
+    let list = (await DatabaseGateway.getAll<Lot>(COLLECTION, [])).filter(isValidLotRecord);
 
     // Strict deduplication guard
     const seenCodes = new Set<string>();
@@ -135,54 +137,58 @@ export class LotsRepository {
       }
 
       if (filter.district && filter.district !== 'all') {
-        const targetDistrict = filter.district.trim().toLowerCase();
-        list = list.filter((l) => l.district.trim().toLowerCase() === targetDistrict);
+        const targetDistrict = safeLower(filter.district);
+        list = list.filter((l) => safeLower(l.district) === targetDistrict);
       }
 
       if (filter.maxCash && filter.maxCash > 0) {
-        list = list.filter((l) => l.cashPaidBySeller <= filter.maxCash!);
+        list = list.filter((l) => Number(l.cashPaidBySeller || 0) <= filter.maxCash!);
       }
       if (filter.maxMonthly && filter.maxMonthly > 0) {
-        list = list.filter((l) => Math.round(l.installmentQuarterlyPayment / 3) <= filter.maxMonthly!);
+        list = list.filter((l) => Math.round(Number(l.installmentQuarterlyPayment || 0) / 3) <= filter.maxMonthly!);
       }
       if (filter.minDiscount && filter.minDiscount > 0) {
         list = list.filter((l) => {
-          const disc = ((l.todayDeveloperPrice - l.dduContractPrice) / Math.max(l.todayDeveloperPrice, 1)) * 100;
+          const today = Number(l.todayDeveloperPrice || 0);
+          const ddu = Number(l.dduContractPrice || 0);
+          if (today <= 0) return false;
+          const disc = ((today - ddu) / today) * 100;
           return disc >= filter.minDiscount!;
         });
       }
       if (filter.deliveryYear && filter.deliveryYear !== 'all') {
         if (filter.deliveryYear === 'ready') {
-          list = list.filter((l) => l.deliveryYear <= 2025 || l.deliveryDate.toLowerCase().includes('сдан'));
+          list = list.filter((l) => Number(l.deliveryYear || 0) <= 2025 || safeLower(l.deliveryDate).includes('сдан'));
         } else if (filter.deliveryYear === '2025') {
-          list = list.filter((l) => l.deliveryYear === 2025);
+          list = list.filter((l) => Number(l.deliveryYear || 0) === 2025);
         } else if (filter.deliveryYear === '2026') {
-          list = list.filter((l) => l.deliveryYear === 2026);
+          list = list.filter((l) => Number(l.deliveryYear || 0) === 2026);
         } else if (filter.deliveryYear === '2027+') {
-          list = list.filter((l) => l.deliveryYear >= 2027);
+          list = list.filter((l) => Number(l.deliveryYear || 0) >= 2027);
         }
       }
       if (filter.rooms && filter.rooms !== 'all') {
         list = list.filter((l) => l.rooms === filter.rooms);
       }
       if (filter.developer && filter.developer !== 'all') {
-        list = list.filter((l) => l.developer.toLowerCase().includes(filter.developer!.toLowerCase()));
+        const targetDev = safeLower(filter.developer);
+        list = list.filter((l) => safeLower(l.developer).includes(targetDev));
       }
       if (filter.urgentOnly) {
         list = list.filter((l) => l.isUrgentExit);
       }
       if (filter.readyYear && filter.readyYear > 0) {
-        list = list.filter((l) => l.deliveryYear <= filter.readyYear!);
+        list = list.filter((l) => Number(l.deliveryYear || 0) <= filter.readyYear!);
       }
       if (filter.searchQuery && filter.searchQuery.trim().length > 0) {
-        const q = filter.searchQuery.toLowerCase();
+        const q = safeLower(filter.searchQuery);
         list = list.filter(
           (l) =>
-            l.complexName.toLowerCase().includes(q) ||
-            l.developer.toLowerCase().includes(q) ||
-            l.district.toLowerCase().includes(q) ||
-            l.lotCode.toLowerCase().includes(q) ||
-            (l.streetAddress && l.streetAddress.toLowerCase().includes(q))
+            safeLower(l.complexName).includes(q) ||
+            safeLower(l.developer).includes(q) ||
+            safeLower(l.district).includes(q) ||
+            safeLower(l.lotCode).includes(q) ||
+            safeLower(l.streetAddress).includes(q)
         );
       }
     } else {
@@ -199,7 +205,7 @@ export class LotsRepository {
     const sameDistrict = others.filter(
       (l) =>
         l.city === targetLot.city &&
-        l.district.trim().toLowerCase() === targetLot.district.trim().toLowerCase()
+        safeLower(l.district) === safeLower(targetLot.district)
     );
 
     if (sameDistrict.length >= limit) {
@@ -218,10 +224,12 @@ export class LotsRepository {
   static async getByCode(lotCode: string): Promise<Lot | null> {
     if (!lotCode) return null;
     const clean = lotCode.trim().toUpperCase();
+    if (clean.startsWith('DOC-')) return null;
     try {
       const direct = await DatabaseGateway.getById<Lot>(COLLECTION, clean);
       if (
         direct &&
+        isValidLotRecord(direct) &&
         ((direct.lotCode && direct.lotCode.toUpperCase() === clean) ||
           (direct.id && direct.id.toUpperCase() === clean))
       ) {
@@ -230,7 +238,7 @@ export class LotsRepository {
     } catch {
       // Fallback to getAll
     }
-    const list = await DatabaseGateway.getAll<Lot>(COLLECTION, []);
+    const list = (await DatabaseGateway.getAll<Lot>(COLLECTION, [])).filter(isValidLotRecord);
     const found = list.find(
       (l) =>
         (l.lotCode && l.lotCode.toUpperCase() === clean) ||
@@ -274,8 +282,8 @@ export class LotsRepository {
 
 
   static async getByAssignedEmployee(employeeId: string): Promise<Lot[]> {
-    const list = await DatabaseGateway.getAll<Lot>(COLLECTION, []);
-    return list.filter((l) => l.assignedEmployeeId === employeeId);
+    const list = (await DatabaseGateway.getAll<Lot>(COLLECTION, [])).filter(isValidLotRecord);
+    return list.filter((l) => l.assignedEmployeeId === employeeId || (l as any).assignedCuratorId === employeeId);
   }
 
   static async assignToEmployee(

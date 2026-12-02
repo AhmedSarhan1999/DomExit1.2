@@ -2,6 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Lot } from '../../types';
 import { formatRubles, formatPercent } from '../../utils/formatters';
+import { finiteNum } from '../../utils/lotGuards';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { resolveLotGeoDetails } from '../../data/russianGeography';
@@ -47,9 +48,11 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
   const geo = resolveLotGeoDetails(lot);
   const primaryMetro = geo.metroStations[0];
 
-  const savingsRub = (lot.todayDeveloperPrice || 0) - (lot.dduContractPrice || 0);
+  const todayDev = finiteNum(lot.todayDeveloperPrice, 0);
+  const dduPrice = finiteNum(lot.dduContractPrice, 0);
+  const savingsRub = todayDev > 0 && dduPrice > 0 ? Math.max(0, todayDev - dduPrice) : 0;
   const savingsPercent =
-    (lot.todayDeveloperPrice || 0) > 0 ? (savingsRub / lot.todayDeveloperPrice) * 100 : (lot.discountPercent || 0);
+    todayDev > 0 ? Math.max(0, (savingsRub / todayDev) * 100) : finiteNum(lot.discountPercent, 0);
 
   const lotStatus = lot.status || 'available';
   const cardImage =
