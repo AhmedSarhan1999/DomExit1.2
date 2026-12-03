@@ -30,6 +30,7 @@ import {
   saveRecordRevisionNonBlocking,
   acquireIdempotencyLock,
   extractIncomingCuratorAssignment,
+  guardSelfDeletionOrOwnerLockout,
 } from '../lib/writeGuards.js';
 import {
   isEmployeeAssignedToRecord,
@@ -4006,6 +4007,24 @@ export async function handleData(
           if (!itemToSave.role && existingUser.role) {
             itemToSave.role = existingUser.role;
           }
+
+          if (method === 'PUT' || method === 'PATCH') {
+            const ownerUpdateGuard = await guardSelfDeletionOrOwnerLockout({
+              action: 'UPDATE',
+              collection: 'users',
+              targetId: docId,
+              authUser,
+              existingTarget: existingUser,
+              nextTarget: itemToSave,
+              ydb,
+            });
+            if (!ownerUpdateGuard.ok) {
+              return json(event, ownerUpdateGuard.statusCode, {
+                error: ownerUpdateGuard.error,
+                code: ownerUpdateGuard.code,
+              });
+            }
+          }
         }
       }
 
@@ -5609,6 +5628,24 @@ export async function handleData(
     let deletedPartnerRecord: any = null;
     if (collection === 'partners' || collection === 'partner_applications') {
       deletedPartnerRecord = await ydb.getItem<any>(collection, id);
+    }
+
+    if (collection === 'users' || collection === 'employees') {
+      const existingTarget = await ydb.getItem<any>(collection, id).catch(() => null);
+      const delGuard = await guardSelfDeletionOrOwnerLockout({
+        action: 'DELETE',
+        collection,
+        targetId: id,
+        authUser,
+        existingTarget,
+        ydb,
+      });
+      if (!delGuard.ok) {
+        return json(event, delGuard.statusCode, {
+          error: delGuard.error,
+          code: delGuard.code,
+        });
+      }
     }
 
     await ydb.deleteItem(collection, id);

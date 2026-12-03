@@ -1274,3 +1274,127 @@ export async function acquireIdempotencyLock(params: {
 
   return { key: cacheKey, cached: null };
 }
+
+export function isActiveOwnerRecord(user: Record<string, any> | null | undefined): boolean {
+  if (!user || typeof user !== 'object') return false;
+  if (
+    user.blocked === true ||
+    user.isBlocked === true ||
+    ['blocked', 'deleted', 'disabled'].includes(String(user.status || '').toLowerCase())
+  ) {
+    return false;
+  }
+  return (
+    user.role === 'owner' ||
+    (Array.isArray(user.roles) && user.roles.includes('owner'))
+  );
+}
+
+export function hasOtherActiveOwner(
+  allUsers: Array<Record<string, any>>,
+  excludeUserId: string
+): boolean {
+  return (allUsers || []).some(
+    (u) => u && String(u.id || '') !== String(excludeUserId) && isActiveOwnerRecord(u)
+  );
+}
+
+export async function guardSelfDeletionOrOwnerLockout(params: {
+  action: 'DELETE' | 'UPDATE';
+  collection: 'users' | 'employees';
+  targetId: string;
+  authUser: UserProfile;
+  existingTarget: Record<string, any> | null;
+  nextTarget?: Record<string, any> | null;
+  ydb: any;
+}): Promise<{ ok: true } | { ok: false; statusCode: number; code: string; error: string }> {
+  const { action, collection, targetId, authUser, existingTarget, nextTarget, ydb } = params;
+
+  if (action === 'DELETE') {
+    if (String(targetId) === String(authUser.id)) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'FORBIDDEN',
+        error: 'Cannot delete self (удаление собственной учётной записи запрещено)',
+      };
+    }
+
+    if (collection === 'employees') {
+      const isOwnEmployeeCard =
+        (authUser.assignedEmployeeId && String(targetId) === String(authUser.assignedEmployeeId)) ||
+        (existingTarget?.userId && String(existingTarget.userId) === String(authUser.id)) ||
+        (existingTarget?.email &&
+          authUser.email &&
+          String(existingTarget.email).trim().toLowerCase() === String(authUser.email).trim().toLowerCase());
+
+      if (isOwnEmployeeCard) {
+        return {
+          ok: false,
+          statusCode: 403,
+          code: 'FORBIDDEN',
+          error: 'Cannot delete self (удаление собственной карточки сотрудника запрещено)',
+        };
+      }
+    }
+
+    if (collection === 'users' && isActiveOwnerRecord(existingTarget)) {
+      const allUsers = await ydb.scanAll('users', 500).catch(() => []);
+      if (!hasOtherActiveOwner(allUsers, String(existingTarget?.id || targetId))) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'OWNER_LOCKOUT_PREVENTED',
+          error: 'Нельзя удалить последнего активного владельца платформы. Сначала назначьте другого владельца.',
+        };
+      }
+    }
+
+    if (collection === 'employees' && existingTarget) {
+      const allUsers = await ydb.scanAll('users', 500).catch(() => []);
+      const empEmail = String(existingTarget.email || '').trim().toLowerCase();
+      const linkedUser = (allUsers || []).find(
+        (u: any) =>
+          u &&
+          ((existingTarget.userId && u.id === existingTarget.userId) ||
+            (empEmail && String(u.email || '').trim().toLowerCase() === empEmail))
+      );
+      if (
+        linkedUser &&
+        isActiveOwnerRecord(linkedUser) &&
+        !hasOtherActiveOwner(allUsers, String(linkedUser.id))
+      ) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: 'OWNER_LOCKOUT_PREVENTED',
+          error: 'Нельзя удалить профиль последнего активного владельца платформы.',
+        };
+      }
+    }
+
+    return { ok: true };
+  }
+
+  if (action === 'UPDATE' && collection === 'users') {
+    if (isActiveOwnerRecord(existingTarget) && nextTarget) {
+      const nextRoleStripsOwner = nextTarget.role !== undefined && nextTarget.role !== 'owner';
+      const nextRolesStripsOwner = Array.isArray(nextTarget.roles) && !nextTarget.roles.includes('owner');
+      const nextBlocksOwner = nextTarget.blocked === true || nextTarget.isBlocked === true;
+
+      if (nextRoleStripsOwner || nextRolesStripsOwner || nextBlocksOwner) {
+        const allUsers = await ydb.scanAll('users', 500).catch(() => []);
+        if (!hasOtherActiveOwner(allUsers, String(existingTarget?.id || targetId))) {
+          return {
+            ok: false,
+            statusCode: 409,
+            code: 'OWNER_LOCKOUT_PREVENTED',
+            error: 'Нельзя снять роль владельца или заблокировать последнего активного владельца платформы.',
+          };
+        }
+      }
+    }
+  }
+
+  return { ok: true };
+}
