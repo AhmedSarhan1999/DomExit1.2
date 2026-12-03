@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Radar,
   ExternalLink,
@@ -19,6 +19,7 @@ import { Lot, LegalRadarCheckItem } from '../../../types';
 import { apiClient } from '../../../services/apiClient';
 import { useAiFeatureFlags } from '../../../hooks/useAiFeatureFlags';
 import { openSignedDocument } from '../../../utils/openSignedDocument';
+import { showErrorToast, showSuccessToast } from '../../../utils/globalToast';
 
 interface LegalRadarPanelProps {
   lot: Lot;
@@ -119,6 +120,7 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
   const [kycResult, setKycResult] = useState<any | null>(null);
   const [kycError, setKycError] = useState<string | null>(null);
   const [showKycConfirm, setShowKycConfirm] = useState(false);
+  const kycConfirmRef = useRef<HTMLDivElement | null>(null);
   const [protocolDownloading, setProtocolDownloading] = useState(false);
   const [appliedHints, setAppliedHints] = useState(false);
 
@@ -147,6 +149,12 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
     setDadataParty(null);
     setDadataError(null);
   }, [lot.lotCode]);
+
+  useEffect(() => {
+    if (showKycConfirm) {
+      kycConfirmRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [showKycConfirm]);
 
   const sellerInn = (lot.sellerInn || '').trim() || '—';
   const sellerFullName = lot.ownerDossier?.fullNameMasked || 'Правообладатель';
@@ -218,11 +226,16 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
 
       if (res?.ok && res?.record) {
         setKycResult(res.record);
+        showSuccessToast('1-Click проверка госреестров завершена');
       } else {
-        setKycError(res?.hintRu || 'Не удалось выполнить автоматическую проверку');
+        const msg = res?.hintRu || (res as any)?.error || 'Ошибка проверки';
+        setKycError(msg);
+        showErrorToast(msg, 'Ошибка проверки');
       }
     } catch (err: any) {
-      setKycError(err?.message || 'Ошибка вызова сервиса автопроверки');
+      const msg = err?.message || 'Ошибка проверки';
+      setKycError(msg);
+      showErrorToast(err, 'Ошибка проверки');
     } finally {
       setKycLoading(false);
     }
@@ -397,9 +410,9 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
               <div>
                 <h4 className="text-xs font-black uppercase text-emerald-950 tracking-wider flex items-center space-x-2">
                   <span>⚡ Автопроверка по госреестрам 1-Click</span>
-                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">ФССП + ЕФРСБ + Суды + ФНС</span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">ФССП + ЕФРСБ + Суды + ФНС</span>
                 </h4>
-                <p className="text-[11px] text-slate-600">
+                <p className="text-xs text-slate-600">
                   Мгновенный опрос 6 госреестров через сертифицированный шлюз • Кэш 30 дней (0 ₽) • 152-ФЗ Zero-PII
                 </p>
               </div>
@@ -429,14 +442,14 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
 
           {/* Quick Confirmation Dialog */}
           {showKycConfirm && (
-            <div className="p-3 bg-white rounded-xl border border-emerald-300 shadow-sm space-y-2">
+            <div ref={kycConfirmRef} className="p-3 bg-white rounded-xl border border-emerald-300 shadow-sm space-y-2">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-xs font-bold text-slate-900">Подтверждение запуска автопроверки:</p>
-                  <p className="text-[11px] text-slate-600">
+                  <p className="text-xs text-slate-600">
                     Субъект: <span className="font-bold">{sellerFullName}</span> (ИНН: {sellerInn})
                   </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs text-slate-500">
                     Стоимость: <span className="font-bold text-emerald-700">~15–25 ₽</span> (или <span className="font-bold text-emerald-700">0 ₽</span>, если проверялся за последние 30 дней)
                   </p>
                 </div>
@@ -474,9 +487,17 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
             </div>
           )}
 
+          {/* KYC Running Status Banner */}
+          {kycLoading && (
+            <div role="status" className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs flex items-center space-x-2">
+              <Loader2 className="w-4 h-4 shrink-0 animate-spin text-indigo-600" />
+              <span>Выполняется 1-Click проверка по государственным реестрам (ФССП, ЕФРСБ, ФНС, КАД Арбитр)...</span>
+            </div>
+          )}
+
           {/* KYC Error */}
           {kycError && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center space-x-2">
+            <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center space-x-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
               <span>{kycError}</span>
             </div>
@@ -489,27 +510,27 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                 <div className="flex items-center space-x-2">
                   <span className="text-xs font-bold text-slate-800">Результат 1-Click:</span>
                   {kycResult.overallRiskLevel === 'clean' && (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                       ✓ Чисто (рисков не обнаружено)
                     </span>
                   )}
                   {kycResult.overallRiskLevel === 'attention' && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                       ⚠ Требует внимания
                     </span>
                   )}
                   {kycResult.overallRiskLevel === 'critical' && (
-                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[11px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-xs font-bold">
                       ⛔ Критический юридический риск
                     </span>
                   )}
 
                   {kycResult.cached ? (
-                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">
                       0 ₽ (кэш 30 дн.)
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-mono">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-mono">
                       ~{kycResult.estimatedCostRub || 18} ₽
                     </span>
                   )}
@@ -553,66 +574,66 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                   <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">ФССП (Приставы)</span>
-                      <span className={`text-[10px] font-bold ${kycResult.checks.fssp.status === 'clean' ? 'text-emerald-700' : kycResult.checks.fssp.status === 'critical' ? 'text-red-700' : 'text-amber-700'}`}>
+                      <span className={`text-xs font-bold ${kycResult.checks.fssp.status === 'clean' ? 'text-emerald-700' : kycResult.checks.fssp.status === 'critical' ? 'text-red-700' : 'text-amber-700'}`}>
                         {kycResult.checks.fssp.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600">{kycResult.checks.fssp.summaryRu}</p>
+                    <p className="text-xs text-slate-600">{kycResult.checks.fssp.summaryRu}</p>
                   </div>
                 )}
                 {kycResult.checks?.fedresurs && (
                   <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">ЕФРСБ (Банкротство)</span>
-                      <span className={`text-[10px] font-bold ${kycResult.checks.fedresurs.status === 'clean' ? 'text-emerald-700' : 'text-red-700'}`}>
+                      <span className={`text-xs font-bold ${kycResult.checks.fedresurs.status === 'clean' ? 'text-emerald-700' : 'text-red-700'}`}>
                         {kycResult.checks.fedresurs.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600">{kycResult.checks.fedresurs.summaryRu}</p>
+                    <p className="text-xs text-slate-600">{kycResult.checks.fedresurs.summaryRu}</p>
                   </div>
                 )}
                 {kycResult.checks?.kadArbitr && (
                   <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">КАД Арбитраж</span>
-                      <span className={`text-[10px] font-bold ${kycResult.checks.kadArbitr.status === 'clean' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      <span className={`text-xs font-bold ${kycResult.checks.kadArbitr.status === 'clean' ? 'text-emerald-700' : 'text-amber-700'}`}>
                         {kycResult.checks.kadArbitr.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600">{kycResult.checks.kadArbitr.summaryRu}</p>
+                    <p className="text-xs text-slate-600">{kycResult.checks.kadArbitr.summaryRu}</p>
                   </div>
                 )}
                 {kycResult.checks?.sudrf && (
                   <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">ГАС Правосудие (СОЮ)</span>
-                      <span className={`text-[10px] font-bold ${kycResult.checks.sudrf.status === 'clean' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      <span className={`text-xs font-bold ${kycResult.checks.sudrf.status === 'clean' ? 'text-emerald-700' : 'text-amber-700'}`}>
                         {kycResult.checks.sudrf.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600">{kycResult.checks.sudrf.summaryRu}</p>
+                    <p className="text-xs text-slate-600">{kycResult.checks.sudrf.summaryRu}</p>
                   </div>
                 )}
                 {kycResult.checks?.fns && (
                   <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">ФНС / ЕГРЮЛ</span>
-                      <span className={`text-[10px] font-bold ${kycResult.checks.fns.status === 'clean' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      <span className={`text-xs font-bold ${kycResult.checks.fns.status === 'clean' ? 'text-emerald-700' : 'text-amber-700'}`}>
                         {kycResult.checks.fns.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600">{kycResult.checks.fns.summaryRu}</p>
+                    <p className="text-xs text-slate-600">{kycResult.checks.fns.summaryRu}</p>
                   </div>
                 )}
                 {kycResult.checks?.passportOrBlacklist && (
                   <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="font-bold text-slate-800">МВД Паспорт</span>
-                      <span className={`text-[10px] font-bold ${kycResult.checks.passportOrBlacklist.status === 'clean' ? 'text-emerald-700' : 'text-red-700'}`}>
+                      <span className={`text-xs font-bold ${kycResult.checks.passportOrBlacklist.status === 'clean' ? 'text-emerald-700' : 'text-red-700'}`}>
                         {kycResult.checks.passportOrBlacklist.status}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600">{kycResult.checks.passportOrBlacklist.summaryRu}</p>
+                    <p className="text-xs text-slate-600">{kycResult.checks.passportOrBlacklist.summaryRu}</p>
                   </div>
                 )}
               </div>
@@ -630,7 +651,7 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
               <h4 className="text-xs font-black uppercase text-indigo-950 tracking-wider">
                 Серверная проверка ИНН продавца (Контрольная сумма + ЕГРЮЛ/ЕГРИП)
               </h4>
-              <p className="text-[11px] text-indigo-800/80">
+              <p className="text-xs text-indigo-800/80">
                 Математический алгоритм ФНС + интеграция без платных API
               </p>
             </div>
@@ -686,13 +707,13 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                 <span>{dadataParty.found ? (dadataParty.nameFull || dadataParty.nameShort) : 'Организация не найдена в ЕГРЮЛ'}</span>
               </span>
               {dadataParty.statusLabelRu && (
-                <span className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${dadataParty.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
+                <span className={`px-2 py-0.5 rounded-md font-bold text-xs ${dadataParty.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`}>
                   {dadataParty.statusLabelRu}
                 </span>
               )}
             </div>
             {dadataParty.found && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px] text-slate-600 border-t border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs text-slate-600 border-t border-slate-100">
                 {dadataParty.ogrn && (
                   <div><span className="font-bold text-slate-800">ОГРН:</span> {dadataParty.ogrn}</div>
                 )}
@@ -729,12 +750,12 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 <span>{innResult.message || 'ИНН валиден по контрольной сумме ФНС'}</span>
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px]">
+              <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs">
                 Источник: {innResult.source}
               </span>
             </div>
             {innResult.entity && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px] text-slate-600 border-t border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs text-slate-600 border-t border-slate-100">
                 <div>
                   <span className="font-bold text-slate-800">Наименование:</span> {innResult.entity.name}
                 </div>
@@ -787,11 +808,11 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center space-x-1.5">
-                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-600 uppercase">
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-xs font-bold text-slate-600 uppercase">
                       {reg.category === 'seller' ? 'Продавец' : reg.category === 'developer' ? 'Девелопер' : 'Объект'}
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                      className={`px-2 py-0.5 rounded-md text-xs font-bold border ${
                         isRequiredReg
                           ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
                           : 'bg-slate-100 text-slate-500 border-slate-200'
@@ -814,7 +835,7 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                 <h4 className="text-xs font-black text-slate-900 leading-snug">
                   {reg.name}
                 </h4>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
+                <p className="text-xs text-slate-500 leading-relaxed">
                   {reg.description}
                 </p>
               </div>
@@ -822,7 +843,7 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
               {/* Status & Action */}
               <div className="pt-2 border-t border-slate-200/60 flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span
-                  className={`text-[10px] font-mono font-bold ${
+                  className={`text-xs font-mono font-bold ${
                     checkState?.status === 'critical'
                       ? 'text-rose-700'
                       : checkState?.checkedAt
@@ -843,7 +864,7 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleCheckStatus(reg.id, 'clean')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
                       checkState?.status === 'clean'
                         ? 'bg-emerald-600 text-white border-2 border-emerald-700 shadow-sm ring-2 ring-emerald-300/50 scale-105'
                         : 'bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 hover:border-emerald-400 font-bold'
@@ -854,7 +875,7 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleCheckStatus(reg.id, 'attention')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
                       checkState?.status === 'attention'
                         ? 'bg-amber-500 text-white border-2 border-amber-600 shadow-sm ring-2 ring-amber-300/50 scale-105'
                         : 'bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 hover:border-amber-400 font-bold'
@@ -865,7 +886,7 @@ export const LegalRadarPanel: React.FC<LegalRadarPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleCheckStatus(reg.id, 'critical')}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
                       checkState?.status === 'critical'
                         ? 'bg-rose-600 text-white border-2 border-rose-700 shadow-sm ring-2 ring-rose-300/50 scale-105'
                         : 'bg-white hover:bg-rose-50 text-rose-800 border border-rose-300 hover:border-rose-400 font-bold'

@@ -9,6 +9,8 @@ import { withAsyncTimeout, ASYNC_NETWORK_TIMEOUT_MESSAGE } from '../../../utils/
 import { formatRussianPhoneInput, isValidRussianPhone } from '../../../utils/validators';
 import { PaginationControls } from '../PaginationControls';
 import { TierVerificationTab } from './TierVerificationTab';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../employeeAliasMatcher';
+import { useLanguage } from '../../../i18n/LanguageContext';
 
 export interface UsersRbacTabProps {
   usersList: UserProfile[];
@@ -39,6 +41,8 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
   showToast,
   showError,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const [staffTab, setStaffTab] = useState<'users' | 'employees' | 'tier_verification'>('users');
   const [pendingTierCount, setPendingTierCount] = useState<number>(0);
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
@@ -311,10 +315,12 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
           <div>
             <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
               <Briefcase className="w-5 h-5 text-indigo-600" />
-              <span>Управление пользователями, штатом и ролями RBAC</span>
+              <span>{isEn ? 'Users, Staff & RBAC Role Management' : 'Управление пользователями, штатом и ролями RBAC'}</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Контроль учетных записей, мгновенная смена ролей и доступы штатных кураторов.
+              {isEn
+                ? 'Account control, instant role switching, and staff curator permissions.'
+                : 'Контроль учетных записей, мгновенная смена ролей и доступы штатных кураторов.'}
             </p>
           </div>
 
@@ -329,7 +335,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Аккаунты ({usersList.length})
+                {isEn ? `Accounts (${usersList.length})` : `Аккаунты (${usersList.length})`}
               </button>
               <button
                 type="button"
@@ -340,7 +346,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Штатные кураторы ({employees.length})
+                {isEn ? `Staff Curators (${employees.length})` : `Штатные кураторы (${employees.length})`}
               </button>
               <button
                 type="button"
@@ -354,7 +360,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                 <Award className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                 <span>Верификация Gold</span>
                 {pendingTierCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-red-500 text-white text-[10px] font-black animate-pulse">
+                  <span className="px-1.5 py-0.2 rounded-full bg-red-500 text-white text-xs font-black animate-pulse">
                     {pendingTierCount}
                   </span>
                 )}
@@ -395,6 +401,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                       setUserSearch('');
                       setCurrentPage(1);
                     }}
+                    aria-label="Очистить поиск"
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -423,7 +430,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-3">Пользователь</th>
                   <th className="py-3 px-3">Email</th>
@@ -452,12 +459,12 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                         <div className="font-bold text-slate-900 flex items-center space-x-1.5">
                           <span className="max-w-[200px] truncate block" title={u.name}>{u.name}</span>
                           {isMasterOwner && (
-                            <span className="px-1.5 py-0.5 rounded-sm bg-amber-500 text-slate-950 text-[10px] font-black uppercase shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-sm bg-amber-500 text-slate-950 text-xs font-black uppercase shrink-0">
                               Владелец
                             </span>
                           )}
                         </div>
-                        <div className="text-slate-400 font-mono text-[11px]">
+                        <div className="text-slate-400 font-mono text-xs">
                           {u.clientCode}
                         </div>
                       </td>
@@ -465,7 +472,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                         {u.email}
                       </td>
                       <td className="py-2.5 px-3">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200">
                           {currentRole}
                         </span>
                       </td>
@@ -485,7 +492,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                       <td className="py-3 px-3 text-center">
                         <div className="flex items-center justify-center space-x-1.5">
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                               u.isPartnerApproved
                                 ? 'bg-purple-100 text-purple-800 border border-purple-200'
                                 : 'bg-slate-100 text-slate-400'
@@ -496,7 +503,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right">
-                        <span className="text-[11px] font-mono text-slate-400">
+                        <span className="text-xs font-mono text-slate-400">
                           {currentRole === 'owner' || currentRole === 'admin'
                             ? 'Владелец'
                             : currentRole === 'employee'
@@ -532,7 +539,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
         {staffTab === 'employees' && (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-3">Сотрудник</th>
                   <th className="py-3 px-3">Email</th>
@@ -550,7 +557,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                       <div className="flex items-center space-x-2">
                         <span>{emp.name}</span>
                         {((emp as any).isOwner || emp.id.startsWith('usr-')) && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
                             👑 Владелец
                           </span>
                         )}
@@ -560,16 +567,16 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                     <td className="py-3 px-3 text-slate-800">{emp.role}</td>
                     <td className="py-3 px-3">
                       <div>{emp.phone}</div>
-                      <div className="text-indigo-600 font-mono text-[11px]">
+                      <div className="text-indigo-600 font-mono text-xs">
                         {emp.telegram}
                       </div>
                     </td>
                     <td className="py-3 px-3 text-center font-bold font-mono text-indigo-700">
-                      {lots.filter((l) => l.assignedEmployeeId === emp.id || (l as any).assignedCuratorId === emp.id).length}
+                      {lots.filter((l) => matchesEmployeeAliases(l, getEmployeeAliases(emp))).length}
                     </td>
                     <td className="py-3 px-3">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded text-xs font-bold ${
                           emp.status === 'active'
                             ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                             : 'bg-rose-50 text-rose-800 border border-rose-200'
@@ -580,7 +587,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                     </td>
                     <td className="py-3 px-3 text-right">
                       {(emp as any).isOwner || emp.id.startsWith('usr-') ? (
-                        <span className="text-[11px] text-slate-400 font-semibold">Профиль владельца</span>
+                        <span className="text-xs text-slate-400 font-semibold">Профиль владельца</span>
                       ) : (
                         <div className="flex items-center justify-end space-x-1.5">
                         <button
@@ -658,6 +665,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAddEmpModal(false)}
+                aria-label="Закрыть добавление сотрудника"
                 className="p-1 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -771,6 +779,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                   setShowEditEmpModal(false);
                   setEditingEmp(null);
                 }}
+                aria-label="Закрыть редактирование сотрудника"
                 className="p-1 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-5 h-5" />

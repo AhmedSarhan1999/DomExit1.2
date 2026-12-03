@@ -214,7 +214,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
               )}
               <span>Правоустанавливающий документ / Выписка ЕГРН</span>
             </div>
-            <span className="font-mono text-[11px] font-bold">
+            <span className="font-mono text-xs font-bold">
               {hasApprovedEgrn ? 'Одобрен ✓' : 'Требуется одобрение'}
             </span>
           </div>
@@ -235,7 +235,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                 )}
                 <span>1. Договор ДДУ (ddu_contract)</span>
               </div>
-              <span className="font-mono text-[11px] font-bold">
+              <span className="font-mono text-xs font-bold">
                 {hasApprovedDdu ? 'Одобрен ✓' : 'Требуется одобрение'}
               </span>
             </div>
@@ -255,7 +255,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                 )}
                 <span>2. Справка оплаты застройщика (developer_payment_cert)</span>
               </div>
-              <span className="font-mono text-[11px] font-bold">
+              <span className="font-mono text-xs font-bold">
                 {hasApprovedDevCert ? 'Одобрена ✓' : 'Требуется одобрение'}
               </span>
             </div>
@@ -271,7 +271,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
           <p className="text-xs font-bold text-slate-700">
             По лоту #{lot.lotCode} пока нет загруженных документов в S3.
           </p>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Запросите сканы у продавца или загрузите их через кнопку «Загрузить / Все слоты S3».
           </p>
         </div>
@@ -311,7 +311,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-black text-slate-900 truncate">{doc.name}</span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          className={`px-2 py-0.5 rounded-full text-xs font-bold border ${
                             isApprovedDoc
                               ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                               : isRejectedDoc
@@ -326,12 +326,12 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                             : '⏳ Ожидает проверки'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
+                      <p className="text-xs text-slate-600 mt-0.5">
                         {slotMeta?.titleRu || doc.categoryLabelRu || doc.category} • {formatBytes(doc.sizeBytes)} •{' '}
                         {doc.uploadedAt ? new Date(doc.uploadedAt).toLocaleString('ru-RU') : '—'}
                       </p>
                       {doc.reviewedBy && (
-                        <p className="text-[10px] text-slate-500 font-mono mt-0.5">
+                        <p className="text-xs text-slate-500 font-mono mt-0.5">
                           Проверил: {doc.reviewedBy}
                           {doc.rejectionReason ? ` • Причина: ${doc.rejectionReason}` : ''}
                         </p>

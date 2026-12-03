@@ -142,7 +142,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
         {/* Header */}
         <div className="sticky top-0 z-10 bg-slate-900 text-white px-6 py-4 flex items-center justify-between gap-3 rounded-t-3xl">
           <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 block">
               Досье и проверка заявки покупателя • Лот #{lotCode}
             </span>
             <h3 className="text-base sm:text-lg font-black">
@@ -152,6 +152,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
           <button
             type="button"
             onClick={onClose}
+            aria-label="Закрыть досье покупателя"
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -162,13 +163,13 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
           {/* Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-              <span className="text-[10px] text-slate-500 block">Ранг клиента</span>
+              <span className="text-xs text-slate-500 block">Ранг клиента</span>
               <strong className="text-sm font-black text-slate-900">
                 {app.tier === 'gold' ? '🥇 Gold' : app.tier === 'bronze' ? '🥉 Bronze' : '🥈 Silver'}
               </strong>
             </div>
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-              <span className="text-[10px] text-slate-500 block">Живой SLA рейтинг</span>
+              <span className="text-xs text-slate-500 block">Живой SLA рейтинг</span>
               <strong
                 className={`text-sm font-black font-mono ${
                   (app.reliabilityScore ?? 100) >= 90
@@ -182,13 +183,13 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
               </strong>
             </div>
             <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200">
-              <span className="text-[10px] text-indigo-700 block">Closing Score</span>
+              <span className="text-xs text-indigo-700 block">Closing Score</span>
               <strong className="text-sm font-black font-mono text-indigo-900">
                 {app.closingScore ?? 0}/105
               </strong>
             </div>
             <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
-              <span className="text-[10px] text-emerald-700 block">Match лота</span>
+              <span className="text-xs text-emerald-700 block">Match лота</span>
               <strong className="text-sm font-black font-mono text-emerald-900">
                 {app.matchScore ?? 0}%
               </strong>
@@ -197,7 +198,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
 
           {/* Buyer Contacts */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
-            <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
+            <span className="text-xs font-black uppercase tracking-wider text-slate-500 block">
               Контакты покупателя (152-ФЗ — только для куратора сделки)
             </span>
             <div className="flex flex-wrap gap-2">
@@ -239,7 +240,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
           {/* Submitted Terms & Comment */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-500 block">
                 Параметры текущей заявки
               </span>
               <div className="space-y-1.5">
@@ -279,7 +280,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
                 </div>
               </div>
               {app.buyerComment && (
-                <div className="mt-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-[11px] text-slate-800">
+                <div className="mt-2 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-slate-800">
                   <strong className="block text-amber-900 mb-0.5">Комментарий покупателя:</strong>
                   {app.buyerComment}
                 </div>
@@ -288,7 +289,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
 
             {/* Buy-Box & Platform History */}
             <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-2">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-500 block">
                 Профиль Buy-Box и история в DomExit
               </span>
               <div className="space-y-1.5">
@@ -327,7 +328,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
           {/* S3 Private Proof Documents */}
           <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 flex items-center space-x-1.5">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center space-x-1.5">
                 <ShieldCheck className="w-4 h-4 text-indigo-600" />
                 <span>Прикреплённые документы покупателя (S3 Private)</span>
               </span>
@@ -335,7 +336,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
                 <button
                   type="button"
                   onClick={() => handleOpenGoldDoc(app.goldVerification.requestId)}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-[11px] cursor-pointer"
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 font-bold text-xs cursor-pointer"
                 >
                   <Award className="w-3.5 h-3.5 text-amber-700" />
                   <span>Документ Gold-верификации</span>
@@ -345,13 +346,13 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
             </div>
 
             {docError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px]">
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
                 {docError}
               </div>
             )}
 
             {proofDocs.length === 0 ? (
-              <div className="text-slate-500 text-[11px] bg-white p-3 rounded-xl border border-slate-200">
+              <div className="text-slate-500 text-xs bg-white p-3 rounded-xl border border-slate-200">
                 Покупатель не прикреплял дополнительные файлы к этой заявке.
               </div>
             ) : (
@@ -367,7 +368,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
                       <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
                       <div className="min-w-0">
                         <span className="font-bold text-slate-900 block truncate">{doc.name}</span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-xs text-slate-400">
                           {Math.max(1, Math.round(Number(doc.size || 0) / 1024))} КБ • Signed URL
                         </span>
                       </div>
@@ -382,12 +383,12 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
           {/* Curator Verification Box */}
           <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-black uppercase tracking-wider text-indigo-900 flex items-center space-x-1.5">
+              <span className="text-xs font-black uppercase tracking-wider text-indigo-900 flex items-center space-x-1.5">
                 <UserCheck className="w-4 h-4 text-indigo-600" />
                 <span>Статус проверки куратором</span>
               </span>
               <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                   app.curatorVerificationStatus === 'verified'
                     ? 'bg-emerald-100 text-emerald-800'
                     : app.curatorVerificationStatus === 'needs_clarification'
@@ -445,7 +446,7 @@ export const BuyerApplicationDossierModal: React.FC<BuyerApplicationDossierModal
           {/* Direct Individual Decisions */}
           {!isArchived && (
             <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
-              <span className="text-[11px] font-black uppercase tracking-wider text-slate-500 block">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-500 block">
                 Индивидуальное решение по этому кандидату
               </span>
 

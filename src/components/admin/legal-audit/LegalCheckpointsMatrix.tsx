@@ -66,11 +66,11 @@ export const LegalCheckpointsMatrix: React.FC<LegalCheckpointsMatrixProps> = ({
             >
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono font-bold text-slate-500 uppercase">
+                  <span className="text-xs font-mono font-bold text-slate-500 uppercase">
                     Вес {cp.weightPercent}%
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-lg text-[11px] font-mono font-black ${
+                    className={`px-2 py-0.5 rounded-lg text-xs font-mono font-black ${
                       !isEvaluated
                         ? 'bg-slate-200 text-slate-700'
                         : isClean
@@ -85,12 +85,12 @@ export const LegalCheckpointsMatrix: React.FC<LegalCheckpointsMatrixProps> = ({
                 </div>
 
                 <h4 className="text-xs font-black text-slate-900 leading-snug">{cp.shortLabel}</h4>
-                <p className="text-[11px] text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-600 leading-relaxed">
                   {isEvaluated ? cp.notes : 'Ожидает проверки в госреестрах и разделах аудита.'}
                 </p>
               </div>
 
-              <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[11px]">
+              <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-xs">
                 <span className="inline-flex items-center space-x-1 font-bold text-slate-700">
                   {!isEvaluated ? (
                     <>

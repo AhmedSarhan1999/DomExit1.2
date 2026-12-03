@@ -339,7 +339,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
           <div>
             <div className="flex items-center space-x-2">
               <h3 className="text-base font-bold text-slate-900">Радар законодательства РФ (Этап 07)</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
                 152-ФЗ Sovereign
               </span>
             </div>
@@ -381,22 +381,22 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
           <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/70">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold text-slate-500 mr-1">Источники:</span>
-              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[11px] font-medium text-slate-700">
+              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700">
                 🏛️ ЦБ РФ
               </span>
-              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[11px] font-medium text-slate-700">
+              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700">
                 📜 Pravo.gov
               </span>
-              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[11px] font-medium text-slate-700">
+              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700">
                 🏛️ Госдума (СОЗД)
               </span>
-              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[11px] font-medium text-slate-700">
+              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700">
                 🏗️ Минстрой
               </span>
-              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[11px] font-medium text-slate-700">
+              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700">
                 💼 ФНС
               </span>
-              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-[11px] font-medium text-slate-700">
+              <span className="px-2 py-0.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700">
                 ⚖️ Верховный Суд
               </span>
             </div>
@@ -491,31 +491,31 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                   <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
                     <div className="space-y-1 max-w-3xl">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-bold text-slate-500">
+                        <span className="text-xs font-bold text-slate-500">
                           {item.sourceNameRu}
                         </span>
-                        <span className="text-[11px] text-slate-400">•</span>
-                        <span className="text-[11px] text-slate-400">
+                        <span className="text-xs text-slate-400">•</span>
+                        <span className="text-xs text-slate-400">
                           {item.publishedAt ? new Date(item.publishedAt).toLocaleDateString('ru-RU') : '—'}
                         </span>
                         {/* Impact Badge */}
                         {item.complianceImpact === 'high' ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200 flex items-center space-x-1">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200 flex items-center space-x-1">
                             <AlertOctagon className="w-3 h-3 text-rose-600" />
                             <span>Высокий риск комплаенса</span>
                           </span>
                         ) : item.complianceImpact === 'medium' ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center space-x-1">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 flex items-center space-x-1">
                             <AlertTriangle className="w-3 h-3 text-amber-600" />
                             <span>Средний риск</span>
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 flex items-center space-x-1">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 flex items-center space-x-1">
                             <Info className="w-3 h-3 text-slate-400" />
                             <span>Информационный</span>
                           </span>
                         )}
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
+                        <span className="text-xs font-mono px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded">
                           Score: {item.relevanceScore}/100
                         </span>
                       </div>
@@ -556,11 +556,11 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                   {/* DomExit Affected Areas & Card Action Buttons */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-bold text-slate-400 mr-1">Зоны DomExit:</span>
+                      <span className="text-xs font-bold text-slate-400 mr-1">Зоны DomExit:</span>
                       {item.affectedDomExitAreas?.map((area: string, i: number) => (
                         <span
                           key={i}
-                          className="px-2 py-0.5 bg-slate-100 border border-slate-200/80 rounded-md text-[10px] font-mono text-slate-600"
+                          className="px-2 py-0.5 bg-slate-100 border border-slate-200/80 rounded-md text-xs font-mono text-slate-600"
                         >
                           {area}
                         </span>
@@ -660,30 +660,30 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                     <div className="space-y-1 max-w-2xl">
                       <div className="flex flex-wrap items-center gap-2">
                         {draft.status === 'published' ? (
-                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full text-[10px] font-bold flex items-center space-x-1">
+                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-full text-xs font-bold flex items-center space-x-1">
                             <Globe className="w-3 h-3 text-emerald-600" />
                             <span>Опубликовано</span>
                           </span>
                         ) : draft.status === 'in_review' ? (
-                          <span className="px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 rounded-full text-[10px] font-bold flex items-center space-x-1">
+                          <span className="px-2 py-0.5 bg-amber-100 text-amber-800 border border-amber-200 rounded-full text-xs font-bold flex items-center space-x-1">
                             <CheckCircle2 className="w-3 h-3 text-amber-600" />
                             <span>На проверке</span>
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-full text-[10px] font-bold flex items-center space-x-1">
+                          <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-full text-xs font-bold flex items-center space-x-1">
                             <Sparkles className="w-3 h-3 text-indigo-600" />
                             <span>AI-черновик</span>
                           </span>
                         )}
                         {draft.humanEdited && draft.status !== 'published' && (
-                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-[10px] font-medium">
+                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-xs font-medium">
                             ✓ Проверено экспертом
                           </span>
                         )}
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">
+                        <span className="text-xs font-mono px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded">
                           slug: /{draft.slug}
                         </span>
-                        <span className="text-[11px] text-slate-400 flex items-center space-x-1">
+                        <span className="text-xs text-slate-400 flex items-center space-x-1">
                           <Clock className="w-3 h-3" />
                           <span>~{draft.readingTimeMin} мин</span>
                         </span>
@@ -765,7 +765,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                     {draft.tagsRu?.map((tag: string, i: number) => (
                       <span
                         key={i}
-                        className="px-2 py-0.5 bg-slate-100 rounded-md text-[10px] font-medium text-slate-600 flex items-center space-x-1"
+                        className="px-2 py-0.5 bg-slate-100 rounded-md text-xs font-medium text-slate-600 flex items-center space-x-1"
                       >
                         <Tag className="w-2.5 h-2.5 text-slate-400" />
                         <span>{tag}</span>
@@ -791,6 +791,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
               <button
                 type="button"
                 onClick={() => setShowManualModal(false)}
+                aria-label="Закрыть модальное окно"
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -879,13 +880,14 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Редактор статьи DomExit Журнал</h3>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-xs text-slate-500">
                   Сохранение переводит статью в статус «in_review» и выставляет humanEdited: true
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingDraft(null)}
+                aria-label="Закрыть редактор"
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -930,7 +932,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                   rows={12}
                   value={editingDraft.markdownBodyRu}
                   onChange={(e) => setEditingDraft({ ...editingDraft, markdownBodyRu: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-3.5 text-slate-900 font-mono text-[11px] leading-relaxed focus:outline-none"
+                  className="w-full border border-slate-200 rounded-xl p-3.5 text-slate-900 font-mono text-xs leading-relaxed focus:outline-none"
                 />
               </div>
 
@@ -940,7 +942,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                   <button
                     type="button"
                     onClick={() => copyToClipboard(editingDraft.telegramPostDraftRu)}
-                    className="text-sky-600 hover:text-sky-700 text-[11px] font-bold flex items-center space-x-1 cursor-pointer"
+                    className="text-sky-600 hover:text-sky-700 text-xs font-bold flex items-center space-x-1 cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
                     <span>Скопировать</span>
@@ -950,13 +952,13 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                   rows={5}
                   value={editingDraft.telegramPostDraftRu}
                   onChange={(e) => setEditingDraft({ ...editingDraft, telegramPostDraftRu: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-3 text-slate-900 font-mono text-[11px] focus:outline-none"
+                  className="w-full border border-slate-200 rounded-xl p-3 text-slate-900 font-mono text-xs focus:outline-none"
                 />
               </div>
             </div>
 
             <div className="px-6 py-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
-              <span className="text-[11px] text-slate-500 font-mono">
+              <span className="text-xs text-slate-500 font-mono">
                 id: {editingDraft.id} | slug: /{editingDraft.slug}
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -977,7 +979,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                   <span>Сохранить черновик</span>
                 </button>
                 <div className="flex items-center space-x-2 border-l border-slate-200 pl-2">
-                  <label className="flex items-center space-x-1 text-[11px] text-slate-600 cursor-pointer">
+                  <label className="flex items-center space-x-1 text-xs text-slate-600 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={modalPublishTelegram}
@@ -987,7 +989,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                     <span>TG</span>
                   </label>
                   {modalPublishTelegram && (
-                    <label className="flex items-center space-x-1 text-[10px] text-slate-500 cursor-pointer">
+                    <label className="flex items-center space-x-1 text-xs text-slate-500 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={modalTelegramDryRun}
@@ -1034,6 +1036,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
               <button
                 type="button"
                 onClick={() => setShowManualArticleModal(false)}
+                aria-label="Закрыть добавление статьи"
                 className="text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1092,7 +1095,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
                   value={newArticleBody}
                   onChange={(e) => setNewArticleBody(e.target.value)}
                   placeholder="## Раздел 1&#10;&#10;Текст статьи с экспертными комментариями...&#10;&#10;> **Комментарий эксперта DomExit:**&#10;> Рекомендация юриста..."
-                  className="w-full border border-slate-200 rounded-xl p-3 text-slate-900 font-mono text-[11px] leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-400"
+                  className="w-full border border-slate-200 rounded-xl p-3 text-slate-900 font-mono text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-400"
                 />
               </div>
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import { Link } from 'react-router-dom';
 import {
   UserCheck,
@@ -82,6 +83,8 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
   modalLotExternal,
   onCloseExternalModalLot,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const [selectedEmployees, setSelectedEmployees] = useState<Record<string, string>>({});
 
   const onSelectEmployeeForLot = (lotId: string, employeeId: string) => {
@@ -357,19 +360,28 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
           <div>
             <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
               <UserCheck className="w-5 h-5 text-indigo-600" />
-              <span>Стол рассмотрения заявок продавцов и назначения куратора (Owner Only)</span>
+              <span>
+                {isEn
+                  ? 'Seller Requests Triage & Curator Assignment (Owner Only)'
+                  : 'Стол рассмотрения заявок продавцов и назначения куратора (Owner Only)'}
+              </span>
               {pendingSellerCount > 0 && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-black">
-                  {pendingSellerCount} {pluralizeRu(pendingSellerCount, ['ожидает', 'ожидают', 'ожидают'])} решения
+                  {pendingSellerCount}{' '}
+                  {isEn
+                    ? 'awaiting decision'
+                    : `${pluralizeRu(pendingSellerCount, ['ожидает', 'ожидают', 'ожидают'])} решения`}
                 </span>
               )}
             </h3>
             <p className="text-xs text-slate-500">
-              Проверьте загруженные продавцом оригиналы ДДУ/СФР в хранилище документов, закрепите куратора, запросите доп. документы или отклоните с причиной.
+              {isEn
+                ? 'Verify seller-uploaded DDU/SFR originals in Document Vault, assign a curator, request extra docs, or reject with reason.'
+                : 'Проверьте загруженные продавцом оригиналы ДДУ/СФР в хранилище документов, закрепите куратора, запросите доп. документы или отклоните с причиной.'}
             </p>
           </div>
           <span className="px-3 py-1 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-full text-xs font-bold">
-            Штат: {employees.length} кураторов
+            {isEn ? `Staff: ${employees.length} curators` : `Штат: ${employees.length} кураторов`}
           </span>
         </div>
 
@@ -603,14 +615,14 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                           to={`/admin/legal-audit/${lot.lotCode}`}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold border border-slate-200 transition-colors"
                           title="Юридический аудит (5 разделов)"
-                        >
+                         aria-label="Юридический аудит (5 разделов)">
                           Юр. аудит
                         </Link>
                         <Link
                           to={`/admin/packaging/${lot.lotCode}`}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 text-xs font-semibold border border-slate-200 transition-colors"
                           title="Упаковка и витрина лота"
-                        >
+                         aria-label="Упаковка и витрина лота">
                           Упаковка
                         </Link>
                         <button
@@ -722,16 +734,16 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     Досье
                   </button>
                   {p.status === 'approved' ? (
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold flex items-center space-x-1">
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center space-x-1">
                       <Check className="w-3 h-3" />
                       <span>Одобрен</span>
                     </span>
                   ) : p.status === 'rejected' ? (
-                    <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[10px] font-bold">
+                    <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-xs font-bold">
                       Отклонен
                     </span>
                   ) : p.status === 'docs_requested' ? (
-                    <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                    <span className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
                       Доп. док-ты
                     </span>
                   ) : (
@@ -758,7 +770,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               <Building2 className="w-4 h-4 text-emerald-600" />
               <span>Заявки на добавление застройщиков (Аккредитация) ({developerRequests.length})</span>
               {pendingDevReqCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                   +{pendingDevReqCount} новых
                 </span>
               )}
@@ -767,7 +779,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               Проверка ИНН застройщика и добавление в официальный реестр аккредитованных девелоперов платформы.
             </p>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">
+          <span className="text-xs font-mono text-slate-400">
             Верификация ФНС / ЕРЗ
           </span>
         </div>
@@ -786,10 +798,10 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                 <div className="min-w-0 space-y-1">
                   <div className="flex items-center space-x-2">
                     <span className="font-bold text-xs text-slate-900">{req.developerName}</span>
-                    <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-mono text-[10px] font-medium">
+                    <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-mono text-xs font-medium">
                       ИНН: {req.developerInn || 'не указан'}
                     </span>
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-xs text-slate-400">
                       {new Date(req.requestedAt).toLocaleDateString('ru-RU')}
                     </span>
                   </div>
@@ -798,7 +810,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     {req.district && ` • Район: ${req.district}`}
                     {req.city && ` • ${req.city}`}
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-xs text-slate-500">
                     Продавец: <span className="font-medium text-slate-700">{req.sellerName}</span> ({req.sellerClientCode})
                     {req.contractPriceRub > 0 && ` • Цена ДДУ: ${req.contractPriceRub.toLocaleString('ru-RU')} ₽`}
                   </div>
@@ -852,7 +864,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               Централизованный каталог девелоперов: скрывайте застройщиков из выпадающего списка продавцов или удаляйте навсегда.
             </p>
           </div>
-          <span className="text-[11px] font-mono text-slate-400">
+          <span className="text-xs font-mono text-slate-400">
             Верификация застройщика
           </span>
         </div>
@@ -998,7 +1010,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-100 text-slate-400 font-semibold uppercase text-[10px]">
+                <tr className="border-b border-slate-100 text-slate-400 font-semibold uppercase text-xs">
                   <th className="py-2.5 px-3">Застройщик / ИНН</th>
                   <th className="py-2.5 px-3">Регионы присутствия</th>
                   <th className="py-2.5 px-3">Банки-партнеры</th>
@@ -1038,10 +1050,10 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                           </div>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="text-[11px] text-slate-500">Редактирование реквизитов</span>
+                          <span className="text-xs text-slate-500">Редактирование реквизитов</span>
                         </td>
                         <td className="py-3 px-3">
-                          <span className="text-[11px] text-slate-500">
+                          <span className="text-xs text-slate-500">
                             {isActive ? 'Статус: Активен' : 'Статус: Скрыт'}
                           </span>
                         </td>
@@ -1075,23 +1087,23 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                     <tr key={dev.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-3">
                         <span className="font-bold text-slate-900 block">{dev.name}</span>
-                        <span className="text-[10px] font-mono text-slate-500">ИНН: {dev.inn || '—'}</span>
+                        <span className="text-xs font-mono text-slate-500">ИНН: {dev.inn || '—'}</span>
                       </td>
                       <td className="py-3 px-3">
                         <div className="flex flex-wrap gap-1">
                           {dev.regions && dev.regions.length > 0 ? (
                             dev.regions.map((r: RussianCityCode) => (
-                              <span key={r} className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium">
+                              <span key={r} className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-medium">
                                 {getRegionByCode(r).shortLabelRu}
                               </span>
                             ))
                           ) : (
-                            <span className="text-slate-400 text-[10px]">Все регионы РФ</span>
+                            <span className="text-slate-400 text-xs">Все регионы РФ</span>
                           )}
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        <span className="text-slate-700 text-[11px]">
+                        <span className="text-slate-700 text-xs">
                           {activeBanks.length > 0
                             ? activeBanks.map((b: DeveloperBankTerms) => b.bankName).join(', ')
                             : 'Ожидает аккредитации'}
@@ -1099,12 +1111,12 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                       </td>
                       <td className="py-3 px-3">
                         {isActive ? (
-                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center space-x-1">
+                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center space-x-1">
                             <Check className="w-3 h-3" />
                             <span>Активен</span>
                           </span>
                         ) : (
-                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center space-x-1">
+                          <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center space-x-1">
                             <EyeOff className="w-3 h-3" />
                             <span>Скрыт</span>
                           </span>
@@ -1178,6 +1190,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               <button
                 type="button"
                 onClick={() => setModalLot(null)}
+                aria-label="Закрыть карточку лота"
                 className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1236,7 +1249,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                         <span>Персональные данные дольщика:</span>
                       </div>
                       {(sReq?.referredByPartnerCode || modalLot.referredByPartnerCode) && (
-                        <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-mono text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-mono text-xs font-bold">
                           Реф: {sReq?.referredByPartnerCode || modalLot.referredByPartnerCode}
                         </span>
                       )}
@@ -1276,7 +1289,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                         <HardDrive className="w-4 h-4 text-indigo-600" />
                         <span>Хранилище документов объекта</span>
                       </span>
-                      <p className="text-[11px] text-indigo-800/80">
+                      <p className="text-xs text-indigo-800/80">
                         Просмотр, скачивание и индивидуальное утверждение сканов ДДУ, справок об оплате и СФР.
                       </p>
                     </div>
@@ -1490,6 +1503,7 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
               <button
                 type="button"
                 onClick={() => setModalPartner(null)}
+                aria-label="Закрыть карточку партнера"
                 className="p-1 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer"
               >
                 <X className="w-5 h-5" />

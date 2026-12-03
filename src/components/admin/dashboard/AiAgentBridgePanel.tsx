@@ -266,20 +266,20 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 text-xs">
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 font-mono">
-            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider font-sans flex items-center justify-between">
+            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider font-sans flex items-center justify-between">
               <span>Webhook для приема ответов</span>
               <span className="text-emerald-700 font-black">POST</span>
             </div>
             <div className="text-slate-800 break-all select-all font-semibold">
               {webhookUrl}
             </div>
-            <div className="text-[11px] text-slate-500 font-sans">
+            <div className="text-xs text-slate-500 font-sans">
               Заголовки: <code>X-DomExit-Signature: sha256=...</code>, <code>X-DomExit-Timestamp: ISO</code>
             </div>
           </div>
 
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 font-sans">
-            <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+            <div className="text-xs font-bold text-slate-500 uppercase tracking-wider">
               Статус подключения
             </div>
             <div className="flex items-center space-x-3">
@@ -302,7 +302,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
               </span>
 
               {connectors?.agentBridge?.pendingReviewCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-black text-[11px]">
+                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 font-black text-xs">
                   Ждут проверки: {connectors.agentBridge.pendingReviewCount}
                 </span>
               )}
@@ -332,7 +332,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
             disabled={loading}
             className="p-2 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition-colors"
             title="Обновить список"
-          >
+           aria-label="Обновить список">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
@@ -363,11 +363,11 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                     <tr key={t.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3.5 px-4 font-mono">
                         <div className="font-bold text-slate-900">#{t.id}</div>
-                        <div className="text-[11px] text-slate-500 font-sans">
+                        <div className="text-xs text-slate-500 font-sans">
                           {TASK_TYPE_LABELS[t.taskType] || t.taskType}
                         </div>
                         {t.lotCode && (
-                          <span className="inline-block px-1.5 py-0.5 mt-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                          <span className="inline-block px-1.5 py-0.5 mt-0.5 rounded bg-slate-100 text-slate-700 font-bold text-xs">
                             Лот {t.lotCode}
                           </span>
                         )}
@@ -377,7 +377,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                         <div className="font-bold text-slate-900">
                           {t.publicQueryPayload?.complexName || 'Не указан'}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           {t.publicQueryPayload?.region || ''}
                           {t.publicQueryPayload?.areaSqm ? ` • ${t.publicQueryPayload.areaSqm} м²` : ''}
                           {t.publicQueryPayload?.rooms ? ` • ${t.publicQueryPayload.rooms}` : ''}
@@ -386,11 +386,11 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
 
                       <td className="py-3.5 px-4">
                         <span
-                          className={`inline-block px-2.5 py-1 rounded-full text-[11px] ${statusInfo.badgeClass}`}
+                          className={`inline-block px-2.5 py-1 rounded-full text-xs ${statusInfo.badgeClass}`}
                         >
                           {statusInfo.label}
                         </span>
-                        <div className="text-[10px] text-slate-400 mt-1 font-mono">
+                        <div className="text-xs text-slate-400 mt-1 font-mono">
                           {t.deliveryChannel}
                         </div>
                       </td>
@@ -404,11 +404,11 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                               </div>
                             )}
                             {t.structuredResult.developerPricePerSqmRub && (
-                              <div className="text-[11px] text-emerald-700 font-medium">
+                              <div className="text-xs text-emerald-700 font-medium">
                                 {formatRubles(t.structuredResult.developerPricePerSqmRub)}/м²
                               </div>
                             )}
-                            <div className="text-[10px] text-slate-500 truncate max-w-xs">
+                            <div className="text-xs text-slate-500 truncate max-w-xs">
                               {t.structuredResult.summaryRu}
                             </div>
                           </div>
@@ -421,7 +421,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                         <button
                           type="button"
                           onClick={() => handleCopyPrompt(t)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-[11px] inline-flex items-center space-x-1"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs inline-flex items-center space-x-1"
                           title="Скопировать промпт"
                         >
                           {copiedId === t.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -432,7 +432,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDispatch(t)}
-                            className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-[11px] inline-flex items-center space-x-1"
+                            className="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold text-xs inline-flex items-center space-x-1"
                           >
                             <Send className="w-3.5 h-3.5" />
                             <span>Отправить</span>
@@ -446,7 +446,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                               setManualModalTask(t);
                               setManualInputText(t.rawResultText || '');
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-[11px] inline-flex items-center space-x-1"
+                            className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-xs inline-flex items-center space-x-1"
                           >
                             <FileText className="w-3.5 h-3.5" />
                             <span>Вставить ответ</span>
@@ -460,7 +460,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                               setReviewModalTask(t);
                               setApplyToLotPrice(Boolean(t.lotCode));
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-[11px] inline-flex items-center space-x-1"
+                            className="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs inline-flex items-center space-x-1"
                           >
                             <span>Проверить</span>
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -468,7 +468,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                         )}
 
                         {t.status === 'approved' && (
-                          <span className="text-[11px] font-bold text-emerald-700 inline-flex items-center space-x-1">
+                          <span className="text-xs font-bold text-emerald-700 inline-flex items-center space-x-1">
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Применено</span>
                           </span>
@@ -500,7 +500,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-900 truncate">{b.complexName}</span>
-                  <span className="text-[10px] text-slate-400 font-mono">
+                  <span className="text-xs text-slate-400 font-mono">
                     {new Date(b.verifiedAt).toLocaleDateString('ru-RU')}
                   </span>
                 </div>
@@ -517,12 +517,12 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                   )}
                 </div>
                 {b.secondaryAvgPricePerSqmRub && (
-                  <div className="text-[11px] text-slate-600">
+                  <div className="text-xs text-slate-600">
                     Вторичка в районе: {formatRubles(b.secondaryAvgPricePerSqmRub)}/м²
                   </div>
                 )}
                 {b.sources && b.sources.length > 0 && (
-                  <div className="text-[10px] text-slate-500 truncate">
+                  <div className="text-xs text-slate-500 truncate">
                     Источник: {b.sources[0].name}
                   </div>
                 )}
@@ -661,7 +661,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                 />
               </div>
 
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-900 flex items-start space-x-2 text-[11px]">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-emerald-900 flex items-start space-x-2 text-xs">
                 <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 <span>
                   <b>Защита 152-ФЗ:</b> в задаче запрещено указывать ФИО, контакты, телефоны или паспортные данные. Ввод PII приведет к отклонению запроса.
@@ -733,9 +733,9 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                 value={manualInputText}
                 onChange={(e) => setManualInputText(e.target.value)}
                 placeholder='{"developerPricePerSqmRub": 250000, "developerFullPriceRub": 16000000, "summaryRu": "..."}'
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px] bg-slate-50"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs bg-slate-50"
               />
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Поддерживается как чистый JSON, так и текст Markdown с блоком <code>```json ... ```</code>.
               </p>
             </div>
@@ -787,7 +787,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Цена застройщика за м²</span>
+                  <span className="text-slate-500 block text-xs">Цена застройщика за м²</span>
                   <span className="font-black text-slate-900 text-sm">
                     {reviewModalTask.structuredResult.developerPricePerSqmRub
                       ? `${formatRubles(reviewModalTask.structuredResult.developerPricePerSqmRub)}/м²`
@@ -795,7 +795,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Полная цена застройщика</span>
+                  <span className="text-slate-500 block text-xs">Полная цена застройщика</span>
                   <span className="font-black text-slate-900 text-sm">
                     {reviewModalTask.structuredResult.developerFullPriceRub
                       ? formatRubles(reviewModalTask.structuredResult.developerFullPriceRub)
@@ -806,7 +806,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
 
               {reviewModalTask.structuredResult.secondaryAvgPricePerSqmRub && (
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Средняя цена вторички в районе</span>
+                  <span className="text-slate-500 block text-xs">Средняя цена вторички в районе</span>
                   <span className="font-bold text-slate-800">
                     {formatRubles(reviewModalTask.structuredResult.secondaryAvgPricePerSqmRub)}/м²
                   </span>
@@ -814,7 +814,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
               )}
 
               <div>
-                <span className="text-slate-500 block text-[11px] mb-1">Аналитическое резюме</span>
+                <span className="text-slate-500 block text-xs mb-1">Аналитическое резюме</span>
                 <p className="text-slate-800 bg-white p-2.5 rounded-lg border border-slate-200">
                   {reviewModalTask.structuredResult.summaryRu}
                 </p>
@@ -822,14 +822,14 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
 
               {reviewModalTask.structuredResult.comparables?.length > 0 && (
                 <div>
-                  <span className="text-slate-500 block text-[11px] mb-1">
+                  <span className="text-slate-500 block text-xs mb-1">
                     Найденные аналоги ({reviewModalTask.structuredResult.comparables.length})
                   </span>
                   <div className="space-y-1.5 max-h-36 overflow-y-auto">
                     {reviewModalTask.structuredResult.comparables.map((c: any, idx: number) => (
                       <div
                         key={idx}
-                        className="bg-white p-2 rounded-lg border border-slate-200 flex items-center justify-between text-[11px]"
+                        className="bg-white p-2 rounded-lg border border-slate-200 flex items-center justify-between text-xs"
                       >
                         <span className="font-medium text-slate-800 truncate mr-2">{c.title}</span>
                         <span className="font-bold text-slate-900 shrink-0">{formatRubles(c.priceRub)}</span>
@@ -841,8 +841,8 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
 
               {reviewModalTask.structuredResult.sources?.length > 0 && (
                 <div>
-                  <span className="text-slate-500 block text-[11px] mb-1">Источники</span>
-                  <div className="text-[11px] text-slate-600 space-y-0.5">
+                  <span className="text-slate-500 block text-xs mb-1">Источники</span>
+                  <div className="text-xs text-slate-600 space-y-0.5">
                     {reviewModalTask.structuredResult.sources.map((s: any, idx: number) => (
                       <div key={idx} className="flex items-center space-x-1">
                         <span>• {s.name}</span>

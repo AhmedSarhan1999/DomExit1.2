@@ -99,14 +99,14 @@ export const AvmValuationCard: React.FC<AvmValuationCardProps> = ({
   const getVerdictBadge = (verdict: string) => {
     switch (verdict) {
       case 'underpriced_hot':
-        return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">🔥 Огненная цена (ликвидация)</span>;
+        return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">🔥 Огненная цена (ликвидация)</span>;
       case 'fair_fast_exit':
-        return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">⚡ Справедливый быстрый выход (14 дней)</span>;
+        return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">⚡ Справедливый быстрый выход (14 дней)</span>;
       case 'slightly_overpriced':
-        return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-300">⚠️ Умеренная цена (30–60 дней)</span>;
+        return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-300">⚠️ Умеренная цена (30–60 дней)</span>;
       case 'overpriced_risk':
       default:
-        return <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300">🛑 Риск завышения (60+ дней)</span>;
+        return <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-300">🛑 Риск завышения (60+ дней)</span>;
     }
   };
 
@@ -121,7 +121,7 @@ export const AvmValuationCard: React.FC<AvmValuationCardProps> = ({
           <div>
             <h4 className="text-sm font-black tracking-wide flex items-center gap-2">
               <span>AVM v1 — Оценка Переуступки</span>
-              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              <span className="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                 0 ₽ • Математическая модель
               </span>
             </h4>
@@ -164,24 +164,24 @@ export const AvmValuationCard: React.FC<AvmValuationCardProps> = ({
           {/* Main Price Band Display */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 text-center">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+              <span className="text-xs uppercase font-bold text-slate-400 block mb-1">
                 Нижняя граница (Срочно)
               </span>
               <span className="text-lg font-black text-slate-200">
                 {formatRubles(valuation.fastExitPriceBandRub?.minRub || 0)}
               </span>
-              <span className="text-[11px] text-slate-400 block mt-1">
+              <span className="text-xs text-slate-400 block mt-1">
                 {Math.round((valuation.fastExitPriceBandRub?.minRub || 0) / (areaSqm || 1)).toLocaleString('ru-RU')} ₽/м²
               </span>
             </div>
 
             <div className="bg-gradient-to-b from-indigo-600/30 to-indigo-900/40 border-2 border-indigo-400/60 rounded-2xl p-4 text-center relative overflow-hidden">
               <div className="absolute top-1.5 right-2">
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-indigo-500 text-white">
+                <span className="px-1.5 py-0.5 rounded text-xs font-black uppercase tracking-wider bg-indigo-500 text-white">
                   Фокус DomExit
                 </span>
               </div>
-              <span className="text-[10px] uppercase font-bold text-indigo-300 block mb-1">
+              <span className="text-xs uppercase font-bold text-indigo-300 block mb-1">
                 Рекомендованная цена (14 дней)
               </span>
               <span className="text-2xl font-black text-white">
@@ -193,13 +193,13 @@ export const AvmValuationCard: React.FC<AvmValuationCardProps> = ({
             </div>
 
             <div className="bg-slate-800/60 border border-slate-700/60 rounded-2xl p-4 text-center">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+              <span className="text-xs uppercase font-bold text-slate-400 block mb-1">
                 Верхняя граница (Максимум)
               </span>
               <span className="text-lg font-black text-slate-200">
                 {formatRubles(valuation.fastExitPriceBandRub?.maxRub || 0)}
               </span>
-              <span className="text-[11px] text-slate-400 block mt-1">
+              <span className="text-xs text-slate-400 block mt-1">
                 {Math.round((valuation.fastExitPriceBandRub?.maxRub || 0) / (areaSqm || 1)).toLocaleString('ru-RU')} ₽/м²
               </span>
             </div>
@@ -208,17 +208,17 @@ export const AvmValuationCard: React.FC<AvmValuationCardProps> = ({
           {/* Key Metrics: Savings, Discount, Liquidity */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             <div className="bg-slate-800/40 border border-slate-700/40 rounded-xl p-3">
-              <span className="text-slate-400 block text-[11px]">Выгода покупателя vs Застройщик</span>
+              <span className="text-slate-400 block text-xs">Выгода покупателя vs Застройщик</span>
               <span className="text-base font-black text-emerald-400">
                 +{formatRubles(valuation.buyerNetSavingsRub || 0)}
               </span>
-              <span className="text-[10px] text-slate-500 block">
+              <span className="text-xs text-slate-500 block">
                 Скидка: {valuation.impliedDiscountVsDeveloperPct}%
               </span>
             </div>
 
             <div className="bg-slate-800/40 border border-slate-700/40 rounded-xl p-3">
-              <span className="text-slate-400 block text-[11px]">Ликвидность объекта</span>
+              <span className="text-slate-400 block text-xs">Ликвидность объекта</span>
               <div className="flex items-center space-x-2 mt-0.5">
                 <span className="text-base font-black text-white">
                   {valuation.liquidityScore}/100
@@ -236,28 +236,28 @@ export const AvmValuationCard: React.FC<AvmValuationCardProps> = ({
                   />
                 </div>
               </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5">
+              <span className="text-xs text-slate-400 block mt-0.5">
                 {valuation.pricingVerdict ? getVerdictBadge(valuation.pricingVerdict) : null}
               </span>
             </div>
 
             <div className="bg-slate-800/40 border border-slate-700/40 rounded-xl p-3">
-              <span className="text-slate-400 block text-[11px]">Прогноз срока продажи</span>
+              <span className="text-slate-400 block text-xs">Прогноз срока продажи</span>
               <div className="flex items-center space-x-1.5 mt-1 text-slate-200 font-bold">
                 <Clock className="w-3.5 h-3.5 text-indigo-400" />
                 <span>{valuation.estimatedDaysToExit || '14–30 дней'}</span>
               </div>
-              <span className="text-[10px] text-slate-500 block mt-0.5">
+              <span className="text-xs text-slate-500 block mt-0.5">
                 Доверие к данным: {valuation.dataQualityConfidence === 'high' ? 'Высокое' : 'Среднее'}
               </span>
             </div>
 
             <div className="bg-slate-800/40 border border-slate-700/40 rounded-xl p-3">
-              <span className="text-slate-400 block text-[11px]">Ориентир застройщика</span>
+              <span className="text-slate-400 block text-xs">Ориентир застройщика</span>
               <span className="text-base font-bold text-slate-200">
                 {formatRubles(valuation.anchorDeveloperTotalRub || 0)}
               </span>
-              <span className="text-[10px] text-slate-500 block">
+              <span className="text-xs text-slate-500 block">
                 {Math.round(valuation.anchorDeveloperPricePerSqmRub || 0).toLocaleString('ru-RU')} ₽/м²
               </span>
             </div>
@@ -266,7 +266,7 @@ export const AvmValuationCard: React.FC<AvmValuationCardProps> = ({
           {/* Explanation bullets */}
           {valuation.explanationBullets && valuation.explanationBullets.length > 0 && (
             <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
-              <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+              <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <Info className="w-3.5 h-3.5 text-indigo-400" />
                 Обоснование математической оценки:
               </span>

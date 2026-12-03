@@ -338,7 +338,7 @@ export const LegalCmsManager: React.FC = () => {
                 <h2 className="text-xl font-black text-slate-900 tracking-tight">
                   Правовой CMS и Реестр (26 нормативных актов)
                 </h2>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
                   12 Пакетов • 7 Разделов • SHA-256
                 </span>
               </div>
@@ -436,7 +436,7 @@ export const LegalCmsManager: React.FC = () => {
                 <FileText className="w-4 h-4 text-emerald-600" />
                 <span>Выберите нормативный документ из реестра (26 актов):</span>
               </span>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-xs text-slate-500">
                 Сортировка: <strong>1.1 — 6.1 (Восходящая по разделам)</strong>
               </span>
             </div>
@@ -471,13 +471,13 @@ export const LegalCmsManager: React.FC = () => {
                     }`}
                   >
                     <div>
-                      <div className="flex items-center justify-between text-[10px] font-mono text-slate-500 mb-0.5">
+                      <div className="flex items-center justify-between text-xs font-mono text-slate-500 mb-0.5">
                         <span className="font-bold text-slate-800">#{doc.code}</span>
                         <span className={`px-1.5 py-0.2 rounded font-bold ${doc.is_visible ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
                           v{doc.active_version}
                         </span>
                       </div>
-                      <div className="text-[11px] font-bold text-slate-900 line-clamp-1">
+                      <div className="text-xs font-bold text-slate-900 line-clamp-1">
                         {doc.short_title}
                       </div>
                     </div>
@@ -493,7 +493,7 @@ export const LegalCmsManager: React.FC = () => {
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-mono font-bold">
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-mono font-bold">
                       Код {selectedDoc.code}
                     </span>
                     <h3 className="text-base font-bold text-slate-900 truncate max-w-xl">
@@ -628,7 +628,7 @@ export const LegalCmsManager: React.FC = () => {
 
             {/* Variable Insertion Quick Select */}
             <div className="flex items-center space-x-2">
-              <span className="text-[11px] font-bold text-slate-500">Вставить переменную:</span>
+              <span className="text-xs font-bold text-slate-500">Вставить переменную:</span>
               <select
                 onChange={(e) => {
                   if (e.target.value) {
@@ -682,7 +682,7 @@ export const LegalCmsManager: React.FC = () => {
                   <Eye className="w-4 h-4 text-emerald-600" />
                   <span>Живая визуализация (Live Auto-Renderer)</span>
                 </span>
-                <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[10px] font-bold border border-emerald-200">
+                <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-xs font-bold border border-emerald-200">
                   Preview
                 </span>
               </div>
@@ -707,7 +707,7 @@ export const LegalCmsManager: React.FC = () => {
                   if (rendered.startsWith('|')) {
                     return (
                       <div key={idx} className="overflow-x-auto my-2">
-                        <pre className="font-mono text-[11px] bg-white p-2 rounded border border-slate-200 text-slate-700">
+                        <pre className="font-mono text-xs bg-white p-2 rounded border border-slate-200 text-slate-700">
                           {rendered}
                         </pre>
                       </div>
@@ -741,7 +741,7 @@ export const LegalCmsManager: React.FC = () => {
                   {computedSha || 'Вычисление...'}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Сохраните черновик для работы либо перейдите во вкладку 2 для официальной публикации редакции.
               </p>
             </div>
@@ -861,7 +861,7 @@ export const LegalCmsManager: React.FC = () => {
 
             {/* Calculated SHA-256 preview */}
             <div className="bg-slate-50 border border-slate-200 text-slate-900 p-4 rounded-2xl font-mono space-y-1.5 shadow-2xs">
-              <div className="flex items-center justify-between text-slate-500 text-[11px]">
+              <div className="flex items-center justify-between text-slate-500 text-xs">
                 <span>Контрольная сумма текста по стандарту FIPS 180-4:</span>
                 <span className="text-emerald-700 font-bold">SHA-256 Verified</span>
               </div>
@@ -956,7 +956,7 @@ export const LegalCmsManager: React.FC = () => {
           {/* Revisions Table */}
           <div className="border border-slate-200 rounded-2xl overflow-hidden overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-xs">
                 <tr>
                   <th className="py-3 px-4">Документ</th>
                   <th className="py-3 px-3">Версия</th>
@@ -985,7 +985,7 @@ export const LegalCmsManager: React.FC = () => {
                       <tr key={rev.id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-900">{rev.document_title}</div>
-                          <div className="text-[10px] font-mono text-slate-400">slug: {rev.document_slug}</div>
+                          <div className="text-xs font-mono text-slate-400">slug: {rev.document_slug}</div>
                         </td>
 
                         <td className="py-3 px-3">
@@ -996,23 +996,23 @@ export const LegalCmsManager: React.FC = () => {
 
                         <td className="py-3 px-3">
                           {isPublished && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                               ● Активная
                             </span>
                           )}
                           {isArchived && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-300">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-300">
                               Архивная
                             </span>
                           )}
                           {isDraft && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
                               Черновик
                             </span>
                           )}
                         </td>
 
-                        <td className="py-3 px-4 text-[11px] whitespace-nowrap">
+                        <td className="py-3 px-4 text-xs whitespace-nowrap">
                           <div>
                             С: <span className="font-mono">{new Date(rev.effective_from).toLocaleDateString('ru-RU')}</span>
                           </div>
@@ -1026,7 +1026,7 @@ export const LegalCmsManager: React.FC = () => {
                         </td>
 
                         <td className="py-3 px-4">
-                          <div className="flex items-center space-x-1.5 font-mono text-[11px]">
+                          <div className="flex items-center space-x-1.5 font-mono text-xs">
                             <span className="truncate max-w-[140px] text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
                               {rev.sha256_hash.substring(0, 16)}...
                             </span>
@@ -1041,7 +1041,7 @@ export const LegalCmsManager: React.FC = () => {
                           </div>
                         </td>
 
-                        <td className="py-3 px-4 max-w-xs truncate text-[11px] text-slate-600" title={rev.change_note}>
+                        <td className="py-3 px-4 max-w-xs truncate text-xs text-slate-600" title={rev.change_note}>
                           {rev.change_note}
                         </td>
 
@@ -1049,7 +1049,7 @@ export const LegalCmsManager: React.FC = () => {
                           <Link
                             to={`/legal/archive/${rev.document_slug}/${rev.version_number}`}
                             target="_blank"
-                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-purple-100 text-purple-700 font-bold text-[11px] transition-colors"
+                            className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-purple-100 text-purple-700 font-bold text-xs transition-colors"
                           >
                             <span>Снимок</span>
                             <ExternalLink className="w-3 h-3" />
@@ -1085,10 +1085,10 @@ export const LegalCmsManager: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                   <span>1. Согласие на обработку ПДн (Обязательное)</span>
                 </div>
-                <p className="text-slate-600 text-[11px] leading-relaxed">
+                <p className="text-slate-600 text-xs leading-relaxed">
                   «Я даю согласие на обработку моих персональных данных в соответствии с Согласием на обработку ПД и ознакомлен с Политикой конфиденциальности»
                 </p>
-                <span className="text-[10px] font-mono text-emerald-700 block">ст. 9 № 152-ФЗ</span>
+                <span className="text-xs font-mono text-emerald-700 block">ст. 9 № 152-ФЗ</span>
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-1.5">
@@ -1096,10 +1096,10 @@ export const LegalCmsManager: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-sky-500"></span>
                   <span>2. Пользовательское соглашение (Обязательное)</span>
                 </div>
-                <p className="text-slate-600 text-[11px] leading-relaxed">
+                <p className="text-slate-600 text-xs leading-relaxed">
                   «Я принимаю условия Пользовательского соглашения платформы и регламент расчетов через эскроу/СБР»
                 </p>
-                <span className="text-[10px] font-mono text-sky-700 block">ст. 437 ГК РФ</span>
+                <span className="text-xs font-mono text-sky-700 block">ст. 437 ГК РФ</span>
               </div>
 
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-1.5">
@@ -1107,10 +1107,10 @@ export const LegalCmsManager: React.FC = () => {
                   <span className="w-2 h-2 rounded-full bg-amber-500"></span>
                   <span>3. Реклама и рассылки (СТРОГО ОПЦИОНАЛЬНОЕ)</span>
                 </div>
-                <p className="text-slate-600 text-[11px] leading-relaxed">
+                <p className="text-slate-600 text-xs leading-relaxed">
                   «Я согласен получать информационные и рекламные уведомления о новых дисконтных объектах в соответствии со ст. 18 ФЗ-38»
                 </p>
-                <span className="text-[10px] font-mono text-amber-700 block">ст. 18 № 38-ФЗ (Без чекбокса по умолчанию)</span>
+                <span className="text-xs font-mono text-amber-700 block">ст. 18 № 38-ФЗ (Без чекбокса по умолчанию)</span>
               </div>
             </div>
           </div>
@@ -1172,7 +1172,7 @@ export const LegalCmsManager: React.FC = () => {
             {/* Logs Table */}
             <div className="border border-slate-200 rounded-2xl overflow-hidden overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[10px]">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-xs">
                   <tr>
                     <th className="py-3 px-4">Время (МСК)</th>
                     <th className="py-3 px-4">Субъект ПДн</th>
@@ -1196,19 +1196,19 @@ export const LegalCmsManager: React.FC = () => {
 
                       return (
                         <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-3 px-4 whitespace-nowrap text-[11px] font-mono text-slate-600">
+                          <td className="py-3 px-4 whitespace-nowrap text-xs font-mono text-slate-600">
                             {new Date(log.created_at).toLocaleString('ru-RU')}
                           </td>
 
                           <td className="py-3 px-4">
                             <div className="font-bold text-slate-900">{log.user_name}</div>
-                            <div className="text-[10px] font-mono text-slate-500">
+                            <div className="text-xs font-mono text-slate-500">
                               {log.phone || log.email || log.user_id}
                             </div>
                           </td>
 
                           <td className="py-3 px-3">
-                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                            <span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
                               {log.action_type}
                             </span>
                           </td>
@@ -1218,7 +1218,7 @@ export const LegalCmsManager: React.FC = () => {
                               {log.consented_documents.map((c, i) => (
                                 <span
                                   key={i}
-                                  className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                                  className={`text-xs font-mono px-1.5 py-0.5 rounded border ${
                                     c.is_accepted
                                       ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                       : 'bg-rose-50 text-rose-800 border-rose-200'
@@ -1233,17 +1233,17 @@ export const LegalCmsManager: React.FC = () => {
 
                           <td className="py-3 px-3 text-center">
                             {hasAdsConsent ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                 ✓ Согласен
                               </span>
                             ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-500 border border-slate-200">
                                 ✕ Отклонено
                               </span>
                             )}
                           </td>
 
-                          <td className="py-3 px-4 text-[10px] font-mono text-slate-500 max-w-xs truncate" title={log.user_agent}>
+                          <td className="py-3 px-4 text-xs font-mono text-slate-500 max-w-xs truncate" title={log.user_agent}>
                             <div>{log.ip_masked}</div>
                             <div className="text-slate-400 truncate">{log.user_agent}</div>
                           </td>

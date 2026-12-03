@@ -100,11 +100,11 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
               <span className="font-black text-indigo-950 text-xs sm:text-sm">
                 AI Pre-Audit Draft (Yandex Vision OCR — 152-ФЗ РФ)
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">
                 {DOC_TYPE_TITLES[fields?.detectedDocType || job.docCategory] || job.docCategory}
               </span>
             </div>
-            <p className="text-[10px] text-slate-500 italic mt-0.5">
+            <p className="text-xs text-slate-500 italic mt-0.5">
               Предварительный разбор ИИ — окончательное решение принимает куратор
             </p>
           </div>
@@ -116,9 +116,9 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
               type="button"
               onClick={onReprocess}
               disabled={isReprocessing}
-              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-[11px] flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+              className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-xs flex items-center space-x-1 cursor-pointer disabled:opacity-50"
               title="Повторить оптическое распознавание"
-            >
+             aria-label="Повторить оптическое распознавание">
               <RefreshCw className={`w-3 h-3 ${isReprocessing ? 'animate-spin' : ''}`} />
               <span>Повторить</span>
             </button>
@@ -127,6 +127,8 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
           <button
             type="button"
             onClick={() => setExpanded(!expanded)}
+            aria-label={expanded ? 'Свернуть AI OCR пре-аудит' : 'Развернуть AI OCR пре-аудит'}
+            aria-expanded={expanded}
             className="p-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-indigo-100/50 cursor-pointer"
           >
             {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -140,7 +142,7 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
           <RefreshCw className="w-5 h-5 animate-spin text-amber-600 shrink-0" />
           <div>
             <p className="font-bold text-xs">Документ в процессе распознавания Yandex Vision...</p>
-            <p className="text-[11px] text-amber-700">
+            <p className="text-xs text-amber-700">
               {job.status === 'queued' ? 'Ожидание в очереди YMQ' : 'Обработка страниц и извлечение реквизитов'}
             </p>
           </div>
@@ -153,7 +155,7 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
           <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
           <div>
             <p className="font-bold text-xs">Сбой оптического распознавания</p>
-            <p className="text-[11px] text-rose-700">{job.errorMessage || 'Не удалось распознать документ'}</p>
+            <p className="text-xs text-rose-700">{job.errorMessage || 'Не удалось распознать документ'}</p>
           </div>
         </div>
       )}
@@ -164,19 +166,19 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
             <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Страниц</span>
+              <span className="text-xs text-slate-400 block uppercase font-bold">Страниц</span>
               <span className="text-sm font-black text-slate-800">{job.pagesProcessed || 1} стр.</span>
             </div>
             <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Точность ИИ</span>
+              <span className="text-xs text-slate-400 block uppercase font-bold">Точность ИИ</span>
               <span className="text-sm font-black text-emerald-600">{fields.confidenceScore}%</span>
             </div>
             <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Расход Vision</span>
+              <span className="text-xs text-slate-400 block uppercase font-bold">Расход Vision</span>
               <span className="text-sm font-black text-slate-800">{job.estimatedCostRub?.toFixed(2) || '0.20'} ₽</span>
             </div>
             <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Флаги рисков</span>
+              <span className="text-xs text-slate-400 block uppercase font-bold">Флаги рисков</span>
               <span
                 className={`text-sm font-black ${
                   fields.riskFlags.length > 0 ? 'text-amber-600' : 'text-emerald-600'
@@ -194,7 +196,7 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>Обнаружены расхождения с заявкой продавца (&gt; 3%):</span>
               </div>
-              <ul className="space-y-1 pl-5 list-disc text-rose-800 text-[11px]">
+              <ul className="space-y-1 pl-5 list-disc text-rose-800 text-xs">
                 {fields.crossCheckWarnings.map((w, idx) => (
                   <li key={idx}>
                     <strong>{w.field}:</strong> {w.messageRu}
@@ -206,10 +208,10 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
 
           {/* Declared vs Extracted Comparison Table */}
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
-            <div className="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-[11px]">
+            <div className="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-xs">
               Сверка ключевых параметров (Заявлено куратором vs Распознано ИИ)
             </div>
-            <div className="divide-y divide-slate-100 text-[11px]">
+            <div className="divide-y divide-slate-100 text-xs">
               <div className="px-3.5 py-2 flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Кадастровый номер:</span>
                 <span className="font-mono font-bold text-slate-900">
@@ -284,7 +286,7 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
           {/* Risk Flags Section */}
           {fields.riskFlags.length > 0 && (
             <div className="space-y-2">
-              <span className="font-bold text-slate-800 text-[11px] uppercase tracking-wider block">
+              <span className="font-bold text-slate-800 text-xs uppercase tracking-wider block">
                 Обнаруженные маркеры юридических рисков:
               </span>
               <div className="space-y-2">
@@ -306,12 +308,12 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
                         />
                         <span>{rf.labelRu}</span>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full bg-white text-[10px] font-mono border">
+                      <span className="px-2 py-0.5 rounded-full bg-white text-xs font-mono border">
                         Стр. {rf.pageNumber}
                       </span>
                     </div>
                     {rf.excerpt && (
-                      <p className="font-mono text-[10px] bg-white/70 p-2 rounded-lg border border-slate-200/50 text-slate-700 italic">
+                      <p className="font-mono text-xs bg-white/70 p-2 rounded-lg border border-slate-200/50 text-slate-700 italic">
                         «{rf.excerpt}»
                       </p>
                     )}

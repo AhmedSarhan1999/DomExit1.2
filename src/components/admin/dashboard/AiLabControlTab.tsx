@@ -375,6 +375,9 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
           </div>
           <button
             type="button"
+            role="switch"
+            aria-checked={masterEnabled}
+            aria-label="Главный переключатель AI Lab (Master Switch)"
             onClick={() => setMasterEnabled((v) => !v)}
             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${masterEnabled ? 'bg-violet-600' : 'bg-slate-200'}`}
           >
@@ -392,8 +395,8 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <Bot className="w-5 h-5 text-blue-600" />
               <span className="font-bold text-sm text-slate-900">DaData.ru</span>
               {connectors.dadata.configured
-                ? <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">Настроен</span>
-                : <span className="px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-[10px] font-bold">Не настроен</span>
+                ? <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">Настроен</span>
+                : <span className="px-2 py-0.5 bg-red-100 text-red-700 rounded-full text-xs font-bold">Не настроен</span>
               }
             </div>
             <p className="text-xs text-slate-500">Free 10K/день — 0 ₽</p>
@@ -406,7 +409,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                 style={{ width: `${Math.min(100, (connectors.dadata.dailyUsed / connectors.dadata.dailySoftCap) * 100)}%` }}
               />
             </div>
-            <p className="text-[10px] text-slate-400">Только бесплатные подсказки (suggestions.dadata.ru)</p>
+            <p className="text-xs text-slate-400">Только бесплатные подсказки (suggestions.dadata.ru)</p>
           </div>
 
           {/* CBR */}
@@ -414,14 +417,14 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
             <div className="flex items-center space-x-2">
               <Landmark className="w-5 h-5 text-emerald-600" />
               <span className="font-bold text-sm text-slate-900">ЦБ РФ (cbr.ru)</span>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">0 ₽</span>
+              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">0 ₽</span>
             </div>
             {connectors.cbr.currentKeyRate ? (
               <>
                 <p className="text-2xl font-black text-emerald-700">{connectors.cbr.currentKeyRate}%</p>
                 <p className="text-xs text-slate-500">С {connectors.cbr.effectiveDate || '—'}</p>
                 {connectors.cbr.lastUpdatedAt && (
-                  <p className="text-[10px] text-slate-400">
+                  <p className="text-xs text-slate-400">
                     Обновлено: {formatMskDateTime(connectors.cbr.lastUpdatedAt)}
                   </p>
                 )}
@@ -448,13 +451,13 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                 <span className="font-bold text-sm text-slate-900">ЕИСЖС & AVM</span>
               </div>
               {connectors.eiszhAvm?.lastStatus === 'failed' || (connectors.eiszhAvm?.failedCount > 0 && (connectors.eiszhAvm?.syncedCount || 0) === 0) ? (
-                <span className="px-2 py-0.5 bg-rose-600 text-white rounded-full text-[10px] font-bold">Ошибка WAF</span>
+                <span className="px-2 py-0.5 bg-rose-600 text-white rounded-full text-xs font-bold">Ошибка WAF</span>
               ) : connectors.eiszhAvm?.syncMode === 'cached_registry_fallback' ? (
-                <span className="px-2 py-0.5 bg-sky-100 text-sky-800 rounded-full text-[10px] font-bold">Кэш-реестр OK</span>
+                <span className="px-2 py-0.5 bg-sky-100 text-sky-800 rounded-full text-xs font-bold">Кэш-реестр OK</span>
               ) : connectors.eiszhAvm?.lastStatus === 'partial' ? (
-                <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full text-[10px] font-bold">Частично</span>
+                <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full text-xs font-bold">Частично</span>
               ) : (
-                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">0 ₽</span>
+                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">0 ₽</span>
               )}
             </div>
             <div className="text-xs text-slate-700 space-y-0.5">
@@ -462,7 +465,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <div>Оценок AVM: <span className="font-bold">{connectors.eiszhAvm?.totalAvmEstimates || 0}</span></div>
             </div>
             {connectors.eiszhAvm?.lastStatus === 'failed' || (connectors.eiszhAvm?.failedCount > 0 && (connectors.eiszhAvm?.syncedCount || 0) === 0) ? (
-              <div className="p-2 rounded-lg bg-rose-50 border border-rose-300 text-[10px] text-rose-900 space-y-0.5">
+              <div className="p-2 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-900 space-y-0.5">
                 <div className="font-bold">
                   Сбой ({connectors.eiszhAvm.lastAttemptAt ? formatMskDateTime(connectors.eiszhAvm.lastAttemptAt) : 'недавно'})
                 </div>
@@ -471,11 +474,11 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                 </p>
               </div>
             ) : connectors.eiszhAvm?.lastStatus === 'partial' ? (
-              <p className="text-[10px] text-amber-700 font-medium truncate" title={connectors.eiszhAvm.lastErrorRu || ''}>
+              <p className="text-xs text-amber-700 font-medium truncate" title={connectors.eiszhAvm.lastErrorRu || ''}>
                 Частично ({formatMskDateTime(connectors.eiszhAvm.lastAttemptAt)}): {connectors.eiszhAvm.syncedCount} загруж., {connectors.eiszhAvm.failedCount} сбой
               </p>
             ) : (
-              <p className="text-[10px] text-slate-400 truncate">
+              <p className="text-xs text-slate-400 truncate">
                 {connectors.eiszhAvm?.eiszhLastSyncAt
                   ? `Синхр: ${formatMskDateTime(connectors.eiszhAvm.eiszhLastSyncAt)}`
                   : 'Синхронизация не выполнялась'}
@@ -494,7 +497,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <button
                 type="button"
                 onClick={() => setShowManualEiszhModal(true)}
-                className="w-full flex items-center justify-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-lg font-bold text-[11px] transition-colors cursor-pointer"
+                className="w-full flex items-center justify-center space-x-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-lg font-bold text-xs transition-colors cursor-pointer"
               >
                 <span>+ Добавить ЖК вручную</span>
               </button>
@@ -507,9 +510,9 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <Bot className="w-5 h-5 text-indigo-600" />
               <span className="font-bold text-sm text-slate-900">Мост агентов</span>
               {connectors.agentBridge?.webhookSecretConfigured ? (
-                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">HMAC OK</span>
+                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">HMAC OK</span>
               ) : (
-                <span className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-[10px] font-bold">Без секрета</span>
+                <span className="px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full text-xs font-bold">Без секрета</span>
               )}
             </div>
             <p className="text-xs text-slate-500">n8n / Webhook / Telegram</p>
@@ -519,7 +522,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                 {connectors.agentBridge?.pendingReviewCount || 0}
               </span>
             </div>
-            <p className="text-[10px] text-slate-400">Шлюз 152-ФЗ Zero-PII активен</p>
+            <p className="text-xs text-slate-400">Шлюз 152-ФЗ Zero-PII активен</p>
           </div>
 
           {/* Yandex AI */}
@@ -528,12 +531,12 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <Zap className="w-5 h-5 text-amber-600" />
               <span className="font-bold text-sm text-slate-900">Yandex Vision/GPT</span>
               {connectors.yandexAi.configured
-                ? <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">Настроен</span>
-                : <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded-full text-[10px] font-bold">Этап 03+</span>
+                ? <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">Настроен</span>
+                : <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded-full text-xs font-bold">Этап 03+</span>
               }
             </div>
             <p className="text-xs text-slate-500">OCR документов, GPT-копилот, AVM оценка</p>
-            <p className="text-[10px] text-slate-400 italic">Доступно в дальнейших этапах AI Lab</p>
+            <p className="text-xs text-slate-400 italic">Доступно в дальнейших этапах AI Lab</p>
           </div>
 
           {/* Auto-KYC (API-Cloud / Checko) */}
@@ -542,9 +545,9 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <ShieldCheck className="w-5 h-5 text-emerald-600" />
               <span className="font-bold text-sm text-slate-900">Auto-KYC (Госреестры)</span>
               {connectors.autoKyc?.configured ? (
-                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">Настроен</span>
+                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">Настроен</span>
               ) : (
-                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-[10px] font-bold">Ручной режим</span>
+                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full text-xs font-bold">Ручной режим</span>
               )}
             </div>
             <p className="text-xs text-slate-500">
@@ -553,7 +556,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
             <div className="text-xs text-slate-700">
               Лимит сегодня: <span className="font-bold text-emerald-700">{connectors.autoKyc?.dailyUsed || 0}</span> / {connectors.autoKyc?.dailyCap || 30}
             </div>
-            <p className="text-[10px] text-slate-400">Кэш 30 дн. (0 ₽) • 152-ФЗ протокол в S3</p>
+            <p className="text-xs text-slate-400">Кэш 30 дн. (0 ₽) • 152-ФЗ протокол в S3</p>
             <button
               type="button"
               disabled={testingKyc}
@@ -574,7 +577,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
             <div className="flex items-center space-x-2">
               <BarChart3 className="w-5 h-5 text-indigo-600" />
               <span className="font-bold text-sm text-slate-900">Yandex DataLens BI</span>
-              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-[10px] font-bold">Zero-PII ✓</span>
+              <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full text-xs font-bold">Zero-PII ✓</span>
             </div>
             <p className="text-xs text-slate-500 truncate">
               Срез: {connectors.dataLens?.lastExportAt ? formatMskDateTime(connectors.dataLens.lastExportAt) : 'Не выгружался'}
@@ -582,7 +585,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
             <div className="text-xs text-slate-700">
               AI FinOps расход: <span className="font-bold text-purple-700">{connectors.dataLens?.totalAiCostMonthRub || 0} ₽</span> / мес
             </div>
-            <p className="text-[10px] text-slate-400">4 NDJSON датасета в S3 /_analytics/datalens/</p>
+            <p className="text-xs text-slate-400">4 NDJSON датасета в S3 /_analytics/datalens/</p>
             <button
               type="button"
               onClick={handleDataLensExport}
@@ -599,15 +602,15 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
             <div className="flex items-center space-x-2">
               <Scale className="w-5 h-5 text-violet-600" />
               <span className="font-bold text-sm text-slate-900">Legal Core v1</span>
-              <span className="px-2 py-0.5 bg-violet-100 text-violet-800 rounded-full text-[10px] font-bold">v1.0.0</span>
+              <span className="px-2 py-0.5 bg-violet-100 text-violet-800 rounded-full text-xs font-bold">v1.0.0</span>
             </div>
             <p className="text-xs text-slate-500">Суверенная юридическая платформа</p>
-            <div className="text-[11px] text-slate-700 space-y-0.5">
+            <div className="text-xs text-slate-700 space-y-0.5">
               <div>Модули: <span className="font-bold text-emerald-700">6 / 6 активны</span> (DaData, OCR, GPT, KYC, Radar, ПЭП)</div>
               <div>Tenant: <span className="font-bold font-mono text-violet-700">domexit</span> (готов к этапу 4)</div>
             </div>
-            <p className="text-[10px] text-slate-400">152-ФЗ / 214-ФЗ / 127-ФЗ ст. 61.2</p>
-            <div className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-2 py-1 rounded border border-emerald-200 truncate">
+            <p className="text-xs text-slate-400">152-ФЗ / 214-ФЗ / 127-ФЗ ст. 61.2</p>
+            <div className="text-xs font-mono text-emerald-700 bg-emerald-50 px-2 py-1 rounded border border-emerald-200 truncate">
               GET /api/legal-core/v1/health: 200 OK
             </div>
           </div>
@@ -630,8 +633,8 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-sm text-slate-900 break-words">{feat.labelRu}</span>
                     {isImplemented
-                      ? <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-[10px] font-bold shrink-0">✓ Готово</span>
-                      : <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-[10px] font-bold shrink-0">🔒 {feat.roadmapStep}</span>
+                      ? <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded text-xs font-bold shrink-0">✓ Готово</span>
+                      : <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded text-xs font-bold shrink-0">🔒 {feat.roadmapStep}</span>
                     }
                   </div>
                   <p className="text-xs text-slate-600 mt-1 whitespace-normal break-words leading-relaxed">{feat.descriptionRu}</p>
@@ -685,7 +688,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Название ЖК:</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Название ЖК:</label>
                     <input
                       type="text"
                       value={avmComplexName}
@@ -695,7 +698,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Регион:</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Регион:</label>
                     <select
                       value={avmRegion}
                       onChange={(e) => setAvmRegion(e.target.value)}
@@ -706,7 +709,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Площадь (м²):</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Площадь (м²):</label>
                     <input
                       type="number"
                       step="0.1"
@@ -716,7 +719,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Цена ДДУ (₽):</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">Цена ДДУ (₽):</label>
                     <input
                       type="number"
                       step="50000"
@@ -742,7 +745,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">ФИО субъекта (физлицо):</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">ФИО субъекта (физлицо):</label>
                     <input
                       type="text"
                       value={sandboxKycFio}
@@ -752,7 +755,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold text-slate-600 mb-1">ИНН (12 или 10 цифр):</label>
+                    <label className="block text-xs font-bold text-slate-600 mb-1">ИНН (12 или 10 цифр):</label>
                     <input
                       type="text"
                       value={sandboxKycInn}
@@ -820,7 +823,7 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
                         Успешно {sandboxResult.cached ? '(из кэша)' : '(новый запрос)'}
                       </span>
                     </div>
-                    <pre className="text-[10px] text-slate-700 overflow-auto max-h-60 bg-white rounded-lg p-3 border border-slate-100">
+                    <pre className="text-xs text-slate-700 overflow-auto max-h-60 bg-white rounded-lg p-3 border border-slate-100">
                       {JSON.stringify(
                         sandboxTab === 'avm' ? sandboxResult.valuation :
                         sandboxTab === 'address' ? sandboxResult.items?.slice(0, 3) :

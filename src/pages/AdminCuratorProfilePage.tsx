@@ -274,7 +274,11 @@ export const AdminCuratorProfilePage: React.FC = () => {
               ? 'Мой профиль куратора и контакты'
               : 'Curator Profile & Direct Contacts'
           }
-          subtitle="Персональная карточка эксперта, автоматически отображаемая на закрепленных объектах и в трекере клиентов"
+          subtitle={
+            language === 'ru'
+              ? 'Персональная карточка эксперта, автоматически отображаемая на закрепленных объектах и в трекере клиентов'
+              : 'Personal expert card automatically displayed on assigned lots and in client trackers'
+          }
         />
 
         {/* Global Toast */}
@@ -485,6 +489,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowCurrentPass(!showCurrentPass)}
+                      aria-label={showCurrentPass ? 'Скрыть текущий пароль' : 'Показать текущий пароль'}
                       className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                     >
                       {showCurrentPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -510,6 +515,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setShowNewPass(!showNewPass)}
+                        aria-label={showNewPass ? 'Скрыть новый пароль' : 'Показать новый пароль'}
                         className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                       >
                         {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -534,6 +540,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setShowConfirmPass(!showConfirmPass)}
+                        aria-label={showConfirmPass ? 'Скрыть повтор пароля' : 'Показать повтор пароля'}
                         className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                       >
                         {showConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -628,7 +635,7 @@ export const AdminCuratorProfilePage: React.FC = () => {
                         rel="noreferrer"
                         className="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center justify-center space-x-1 transition-colors shadow-sm"
                         title="Открыть профиль в приложении MAX"
-                      >
+                       aria-label="Открыть профиль в приложении MAX">
                         <span className="w-4 h-4 rounded bg-white text-indigo-700 text-xs font-black flex items-center justify-center">
                           M
                         </span>

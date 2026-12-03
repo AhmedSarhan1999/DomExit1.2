@@ -4,6 +4,7 @@ import { DistrictYieldConfig, MarketSettings, RussianCityCode } from '../../../t
 import { MarketSettingsRepository } from '../../../dal/repositories/MarketSettingsRepository';
 import { RUSSIAN_REGIONS, getDistrictsForRegion } from '../../../data/russianGeography';
 import { roundRateClean } from '../../../utils/formatters';
+import { useLanguage } from '../../../i18n/LanguageContext';
 
 export interface MarketSettingsTabProps {
   marketSettings: MarketSettings;
@@ -20,6 +21,8 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
   showToast,
   showError,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const [cbrStr, setCbrStr] = useState<string>(String(roundRateClean(initialMarketSettings.cbrKeyRatePercent ?? 14, 2)));
   const [familyStr, setFamilyStr] = useState<string>(String(roundRateClean(initialMarketSettings.familyMortgageRatePercent ?? 6, 2)));
   const [penaltyStr, setPenaltyStr] = useState<string>(String(roundRateClean(initialMarketSettings.developerPenaltyPercent ?? 15, 2)));
@@ -130,10 +133,14 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
           </div>
           <div>
             <h3 className="text-base sm:text-lg font-black text-slate-900">
-              Базовые макроэкономические ставки РФ и комиссия платформы
+              {isEn
+                ? 'Russian Macroeconomic Benchmark Rates & Platform Fee'
+                : 'Базовые макроэкономические ставки РФ и комиссия платформы'}
             </h3>
             <p className="text-xs text-slate-500">
-              Глобальные финансовые параметры, используемые в математических моделях дисконтирования ДДУ, неустойках по 214-ФЗ и расчете чистой доходности.
+              {isEn
+                ? 'Global financial parameters used in DDU discounting models, 214-FZ penalties, and net yield calculations.'
+                : 'Глобальные финансовые параметры, используемые в математических моделях дисконтирования ДДУ, неустойках по 214-ФЗ и расчете чистой доходности.'}
             </p>
           </div>
         </div>
@@ -141,7 +148,7 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
         <form onSubmit={handleSettingsSubmit} className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 Ключевая ставка ЦБ РФ (%)
               </label>
               <input
@@ -153,13 +160,13 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 onChange={(e) => setCbrStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-slate-900 font-mono focus:outline-none focus:border-indigo-600"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 База для дисконтирования и неустоек
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 Семейная ипотека (%)
               </label>
               <input
@@ -171,13 +178,13 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 onChange={(e) => setFamilyStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-slate-900 font-mono focus:outline-none focus:border-indigo-600"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 Субсидируемый бенчмарк для покупателя
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 Неустойка застройщика (%)
               </label>
               <input
@@ -189,13 +196,13 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 onChange={(e) => setPenaltyStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-slate-900 font-mono focus:outline-none focus:border-indigo-600"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 Формула 1/150 ключевой ставки
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 Комиссия DomExit (%)
               </label>
               <input
@@ -207,7 +214,7 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 onChange={(e) => setCommissionStr(e.target.value)}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-black text-lg text-emerald-700 font-mono focus:outline-none focus:border-emerald-600"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 Фиксированная выручка с покупателя
               </span>
             </div>
@@ -281,7 +288,7 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 Коэффициент посуточной аренды (%/день)
               </label>
               <input
@@ -293,13 +300,13 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 onChange={(e) => setDistrictDailyRentPct(roundRateClean(parseFloat(e.target.value) || 0, 3))}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-bold text-base text-slate-900 font-mono focus:outline-none focus:border-sky-600"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 Доля от рыночной стоимости за 1 сутки аренды
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 Коэффициент помесячной аренды (%/мес)
               </label>
               <input
@@ -311,13 +318,13 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 onChange={(e) => setDistrictMonthlyRentPct(roundRateClean(parseFloat(e.target.value) || 0, 2))}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-bold text-base text-slate-900 font-mono focus:outline-none focus:border-sky-600"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 Ставка долгосрочной аренды (% от стоимости квартиры)
               </span>
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+              <label className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
                 Прогноз прироста цены (%/год)
               </label>
               <input
@@ -329,7 +336,7 @@ export const MarketSettingsTab: React.FC<MarketSettingsTabProps> = ({
                 onChange={(e) => setDistrictAnnualGrowthPct(roundRateClean(parseFloat(e.target.value) || 0, 2))}
                 className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 font-bold text-base text-emerald-700 font-mono focus:outline-none focus:border-emerald-600"
               />
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-xs text-slate-400 block">
                 Ежегодный рост капитализации в данном районе
               </span>
             </div>

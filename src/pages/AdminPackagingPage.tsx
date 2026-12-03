@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { isValidLotRecord } from '../utils/lotGuards';
 import { validateFileSignature } from '../utils/fileSignatureValidator';
 import { formatRubles, formatPercent } from '../utils/formatters';
@@ -13,6 +14,7 @@ import { Lot, RussianCityCode, MetroStationInfo } from '../types';
 import { RUSSIAN_BANKS, DEFAULT_SETTLEMENT_BANKS } from '../data/russianBanks';
 import { showDownloadToast } from '../utils/downloadManager';
 import { showErrorToast, showSuccessToast } from '../utils/globalToast';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 import {
   Lock,
   QrCode,
@@ -54,6 +56,8 @@ export const AdminPackagingPage: React.FC = () => {
   const requestedLotParam = (lotId || searchParams.get('lot') || '').trim();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   const [lot, setLot] = useState<Lot | null>(null);
   const [accessibleLots, setAccessibleLots] = useState<Lot[]>([]);
@@ -205,9 +209,11 @@ export const AdminPackagingPage: React.FC = () => {
     async function load() {
       const isOwner = user?.role === 'owner' || user?.activeRole === 'owner';
       const isEmp = user?.activeRole === 'employee' && !isOwner;
+      const allLots = await LotsRepository.getAll({ includePendingApproval: true });
+      const employeeAliases = getEmployeeAliases(user);
       let pool = isEmp
-        ? await LotsRepository.getByAssignedEmployee(currentEmployeeId)
-        : await LotsRepository.getAll({ includePendingApproval: true });
+        ? allLots.filter((l) => matchesEmployeeAliases(l, employeeAliases))
+        : allLots;
 
       pool = pool
         .filter(isValidLotRecord)
@@ -702,8 +708,16 @@ export const AdminPackagingPage: React.FC = () => {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <AdminHeader
-          title={`Студия упаковки и публикации лота #${lot?.lotCode || '—'}`}
-          subtitle="Полное редактирование карточки объекта, конфиденциальность данных и финансовые расчеты"
+          title={
+            isEn
+              ? `Lot Packaging & Publishing Studio #${lot?.lotCode || '—'}`
+              : `Студия упаковки и публикации лота #${lot?.lotCode || '—'}`
+          }
+          subtitle={
+            isEn
+              ? 'Full property card editing, data privacy controls, and financial calculations'
+              : 'Полное редактирование карточки объекта, конфиденциальность данных и финансовые расчеты'
+          }
         />
 
         {notificationMsg && (
@@ -845,7 +859,7 @@ export const AdminPackagingPage: React.FC = () => {
                   <span className="text-xs font-bold text-slate-200">
                     Модерация и удаление объекта:
                   </span>
-                  <span className="text-[11px] text-slate-400 font-mono">
+                  <span className="text-xs text-slate-400 font-mono">
                     #{lot.lotCode}
                   </span>
                 </div>
@@ -943,7 +957,7 @@ export const AdminPackagingPage: React.FC = () => {
                           Закрытое досье собственника (Конфиденциально)
                         </h3>
                       </div>
-                      <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold">
+                      <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold">
                         Скрыто от публики
                       </span>
                     </div>
@@ -1004,7 +1018,7 @@ export const AdminPackagingPage: React.FC = () => {
                           <span className="font-bold text-slate-900 block">
                             Скрыть точный этаж от службы мониторинга застройщика {developer || lot.developer}
                           </span>
-                          <span className="text-[11px] text-slate-500">
+                          <span className="text-xs text-slate-500">
                             Вместо точного этажа покупателю будет отображаться безопасный диапазон.
                           </span>
                         </div>
@@ -1155,7 +1169,7 @@ export const AdminPackagingPage: React.FC = () => {
                           }`}
                         />
                         {missingPublishFields.has('complexName') && (
-                          <span className="text-[10px] font-bold text-rose-600 mt-1 block">Обязательное поле</span>
+                          <span className="text-xs font-bold text-rose-600 mt-1 block">Обязательное поле</span>
                         )}
                       </div>
 
@@ -1190,7 +1204,7 @@ export const AdminPackagingPage: React.FC = () => {
                           }`}
                         />
                         {missingPublishFields.has('areaM2') && (
-                          <span className="text-[10px] font-bold text-rose-600 mt-1 block">Укажите площадь &gt; 0</span>
+                          <span className="text-xs font-bold text-rose-600 mt-1 block">Укажите площадь &gt; 0</span>
                         )}
                       </div>
 
@@ -1324,7 +1338,7 @@ export const AdminPackagingPage: React.FC = () => {
                           Маркетинговое описание и заголовок
                         </h3>
                       </div>
-                      <span className="text-[10px] text-slate-400 font-semibold">
+                      <span className="text-xs text-slate-400 font-semibold">
                         Отображается в каталоге DomExit
                       </span>
                     </div>
@@ -1367,7 +1381,7 @@ export const AdminPackagingPage: React.FC = () => {
                           <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-700">
                             The Financial Truth Engine (Движок финансовой правды)
                           </h3>
-                          <span className="text-[11px] text-slate-500">
+                          <span className="text-xs text-slate-500">
                             Формула: DomExit v2.4 • 0% наценки к ДДУ • 100% возврат продавцу
                           </span>
                         </div>
@@ -1427,7 +1441,7 @@ export const AdminPackagingPage: React.FC = () => {
                             missingPublishFields.has('price') ? 'border-rose-500 ring-2 ring-rose-200' : 'border-slate-200'
                           }`}
                         />
-                        <span className="text-[10px] text-slate-400 mt-1 block">
+                        <span className="text-xs text-slate-400 mt-1 block">
                           Сумма переуступки по договору: {formatRubles(dduPricePerM2)}/м²
                         </span>
                       </div>
@@ -1447,7 +1461,7 @@ export const AdminPackagingPage: React.FC = () => {
                           }}
                           className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-emerald-500 text-emerald-700 font-mono font-bold focus:bg-white"
                         />
-                        <span className="text-[10px] text-emerald-600 mt-1 block">
+                        <span className="text-xs text-emerald-600 mt-1 block">
                           0% комиссии с продавца — получает всю внесенную сумму
                         </span>
                       </div>
@@ -1463,7 +1477,7 @@ export const AdminPackagingPage: React.FC = () => {
                           onChange={(e) => setDebtToDev(Number(e.target.value))}
                           className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 font-mono focus:bg-white focus:border-emerald-500"
                         />
-                        <span className="text-[10px] text-slate-400 mt-1 block">
+                        <span className="text-xs text-slate-400 mt-1 block">
                           Переходит покупателю (рассрочка или ипотека)
                         </span>
                       </div>
@@ -1480,7 +1494,7 @@ export const AdminPackagingPage: React.FC = () => {
                               disabled={aiRequestLoading || !lot}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold border border-indigo-200 transition-colors cursor-pointer disabled:opacity-50"
                               title="Создать задачу поиска цен застройщика в AI Lab"
-                            >
+                             aria-label="Создать задачу поиска цен застройщика в AI Lab">
                               <Bot className="w-3.5 h-3.5 text-indigo-600" />
                               {aiRequestLoading ? 'Запрос...' : 'Запросить у AI-агента'}
                             </button>
@@ -1493,7 +1507,7 @@ export const AdminPackagingPage: React.FC = () => {
                           onChange={(e) => setTodayDevPrice(Number(e.target.value))}
                           className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 font-mono focus:bg-white focus:border-emerald-500"
                         />
-                        <span className="text-[10px] text-slate-400 mt-1 block">
+                        <span className="text-xs text-slate-400 mt-1 block">
                           Прайс отдела продаж: {formatRubles(devPricePerM2)}/м²
                         </span>
 
@@ -1504,7 +1518,7 @@ export const AdminPackagingPage: React.FC = () => {
                                 <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                                 Рыночный бенчмарк (AI Bridge):
                               </span>
-                              <span className="text-[10px] text-blue-600 font-mono">
+                              <span className="text-xs text-blue-600 font-mono">
                                 {latestBenchmark.verifiedAt ? new Date(latestBenchmark.verifiedAt).toLocaleDateString('ru-RU') : ''}
                               </span>
                             </div>
@@ -1517,7 +1531,7 @@ export const AdminPackagingPage: React.FC = () => {
                               </span>
                             </div>
                             {latestBenchmark.sourceName && (
-                              <div className="text-[10px] text-slate-500 truncate">
+                              <div className="text-xs text-slate-500 truncate">
                                 Источник: {latestBenchmark.sourceName}
                               </div>
                             )}
@@ -1531,7 +1545,7 @@ export const AdminPackagingPage: React.FC = () => {
                                   setTimeout(() => setNotificationMsg(null), 3000);
                                 }
                               }}
-                              className="mt-1 w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] transition-colors cursor-pointer text-center"
+                              className="mt-1 w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors cursor-pointer text-center"
                             >
                               Применить цену застройщика в расчет
                             </button>
@@ -1580,7 +1594,7 @@ export const AdminPackagingPage: React.FC = () => {
                               <option value="included_in_platform_fee">Включено в сбор платформы 2.5% (0 ₽ для покупателя)</option>
                               <option value="paid_by_buyer">Оплачивается покупателем по тарифу застройщика</option>
                             </select>
-                            <span className="text-[10px] text-slate-500 mt-1 block">
+                            <span className="text-xs text-slate-500 mt-1 block">
                               {developerConsentPolicy === 'included_in_platform_fee'
                                 ? 'Для покупателя сбор равен 0 ₽ (DomExit компенсирует его из своей комиссии 2.5%).'
                                 : 'Покупатель оплачивает тариф застройщика напрямую сверх комиссии платформы.'}
@@ -1601,7 +1615,7 @@ export const AdminPackagingPage: React.FC = () => {
                               <option value="developer_template">Типовой шаблон застройщика (Обязательное условие ДДУ)</option>
                               <option value="domexit_template">Типовой шаблон юристов DomExit</option>
                             </select>
-                            <span className="text-[10px] text-slate-500 mt-1 block">
+                            <span className="text-xs text-slate-500 mt-1 block">
                               Юридический отдел готовит проект договора по регламенту застройщика.
                             </span>
                           </div>
@@ -1680,12 +1694,12 @@ export const AdminPackagingPage: React.FC = () => {
                           <div className="text-xs font-bold text-slate-800 flex items-center gap-2">
                             <span>Возможен ли торг по цене уступки?</span>
                             {isNegotiable && (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                              <span className="px-2 py-0.5 rounded text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
                                 Активен бейдж «Возможен торг»
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] text-slate-500">
+                          <span className="text-xs text-slate-500">
                             Отображать покупателям индикатор готовности продавца к дисконту на карточке и странице лота
                           </span>
                         </div>
@@ -1704,7 +1718,7 @@ export const AdminPackagingPage: React.FC = () => {
                         <label className="block text-xs font-bold text-slate-800">
                           Банки продавца для проведения аккредитивных расчетов:
                         </label>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-xs text-slate-500">
                           Отметьте уполномоченные банки, в которых покупатель сможет открыть аккредитив по данному лоту:
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1 max-h-48 overflow-y-auto pr-1">
@@ -1759,16 +1773,16 @@ export const AdminPackagingPage: React.FC = () => {
                                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                                   Медиа-пакет и галерея объекта ({allAvailablePhotos.length})
                                 </h3>
-                                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                                <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
                                   В каталоге: {approvedCount}
                                 </span>
                                 {hiddenCount > 0 && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                  <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200">
                                     Скрыто: {hiddenCount}
                                   </span>
                                 )}
                               </div>
-                              <p className="text-[11px] text-slate-500 mt-0.5">
+                              <p className="text-xs text-slate-500 mt-0.5">
                                 Управляйте показом: одобряйте проверенные кадры, назначайте обложку и меняйте порядок в каталоге.
                               </p>
                             </div>
@@ -1810,7 +1824,7 @@ export const AdminPackagingPage: React.FC = () => {
                               <span className="text-xs font-bold text-slate-700 block">
                                 Фотографии объекта еще не загружены
                               </span>
-                              <span className="text-[11px] text-slate-500 block max-w-sm mx-auto">
+                              <span className="text-xs text-slate-500 block max-w-sm mx-auto">
                                 Нажмите «Загрузить фото в S3», чтобы добавить рендеры и фотографии корпуса с вашего устройства.
                               </span>
                             </div>
@@ -1844,18 +1858,18 @@ export const AdminPackagingPage: React.FC = () => {
                                       />
                                       
                                       <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
-                                        <span className="bg-black/75 text-white text-[9px] px-2 py-0.5 rounded-full font-mono">
+                                        <span className="bg-black/75 text-white text-xs px-2 py-0.5 rounded-full font-mono">
                                           {isFromSeller ? 'От продавца' : 'Студия'}
                                         </span>
                                         {isApproved && (
-                                          <span className="bg-emerald-600 text-white text-[9px] px-2 py-0.5 rounded-full font-bold">
+                                          <span className="bg-emerald-600 text-white text-xs px-2 py-0.5 rounded-full font-bold">
                                             Позиция #{approvedIndex + 1}
                                           </span>
                                         )}
                                       </div>
 
                                       {isCover && (
-                                        <span className="absolute top-1.5 right-1.5 bg-amber-500 text-white text-[9px] px-2.5 py-0.5 rounded-full font-black shadow-xs flex items-center space-x-1">
+                                        <span className="absolute top-1.5 right-1.5 bg-amber-500 text-white text-xs px-2.5 py-0.5 rounded-full font-black shadow-xs flex items-center space-x-1">
                                           <Star className="w-2.5 h-2.5 fill-current" />
                                           <span>Обложка</span>
                                         </span>
@@ -1868,7 +1882,7 @@ export const AdminPackagingPage: React.FC = () => {
                                         <button
                                           type="button"
                                           onClick={() => handleTogglePhotoApproval(photo)}
-                                          className={`text-[11px] px-2.5 py-1 rounded-lg font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
+                                          className={`text-xs px-2.5 py-1 rounded-lg font-bold flex items-center space-x-1 transition-colors cursor-pointer ${
                                             isApproved
                                               ? 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                                               : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
@@ -1891,7 +1905,7 @@ export const AdminPackagingPage: React.FC = () => {
                                           <button
                                             type="button"
                                             onClick={() => handleSetCoverPhoto(photo)}
-                                            className="text-[10px] font-bold text-amber-600 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 px-2 py-1 rounded-lg border border-amber-200 transition-colors cursor-pointer flex items-center space-x-1"
+                                            className="text-xs font-bold text-amber-600 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 px-2 py-1 rounded-lg border border-amber-200 transition-colors cursor-pointer flex items-center space-x-1"
                                             title="Сделать главной обложкой карточки"
                                           >
                                             <Star className="w-2.5 h-2.5 fill-amber-500" />
@@ -1911,7 +1925,7 @@ export const AdminPackagingPage: React.FC = () => {
 
                                       {/* Reordering Controls in Approved Queue */}
                                       {isApproved && approvedPhotos.length > 1 && (
-                                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[10px] text-slate-500">
+                                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-xs text-slate-500">
                                           <span>Порядок в галерее:</span>
                                           <div className="flex items-center space-x-1">
                                             <button
@@ -1967,10 +1981,10 @@ export const AdminPackagingPage: React.FC = () => {
                             e.currentTarget.src = '/images/lot-placeholder.svg';
                           }}
                         />
-                        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold text-[10px] shadow-xs">
+                        <span className="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-bold text-xs shadow-xs">
                           Документы проверены
                         </span>
-                        <span className="absolute top-2 right-2 px-2.5 py-0.5 rounded-full bg-black/70 text-white font-mono text-[10px]">
+                        <span className="absolute top-2 right-2 px-2.5 py-0.5 rounded-full bg-black/70 text-white font-mono text-xs">
                           #{lot.lotCode}
                         </span>
                       </div>
@@ -1982,11 +1996,11 @@ export const AdminPackagingPage: React.FC = () => {
                             {district && <span>{district}, </span>}
                             {streetAddress && <span>{streetAddress}</span>}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-xs text-slate-500">
                             {areaM2} м² • {hideFloor ? floorRangeText : `${floor} этаж`} • {deliveryDate}
                           </div>
                           {metroName && (
-                            <div className="text-[11px] text-emerald-700 font-semibold">
+                            <div className="text-xs text-emerald-700 font-semibold">
                               м. {metroName.replace(/^м\.\s*/i, '')} {metroTime ? `• ${metroTime}` : ''}
                             </div>
                           )}
@@ -2025,7 +2039,7 @@ export const AdminPackagingPage: React.FC = () => {
                         <Link
                           to={`/verify/${lot.lotCode}`}
                           target="_blank"
-                          className="text-emerald-700 hover:underline font-bold inline-flex items-center space-x-1 text-[11px]"
+                          className="text-emerald-700 hover:underline font-bold inline-flex items-center space-x-1 text-xs"
                         >
                           <span>Проверить сертификат</span>
                           <ExternalLink className="w-3 h-3" />

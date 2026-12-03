@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { formatRubles } from '../utils/formatters';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
@@ -19,6 +20,7 @@ import { CuratorChatWidget } from '../components/chat/CuratorChatWidget';
 import { TelegramConnectCard } from '../components/telegram/TelegramConnectCard';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { isValidLotRecord, safeLower } from '../utils/lotGuards';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 
 // Modular Dashboard Subcomponents
 import { AdminGovernanceCard } from '../components/admin/AdminGovernanceCard';
@@ -55,6 +57,8 @@ import { CheckCircle2, Crown, Briefcase, AlertCircle, Server, Shield, Scale } fr
 
 export const AdminDashboardPage: React.FC = () => {
   const { user, switchRole } = useAuth();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   const [kpis, setKpis] = useState<KPIStats | null>(null);
   const [lots, setLots] = useState<Lot[]>([]);
@@ -196,7 +200,17 @@ export const AdminDashboardPage: React.FC = () => {
       setDevelopersList(allDevsData);
 
       if (isEmployee) {
-        const myDeals = allDealsData.filter((d) => d.assignedEmployeeId === currentEmployeeId);
+        const aliases = getEmployeeAliases(user);
+        const myLotCodes = new Set(
+          deduplicatedLots
+            .filter((l) => matchesEmployeeAliases(l, aliases))
+            .map((l) => String(l.lotCode || '').toUpperCase())
+        );
+        const myDeals = allDealsData.filter(
+          (d) =>
+            matchesEmployeeAliases(d, aliases) ||
+            (d.lotCode && myLotCodes.has(String(d.lotCode).toUpperCase()))
+        );
         setEmployeeDeals(myDeals);
       }
     } catch (err) {
@@ -230,8 +244,9 @@ export const AdminDashboardPage: React.FC = () => {
   }, [user, isOwner]);
 
   // Isolated employee collections
+  const employeeAliases = useMemo(() => getEmployeeAliases(user), [user]);
   const employeeLots = isEmployee
-    ? lots.filter((l) => l.assignedEmployeeId === currentEmployeeId)
+    ? lots.filter((l) => matchesEmployeeAliases(l, employeeAliases))
     : [];
   const employeeLotCodes = employeeLots.map((l) => l.lotCode.toUpperCase());
   const employeeCandidates = isEmployee
@@ -306,12 +321,20 @@ export const AdminDashboardPage: React.FC = () => {
         <AdminHeader
           title={
             isOwner
-              ? 'Панель Владельца — Контроль заявок, сделок и выручки'
+              ? isEn
+                ? 'Owner Dashboard — Requests, Deals & Revenue Control'
+                : 'Панель Владельца — Контроль заявок, сделок и выручки'
+              : isEn
+              ? 'Staff Cabinet — Assigned Properties Management'
               : 'Кабинет Сотрудника — Управление назначенными объектами'
           }
           subtitle={
             isOwner
-              ? 'Генеральный обзор платформы: верификация новых продавцов и партнеров, назначение кураторов и учет комиссии 2.5%'
+              ? isEn
+                ? 'Executive platform overview: seller & partner verification, curator assignment, and 2.5% fee tracking'
+                : 'Генеральный обзор платформы: верификация новых продавцов и партнеров, назначение кураторов и учет комиссии 2.5%'
+              : isEn
+              ? `Curator: ${operatorName} | Scoped workspace: assigned lots and buyer applications only`
               : `Куратор: ${operatorName} | Конфиденциальный контур: только закрепленные лоты и заявки покупателей`
           }
         />
@@ -447,7 +470,7 @@ export const AdminDashboardPage: React.FC = () => {
                       }`}
                     >
                       <Server className="w-4 h-4 text-sky-600" />
-                      <span>5.1 Инфраструктура и Бэкап</span>
+                      <span>{isEn ? '5.1 Infrastructure & Backups' : '5.1 Инфраструктура и Бэкап'}</span>
                     </button>
 
                     <button
@@ -460,7 +483,7 @@ export const AdminDashboardPage: React.FC = () => {
                       }`}
                     >
                       <Shield className="w-4 h-4 text-rose-600" />
-                      <span>5.2 Кибербезопасность и 152-ФЗ</span>
+                      <span>{isEn ? '5.2 Cybersecurity & 152-FZ' : '5.2 Кибербезопасность и 152-ФЗ'}</span>
                     </button>
 
                     <button
@@ -473,7 +496,7 @@ export const AdminDashboardPage: React.FC = () => {
                       }`}
                     >
                       <Scale className="w-4 h-4 text-indigo-600" />
-                      <span>5.3 Правовой CMS и Реквизиты</span>
+                      <span>{isEn ? '5.3 Legal CMS & Requisites' : '5.3 Правовой CMS и Реквизиты'}</span>
                     </button>
                   </div>
 

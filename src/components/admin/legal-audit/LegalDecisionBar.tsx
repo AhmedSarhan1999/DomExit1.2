@@ -43,7 +43,7 @@ export const LegalDecisionBar: React.FC<LegalDecisionBarProps> = ({
           </div>
           <div>
             <span className="font-bold text-xs text-slate-900 block">{curatorName}</span>
-            <span className="text-[11px] text-slate-500 block">Правовой комплаенс DomExit</span>
+            <span className="text-xs text-slate-500 block">Правовой комплаенс DomExit</span>
           </div>
         </div>
 
@@ -112,7 +112,7 @@ export const LegalDecisionBar: React.FC<LegalDecisionBarProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => onSwitchTab?.(item.tab)}
-                className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-semibold text-left transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-950 text-xs font-semibold text-left transition-colors cursor-pointer"
               >
                 Вкладка {item.tab}: {item.label} →
               </button>

@@ -244,7 +244,14 @@ export const AdminSidebar: React.FC = () => {
   };
 
   const displayName =
-    user?.name || (isOwner ? 'Владелец платформы' : 'Куратор DomExit');
+    user?.name ||
+    (isOwner
+      ? language === 'ru'
+        ? 'Владелец платформы'
+        : 'Platform Owner'
+      : language === 'ru'
+      ? 'Куратор DomExit'
+      : 'DomExit Curator');
   const initials = displayName
     .split(/\s+/)
     .slice(0, 2)
@@ -259,10 +266,15 @@ export const AdminSidebar: React.FC = () => {
         <Link to="/" className="flex items-center space-x-2">
           <span className="text-xl font-black text-slate-900 tracking-tight">DomExit</span>
           <span className="bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold px-1.5 py-0.5 rounded uppercase">
-            {isOwner ? 'ВЛАДЕЛЕЦ' : 'КУРАТОР'}
+            {isOwner ? (language === 'ru' ? 'ВЛАДЕЛЕЦ' : 'OWNER') : language === 'ru' ? 'КУРАТОР' : 'CURATOR'}
           </span>
         </Link>
-        <Link to="/" title="Открыть сайт" className="text-slate-400 hover:text-slate-700">
+        <Link
+          to="/"
+          title={language === 'ru' ? 'Открыть сайт' : 'Open website'}
+          aria-label={language === 'ru' ? 'Открыть сайт' : 'Open website'}
+          className="text-slate-400 hover:text-slate-700"
+        >
           <ExternalLink className="w-4 h-4" />
         </Link>
       </div>
@@ -276,13 +288,23 @@ export const AdminSidebar: React.FC = () => {
             <Briefcase className="w-4 h-4 text-emerald-600 shrink-0" />
           )}
           <div className="text-xs font-bold truncate">
-            {isOwner ? '👑 Владелец платформы' : '👔 Куратор (Сотрудник)'}
+            {isOwner
+              ? language === 'ru'
+                ? '👑 Владелец платформы'
+                : '👑 Platform Owner'
+              : language === 'ru'
+              ? '👔 Куратор (Сотрудник)'
+              : '👔 Curator (Staff)'}
           </div>
         </div>
         <p className="text-xs text-slate-400 mt-1">
           {isOwner
-            ? 'Полный доступ: выручка 2.5%, новые заявки, назначение сотрудников'
-            : 'Рабочий контур: только назначенные вам объекты и заявки'}
+            ? language === 'ru'
+              ? 'Полный доступ: выручка 2.5%, новые заявки, назначение сотрудников'
+              : 'Full access: 2.5% revenue, incoming requests, staff assignment'
+            : language === 'ru'
+            ? 'Рабочий контур: только назначенные вам объекты и заявки'
+            : 'Scoped workspace: only your assigned lots and requests'}
         </p>
       </div>
 
@@ -309,9 +331,13 @@ export const AdminSidebar: React.FC = () => {
         {searchOpen && quickSearch.trim().length >= 2 && (
           <div className="absolute left-4 right-4 top-14 z-50 bg-white border border-slate-200 rounded-xl shadow-xl max-h-72 overflow-y-auto p-1.5 space-y-1">
             {searchLoading && !searchLoaded ? (
-              <div className="px-3 py-2 text-xs text-slate-500">Поиск...</div>
+              <div className="px-3 py-2 text-xs text-slate-500">
+                {language === 'ru' ? 'Поиск...' : 'Searching...'}
+              </div>
             ) : liveMatches.lots.length === 0 && liveMatches.users.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-slate-500">Ничего не найдено</div>
+              <div className="px-3 py-2 text-xs text-slate-500">
+                {language === 'ru' ? 'Ничего не найдено' : 'Nothing found'}
+              </div>
             ) : (
               <>
                 {liveMatches.lots.map((l) => {
@@ -331,7 +357,7 @@ export const AdminSidebar: React.FC = () => {
                         #{code} — {l.complexName || 'Объект'}
                       </span>
                       {(l.sellerName || l.buyerName) && (
-                        <span className="text-[11px] text-slate-500 truncate">
+                        <span className="text-xs text-slate-500 truncate">
                           {l.sellerName || l.buyerName}
                         </span>
                       )}
@@ -352,7 +378,7 @@ export const AdminSidebar: React.FC = () => {
                     <span className="text-xs font-bold text-slate-900 truncate">
                       {u.name || u.email}
                     </span>
-                    <span className="text-[11px] text-slate-500 truncate">
+                    <span className="text-xs text-slate-500 truncate">
                       {u.clientCode ? `${u.clientCode} • ` : ''}{u.email || ''}
                     </span>
                   </button>
@@ -425,9 +451,9 @@ export const AdminSidebar: React.FC = () => {
         <div className="flex items-center justify-between text-xs">
           <span className="text-slate-600 flex items-center space-x-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>ЕИСЖС (Наш.дом.рф)</span>
+            <span>{language === 'ru' ? 'ЕИСЖС (Наш.дом.рф)' : 'EISZhS (Nash.dom.rf)'}</span>
           </span>
-          <span className="text-emerald-700 font-bold">Активна</span>
+          <span className="text-emerald-700 font-bold">{language === 'ru' ? 'Активна' : 'Active'}</span>
         </div>
       </div>
     </div>
@@ -445,10 +471,10 @@ export const AdminSidebar: React.FC = () => {
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
             className="min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 hover:bg-slate-100 flex items-center space-x-2 cursor-pointer"
-            aria-label="Открыть меню CRM"
+            aria-label={language === 'ru' ? 'Открыть меню CRM' : 'Open CRM menu'}
           >
             <Menu className="w-5 h-5 text-emerald-600" />
-            <span className="text-xs font-bold">Меню CRM</span>
+            <span className="text-xs font-bold">{language === 'ru' ? 'Меню CRM' : 'CRM Menu'}</span>
           </button>
           <Link to="/" className="text-sm font-black text-slate-900 tracking-tight">
             DomExit <span className="text-xs font-bold text-amber-700 uppercase">CRM</span>
@@ -466,7 +492,7 @@ export const AdminSidebar: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileDrawerOpen(false)}
-              aria-label="Закрыть меню CRM"
+              aria-label={language === 'ru' ? 'Закрыть меню CRM' : 'Close CRM menu'}
               className="absolute top-3 right-3 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-500 hover:text-slate-700 rounded-full hover:bg-slate-100 z-20 cursor-pointer"
             >
               <X className="w-5 h-5" />

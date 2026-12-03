@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { formatRubles } from '../utils/formatters';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
@@ -17,6 +18,7 @@ import { showDownloadToast } from '../utils/downloadManager';
 import { showErrorToast } from '../utils/globalToast';
 import { BankSettlementAssistant } from '../components/shared/BankSettlementAssistant';
 import { ClosingCommsAndTasksPanel } from '../components/closing/ClosingCommsAndTasksPanel';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 import {
   CLOSING_STEPS_6,
   filterPartyPepSignatures,
@@ -46,6 +48,8 @@ export const AdminClosingPage: React.FC = () => {
   const { dealId } = useParams<{ dealId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   const [deal, setDeal] = useState<DealTrack | null>(null);
   const [lot, setLot] = useState<Lot | null>(null);
@@ -66,8 +70,6 @@ export const AdminClosingPage: React.FC = () => {
   const [proofVideos, setProofVideos] = useState<string[]>([]);
   const [rosreestrStampDoc, setRosreestrStampDoc] = useState<string>('');
   const [pepSignatures, setPepSignatures] = useState<any[]>([]);
-  const [pepOverrideReason, setPepOverrideReason] = useState<string>('');
-  const [pepOverrideDocKey, setPepOverrideDocKey] = useState<string>('');
   const [bankInput, setBankInput] = useState<string>('ПАО Сбербанк');
   const [bikInput, setBikInput] = useState<string>('');
   const [bikLoading, setBikLoading] = useState<boolean>(false);
@@ -84,14 +86,27 @@ export const AdminClosingPage: React.FC = () => {
   const hydratedDealIdRef = useRef<string | null>(null);
 
   const isEmployee = user?.activeRole === 'employee';
+  const employeeAliases = getEmployeeAliases(user);
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
   const operatorName =
     user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
 
   const loadDeal = async () => {
-    const pool = isEmployee
-      ? await DealsRepository.getByEmployee(currentEmployeeId)
-      : await DealsRepository.getAll();
+    let pool: DealTrack[];
+    if (isEmployee) {
+      const [allDeals, allLots] = await Promise.all([
+        DealsRepository.getAll(),
+        LotsRepository.getAll({ includePendingApproval: true }),
+      ]);
+      const assignedLotCodes = new Set(
+        allLots.filter((l) => matchesEmployeeAliases(l, employeeAliases)).map((l) => l.lotCode.toUpperCase())
+      );
+      pool = allDeals.filter(
+        (d) => matchesEmployeeAliases(d, employeeAliases) || assignedLotCodes.has(d.lotCode.toUpperCase())
+      );
+    } else {
+      pool = await DealsRepository.getAll();
+    }
 
     const seenDealKeys = new Set<string>();
     const deduplicatedPool = pool.filter((d) => {
@@ -131,8 +146,6 @@ export const AdminClosingPage: React.FC = () => {
         setPlatformFeeConfirmed(
           Boolean((found as any).platformFeeConfirmed ?? found.escrowWorkflow?.platformFeeConfirmed)
         );
-        setPepOverrideDocKey(found.escrowWorkflow?.pepOverrideDocKey || '');
-        setPepOverrideReason(found.escrowWorkflow?.pepOverrideReason || '');
       }
 
       const [linkedLot, pepRes] = await Promise.all([
@@ -263,6 +276,12 @@ export const AdminClosingPage: React.FC = () => {
   // Step D: Bank Officer releases funds & closes deal
   const handleReleaseEscrow = async () => {
     if (!deal || isClosedDeal) return;
+    if (!allThreePepSigned || !clearancesOk) {
+      setClosingErrorMsg(
+        'Закрытие сделки заблокировано: требуются реальные подписи ПЭП (NDA, Оферта, Согласие продавца) и чистые проверки ФССП/ЕФРСБ.'
+      );
+      return;
+    }
     setClosingErrorMsg(null);
     try {
       const updated = await DealsRepository.releaseEscrowFunds(
@@ -350,7 +369,6 @@ export const AdminClosingPage: React.FC = () => {
         notaryConsentConfirmed: notaryConfirmed || Boolean(deal.escrowWorkflow?.notaryConsentConfirmed),
         sellerPayoutConfirmed: sellerPayoutConfirmed || Boolean(deal.escrowWorkflow?.sellerPayoutConfirmed),
         platformFeeConfirmed: platformFeeConfirmed || Boolean(deal.escrowWorkflow?.platformFeeConfirmed),
-        pepOverrideReason: pepOverrideReason.trim() || deal.escrowWorkflow?.pepOverrideReason,
       };
 
       if (kind === 'photo') {
@@ -391,7 +409,7 @@ export const AdminClosingPage: React.FC = () => {
 
   const handleUploadClosingFieldDoc = async (
     file: File,
-    fieldKey: 'cessionDraft' | 'developerConsent' | 'sbrReceipt' | 'notaryConsent' | 'pepOverride',
+    fieldKey: 'cessionDraft' | 'developerConsent' | 'sbrReceipt' | 'notaryConsent',
     labelRu: string
   ) => {
     if (!deal || isClosedDeal) return;
@@ -421,7 +439,6 @@ export const AdminClosingPage: React.FC = () => {
         notaryConsentConfirmed: notaryConfirmed || Boolean(deal.escrowWorkflow?.notaryConsentConfirmed),
         sellerPayoutConfirmed: sellerPayoutConfirmed || Boolean(deal.escrowWorkflow?.sellerPayoutConfirmed),
         platformFeeConfirmed: platformFeeConfirmed || Boolean(deal.escrowWorkflow?.platformFeeConfirmed),
-        pepOverrideReason: pepOverrideReason.trim() || deal.escrowWorkflow?.pepOverrideReason,
       };
       if (fieldKey === 'cessionDraft') {
         updatedEw.cessionDraftDocKey = uploaded.objectKey;
@@ -437,9 +454,6 @@ export const AdminClosingPage: React.FC = () => {
         updatedEw.notaryConsentDocName = file.name;
         updatedEw.notaryConsentConfirmed = true;
         setNotaryConfirmed(true);
-      } else if (fieldKey === 'pepOverride') {
-        updatedEw.pepOverrideDocKey = uploaded.objectKey;
-        setPepOverrideDocKey(uploaded.objectKey);
       }
 
       const saved =
@@ -463,6 +477,12 @@ export const AdminClosingPage: React.FC = () => {
 
   const handleAdvanceToStep = async (nextStep: ClosingStepId) => {
     if (!deal || isClosedDeal) return;
+    if (nextStep === 'developer_consent' && (!allThreePepSigned || !clearancesOk)) {
+      setClosingErrorMsg(
+        'Переход на Шаг 2 заблокирован: требуются реальные подписи ПЭП (NDA, Оферта, Согласие продавца) и чистые проверки ФССП/ЕФРСБ.'
+      );
+      return;
+    }
     setAdvancingStep(true);
     setClosingErrorMsg(null);
     try {
@@ -482,8 +502,6 @@ export const AdminClosingPage: React.FC = () => {
         notaryConsentConfirmed: notaryConfirmed,
         sellerPayoutConfirmed,
         platformFeeConfirmed,
-        pepOverrideDocKey: pepOverrideDocKey || deal.escrowWorkflow?.pepOverrideDocKey,
-        pepOverrideReason: pepOverrideReason.trim() || deal.escrowWorkflow?.pepOverrideReason,
       };
       const saved =
         (await DealsRepository.updatePatch(deal.id || deal.dealId, {
@@ -491,18 +509,6 @@ export const AdminClosingPage: React.FC = () => {
           escrowWorkflow: updatedEw,
         })) || { ...deal, platformFeeConfirmed: Boolean(platformFeeConfirmed), escrowWorkflow: updatedEw };
       setDeal(saved);
-
-      if (nextStep === 'developer_consent' && pepOverrideDocKey && pepOverrideReason.trim()) {
-        await AuditLogsRepository.addLog({
-          lotCode: deal.lotCode,
-          dealId: deal.dealId,
-          operatorName,
-          operatorRole: 'owner',
-          actionType: 'pep_paper_override',
-          title: 'Исключение владельца: бумажный скан ПЭП прикреплён в S3',
-          description: `Причина: ${pepOverrideReason.trim()} (S3: ${pepOverrideDocKey})`,
-        });
-      }
 
       const okMsg = `✓ Переход на этап «${CLOSING_STEPS_6[normalizeClosingStepNum(nextStep) - 1]?.title || nextStep}» выполнен!`;
       setNotificationMsg(okMsg);
@@ -522,6 +528,15 @@ export const AdminClosingPage: React.FC = () => {
     deal,
     lot
   );
+  const allThreePepSigned = Boolean(ndaSig && offerSig && sellerSig);
+  const lotAudit = (lot as any)?.legalAudit || (lot as any)?.legalAuditSummary;
+  const isFsspClear =
+    Boolean(deal?.fsspClear) &&
+    (lotAudit?.fsspDebtRub == null || lotAudit.fsspDebtRub === 0);
+  const isEfrsbClear =
+    Boolean(deal?.efrsbClear) &&
+    (lotAudit?.efrsbBankruptcyStatus == null || lotAudit.efrsbBankruptcyStatus === 'clean');
+  const clearancesOk = isFsspClear && isEfrsbClear;
 
   const currentStepNum = normalizeClosingStepNum(currentStep);
   const progressPercent =
@@ -533,8 +548,16 @@ export const AdminClosingPage: React.FC = () => {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         <AdminHeader
-          title={`Финальное закрытие сделки и расчеты — Лот #${deal?.lotCode || '—'}`}
-          subtitle="Последовательный шлюз: Куратор DomExit → Банк-партнер (СБР) → Фиксация ЭЦП Росреестра → Раскрытие аккредитива"
+          title={
+            isEn
+              ? `Final Deal Closing & Settlements — Lot #${deal?.lotCode || '—'}`
+              : `Финальное закрытие сделки и расчеты — Лот #${deal?.lotCode || '—'}`
+          }
+          subtitle={
+            isEn
+              ? 'Sequential gate: DomExit Curator → Partner Bank (SBR) → Rosreestr QES Filing → Escrow Release'
+              : 'Последовательный шлюз: Куратор DomExit → Банк-партнер (СБР) → Фиксация ЭЦП Росреестра → Раскрытие аккредитива'
+          }
         />
 
         {notificationMsg && (
@@ -650,12 +673,12 @@ export const AdminClosingPage: React.FC = () => {
                       <div className="font-black text-xs uppercase tracking-wide">
                         Сделка #{deal.dealId} закрыта — режим «Только чтение» (Архив)
                       </div>
-                      <p className="text-[11px] text-slate-300 mt-0.5">
+                      <p className="text-xs text-slate-300 mt-0.5">
                         Редактирование этапов СБР, загрузка документов и отмена сделки заблокированы на сервере и в интерфейсе.
                       </p>
                     </div>
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-[11px] font-bold shrink-0">
+                  <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-mono text-xs font-bold shrink-0">
                     АРХИВ • READ-ONLY
                   </span>
                 </div>
@@ -738,11 +761,11 @@ export const AdminClosingPage: React.FC = () => {
                             : 'border-slate-200 bg-slate-50/60 text-slate-400'
                         }`}
                       >
-                        <div className="font-black text-[11px] flex items-center justify-between">
+                        <div className="font-black text-xs flex items-center justify-between">
                           <span>{st.shortTitle}</span>
                           {isDone && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
                         </div>
-                        <div className="text-[10px] mt-1 leading-tight">{st.percent}%</div>
+                        <div className="text-xs mt-1 leading-tight">{st.percent}%</div>
                       </div>
                     );
                   })}
@@ -750,9 +773,6 @@ export const AdminClosingPage: React.FC = () => {
 
                 {/* Live PEP 63-FZ Signatures Panel */}
                 {(() => {
-                  const bothBuyerPep = Boolean(ndaSig && offerSig);
-                  const allThreePepSigned = Boolean(bothBuyerPep && sellerSig);
-                  const ownerOverrideReady = Boolean(isOwner && pepOverrideDocKey && pepOverrideReason.trim());
                   const ew = deal.escrowWorkflow;
 
                   return (
@@ -774,7 +794,7 @@ export const AdminClosingPage: React.FC = () => {
                                 <FileSignature className="w-3.5 h-3.5 shrink-0" />
                                 <span className="truncate">{item.label}</span>
                               </div>
-                              <div className="text-[10px] font-mono truncate">
+                              <div className="text-xs font-mono truncate">
                                 {item.sig
                                   ? `✓ ${new Date(item.sig.signedAt).toLocaleString('ru-RU')} • ${(item.sig.documentTextHashSha256 || '').slice(0, 10)}...`
                                   : 'Не подписано'}
@@ -786,6 +806,7 @@ export const AdminClosingPage: React.FC = () => {
                                 onClick={() => downloadPepCertificate(item.sig)}
                                 className="p-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 cursor-pointer shrink-0"
                                 title="Скачать сертификат ПЭП"
+                                aria-label="Скачать сертификат ПЭП"
                               >
                                 <Download className="w-3.5 h-3.5" />
                               </button>
@@ -800,49 +821,18 @@ export const AdminClosingPage: React.FC = () => {
                           <div className="font-black text-slate-900">
                             Шаг 1 ({signedPepCount}/3 ПЭП): Подписание ПЭП (NDA + Оферта 2.5% + Согласие продавца)
                           </div>
-                          {!sellerSig && (
-                            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-[11px]">
-                              Ожидается подпись продавца (ПЭП) — без подписанного согласия продавца переход на Шаг 2 заблокирован.
-                            </div>
-                          )}
-                          {!bothBuyerPep && isOwner && (
-                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-                              <div className="font-bold text-amber-950">
-                                Исключительный обход владельца (бумажное подписание с сохранением в S3 + журнал аудита):
-                              </div>
-                              <div className="flex flex-col sm:flex-row gap-2">
-                                <input
-                                  type="text"
-                                  value={pepOverrideReason}
-                                  onChange={(e) => setPepOverrideReason(e.target.value)}
-                                  placeholder="Обязательная причина обхода..."
-                                  className="flex-1 px-3 py-1.5 rounded-xl border border-amber-300 bg-white text-xs"
-                                />
-                                <label className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold cursor-pointer flex items-center space-x-1">
-                                  <Upload className="w-3.5 h-3.5" />
-                                  <span>
-                                    {uploadingSlot === 'pepOverride'
-                                      ? 'Загрузка в S3...'
-                                      : pepOverrideDocKey
-                                      ? 'Скан загружен ✓'
-                                      : 'Загрузить скан в S3'}
-                                  </span>
-                                  <input
-                                    type="file"
-                                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
-                                    disabled={uploadingSlot === 'pepOverride'}
-                                    className="hidden"
-                                    onChange={async (e) => {
-                                      const f = e.target.files?.[0];
-                                      try {
-                                        if (f) await handleUploadClosingFieldDoc(f, 'pepOverride', 'Бумажный ПЭП (обход владельца)');
-                                      } finally {
-                                        e.target.value = '';
-                                      }
-                                    }}
-                                  />
-                                </label>
-                              </div>
+                          {(!allThreePepSigned || !clearancesOk) && (
+                            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs space-y-1">
+                              {!allThreePepSigned && (
+                                <div>
+                                  Ожидаются реальные подписи ПЭП 63-ФЗ всех сторон (NDA покупателя, Оферта 2.5%, Согласие продавца) — ручной обход отключён.
+                                </div>
+                              )}
+                              {!clearancesOk && (
+                                <div>
+                                  Требуются чистые проверки ФССП ({isFsspClear ? 'OK' : 'не пройдено'}) и ЕФРСБ ({isEfrsbClear ? 'OK' : 'не пройдено'}).
+                                </div>
+                              )}
                             </div>
                           )}
                           <button
@@ -851,7 +841,8 @@ export const AdminClosingPage: React.FC = () => {
                               isClosedDeal ||
                               advancingStep ||
                               !hasBuyer ||
-                              (!allThreePepSigned && !(Boolean(sellerSig) && ownerOverrideReady))
+                              !allThreePepSigned ||
+                              !clearancesOk
                             }
                             onClick={() => handleAdvanceToStep('developer_consent')}
                             className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-black text-xs cursor-pointer"
@@ -965,7 +956,7 @@ export const AdminClosingPage: React.FC = () => {
                               >
                                 {bikLoading ? 'Поиск...' : 'Найти банк (DaData)'}
                               </button>
-                              {bikError && <span className="text-[11px] text-rose-700 font-bold w-full">{bikError}</span>}
+                              {bikError && <span className="text-xs text-rose-700 font-bold w-full">{bikError}</span>}
                             </div>
                           )}
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1048,7 +1039,7 @@ export const AdminClosingPage: React.FC = () => {
                             placeholder="Номер заявления Росреестра (КУВД), напр. КУВД-001/2026-123456 *"
                             className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
                           />
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs text-slate-500">
                             Загрузите фото или видео фиксации подписания ниже (сохраняются только S3-ключи, без Base64): {proofPhotos.length} фото, {proofVideos.length} видео.
                           </p>
                           <button
@@ -1121,9 +1112,14 @@ export const AdminClosingPage: React.FC = () => {
                                     : ''}
                                 </span>
                               </label>
+                              {(!allThreePepSigned || !clearancesOk) && (
+                                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-xs">
+                                  Закрытие заблокировано: требуются реальные подписи ПЭП всех сторон ({signedPepCount}/3) и чистые проверки ФССП/ЕФРСБ.
+                                </div>
+                              )}
                               <button
                                 type="button"
-                                disabled={!platformFeeConfirmed || !hasBuyer}
+                                disabled={!platformFeeConfirmed || !hasBuyer || !allThreePepSigned || !clearancesOk}
                                 onClick={handleReleaseEscrow}
                                 className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-black text-xs cursor-pointer flex items-center space-x-2"
                               >
@@ -1155,7 +1151,7 @@ export const AdminClosingPage: React.FC = () => {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                   {/* Left Side: Incoming Pool SBR */}
                   <div className="lg:col-span-5 bg-emerald-50 border-2 border-emerald-400 rounded-3xl p-6 space-y-3 relative shadow-xs">
-                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black text-[10px] uppercase shadow-xs">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black text-xs uppercase shadow-xs">
                       ВХОДЯЩИЙ ПУЛ СБР — Аккредитив
                     </span>
 
@@ -1187,7 +1183,7 @@ export const AdminClosingPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-xs text-slate-500">
                       100% средств заблокировано банком до поступления электронной выписки ЕГРН Росреестра.
                     </p>
                   </div>
@@ -1201,11 +1197,11 @@ export const AdminClosingPage: React.FC = () => {
                           <span className="font-bold text-xs text-slate-900">
                             Транш А — Возврат продавцу (Цеденту)
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black uppercase">
+                          <span className="px-2 py-0.5 rounded bg-emerald-600 text-white text-xs font-black uppercase">
                             0% УДЕРЖАНИЯ
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-500 block">
+                        <span className="text-xs text-slate-500 block">
                           Получатель: {deal.sellerName || deal.clientName} • 100% возврат вложенного кэша
                         </span>
                       </div>
@@ -1221,11 +1217,11 @@ export const AdminClosingPage: React.FC = () => {
                           <span className="font-bold text-xs text-slate-900">
                             Транш Б — Обязательство по ДДУ (Застройщик)
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold">
                             ЭСКРОУ СБЕР / ВТБ
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-500 block">
+                        <span className="text-xs text-slate-500 block">
                           Перевод остатка долга в {deal.developer || lot?.developer || 'застройщика'} на нового дольщика
                         </span>
                       </div>
@@ -1241,11 +1237,11 @@ export const AdminClosingPage: React.FC = () => {
                           <span className="font-bold text-xs text-slate-900">
                             Транш В — Комиссия платформы DomExit (2.5%)
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
                             SUCCESS FEE
                           </span>
                         </div>
-                        <span className="text-[11px] text-slate-500 block">
+                        <span className="text-xs text-slate-500 block">
                           Оплачивает покупатель по факту регистрации в Росреестре
                         </span>
                       </div>
@@ -1280,7 +1276,7 @@ export const AdminClosingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Фотографии подписания ({proofPhotos.length}):</span>
                       {!isClosedDeal && (
-                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
+                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-xs font-semibold">
                           {uploadingSlot === 'photo' ? 'Загрузка...' : '+ Добавить фото'}
                           <input
                             type="file"
@@ -1304,7 +1300,7 @@ export const AdminClosingPage: React.FC = () => {
                       {proofPhotos.map((p, i) => (
                         <div
                           key={i}
-                          className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between text-[11px] font-mono"
+                          className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between text-xs font-mono"
                         >
                           <span className="truncate text-slate-800">📷 Фото #{i + 1}: {p}</span>
                           <span className="text-emerald-700 font-bold shrink-0">S3 ✓</span>
@@ -1318,7 +1314,7 @@ export const AdminClosingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Видеозапись сессии ({proofVideos.length}):</span>
                       {!isClosedDeal && (
-                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
+                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-xs font-semibold">
                           {uploadingSlot === 'video' ? 'Загрузка...' : '+ Прикрепить видео (до 50 МБ)'}
                           <input
                             type="file"
@@ -1346,7 +1342,7 @@ export const AdminClosingPage: React.FC = () => {
                             'Файл не выбран (MP4 / MOV / WebM, до 50 МБ)'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-xs text-slate-500">
                         Хэш SHA-256 зафиксирован в защищенном хранилище.
                       </p>
                     </div>
@@ -1357,7 +1353,7 @@ export const AdminClosingPage: React.FC = () => {
                     <div className="flex justify-between items-center text-xs font-bold text-slate-800">
                       <span>Штамп и выписка Росреестра:</span>
                       {!isClosedDeal && (
-                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-[11px] font-semibold">
+                        <label className="text-purple-600 hover:text-purple-700 cursor-pointer text-xs font-semibold">
                           {uploadingSlot === 'rosreestr' ? 'Загрузка...' : '+ Загрузить скан ЕГРН'}
                           <input
                             type="file"
@@ -1386,7 +1382,7 @@ export const AdminClosingPage: React.FC = () => {
                         <FileCheck className={`w-4 h-4 shrink-0 ${hasRosreestrStamp ? 'text-emerald-700' : 'text-amber-600'}`} />
                         <span className="truncate">{rosreestrStampDoc || 'Файл ЕГРН пока не прикреплен'}</span>
                       </div>
-                      <p className="text-[11px] text-slate-600">
+                      <p className="text-xs text-slate-600">
                         {hasRosreestrStamp
                           ? 'УКЭП государственного регистратора Росреестра проверена.'
                           : 'Загрузите электронную выписку ЕГРН со штампом для разблокировки выплаты.'}

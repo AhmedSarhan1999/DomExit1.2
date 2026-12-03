@@ -58,19 +58,19 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
           </select>
 
           {isStampIssued ? (
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-black">
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-black">
               ✓ Аудит завершён ✓
             </span>
           ) : hasAnyCritical ? (
-            <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-[10px] font-black">
+            <span className="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-900 border border-rose-300 text-xs font-black">
               ⛔ Обнаружены риски (заблокирован)
             </span>
           ) : isZeroState ? (
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold">
               ⏳ Не проверено (требуется аудит)
             </span>
           ) : (
-            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold">
               🔍 Аудит в процессе
             </span>
           )}
@@ -102,7 +102,7 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
         }`}
       >
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-black uppercase text-slate-700">
+          <span className="text-xs font-black uppercase text-slate-700">
             ИНДЕКС ЧИСТОТЫ И ПРОГРЕСС:
           </span>
           <div
@@ -125,21 +125,21 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 pt-1 text-[11px] font-bold">
+        <div className="grid grid-cols-3 gap-2 pt-1 text-xs font-bold">
           <div className="bg-white/80 rounded-xl p-2 border border-slate-200/80 text-center">
-            <span className="text-[10px] text-slate-500 block font-normal">Документы</span>
+            <span className="text-xs text-slate-500 block font-normal">Документы</span>
             <span className="text-slate-900 font-mono">
               {progress.approvedMandatoryDocsCount} из {progress.requiredMandatoryDocsTotal}
             </span>
           </div>
           <div className="bg-white/80 rounded-xl p-2 border border-slate-200/80 text-center">
-            <span className="text-[10px] text-slate-500 block font-normal">Госреестры</span>
+            <span className="text-xs text-slate-500 block font-normal">Госреестры</span>
             <span className="text-slate-900 font-mono">
               {progress.passedRequiredRadarCount} из {progress.requiredRadarTotal}
             </span>
           </div>
           <div className="bg-white/80 rounded-xl p-2 border border-slate-200/80 text-center">
-            <span className="text-[10px] text-slate-500 block font-normal">Разделы</span>
+            <span className="text-xs text-slate-500 block font-normal">Разделы</span>
             <span className="text-slate-900 font-mono">
               {progress.evaluatedAxesCount} из {progress.axesTotal}
             </span>

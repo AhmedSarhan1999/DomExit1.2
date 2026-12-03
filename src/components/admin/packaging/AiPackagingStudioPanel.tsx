@@ -268,7 +268,7 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="font-black text-sm tracking-wide">AI Packaging Studio</h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/30 text-indigo-300 border border-indigo-400/30">
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-500/30 text-indigo-300 border border-indigo-400/30">
                   152-ФЗ • Yandex Cloud
                 </span>
               </div>
@@ -349,19 +349,19 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
                       {qa && (
                         <div className="absolute top-2 left-2">
                           {qa.status === 'pass' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white shadow-md">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white shadow-md">
                               <CheckCircle2 className="w-3 h-3" />
                               <span>Чисто</span>
                             </span>
                           )}
                           {qa.status === 'warning' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-md">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-white shadow-md">
                               <AlertTriangle className="w-3 h-3" />
                               <span>Внимание</span>
                             </span>
                           )}
                           {qa.status === 'reject_recommended' && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-md">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-rose-600 text-white shadow-md">
                               <XCircle className="w-3 h-3" />
                               <span>Заменить</span>
                             </span>
@@ -374,7 +374,7 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
                       {qa ? (
                         <div className="space-y-1.5">
                           {qa.width && qa.height && (
-                            <span className="text-[10px] text-slate-400 block font-mono">
+                            <span className="text-xs text-slate-400 block font-mono">
                               Разрешение: {qa.width}×{qa.height}px
                             </span>
                           )}
@@ -383,7 +383,7 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
                               {qa.issues.map((issue: any, iIdx: number) => (
                                 <li
                                   key={iIdx}
-                                  className={`text-[11px] leading-tight font-semibold ${
+                                  className={`text-xs leading-tight font-semibold ${
                                     issue.severity === 'high' ? 'text-rose-700' : 'text-amber-700'
                                   }`}
                                 >
@@ -392,13 +392,13 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
                               ))}
                             </ul>
                           ) : (
-                            <p className="text-[11px] text-emerald-700 font-semibold">
+                            <p className="text-xs text-emerald-700 font-semibold">
                               ✓ Водяных знаков и контактов не обнаружено.
                             </p>
                           )}
                         </div>
                       ) : (
-                        <p className="text-[11px] text-slate-400">Нажмите «Проверить фото» для анализа</p>
+                        <p className="text-xs text-slate-400">Нажмите «Проверить фото» для анализа</p>
                       )}
                     </div>
                   </div>
@@ -454,7 +454,7 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
                         </span>
                       </div>
                       {idx === 0 && (
-                        <span className="px-2 py-0.5 bg-indigo-600 text-white rounded-md text-[10px] font-black uppercase tracking-wider">
+                        <span className="px-2 py-0.5 bg-indigo-600 text-white rounded-md text-xs font-black uppercase tracking-wider">
                           Ближайшее
                         </span>
                       )}
@@ -467,7 +467,7 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
                       <div>
                         Транспортом: <strong className="text-slate-900">{metro.transportMinutes} мин.</strong>
                       </div>
-                      <div className="text-[10px] text-slate-400">{metro.lineName} линия</div>
+                      <div className="text-xs text-slate-400">{metro.lineName} линия</div>
                     </div>
                   </div>
                 ))}
@@ -551,10 +551,10 @@ export const AiPackagingStudioPanel: React.FC<AiPackagingStudioPanelProps> = ({
               {/* Headline & Badges */}
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] uppercase font-bold text-indigo-700 tracking-wider">
+                  <span className="text-xs uppercase font-bold text-indigo-700 tracking-wider">
                     Заголовок объявления
                   </span>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-xs text-slate-400">
                     Токены: {copyDraft.inputTokens}+{copyDraft.outputTokens} • ~{copyDraft.estimatedCostRub} ₽
                   </span>
                 </div>

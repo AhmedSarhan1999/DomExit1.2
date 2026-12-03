@@ -4,9 +4,14 @@ import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
 import { AlertCircle, ArrowLeft, LayoutDashboard } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useSeoMeta } from '../hooks/useSeoMeta';
 
 export const AdminNotFoundPage: React.FC = () => {
   const { language } = useLanguage();
+  useSeoMeta({
+    title: language === 'ru' ? '404 — Раздел не найден | DomExit' : '404 — Section Not Found | DomExit',
+    noindex: true,
+  });
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-slate-50 text-slate-900 pb-20">

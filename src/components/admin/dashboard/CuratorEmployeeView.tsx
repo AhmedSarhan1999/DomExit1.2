@@ -25,7 +25,7 @@ export const CuratorEmployeeView: React.FC<CuratorEmployeeViewProps> = ({
     <>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
             МОИ ЗАКРЕПЛЕННЫЕ ОБЪЕКТЫ
           </span>
           <div className="text-3xl font-black text-slate-900">
@@ -37,7 +37,7 @@ export const CuratorEmployeeView: React.FC<CuratorEmployeeViewProps> = ({
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
             ВХОДЯЩИЕ ЗАЯВКИ ПОКУПАТЕЛЕЙ
           </span>
           <div className="text-3xl font-black text-sky-700">
@@ -47,7 +47,7 @@ export const CuratorEmployeeView: React.FC<CuratorEmployeeViewProps> = ({
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
             МОИ СДЕЛКИ В ЭСКРОУ
           </span>
           <div className="text-3xl font-black text-slate-900">
@@ -57,7 +57,7 @@ export const CuratorEmployeeView: React.FC<CuratorEmployeeViewProps> = ({
         </div>
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-1 shadow-xs">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
             КОНФИДЕНЦИАЛЬНЫЙ КОНТУР
           </span>
           <div className="text-3xl font-black text-emerald-700">100% активна</div>
@@ -107,7 +107,7 @@ export const CuratorEmployeeView: React.FC<CuratorEmployeeViewProps> = ({
                         {lot.developer} • {lot.areaM2} м²
                       </span>
                     </div>
-                    <span className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold">
+                    <span className="px-2.5 py-1 rounded bg-emerald-100 text-emerald-800 text-xs font-bold">
                       Кэш: {formatRubles(lot.cashPaidBySeller)}
                     </span>
                   </div>
@@ -170,7 +170,7 @@ export const CuratorEmployeeView: React.FC<CuratorEmployeeViewProps> = ({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-3">Код / Кандидат</th>
                   <th className="py-3 px-3">Лот</th>
@@ -194,11 +194,11 @@ export const CuratorEmployeeView: React.FC<CuratorEmployeeViewProps> = ({
                     </td>
                     <td className="py-3 px-3">
                       {cand.buyerTrack === 'mortgage_substitution' ? (
-                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
                           Кэш + Ипотека
                         </span>
                       ) : (
-                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
                           100% Кэш
                         </span>
                       )}

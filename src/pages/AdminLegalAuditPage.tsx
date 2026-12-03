@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../i18n/LanguageContext';
 import { isValidLotRecord } from '../utils/lotGuards';
 import { AdminSidebar } from '../components/layout/AdminSidebar';
 import { AdminHeader } from '../components/layout/AdminHeader';
@@ -28,6 +29,7 @@ import { LegalOperationsLog } from '../components/admin/legal-audit/LegalOperati
 import { LegalDecisionBar } from '../components/admin/legal-audit/LegalDecisionBar';
 import { InlineSellerDocumentsPanel } from '../components/admin/legal-audit/InlineSellerDocumentsPanel';
 import { Stage0CuratorBanner } from '../components/admin/Stage0CuratorBanner';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 import { computeLegalVerificationProgress } from '../components/admin/legal-audit/legalAuditGate';
 import {
   RequestDocsModal,
@@ -58,6 +60,8 @@ export const AdminLegalAuditPage: React.FC = () => {
   const requestedLotParam = (lotId || searchParams.get('lot') || '').trim();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   const [lot, setLot] = useState<Lot | null>(null);
   const [accessibleLots, setAccessibleLots] = useState<Lot[]>([]);
@@ -198,6 +202,7 @@ export const AdminLegalAuditPage: React.FC = () => {
     const assignedId =
       raw.assignedEmployeeId ||
       raw.assignedCuratorId ||
+      (raw as any).curatorEmployeeId ||
       (raw as any).curatorId ||
       undefined;
     return {
@@ -210,9 +215,11 @@ export const AdminLegalAuditPage: React.FC = () => {
 
   const loadLotData = async () => {
     if (!user) return;
+    const allLots = await LotsRepository.getAll({ includePendingApproval: true });
+    const employeeAliases = getEmployeeAliases(user);
     let pool = isEmployee
-      ? await LotsRepository.getByAssignedEmployee(currentEmployeeId, user.id)
-      : await LotsRepository.getAll({ includePendingApproval: true });
+      ? allLots.filter((l) => matchesEmployeeAliases(l, employeeAliases))
+      : allLots;
 
     pool = pool
       .filter(isValidLotRecord)
@@ -595,12 +602,20 @@ export const AdminLegalAuditPage: React.FC = () => {
         <AdminHeader
           title={
             isAuditCompleted
-              ? `Юридический аудит завершён ✓ — Лот #${currentLotCode}`
+              ? isEn
+                ? `Legal Audit Completed ✓ — Lot #${currentLotCode}`
+                : `Юридический аудит завершён ✓ — Лот #${currentLotCode}`
+              : isEn
+              ? `Legal Audit & Compliance — Lot #${currentLotCode}`
               : `Юридический аудит и комплаенс — Лот #${currentLotCode}`
           }
           subtitle={
             isAuditCompleted
-              ? 'Правовой аудит успешно пройден: штамп верификации выдан, объект готов к упаковке'
+              ? isEn
+                ? 'Legal audit passed: verification stamp issued, property ready for packaging'
+                : 'Правовой аудит успешно пройден: штамп верификации выдан, объект готов к упаковке'
+              : isEn
+              ? 'Step-by-step 214-FZ / 127-FZ legal audit: Documents & Registries → 5 Axes → Decision & Handover to Packaging'
               : 'Поэтапный правовой аудит 214-ФЗ / 127-ФЗ: Документы и Реестры → 5 Разделов → Решение и Передача в упаковку'
           }
         />
@@ -673,7 +688,7 @@ export const AdminLegalAuditPage: React.FC = () => {
                     <span>1. Документы и Госреестры</span>
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                    className={`px-2 py-0.5 rounded-full text-xs font-mono ${
                       activeTab === 1 ? 'bg-white/15 text-white' : 'bg-slate-200 text-slate-700'
                     }`}
                   >
@@ -696,7 +711,7 @@ export const AdminLegalAuditPage: React.FC = () => {
                     <span>2. Юридическая проверка (5 разделов)</span>
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                    className={`px-2 py-0.5 rounded-full text-xs font-mono ${
                       activeTab === 2 ? 'bg-white/15 text-white' : 'bg-slate-200 text-slate-700'
                     }`}
                   >
@@ -718,7 +733,7 @@ export const AdminLegalAuditPage: React.FC = () => {
                     <span>3. Заключение 61.2 ФЗ-127 и Решение</span>
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                    className={`px-2 py-0.5 rounded-full text-xs font-mono ${
                       progress.canApprove
                         ? 'bg-emerald-500 text-slate-950'
                         : activeTab === 3
@@ -768,7 +783,7 @@ export const AdminLegalAuditPage: React.FC = () => {
                           <h4 className="text-sm font-black text-slate-900">
                             YandexGPT Legal Copilot (анализ ДДУ)
                           </h4>
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                             214-ФЗ / 127-ФЗ
                           </span>
                         </div>

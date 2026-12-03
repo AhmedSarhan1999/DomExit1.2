@@ -11,6 +11,7 @@ import { FileManager } from '../utils/fileManager';
 import { openSignedDocument } from '../utils/openSignedDocument';
 import { AuditLogEntry } from '../types';
 import { PaginationControls } from '../components/admin/PaginationControls';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 import {
   FileText,
   Search,
@@ -139,9 +140,19 @@ function normalizeAuditRow(raw: any, index: number): AuditLogEntry {
   }
   for (const fk of rawFileKeys) {
     if (!attachmentMap.has(fk)) {
-      const fallbackName = String(parsedPayload?.fileName || fk.split('/').pop() || 'Документ.pdf');
-      attachmentMap.set(fk, { name: fallbackName, url: fk, objectKey: fk });
+      const fallbackName = String(parsedPayload?.fileName || safeRaw.fileName || fk.split('/').pop() || 'Документ.pdf');
+      const fallbackUrl = String(parsedPayload?.certificateUrl || safeRaw.certificateUrl || fk);
+      attachmentMap.set(fk, { name: fallbackName, url: fallbackUrl, objectKey: fk });
     }
+  }
+  const certUrl = String(parsedPayload?.certificateUrl || safeRaw.certificateUrl || '').trim();
+  if (certUrl && !attachmentMap.has(certUrl)) {
+    const certName = String(parsedPayload?.fileName || safeRaw.fileName || certUrl.split('/').pop() || 'Сертификат.pdf');
+    attachmentMap.set(certUrl, {
+      name: certName,
+      url: certUrl,
+      objectKey: typeof parsedPayload?.objectKey === 'string' ? parsedPayload.objectKey : undefined,
+    });
   }
 
   return {
@@ -233,7 +244,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
             objectKey: doc.objectKey || doc.storageKey || doc.key,
             lotCode: String(doc.lotCode || doc.lotId || doc.entityId || ''),
           };
-          const keys = [doc.lotCode, doc.lotId, doc.dealId, doc.entityId]
+          const keys = [doc.id, doc.lotCode, doc.lotId, doc.dealId, doc.entityId]
             .filter(Boolean)
             .map((k: any) => String(k).trim().toUpperCase());
           for (const k of keys) {
@@ -276,12 +287,18 @@ export const AdminArchiveLogsPage: React.FC = () => {
         if (!active) return;
 
         if (isEmployee) {
-          const empId = user?.assignedEmployeeId || user?.id || '';
-          const [assignedLots, assignedDeals] = await Promise.all([
-            LotsRepository.getByAssignedEmployee(empId),
-            DealsRepository.getByEmployee(empId),
+          const employeeAliases = getEmployeeAliases(user);
+          const [allLots, allDeals] = await Promise.all([
+            LotsRepository.getAll({ includePendingApproval: true }),
+            DealsRepository.getAll(),
           ]);
+          const assignedLots = allLots.filter((l) => matchesEmployeeAliases(l, employeeAliases));
           const allowedLotCodes = new Set(assignedLots.map((l) => String(l.lotCode || '').toUpperCase()));
+          const assignedDeals = allDeals.filter(
+            (d) =>
+              matchesEmployeeAliases(d, employeeAliases) ||
+              (d.lotCode && allowedLotCodes.has(String(d.lotCode).toUpperCase()))
+          );
           const allowedDealIds = new Set(assignedDeals.map((d) => String(d.dealId || '').toUpperCase()));
           const currentUserName = String(user?.name || '').toLowerCase();
 
@@ -291,7 +308,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
             if (currentUserName && String(log.operatorName || '').toLowerCase().includes(currentUserName)) {
               return true;
             }
-            return log.operatorId === user?.id;
+            return Boolean(log.operatorId && employeeAliases.has(String(log.operatorId)));
           });
           if (active) setLogs(scopedLogs);
         } else {
@@ -491,7 +508,11 @@ export const AdminArchiveLogsPage: React.FC = () => {
           }
           subtitle={
             isEmployee
-              ? 'Персональный журнал операционных действий по закрепленным за вами объектам'
+              ? language === 'en'
+                ? 'Personal operational log for your assigned properties'
+                : 'Персональный журнал операционных действий по закрепленным за вами объектам'
+              : language === 'en'
+              ? 'End-to-end registry of legal, banking, and operational actions with timestamps'
               : 'Сквозной реестр юридических, банковских и операционных действий с фиксацией времени'
           }
         />
@@ -530,6 +551,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleSearchChange('')}
+                    aria-label="Очистить поиск"
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -611,13 +633,13 @@ export const AdminArchiveLogsPage: React.FC = () => {
                   {logs.length}
                 </span>
                 {isEmployee && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold">
                     <ShieldCheck className="w-3 h-3" />
                     Контур куратора
                   </span>
                 )}
               </div>
-              <div className="flex items-center space-x-1.5 text-emerald-700 font-semibold text-[11px]">
+              <div className="flex items-center space-x-1.5 text-emerald-700 font-semibold text-xs">
                 <Clock className="w-3.5 h-3.5 text-emerald-600" />
                 <span>Хронология: по убыванию даты (новейшие сверху)</span>
               </div>
@@ -628,7 +650,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
           <div className="bg-white border border-slate-200 rounded-3xl shadow-xs overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-700">
-                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+                <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                   <tr>
                     <th className="py-3.5 px-4 font-bold">Точное время (Timestamp)</th>
                     <th className="py-3.5 px-4 font-bold">Лот / Сделка</th>
@@ -678,24 +700,24 @@ export const AdminArchiveLogsPage: React.FC = () => {
                         {/* Lot / Deal */}
                         <td className="py-3 px-4 font-mono">
                           {log.lotCode && (
-                            <span className="font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded text-[11px] mr-1.5">
+                            <span className="font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded text-xs mr-1.5">
                               #{log.lotCode}
                             </span>
                           )}
                           {log.dealId && (
-                            <span className="text-[10px] text-slate-500 block sm:inline">
+                            <span className="text-xs text-slate-500 block sm:inline">
                               {log.dealId}
                             </span>
                           )}
                           {!log.lotCode && !log.dealId && (
-                            <span className="text-[10px] text-slate-400">Общий контур</span>
+                            <span className="text-xs text-slate-400">Общий контур</span>
                           )}
                         </td>
 
                         {/* Operator */}
                         <td className="py-3 px-4">
                           <div className="font-semibold text-slate-900">{log.operatorName}</div>
-                          <span className="text-[10px] text-slate-500">
+                          <span className="text-xs text-slate-500">
                             {log.operatorRole === 'curator'
                               ? 'Куратор отдела выходов'
                               : log.operatorRole === 'owner'
@@ -710,14 +732,14 @@ export const AdminArchiveLogsPage: React.FC = () => {
                         <td className="py-3 px-4 max-w-md">
                           <div className="flex items-center space-x-2">
                             <span
-                              className={`px-2 py-0.5 rounded border text-[10px] font-bold ${getActionBadgeColor(
+                              className={`px-2 py-0.5 rounded border text-xs font-bold ${getActionBadgeColor(
                                 log.actionType
                               )}`}
                             >
                               {log.title}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">
+                          <p className="text-xs text-slate-500 mt-1 line-clamp-1">
                             {log.description}
                           </p>
                         </td>
@@ -744,14 +766,14 @@ export const AdminArchiveLogsPage: React.FC = () => {
                                   setSelectedLog(log);
                                 }
                               }}
-                              className="inline-flex items-center space-x-1 text-emerald-700 hover:bg-emerald-100 font-semibold bg-emerald-50 px-2.5 py-1 rounded text-[11px] border border-emerald-200 cursor-pointer transition-colors"
+                              className="inline-flex items-center space-x-1 text-emerald-700 hover:bg-emerald-100 font-semibold bg-emerald-50 px-2.5 py-1 rounded text-xs border border-emerald-200 cursor-pointer transition-colors"
                               title={log.attachments[0]?.name || 'Открыть документ'}
                             >
                               <FileText className="w-3.5 h-3.5" />
                               <span>{log.attachments.length} файл(а)</span>
                             </button>
                           ) : (
-                            <span className="text-slate-400 text-[11px]">Нет файлов</span>
+                            <span className="text-slate-400 text-xs">Нет файлов</span>
                           )}
                         </td>
 
@@ -806,6 +828,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedLog(null)}
+                aria-label="Закрыть карточку операции"
                 className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -823,7 +846,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
                   >
                     {selectedLog.title}
                   </span>
-                  <span className="font-mono text-slate-500 text-[11px] shrink-0">
+                  <span className="font-mono text-slate-500 text-xs shrink-0">
                     ID: {selectedLog.id}
                   </span>
                 </div>
@@ -877,7 +900,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
               {/* Additional Context Metadata if available */}
               {selectedLog.metadata && Object.keys(selectedLog.metadata).length > 0 && (
                 <div className="p-4 bg-indigo-50/50 rounded-2xl border border-indigo-200 space-y-2">
-                  <span className="font-bold text-indigo-900 uppercase tracking-wider text-[10px] block">
+                  <span className="font-bold text-indigo-900 uppercase tracking-wider text-xs block">
                     Параметры и числовые показатели:
                   </span>
                   <div className="grid grid-cols-2 gap-2 text-slate-800">
@@ -894,7 +917,7 @@ export const AdminArchiveLogsPage: React.FC = () => {
               {/* Attached Scans and Documents */}
               {selectedLog.attachments && selectedLog.attachments.length > 0 && (
                 <div className="space-y-2">
-                  <span className="font-bold text-slate-800 uppercase tracking-wider text-[11px] block">
+                  <span className="font-bold text-slate-800 uppercase tracking-wider text-xs block">
                     Прикрепленные сканы и протоколы ({selectedLog.attachments.length}):
                   </span>
                   <div className="space-y-2">

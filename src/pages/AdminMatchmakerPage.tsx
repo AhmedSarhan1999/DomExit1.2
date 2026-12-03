@@ -14,6 +14,7 @@ import { apiClient } from '../services/apiClient';
 import { downloadPepCertificate } from '../utils/pepCertificate';
 import { Lot } from '../types';
 import { StagedDropQueueManager } from '../components/admin/StagedDropQueueManager';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 import { LotThumbnail } from '../components/shared/LotThumbnail';
 import {
   CheckCircle2,
@@ -39,8 +40,10 @@ export const AdminMatchmakerPage: React.FC = () => {
   const [warningToast, setWarningToast] = useState<string | null>(null);
   const [isBuyerVaultOpen, setIsBuyerVaultOpen] = useState<boolean>(false);
   const [lotPepSignatures, setLotPepSignatures] = useState<any[]>([]);
+  const [pepPartyIds, setPepPartyIds] = useState<{ buyers: string[]; sellers: string[] }>({ buyers: [], sellers: [] });
 
   const isEmployee = user?.activeRole === 'employee';
+  const employeeAliases = getEmployeeAliases(user);
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
   const curatorName =
     user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
@@ -48,7 +51,7 @@ export const AdminMatchmakerPage: React.FC = () => {
   const normalizeLot = (raw: Lot): Lot => {
     const canonicalCode = String(raw.lotCode || (raw as any).code || raw.id || '').trim();
     const assignedId =
-      raw.assignedEmployeeId || raw.assignedCuratorId || (raw as any).curatorId || undefined;
+      raw.assignedEmployeeId || raw.assignedCuratorId || (raw as any).curatorEmployeeId || (raw as any).curatorId || undefined;
     return {
       ...raw,
       lotCode: canonicalCode,
@@ -59,9 +62,10 @@ export const AdminMatchmakerPage: React.FC = () => {
 
   const loadData = async () => {
     if (!user) return;
-    const rawLots = await (isEmployee
-      ? LotsRepository.getByAssignedEmployee(currentEmployeeId, user.id)
-      : LotsRepository.getAll({ includePendingApproval: true }));
+    const allRawLots = await LotsRepository.getAll({ includePendingApproval: true });
+    const rawLots = isEmployee
+      ? allRawLots.filter((l) => matchesEmployeeAliases(l, employeeAliases))
+      : allRawLots;
 
     let lotsData = rawLots
       .filter(isValidLotRecord)
@@ -116,7 +120,31 @@ export const AdminMatchmakerPage: React.FC = () => {
       } else {
         setLinkedDealId('');
       }
-      setLotPepSignatures((pepRes as any)?.signatures || []);
+      const buyerIds = new Set(
+        [
+          (deal as any)?.buyerId,
+          deal?.buyerUserId,
+          ...(Array.isArray((current as any).buyerApplications)
+            ? (current as any).buyerApplications
+                .filter((app: any) => !app?.status || app.status !== 'rejected')
+                .map((app: any) => app?.buyerId || app?.userId)
+            : []),
+        ]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean)
+      );
+      const sellerIds = new Set(
+        [(deal as any)?.sellerId, deal?.sellerUserId, current.sellerUserId, (current as any).sellerId]
+          .map((v) => String(v || '').trim())
+          .filter(Boolean)
+      );
+      const rawSigs = Array.isArray((pepRes as any)?.signatures) ? (pepRes as any).signatures : [];
+      const partySigs = rawSigs.filter((s: any) => {
+        const uid = String(s?.userId || '').trim();
+        return Boolean(uid && (buyerIds.has(uid) || sellerIds.has(uid)));
+      });
+      setPepPartyIds({ buyers: Array.from(buyerIds), sellers: Array.from(sellerIds) });
+      setLotPepSignatures(partySigs);
     }
   };
 
@@ -136,10 +164,18 @@ export const AdminMatchmakerPage: React.FC = () => {
         <AdminHeader
           title={
             lot?.lotCode || currentLotCode
-              ? `Матчмейкер и тактовый отбор покупателей — Лот #${lot?.lotCode || currentLotCode}`
+              ? language === 'en'
+                ? `Matchmaker & Staged Buyer Selection — Lot #${lot?.lotCode || currentLotCode}`
+                : `Матчмейкер и тактовый отбор покупателей — Лот #${lot?.lotCode || currentLotCode}`
+              : language === 'en'
+              ? 'Matchmaker & Queue — Staged Buyer Selection'
               : 'Матчмейкер и очередь — Тактовый отбор покупателей'
           }
-          subtitle="Закрытый дроп, гибридная очередь покупателей и управление приоритетом депонирования"
+          subtitle={
+            language === 'en'
+              ? 'Closed drop, hybrid buyer queue, and deposit priority management'
+              : 'Закрытый дроп, гибридная очередь покупателей и управление приоритетом депонирования'
+          }
         />
 
         {successToast && (
@@ -219,7 +255,7 @@ export const AdminMatchmakerPage: React.FC = () => {
                               ? 'Отклонён / Снят'
                               : 'На аудите / упаковке';
                           return (
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${badgeClass}`}>
+                            <span className={`px-2 py-0.5 rounded text-xs font-bold border ${badgeClass}`}>
                               {label}
                             </span>
                           );
@@ -260,14 +296,14 @@ export const AdminMatchmakerPage: React.FC = () => {
                 {/* 4 Financial Metric Boxes */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="text-slate-500 text-[11px] block font-sans">Кэш продавцу:</span>
+                    <span className="text-slate-500 text-xs block font-sans">Кэш продавцу:</span>
                     <span className="text-base font-black text-slate-900 mt-0.5 block">
                       {formatRubles(lot.cashPaidBySeller)}
                     </span>
                   </div>
 
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="text-slate-500 text-[11px] block font-sans">
+                    <span className="text-slate-500 text-xs block font-sans">
                       Остаток по ДДУ:
                     </span>
                     <span className="text-base font-black text-slate-700 mt-0.5 block">
@@ -276,7 +312,7 @@ export const AdminMatchmakerPage: React.FC = () => {
                   </div>
 
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="text-slate-500 text-[11px] block font-sans">
+                    <span className="text-slate-500 text-xs block font-sans">
                       Суммарно по ДДУ:
                     </span>
                     <span className="text-base font-black text-slate-900 mt-0.5 block">
@@ -285,7 +321,7 @@ export const AdminMatchmakerPage: React.FC = () => {
                   </div>
 
                   <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800">
-                    <span className="text-[11px] block font-sans font-bold">
+                    <span className="text-xs block font-sans font-bold">
                       Выгода от застройщика:
                     </span>
                     <span className="text-base font-black mt-0.5 block">
@@ -316,16 +352,20 @@ export const AdminMatchmakerPage: React.FC = () => {
                     <FileSignature className="w-4 h-4 text-emerald-600" />
                     <span>Статус электронных подписей ПЭП (63-ФЗ) по лоту #{lot.lotCode}</span>
                   </h3>
-                  <span className="text-[11px] font-mono text-slate-500">{lotPepSignatures.length} подписей</span>
+                  <span className="text-xs font-mono text-slate-500">{lotPepSignatures.length} подписей</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                   {[
-                    { types: ['nda_viewing_act', 'buyer_nda'], label: 'NDA покупателя (ПЭП)' },
-                    { types: ['buyer_reservation_terms', 'buyer_offer', 'application_offer'], label: 'Оферта бронирования 2.5%' },
-                    { types: ['seller_exclusive_consent', 'seller_consent'], label: 'Согласие продавца (ПЭП)' },
+                    { types: ['nda_viewing_act', 'buyer_nda'], party: 'buyer' as const, label: 'NDA покупателя (ПЭП)' },
+                    { types: ['buyer_reservation_terms', 'buyer_offer', 'application_offer'], party: 'buyer' as const, label: 'Оферта бронирования 2.5%' },
+                    { types: ['seller_exclusive_consent', 'seller_consent'], party: 'seller' as const, label: 'Согласие продавца (ПЭП)' },
                   ].map((docItem) => {
+                    const allowedSet = new Set(docItem.party === 'buyer' ? pepPartyIds.buyers : pepPartyIds.sellers);
                     const sig = lotPepSignatures.find(
-                      (s) => docItem.types.includes(String(s.documentType || '')) && s.status === 'signed'
+                      (s) =>
+                        docItem.types.includes(String(s.documentType || '')) &&
+                        s.status === 'signed' &&
+                        allowedSet.has(String(s.userId || '').trim())
                     );
                     return (
                       <div
@@ -336,7 +376,7 @@ export const AdminMatchmakerPage: React.FC = () => {
                       >
                         <div className="min-w-0">
                           <div className="font-bold truncate">{docItem.label}</div>
-                          <div className="text-[10px] font-mono truncate">
+                          <div className="text-xs font-mono truncate">
                             {sig
                               ? `✓ ${new Date(sig.signedAt).toLocaleDateString('ru-RU')} • ${(sig.documentTextHashSha256 || '').slice(0, 10)}...`
                               : 'Не подписано'}
@@ -348,6 +388,7 @@ export const AdminMatchmakerPage: React.FC = () => {
                             onClick={() => downloadPepCertificate(sig)}
                             className="p-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-pointer shrink-0"
                             title="Скачать сертификат ПЭП"
+                            aria-label="Скачать сертификат ПЭП"
                           >
                             <Download className="w-3.5 h-3.5" />
                           </button>

@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../i18n/LanguageContext';
 
 import { formatRubles } from '../utils/formatters';
 
@@ -22,6 +23,7 @@ import { StorageService } from '../dal/StorageService';
 import { CuratorChatRepository } from '../dal/repositories/CuratorChatRepository';
 import { CuratorChatWidget } from '../components/chat/CuratorChatWidget';
 import { downloadDocumentFile } from '../utils/downloadManager';
+import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 
 import {
   CheckCircle2,
@@ -46,6 +48,8 @@ import {
 export const AdminPipelinePage: React.FC = () => {
 
   const { user } = useAuth();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const [searchParams, setSearchParams] = useSearchParams();
   const urlSearchQuery = (searchParams.get('q') || '').trim();
 
@@ -72,18 +76,33 @@ export const AdminPipelinePage: React.FC = () => {
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
 
   const operatorName =
-
-    user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
+    user?.name || (isEmployee ? (isEn ? 'DomExit Curator' : 'Куратор DomExit') : isEn ? 'Platform Owner' : 'Владелец платформы');
 
 
 
   useEffect(() => {
 
     async function loadDeals() {
-
-      const data = isEmployee
-        ? await DealsRepository.getByEmployee(currentEmployeeId, true)
-        : await DealsRepository.getSummary();
+      let data: DealTrack[];
+      if (isEmployee) {
+        const employeeAliases = getEmployeeAliases(user);
+        const [allDeals, allLots] = await Promise.all([
+          DealsRepository.getSummary(),
+          LotsRepository.getAll({ includePendingApproval: true }),
+        ]);
+        const assignedLotCodes = new Set(
+          allLots
+            .filter((l) => matchesEmployeeAliases(l, employeeAliases))
+            .map((l) => String(l.lotCode || '').toUpperCase())
+        );
+        data = allDeals.filter(
+          (d) =>
+            matchesEmployeeAliases(d, employeeAliases) ||
+            (d.lotCode && assignedLotCodes.has(String(d.lotCode).toUpperCase()))
+        );
+      } else {
+        data = await DealsRepository.getSummary();
+      }
 
       const seenDealKeys = new Set<string>();
       const deduplicatedDeals = data.filter((d) => {
@@ -109,6 +128,12 @@ export const AdminPipelinePage: React.FC = () => {
 
   // Load details & documents when a deal is selected in Slide-Over Drawer
   useEffect(() => {
+    const isOpen = Boolean(selectedDealForDrawer);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:admin_drawer_toggle', { detail: { open: isOpen } })
+      );
+    }
     if (!selectedDealForDrawer) {
       setDrawerLot(null);
       setDrawerDocs([]);
@@ -130,6 +155,13 @@ export const AdminPipelinePage: React.FC = () => {
       }
     }
     loadDrawerDetails();
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('domexit:admin_drawer_toggle', { detail: { open: false } })
+        );
+      }
+    };
   }, [selectedDealForDrawer]);
 
   // Track unread messages for badges
@@ -196,15 +228,23 @@ export const AdminPipelinePage: React.FC = () => {
 
         actionType: 'packaging_published',
 
-        title: `Сделка ${deal.dealId} (#${deal.lotCode}) переведена на этап: ${nextLabel}`,
+        title: isEn
+          ? `Deal ${deal.dealId} (#${deal.lotCode}) moved to stage: ${nextLabel}`
+          : `Сделка ${deal.dealId} (#${deal.lotCode}) переведена на этап: ${nextLabel}`,
 
-        description: `Оператор ${operatorName} обновил статус сделки в канбан-воронке.`,
+        description: isEn
+          ? `Operator ${operatorName} updated deal stage in Kanban pipeline.`
+          : `Оператор ${operatorName} обновил статус сделки в канбан-воронке.`,
 
       });
 
 
 
-      setToastMsg(`Сделка #${deal.lotCode} переведена: ${nextLabel}`);
+      setToastMsg(
+        isEn
+          ? `Deal #${deal.lotCode} moved: ${nextLabel}`
+          : `Сделка #${deal.lotCode} переведена: ${nextLabel}`
+      );
 
       setTimeout(() => setToastMsg(null), 4000);
 
@@ -268,31 +308,31 @@ export const AdminPipelinePage: React.FC = () => {
 
     {
       stage: 'initial_audit',
-      title: '1. Юридический аудит ДДУ',
+      title: isEn ? '1. DDU Legal Audit' : '1. Юридический аудит ДДУ',
       next: 'packaging',
-      nextTitle: 'В упаковку →',
+      nextTitle: isEn ? 'To Packaging →' : 'В упаковку →',
     },
     {
       stage: 'packaging',
-      title: '2. Упаковка и ценообразование',
+      title: isEn ? '2. Packaging & Pricing' : '2. Упаковка и ценообразование',
       next: 'buyer_matching',
-      nextTitle: 'В подбор / дроп →',
+      nextTitle: isEn ? 'To Matchmaker / Drop →' : 'В подбор / дроп →',
     },
     {
       stage: 'buyer_matching',
-      title: '3. Тактовый подбор (Матчмейкер)',
+      title: isEn ? '3. Staged Matchmaking' : '3. Тактовый подбор (Матчмейкер)',
       next: 'closing_escrow',
-      nextTitle: 'На эскроу / СБР →',
+      nextTitle: isEn ? 'To Escrow / SBR →' : 'На эскроу / СБР →',
     },
     {
       stage: 'closing_escrow',
-      title: '4. Депонирование и сделка (СБР)',
+      title: isEn ? '4. Escrow Deposit & Closing' : '4. Депонирование и сделка (СБР)',
       next: 'completed',
-      nextTitle: 'Завершить сделку →',
+      nextTitle: isEn ? 'Close Deal →' : 'Завершить сделку →',
     },
     {
       stage: 'completed',
-      title: '5. Сделка закрыта (Росреестр)',
+      title: isEn ? '5. Deal Closed (Rosreestr)' : '5. Сделка закрыта (Росреестр)',
     },
 
   ];
@@ -315,13 +355,21 @@ export const AdminPipelinePage: React.FC = () => {
 
             isEmployee
 
-              ? 'Моя воронка сопровождения сделок (Изолированный контур)'
+              ? isEn
+                ? 'My Deal Pipeline (Scoped Workspace)'
+                : 'Моя воронка сопровождения сделок (Изолированный контур)'
 
+              : isEn
+              ? 'Global Exit & Deal Pipeline'
               : 'Глобальная воронка сопровождения выходов и сделок'
 
           }
 
-          subtitle="Канбан-управление этапами переуступок 214-ФЗ, комплаенса 152-ФЗ и банковских расчетов"
+          subtitle={
+            isEn
+              ? 'Kanban management of 214-FZ assignment stages, 152-FZ compliance, and bank escrow settlements'
+              : 'Канбан-управление этапами переуступок 214-ФЗ, комплаенса 152-ФЗ и банковских расчетов'
+          }
 
         />
 
@@ -361,13 +409,21 @@ export const AdminPipelinePage: React.FC = () => {
 
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
 
-                {isEmployee ? `КУРАТОР: ${operatorName}` : 'ИНСТИТУЦИОНАЛЬНЫЙ КОНТРОЛЬ'}
+                {isEmployee
+                  ? isEn
+                    ? `CURATOR: ${operatorName}`
+                    : `КУРАТОР: ${operatorName}`
+                  : isEn
+                  ? 'INSTITUTIONAL CONTROL'
+                  : 'ИНСТИТУЦИОНАЛЬНЫЙ КОНТРОЛЬ'}
 
               </span>
 
               <h2 className="text-xl font-black text-slate-900">
 
-                Канбан-воронка 5 этапов ({deals.length} сделок)
+                {isEn
+                  ? `5-Stage Kanban Pipeline (${deals.length} deals)`
+                  : `Канбан-воронка 5 этапов (${deals.length} сделок)`}
 
               </h2>
 
@@ -379,7 +435,9 @@ export const AdminPipelinePage: React.FC = () => {
 
               <div className="bg-white border border-slate-200 rounded-xl px-4 py-2 text-right shadow-xs">
 
-                <span className="text-[10px] text-slate-500 uppercase block">Активных в работе</span>
+                <span className="text-xs text-slate-500 uppercase block">
+                  {isEn ? 'Active in Progress' : 'Активных в работе'}
+                </span>
 
                 <span className="text-base font-black text-emerald-700">{deals.length}</span>
 
@@ -387,10 +445,16 @@ export const AdminPipelinePage: React.FC = () => {
 
               <div className="bg-white border border-slate-200 rounded-xl px-4 py-2 text-right shadow-xs">
 
-                <span className="text-[10px] text-slate-500 uppercase block">Средний резерв</span>
+                <span className="text-xs text-slate-500 uppercase block">
+                  {isEn ? 'Avg. Reserve' : 'Средний резерв'}
+                </span>
 
                 <span className="text-base font-black text-sky-700">
-                  {avgDays === '—' || avgDays === 'NaN' || isNaN(Number(avgDays)) ? '—' : `${avgDays} дн.`}
+                  {avgDays === '—' || avgDays === 'NaN' || isNaN(Number(avgDays))
+                    ? '—'
+                    : isEn
+                    ? `${avgDays} d.`
+                    : `${avgDays} дн.`}
                 </span>
 
               </div>
@@ -409,13 +473,13 @@ export const AdminPipelinePage: React.FC = () => {
 
               {[
 
-                { id: 'all', label: `Все маршруты (${deals.length})` },
+                { id: 'all', label: isEn ? `All Routes (${deals.length})` : `Все маршруты (${deals.length})` },
 
-                { id: 'ddu_assignment', label: `Маршрут 1: ДДУ Переуступка (${dduCount})` },
+                { id: 'ddu_assignment', label: isEn ? `Route 1: DDU Assignment (${dduCount})` : `Маршрут 1: ДДУ Переуступка (${dduCount})` },
 
-                { id: 'fast_cash', label: `Маршрут 2: Быстрый кэш (${fastCashCount})` },
+                { id: 'fast_cash', label: isEn ? `Route 2: Fast Cash (${fastCashCount})` : `Маршрут 2: Быстрый кэш (${fastCashCount})` },
 
-                { id: 'trade_in_6', label: `Маршрут 3: Трейд-ин 6% (${tradeInCount})` },
+                { id: 'trade_in_6', label: isEn ? `Route 3: Trade-In 6% (${tradeInCount})` : `Маршрут 3: Трейд-ин 6% (${tradeInCount})` },
 
               ].map((r) => (
 
@@ -471,7 +535,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                 <AlertTriangle className="w-3.5 h-3.5" />
 
-                <span>&le;14 дней ({urgentCount})</span>
+                <span>{isEn ? `≤14 days (${urgentCount})` : `≤14 дней (${urgentCount})`}</span>
 
               </button>
 
@@ -486,9 +550,9 @@ export const AdminPipelinePage: React.FC = () => {
                     setSearchParams(next);
                   }}
                   className="px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center space-x-1.5 cursor-pointer"
-                  title="Сбросить фильтр поиска"
+                  title={isEn ? 'Reset search filter' : 'Сбросить фильтр поиска'}
                 >
-                  <span>Поиск: «{urlSearchQuery}»</span>
+                  <span>{isEn ? `Search: “${urlSearchQuery}”` : `Поиск: «${urlSearchQuery}»`}</span>
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -497,15 +561,15 @@ export const AdminPipelinePage: React.FC = () => {
 
                 to="/sellers"
 
-                title="Открыть анкету добавления нового объекта продавца"
+                title={isEn ? 'Open new seller property intake form' : 'Открыть анкету добавления нового объекта продавца'}
 
                 className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all flex items-center space-x-1.5 shadow-md shadow-emerald-600/20"
 
-              >
+               aria-label={isEn ? 'Open new seller property intake form' : 'Открыть анкету добавления нового объекта продавца'}>
 
                 <Plus className="w-3.5 h-3.5 stroke-[3]" />
 
-                <span>Добавить объект (форма продавца)</span>
+                <span>{isEn ? 'Add Property (Seller Form)' : 'Добавить объект (форма продавца)'}</span>
 
               </Link>
 
@@ -531,13 +595,17 @@ export const AdminPipelinePage: React.FC = () => {
 
                 <h3 className="text-lg font-bold text-slate-900">
 
-                  Нет активных сделок на аудите — ожидаются входящие заявки от дольщиков
+                  {isEn
+                    ? 'No active deals in audit — awaiting incoming seller requests'
+                    : 'Нет активных сделок на аудите — ожидаются входящие заявки от дольщиков'}
 
                 </h3>
 
                 <p className="text-xs text-slate-500">
 
-                  Все входящие запросы на переуступку по 214-ФЗ автоматически поступают в этот канбан после первичного скоринга.
+                  {isEn
+                    ? 'All incoming 214-FZ assignment requests automatically enter this Kanban after initial scoring.'
+                    : 'Все входящие запросы на переуступку по 214-ФЗ автоматически поступают в этот канбан после первичного скоринга.'}
 
                 </p>
 
@@ -553,7 +621,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                 <Plus className="w-4 h-4" />
 
-                <span>Подать заявку на выход из ДДУ</span>
+                <span>{isEn ? 'Submit DDU Exit Request' : 'Подать заявку на выход из ДДУ'}</span>
 
               </Link>
 
@@ -598,7 +666,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                       </h4>
 
-                      <span className="w-5 h-5 rounded-full bg-white border border-slate-200 text-emerald-700 font-mono font-bold text-[10px] flex items-center justify-center shadow-xs">
+                      <span className="w-5 h-5 rounded-full bg-white border border-slate-200 text-emerald-700 font-mono font-bold text-xs flex items-center justify-center shadow-xs">
 
                         {colDeals.length}
 
@@ -606,9 +674,9 @@ export const AdminPipelinePage: React.FC = () => {
 
                     </div>
 
-                    <span className="text-[10px] text-slate-500 block font-mono">
+                    <span className="text-xs text-slate-500 block font-mono">
 
-                      Объем: {formatRubles(colVolume)}
+                      {isEn ? 'Volume' : 'Объем'}: {formatRubles(colVolume)}
 
                     </span>
 
@@ -622,7 +690,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                       <div className="py-12 text-center text-xs text-slate-400">
 
-                        Нет активных сделок на этапе
+                        {isEn ? 'No active deals at this stage' : 'Нет активных сделок на этапе'}
 
                       </div>
 
@@ -638,26 +706,34 @@ export const AdminPipelinePage: React.FC = () => {
 
                         >
 
-                          <div className="flex justify-between items-center text-[11px]">
+                          <div className="flex justify-between items-center text-xs">
                             <span className="font-mono font-bold text-slate-800">
                               #{deal.lotCode}
                             </span>
 
                             <div className="flex items-center space-x-1.5">
                               {unreadMap[deal.lotCode] > 0 && (
-                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[9px] flex items-center space-x-0.5 animate-pulse">
+                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs flex items-center space-x-0.5 animate-pulse">
                                   <MessageSquare className="w-2.5 h-2.5" />
                                   <span>{unreadMap[deal.lotCode]}</span>
                                 </span>
                               )}
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                                   deal.daysLeft <= 6
                                     ? 'bg-rose-50 text-rose-700 border border-rose-200'
                                     : 'bg-slate-100 text-slate-600'
                                 }`}
                               >
-                                {deal.daysLeft === 0 ? 'Закрыто' : Number.isFinite(Number(deal.daysLeft)) ? `SLA: ${deal.daysLeft} дн.` : 'SLA: —'}
+                                {deal.daysLeft === 0
+                                  ? isEn
+                                    ? 'Closed'
+                                    : 'Закрыто'
+                                  : Number.isFinite(Number(deal.daysLeft))
+                                  ? isEn
+                                    ? `SLA: ${deal.daysLeft} d.`
+                                    : `SLA: ${deal.daysLeft} дн.`
+                                  : 'SLA: —'}
                               </span>
                             </div>
                           </div>
@@ -672,9 +748,10 @@ export const AdminPipelinePage: React.FC = () => {
 
                             </h5>
 
-                            <span className="text-[10px] text-slate-500 block mt-0.5">
+                            <span className="text-xs text-slate-500 block mt-0.5">
 
-                              {deal.developer} • Клиент: {deal.clientName?.trim() || 'Не указан'}
+                              {deal.developer} • {isEn ? 'Client' : 'Клиент'}:{' '}
+                              {deal.clientName?.trim() || (isEn ? 'Not specified' : 'Не указан')}
 
                             </span>
 
@@ -682,11 +759,11 @@ export const AdminPipelinePage: React.FC = () => {
 
 
 
-                          <div className="p-2 bg-slate-50 border border-slate-100 rounded-lg text-[11px] space-y-0.5 font-mono">
+                          <div className="p-2 bg-slate-50 border border-slate-100 rounded-lg text-xs space-y-0.5 font-mono">
 
                             <div className="flex justify-between text-emerald-700 font-bold">
 
-                              <span>Возврат:</span>
+                              <span>{isEn ? 'Return:' : 'Возврат:'}</span>
 
                               <span>{formatRubles(deal.sellerReturnRub)}</span>
 
@@ -694,7 +771,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                             <div className="flex justify-between text-slate-500">
 
-                              <span>Дисконт:</span>
+                              <span>{isEn ? 'Discount:' : 'Дисконт:'}</span>
 
                               <span>-{formatRubles(deal.discountRub)}</span>
 
@@ -706,7 +783,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                           {/* Direct Operational Links */}
 
-                          <div className="grid grid-cols-2 gap-1.5 text-[10px] font-bold">
+                          <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
 
                             <Link
 
@@ -716,7 +793,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                             >
 
-                              ⚖️ Аудит
+                              {isEn ? '⚖️ Audit' : '⚖️ Аудит'}
 
                             </Link>
 
@@ -742,12 +819,18 @@ export const AdminPipelinePage: React.FC = () => {
 
                               {deal.stage === 'closing_escrow'
 
-                                ? '🏦 Эскроу'
+                                ? isEn
+                                  ? '🏦 Escrow'
+                                  : '🏦 Эскроу'
 
                                 : deal.stage === 'buyer_matching'
 
-                                ? '👥 Подбор'
+                                ? isEn
+                                  ? '👥 Matching'
+                                  : '👥 Подбор'
 
+                                : isEn
+                                ? '📦 Packaging'
                                 : '📦 Упаковка'}
 
                             </Link>
@@ -756,13 +839,13 @@ export const AdminPipelinePage: React.FC = () => {
 
 
 
-                          <div className="flex items-center space-x-2 text-[10px] text-slate-500">
+                          <div className="flex items-center space-x-2 text-xs text-slate-500">
 
                             <span className="text-emerald-700 flex items-center space-x-1 font-semibold">
 
                               <CheckCircle2 className="w-3 h-3" />
 
-                              <span>ФССП: Чисто</span>
+                              <span>{isEn ? 'FSSP: Clear' : 'ФССП: Чисто'}</span>
 
                             </span>
 
@@ -778,7 +861,7 @@ export const AdminPipelinePage: React.FC = () => {
                               setSelectedDealForDrawer(deal);
                               setDrawerTab('overview');
                             }}
-                            className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-all flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer"
+                            className="w-full py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all flex items-center justify-center space-x-1.5 shadow-2xs cursor-pointer"
                           >
                             <Sliders className="w-3 h-3 text-emerald-400" />
                             <span>Панель сделки & Чат</span>
@@ -796,7 +879,7 @@ export const AdminPipelinePage: React.FC = () => {
 
                               }
 
-                              className="w-full py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700 text-[11px] font-bold transition-all flex items-center justify-center space-x-1 border border-slate-200 shadow-xs cursor-pointer"
+                              className="w-full py-1.5 rounded-lg bg-slate-100 hover:bg-emerald-600 hover:text-white text-slate-700 text-xs font-bold transition-all flex items-center justify-center space-x-1 border border-slate-200 shadow-xs cursor-pointer"
 
                             >
 
@@ -839,19 +922,25 @@ export const AdminPipelinePage: React.FC = () => {
                   <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-xs font-bold border border-emerald-400/30">
                     #{selectedDealForDrawer.lotCode}
                   </span>
-                  <span className="text-xs text-slate-300">Сделка {selectedDealForDrawer.dealId}</span>
+                  <span className="text-xs text-slate-300">
+                    {isEn ? `Deal ${selectedDealForDrawer.dealId}` : `Сделка ${selectedDealForDrawer.dealId}`}
+                  </span>
                 </div>
                 <h3 className="text-lg font-black text-white mt-1">
                   {selectedDealForDrawer.lotTitle || selectedDealForDrawer.developer}
                 </h3>
                 <p className="text-xs text-slate-300">
-                  Клиент: {selectedDealForDrawer.clientName?.trim() || 'Не указан'} • Ответственный: {selectedDealForDrawer.curatorName?.trim() || 'Куратор DomExit'}
+                  {isEn ? 'Client' : 'Клиент'}:{' '}
+                  {selectedDealForDrawer.clientName?.trim() || (isEn ? 'Not specified' : 'Не указан')} •{' '}
+                  {isEn ? 'Assigned' : 'Ответственный'}:{' '}
+                  {selectedDealForDrawer.curatorName?.trim() || (isEn ? 'DomExit Curator' : 'Куратор DomExit')}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => setSelectedDealForDrawer(null)}
+                aria-label={isEn ? 'Close deal drawer' : 'Закрыть панель сделки'}
                 className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -870,7 +959,7 @@ export const AdminPipelinePage: React.FC = () => {
                 }`}
               >
                 <FileText className="w-4 h-4" />
-                <span>Досье и документы ({drawerDocs.length})</span>
+                <span>{isEn ? `Dossier & Documents (${drawerDocs.length})` : `Досье и документы (${drawerDocs.length})`}</span>
               </button>
 
               <button
@@ -883,9 +972,9 @@ export const AdminPipelinePage: React.FC = () => {
                 }`}
               >
                 <MessageSquare className="w-4 h-4 text-emerald-600" />
-                <span>Чат с клиентом</span>
+                <span>{isEn ? 'Client Chat' : 'Чат с клиентом'}</span>
                 {(unreadMap[selectedDealForDrawer.lotCode] || 0) > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[9px]">
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs">
                     {unreadMap[selectedDealForDrawer.lotCode]}
                   </span>
                 )}
@@ -898,24 +987,24 @@ export const AdminPipelinePage: React.FC = () => {
                 <div className="space-y-6">
                   {/* Financial Overview */}
                   <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      Финансовые параметры сделки
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                      {isEn ? 'Deal Financial Parameters' : 'Финансовые параметры сделки'}
                     </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                       <div>
-                        <span className="text-slate-500 block">Возврат продавцу:</span>
+                        <span className="text-slate-500 block">{isEn ? 'Seller Return:' : 'Возврат продавцу:'}</span>
                         <span className="font-bold text-slate-900 text-sm">
                           {formatRubles(selectedDealForDrawer.sellerReturnRub)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Дисконт покупателю:</span>
+                        <span className="text-slate-500 block">{isEn ? 'Buyer Discount:' : 'Дисконт покупателю:'}</span>
                         <span className="font-bold text-emerald-700 text-sm">
                           -{formatRubles(selectedDealForDrawer.discountRub)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Маршрут:</span>
+                        <span className="text-slate-500 block">{isEn ? 'Route:' : 'Маршрут:'}</span>
                         <span className="font-bold text-slate-900 text-sm">
                           {selectedDealForDrawer.route}
                         </span>
@@ -930,21 +1019,21 @@ export const AdminPipelinePage: React.FC = () => {
                       className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold text-center flex items-center justify-center space-x-1.5 border border-slate-200"
                     >
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Юр. аудит</span>
+                      <span>{isEn ? 'Legal Audit' : 'Юр. аудит'}</span>
                     </Link>
                     <Link
                       to={`/admin/packaging/${selectedDealForDrawer.lotCode}`}
                       className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold text-center flex items-center justify-center space-x-1.5 border border-slate-200"
                     >
                       <Sliders className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Упаковка</span>
+                      <span>{isEn ? 'Packaging' : 'Упаковка'}</span>
                     </Link>
                     <Link
                       to={`/admin/closing/${selectedDealForDrawer.dealId}`}
                       className="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold text-center flex items-center justify-center space-x-1.5 border border-emerald-200"
                     >
                       <Building2 className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>Эскроу комната</span>
+                      <span>{isEn ? 'Escrow Room' : 'Эскроу комната'}</span>
                     </Link>
                   </div>
 
@@ -953,16 +1042,24 @@ export const AdminPipelinePage: React.FC = () => {
                     <div className="flex items-center justify-between">
                       <h4 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center space-x-2">
                         <FileText className="w-4 h-4 text-emerald-600" />
-                        <span>Документы по сделке ({drawerDocs.length})</span>
+                        <span>{isEn ? `Deal Documents (${drawerDocs.length})` : `Документы по сделке (${drawerDocs.length})`}</span>
                       </h4>
                     </div>
 
                     {loadingDrawerDocs ? (
-                      <div className="py-8 text-center text-xs text-slate-500">Загрузка документов...</div>
+                      <div className="py-8 text-center text-xs text-slate-500">
+                        {isEn ? 'Loading documents...' : 'Загрузка документов...'}
+                      </div>
                     ) : drawerDocs.length === 0 ? (
                       <div className="p-6 bg-slate-50 border border-slate-200 rounded-2xl text-center text-xs text-slate-500 space-y-1">
-                        <p>В защищенном хранилище пока нет загруженных сканов по лоту #{selectedDealForDrawer.lotCode}.</p>
-                        <p className="text-[11px] text-slate-400">Продавец может загрузить их через Личный кабинет.</p>
+                        <p>
+                          {isEn
+                            ? `No scans uploaded yet in the secure vault for lot #${selectedDealForDrawer.lotCode}.`
+                            : `В защищенном хранилище пока нет загруженных сканов по лоту #${selectedDealForDrawer.lotCode}.`}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {isEn ? 'The seller can upload them via the Client Cabinet.' : 'Продавец может загрузить их через Личный кабинет.'}
+                        </p>
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -977,8 +1074,8 @@ export const AdminPipelinePage: React.FC = () => {
                               </div>
                               <div className="min-w-0">
                                 <span className="text-xs font-bold text-slate-900 block truncate">{doc.name}</span>
-                                <span className="text-[10px] text-slate-400 block">
-                                  {doc.categoryLabelRu || doc.category} • {(doc.sizeBytes / 1024).toFixed(1)} КБ
+                                <span className="text-xs text-slate-400 block">
+                                  {doc.categoryLabelRu || doc.category} • {(doc.sizeBytes / 1024).toFixed(1)} {isEn ? 'KB' : 'КБ'}
                                 </span>
                               </div>
                             </div>
@@ -987,10 +1084,11 @@ export const AdminPipelinePage: React.FC = () => {
                               type="button"
                               onClick={() => downloadDocumentFile(doc)}
                               className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center space-x-1.5 shrink-0 transition-colors cursor-pointer"
-                              title="Скачать документ"
+                              title={isEn ? 'Download document' : 'Скачать документ'}
+                              aria-label={isEn ? 'Download document' : 'Скачать документ'}
                             >
                               <Download className="w-3.5 h-3.5 text-emerald-600" />
-                              <span>Скачать</span>
+                              <span>{isEn ? 'Download' : 'Скачать'}</span>
                             </button>
                           </div>
                         ))}

@@ -17,6 +17,7 @@ import {
 import { apiClient } from '../../services/apiClient';
 import { Lot, LotDropConfig } from '../../types';
 import { formatRubles } from '../../utils/formatters';
+import { useLanguage } from '../../i18n/LanguageContext';
 import { BuyerApplicationDossierModal } from './BuyerApplicationDossierModal';
 
 export interface StagedDropQueueManagerProps {
@@ -39,6 +40,8 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
   onShowToast,
   onShowWarning,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const [queue, setQueue] = useState<any[]>([]);
   const [archivedQueue, setArchivedQueue] = useState<any[]>([]);
   const [queueTab, setQueueTab] = useState<'active' | 'archived'>('active');
@@ -287,13 +290,13 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-slate-100">
           <div className="space-y-1">
             <div className="flex items-center space-x-2">
-              <span className="px-3 py-1 rounded-full bg-emerald-100/80 text-emerald-800 border border-emerald-300/60 text-[10px] font-black uppercase tracking-wider flex items-center space-x-1.5">
+              <span className="px-3 py-1 rounded-full bg-emerald-100/80 text-emerald-800 border border-emerald-300/60 text-xs font-black uppercase tracking-wider flex items-center space-x-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
                 <span>УПРАВЛЕНИЕ ТАКТОВЫМ ДРОПОМ (STAGED DROP)</span>
               </span>
               {isStagedDrop && (
                 <span
-                  className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                  className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border ${
                     dropConfig.waveStatus === 'silver_wave' ||
                     (dropConfig.goldExclusiveHours || 0) === 0 ||
                     (dropConfig.goldExclusiveUntil && new Date() >= new Date(dropConfig.goldExclusiveUntil))
@@ -319,7 +322,11 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
             </div>
             <h3 className="text-base font-black text-slate-900">
               {isStagedDrop
-                ? `Активный тактовый раунд лота #${lot.lotCode}`
+                ? isEn
+                  ? `Active Staged Round — Lot #${lot.lotCode}`
+                  : `Активный тактовый раунд лота #${lot.lotCode}`
+                : isEn
+                ? 'Launch Closed Staged Drop'
                 : 'Запуск закрытого тактового дропа'}
             </h3>
           </div>
@@ -332,14 +339,22 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
               className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
             >
               {isStagedDrop ? <RotateCcw className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{isStagedDrop ? 'Перезапустить дроп (Re-Drop)' : 'Запустить тактовый дроп'}</span>
+              <span>
+                {isStagedDrop
+                  ? isEn
+                    ? 'Restart Drop (Re-Drop)'
+                    : 'Перезапустить дроп (Re-Drop)'
+                  : isEn
+                  ? 'Launch Staged Drop'
+                  : 'Запустить тактовый дроп'}
+              </span>
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
-            <span className="text-slate-600 font-medium block text-[11px]">
+            <span className="text-slate-600 font-medium block text-xs">
               Эксклюзивное окно Gold (0 — открыт сразу):
             </span>
             <input
@@ -353,7 +368,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
           </div>
 
           <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
-            <span className="text-slate-600 font-medium block text-[11px]">
+            <span className="text-slate-600 font-medium block text-xs">
               Общая длительность дропа (часы):
             </span>
             <input
@@ -367,7 +382,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
           </div>
 
           <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-1">
-            <span className="text-slate-600 font-medium block text-[11px]">
+            <span className="text-slate-600 font-medium block text-xs">
               Лимит заявок в очереди (Cap):
             </span>
             <input
@@ -393,13 +408,13 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
             type="button"
             disabled={isSweeping}
             onClick={handleRunSlaSweep}
-            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-bold transition-all flex items-center space-x-1.5 cursor-pointer self-start sm:self-auto shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-all flex items-center space-x-1.5 cursor-pointer self-start sm:self-auto shrink-0"
           >
             <RotateCcw className={`w-3 h-3 ${isSweeping ? 'animate-spin text-amber-400' : 'text-slate-400'}`} />
             <span>{isSweeping ? 'Проверка SLA...' : 'Тест SLA Sweeper (Staging)'}</span>
           </button>
         </div>
-        <p className="text-slate-300 text-[11px] leading-relaxed">
+        <p className="text-slate-300 text-xs leading-relaxed">
           • Куратор проверяет досье и документы каждого кандидата индивидуально (кнопка <strong>«Проверить»</strong>) и принимает точечные решения: <strong>Победитель №1</strong>, <strong>Резерв №2 / Лист ожидания</strong> или <strong>Отклонить</strong> с обязательным указанием причины.
         </p>
       </div>
@@ -485,7 +500,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                 <tr>
                   <th className="py-2.5 px-3">#</th>
                   <th className="py-2.5 px-3">Статус</th>
@@ -529,7 +544,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
 
                       <td className="py-3 px-3">
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                          className={`inline-block px-2 py-0.5 rounded-full text-xs font-black uppercase tracking-wider border ${
                             isWinnerRow
                               ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                               : isR2 || isR3 || isWaitlist
@@ -560,7 +575,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                             : 'На рассмотрении'}
                         </span>
                         {isRejected && app.rejectionReason && (
-                          <div className="text-[10px] text-rose-700 mt-1 max-w-[180px] truncate" title={app.rejectionReason}>
+                          <div className="text-xs text-rose-700 mt-1 max-w-[180px] truncate" title={app.rejectionReason}>
                             {app.rejectionReason}
                           </div>
                         )}
@@ -570,14 +585,14 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                         <div className="font-bold text-slate-900">
                           {app.userName || app.userEmail || 'Покупатель'}
                         </div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           {app.buyerPhone || app.userPhone || app.buyerEmail || app.userEmail || `ID: ${app.userId?.slice(-6)}`}
                         </div>
                       </td>
 
                       <td className="py-3 px-3 space-y-1">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-black border ${
                             app.tier === 'gold'
                               ? 'bg-amber-50 text-amber-900 border-amber-300'
                               : app.tier === 'bronze'
@@ -588,7 +603,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                           {app.tier === 'gold' ? '🥇 Gold' : app.tier === 'bronze' ? '🥉 Bronze' : '🥈 Silver'}
                         </span>
                         <div
-                          className={`text-[11px] font-mono font-black ${
+                          className={`text-xs font-mono font-black ${
                             liveSla >= 90
                               ? 'text-emerald-700'
                               : liveSla >= 70
@@ -604,19 +619,19 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                         <span className="text-sm font-black text-indigo-700">
                           {app.closingScore ?? 0}/105
                         </span>
-                        <div className="text-[10px] text-emerald-700 font-bold">
+                        <div className="text-xs text-emerald-700 font-bold">
                           Match: {app.matchScore ?? 0}%
                         </div>
                       </td>
 
-                      <td className="py-3 px-3 text-[11px] space-y-0.5">
+                      <td className="py-3 px-3 text-xs space-y-0.5">
                         <div className="font-bold text-slate-800">
                           {PAYMENT_SHORT_LABEL[app.paymentMethod || 'cash_100'] || app.paymentMethod}
                         </div>
                         <div className="font-mono text-emerald-800 font-bold">
                           {app.confirmedCashRub ? formatRubles(app.confirmedCashRub) : '—'}
                         </div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           24ч: {app.readiness24h ? 'Да' : 'Нет'} • 48ч: {app.deposit48h ? 'Да' : 'Нет'}
                         </div>
                       </td>
@@ -624,7 +639,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                       <td className="py-3 px-3 space-y-1">
                         <div className="flex flex-wrap gap-1">
                           <span
-                            className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-xs font-bold ${
                               docsCount > 0 || app.goldVerification
                                 ? 'bg-indigo-50 text-indigo-800 border border-indigo-200'
                                 : 'bg-slate-100 text-slate-500'
@@ -636,24 +651,24 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                             </span>
                           </span>
                           {app.curatorVerificationStatus === 'verified' && (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
                               ✓ Проверено
                             </span>
                           )}
                           {app.curatorVerificationStatus === 'needs_clarification' && (
-                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
                               📝 Уточнение
                             </span>
                           )}
                         </div>
                         <div>
                           {app.ndaSigned ? (
-                            <span className="inline-flex items-center space-x-1 text-emerald-700 text-[10px] font-bold">
+                            <span className="inline-flex items-center space-x-1 text-emerald-700 text-xs font-bold">
                               <ShieldCheck className="w-3 h-3 text-emerald-600" />
                               <span>ПЭП 63-ФЗ ✓</span>
                             </span>
                           ) : (
-                            <span className="text-slate-400 text-[10px]">ПЭП ожидает</span>
+                            <span className="text-slate-400 text-xs">ПЭП ожидает</span>
                           )}
                         </div>
                       </td>
@@ -663,7 +678,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                           <button
                             type="button"
                             onClick={() => setInspectApp(app)}
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] flex items-center space-x-1 cursor-pointer"
+                            className="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center space-x-1 cursor-pointer"
                           >
                             <Eye className="w-3 h-3" />
                             <span>Проверить</span>
@@ -687,7 +702,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                                     ? 'Уже есть активный Победитель №1'
                                     : 'Назначить Победителем №1'
                                 }
-                                className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] flex items-center space-x-1 cursor-pointer disabled:opacity-40"
+                                className="px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs flex items-center space-x-1 cursor-pointer disabled:opacity-40"
                               >
                                 <Award className="w-3 h-3" />
                                 <span>{isWinnerRow ? 'Победитель' : 'Победитель №1'}</span>
@@ -701,7 +716,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                                     onClick={() =>
                                       setWaitlistMenuAppId((prev) => (prev === app.id ? null : app.id))
                                     }
-                                    className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-bold text-[11px] cursor-pointer"
+                                    className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-900 border border-sky-200 font-bold text-xs cursor-pointer"
                                   >
                                     В ожидание ▾
                                   </button>
@@ -747,7 +762,7 @@ export const StagedDropQueueManager: React.FC<StagedDropQueueManagerProps> = ({
                                   setRejectModalApp(app);
                                   setRejectReasonInput('');
                                 }}
-                                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[11px] cursor-pointer"
+                                className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-xs cursor-pointer"
                               >
                                 Отклонить
                               </button>

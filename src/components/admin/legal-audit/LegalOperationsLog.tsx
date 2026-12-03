@@ -20,7 +20,7 @@ export const LegalOperationsLog: React.FC<LegalOperationsLogProps> = ({ lot }) =
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs text-slate-700">
-          <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
+          <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
             <tr>
               <th className="py-2.5 px-3">Точное время</th>
               <th className="py-2.5 px-3">Ответственный юрист</th>

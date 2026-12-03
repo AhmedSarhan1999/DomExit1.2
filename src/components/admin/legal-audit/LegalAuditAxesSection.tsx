@@ -83,7 +83,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
                 {isSecondary ? 'РЕЖИМ СДЕЛКИ: ВТОРИЧНОЕ ЖИЛЬЕ (ДКП)' : 'РЕЖИМ СДЕЛКИ: НОВОСТРОЙКА / УСТУПКА (ДДУ)'}
               </span>
               <span
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                   isSecondary
                     ? 'bg-amber-50 text-amber-700 border border-amber-200'
                     : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -124,7 +124,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
               />
               <div className="space-y-0.5">
                 <span className="font-bold text-slate-900 block">Выписка ЕГРН об основных характеристиках</span>
-                <span className="text-slate-500 text-[11px] block">
+                <span className="text-slate-500 text-xs block">
                   Свежая онлайн-выписка с Госуслуг / Росреестра, совпадение собственника и кадастрового номера
                 </span>
               </div>
@@ -139,7 +139,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
               />
               <div className="space-y-0.5">
                 <span className="font-bold text-slate-900 block">Справка о зарегистрированных лицах (Ф-9 / Ф-12)</span>
-                <span className="text-slate-500 text-[11px] block">
+                <span className="text-slate-500 text-xs block">
                   Отсутствие временно снятых с учета (военнослужащие, осужденные, сохраняющие право проживания)
                 </span>
               </div>
@@ -154,7 +154,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
               />
               <div className="space-y-0.5">
                 <span className="font-bold text-slate-900 block">Справка об отсутствии задолженности по ЖКХ и кап. ремонту</span>
-                <span className="text-slate-500 text-[11px] block">
+                <span className="text-slate-500 text-xs block">
                   Долги по капремонту переходят на нового собственника по ст. 158 ЖК РФ
                 </span>
               </div>
@@ -169,7 +169,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
               />
               <div className="space-y-0.5">
                 <span className="font-bold text-slate-900 block">Дееспособность продавца и отсутствие органов опеки</span>
-                <span className="text-slate-500 text-[11px] block">
+                <span className="text-slate-500 text-xs block">
                   Если среди собственников есть несовершеннолетние — обязателен приказ органов опеки и нотариат
                 </span>
               </div>
@@ -213,7 +213,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="text-sm font-black text-slate-900">{axis.title}</h4>
                       {!axis.evaluated && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold border border-slate-200">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-bold border border-slate-200">
                           Не зафиксирован
                         </span>
                       )}
@@ -251,7 +251,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
                 </div>
 
                 {cannotDefer && axis.status === 'required_at_deal' && (
-                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center space-x-2">
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center space-x-2">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                     <span>Разделы 1–3 должны быть полностью проверены до перехода к упаковке (нельзя отложить на сделку).</span>
                   </div>
@@ -268,12 +268,12 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => onAxisNotesChange(axis.id, suggestedDrafts[axis.id])}
-                        className="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] transition-colors cursor-pointer shadow-2xs"
+                        className="px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-colors cursor-pointer shadow-2xs"
                       >
                         Вставить в комментарий
                       </button>
                     </div>
-                    <p className="text-[11px] text-indigo-900 leading-relaxed font-sans bg-white/70 p-2.5 rounded-xl border border-indigo-100">
+                    <p className="text-xs text-indigo-900 leading-relaxed font-sans bg-white/70 p-2.5 rounded-xl border border-indigo-100">
                       {suggestedDrafts[axis.id]}
                     </p>
                   </div>
@@ -317,7 +317,7 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
                           type="button"
                           disabled={isUploadingThis}
                           onClick={() => proofInputRefs.current[axis.id]?.click()}
-                          className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[11px] flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                          className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
                         >
                           <UploadCloud className="w-3.5 h-3.5" />
                           <span>
@@ -340,18 +340,18 @@ export const LegalAuditAxesSection: React.FC<LegalAuditAxesSectionProps> = ({
                             proofDocName: axis.proofDocName,
                           })
                         }
-                        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold cursor-pointer"
+                        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold cursor-pointer"
                       >
                         <FileCheck className="w-3.5 h-3.5 text-emerald-600" />
                         <span className="truncate max-w-[180px]">{axis.proofDocName}</span>
                       </button>
                     ) : (
-                      <span className="text-[11px] text-slate-400">Скан подтверждения не прикреплён</span>
+                      <span className="text-xs text-slate-400">Скан подтверждения не прикреплён</span>
                     )}
                   </div>
 
                   <div className="flex items-center space-x-3 self-end sm:self-auto">
-                    <span className="font-mono text-[11px] hidden md:inline">
+                    <span className="font-mono text-xs hidden md:inline">
                       {axis.evaluated && axis.checkedBy ? `Проверил: ${axis.checkedBy}` : `Куратор: ${curatorName}`}
                       {axis.evaluated && axis.checkedAt ? ` • ${new Date(axis.checkedAt).toLocaleDateString('ru-RU')}` : ''}
                     </span>

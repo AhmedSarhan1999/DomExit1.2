@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLanguage } from '../../../i18n/LanguageContext';
 import {
   BarChart3,
   UserCheck,
@@ -31,6 +32,8 @@ export const AdminTabBar: React.FC<AdminTabBarProps> = ({
   usersAndStaffCount,
   isOwner = false,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
       {/* TAB 1 */}
@@ -44,7 +47,7 @@ export const AdminTabBar: React.FC<AdminTabBarProps> = ({
         }`}
       >
         <BarChart3 className="w-4 h-4" />
-        <span>1. Сводка и метрики</span>
+        <span>{isEn ? '1. Overview & Metrics' : '1. Сводка и метрики'}</span>
       </button>
 
       {/* TAB 2 */}
@@ -58,10 +61,10 @@ export const AdminTabBar: React.FC<AdminTabBarProps> = ({
         }`}
       >
         <UserCheck className="w-4 h-4" />
-        <span>2. Заявки продавцов</span>
+        <span>{isEn ? '2. Seller Requests' : '2. Заявки продавцов'}</span>
         {pendingSellerCount > 0 && (
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+            className={`px-1.5 py-0.5 rounded-full text-xs font-black ${
               activeOwnerTab === 'sellers'
                 ? 'bg-white text-emerald-800'
                 : 'bg-amber-100 text-amber-900'
@@ -83,7 +86,7 @@ export const AdminTabBar: React.FC<AdminTabBarProps> = ({
         }`}
       >
         <Sliders className="w-4 h-4" />
-        <span>3. Рынок и ставки</span>
+        <span>{isEn ? '3. Market & Rates' : '3. Рынок и ставки'}</span>
       </button>
 
       {/* TAB 4 */}
@@ -97,9 +100,9 @@ export const AdminTabBar: React.FC<AdminTabBarProps> = ({
         }`}
       >
         <Users className="w-4 h-4" />
-        <span>4. Штат и RBAC</span>
+        <span>{isEn ? '4. Staff & RBAC' : '4. Штат и RBAC'}</span>
         <span
-          className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+          className={`px-1.5 py-0.5 rounded-full text-xs font-black ${
             activeOwnerTab === 'users_rbac'
               ? 'bg-white text-indigo-900'
               : 'bg-indigo-50 text-indigo-700'
@@ -120,7 +123,7 @@ export const AdminTabBar: React.FC<AdminTabBarProps> = ({
         }`}
       >
         <ShieldCheck className="w-4 h-4" />
-        <span>5. Система, Telegram и CMS</span>
+        <span>{isEn ? '5. System, Telegram & CMS' : '5. Система, Telegram и CMS'}</span>
       </button>
 
       {/* TAB 6 — AI Lab (owner only) */}
@@ -135,8 +138,8 @@ export const AdminTabBar: React.FC<AdminTabBarProps> = ({
           }`}
         >
           <FlaskConical className="w-4 h-4" />
-          <span>6. AI Лаборатория (Beta)</span>
-          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${activeOwnerTab === 'ai_lab' ? 'bg-white text-violet-900' : 'bg-violet-100 text-violet-700'}`}>Beta</span>
+          <span>{isEn ? '6. AI Lab (Beta)' : '6. AI Лаборатория (Beta)'}</span>
+          <span className={`px-1.5 py-0.5 rounded-full text-xs font-black ${activeOwnerTab === 'ai_lab' ? 'bg-white text-violet-900' : 'bg-violet-100 text-violet-700'}`}>Beta</span>
         </button>
       )}
     </div>

@@ -149,7 +149,7 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
           <div>
             <div className="flex items-center space-x-2">
               <h3 className="text-base font-bold text-slate-900">AI-Консьерж & S3 Vector RAG (Этап 09)</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
                 0 ₽ Vector DB
               </span>
             </div>
@@ -174,33 +174,33 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
         {/* Status Metrics Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80">
-            <span className="text-[11px] font-semibold text-slate-500">Количество чанков в S3</span>
+            <span className="text-xs font-semibold text-slate-500">Количество чанков в S3</span>
             <p className="text-xl font-bold text-slate-900 mt-1">
               {indexMeta?.chunksCount || indexMeta?.indexChunksCount || 0}
             </p>
-            <span className="text-[10px] text-slate-400 mt-0.5 block">4 одобренных источника</span>
+            <span className="text-xs text-slate-400 mt-0.5 block">4 одобренных источника</span>
           </div>
 
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80">
-            <span className="text-[11px] font-semibold text-slate-500">Сжатый размер индекса (Gzip)</span>
+            <span className="text-xs font-semibold text-slate-500">Сжатый размер индекса (Gzip)</span>
             <p className="text-xl font-bold text-slate-900 mt-1">
               {indexMeta?.compressedSizeKb ? `${indexMeta.compressedSizeKb} KB` : '—'}
             </p>
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Кэш в памяти appCache (10 мин)</span>
+            <span className="text-xs text-slate-400 mt-0.5 block">Кэш в памяти appCache (10 мин)</span>
           </div>
 
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80">
-            <span className="text-[11px] font-semibold text-slate-500">Запросов сегодня</span>
+            <span className="text-xs font-semibold text-slate-500">Запросов сегодня</span>
             <p className="text-xl font-bold text-slate-900 mt-1">
               {dailyUsedOverride ?? ragConnector?.dailyMessagesUsed ?? 0} / {ragConnector?.dailyMessagesCap || 200}
             </p>
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Защита от перерасхода токенов</span>
+            <span className="text-xs text-slate-400 mt-0.5 block">Защита от перерасхода токенов</span>
           </div>
 
           <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80">
-            <span className="text-[11px] font-semibold text-slate-500">Вызовы куратора в очереди</span>
+            <span className="text-xs font-semibold text-slate-500">Вызовы куратора в очереди</span>
             <p className="text-xl font-bold text-amber-600 mt-1">{handoffs.length}</p>
-            <span className="text-[10px] text-slate-400 mt-0.5 block">Warm Handoffs ожидают связи</span>
+            <span className="text-xs text-slate-400 mt-0.5 block">Warm Handoffs ожидают связи</span>
           </div>
         </div>
 
@@ -245,18 +245,18 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
           {testResult && (
             <div className="p-4 bg-white rounded-xl border border-slate-200 space-y-3 text-xs animate-in fade-in duration-200">
               <div>
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Ответ AI-Консьержа:</span>
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Ответ AI-Консьержа:</span>
                 <p className="mt-1 text-slate-800 leading-relaxed whitespace-pre-wrap">{testResult.replyRu}</p>
               </div>
 
               {testResult.citations && testResult.citations.length > 0 && (
                 <div>
-                  <span className="text-[11px] font-bold text-slate-500 block mb-1">Найденные источники:</span>
+                  <span className="text-xs font-bold text-slate-500 block mb-1">Найденные источники:</span>
                   <div className="flex flex-wrap gap-1.5">
                     {testResult.citations.map((c: any, i: number) => (
                       <span
                         key={i}
-                        className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md text-[10px] font-medium flex items-center space-x-1"
+                        className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md text-xs font-medium flex items-center space-x-1"
                       >
                         <FileText className="w-2.5 h-2.5 text-slate-400" />
                         <span>{c.title} ({c.url})</span>
@@ -267,9 +267,9 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
               )}
 
               {testResult.suggestedBuyBox && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-900">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900">
                   <span className="font-bold">✓ Распознан Buy-Box: </span>
-                  <pre className="mt-1 font-mono text-[10px] overflow-x-auto">
+                  <pre className="mt-1 font-mono text-xs overflow-x-auto">
                     {JSON.stringify(testResult.suggestedBuyBox, null, 2)}
                   </pre>
                 </div>
@@ -285,7 +285,7 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
               <UserCheck className="w-4 h-4 text-amber-500" />
               <span>Очередь вызовов куратора (Warm Handoffs)</span>
             </h4>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-xs text-slate-400">
               {handoffs.length} {handoffs.length === 1 ? 'запрос' : 'запросов'}
             </span>
           </div>
@@ -308,15 +308,15 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
                 >
                   <div className="space-y-1.5 max-w-2xl">
                     <div className="flex items-center space-x-2">
-                      <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full font-bold text-[10px]">
+                      <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded-full font-bold text-xs">
                         {h.channel === 'telegram' ? 'Telegram OS' : 'Web-виджет'}
                       </span>
-                      <span className="text-[11px] font-mono text-slate-400">id: {h.id}</span>
-                      <span className="text-[11px] text-slate-400">{h.handoffRequestedAt?.slice(0, 16).replace('T', ' ')}</span>
+                      <span className="text-xs font-mono text-slate-400">id: {h.id}</span>
+                      <span className="text-xs text-slate-400">{h.handoffRequestedAt?.slice(0, 16).replace('T', ' ')}</span>
                     </div>
                     <p className="font-semibold text-slate-800">{h.handoffSummaryRu || 'Запрос живого куратора из чата'}</p>
                     {h.extractedBuyBoxDraft && (
-                      <div className="text-[11px] text-slate-600 bg-slate-50 p-2 rounded-lg font-mono">
+                      <div className="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg font-mono">
                         Бюджет: {h.extractedBuyBoxDraft.maxBudgetRub ? `${(h.extractedBuyBoxDraft.maxBudgetRub / 1000000).toFixed(1)} млн ₽` : 'Не указан'} | Районы: {JSON.stringify(h.extractedBuyBoxDraft.districts || [])}
                       </div>
                     )}

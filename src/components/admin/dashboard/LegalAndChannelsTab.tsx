@@ -248,7 +248,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                 <h3 className="text-base sm:text-lg font-black text-slate-900">
                   Правовой профиль и реквизиты компании
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-800 border border-sky-200">
                   Роскомнадзор 2026 Ready
                 </span>
               </div>
@@ -263,7 +263,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
             <Link
               to="/legal/privacy-policy"
               target="_blank"
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center space-x-1"
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center space-x-1"
             >
               <span>Политика конфиденциальности</span>
               <ExternalLink className="w-3 h-3 text-slate-400" />
@@ -271,7 +271,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
             <Link
               to="/legal/terms-of-service"
               target="_blank"
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center space-x-1"
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center space-x-1"
             >
               <span>Условия и СБР</span>
               <ExternalLink className="w-3 h-3 text-slate-400" />
@@ -279,7 +279,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
             <Link
               to="/legal/user-consent-pd"
               target="_blank"
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center space-x-1"
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center space-x-1"
             >
               <span>Согласие ПДн</span>
               <ExternalLink className="w-3 h-3 text-slate-400" />
@@ -287,7 +287,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
             <Link
               to="/legal/ads-consent-38fz"
               target="_blank"
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center space-x-1"
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center space-x-1"
             >
               <span>Реклама 38-ФЗ</span>
               <ExternalLink className="w-3 h-3 text-slate-400" />
@@ -295,7 +295,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
             <Link
               to="/legal/distribution-consent-10-1"
               target="_blank"
-              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center space-x-1"
+              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center space-x-1"
             >
               <span>Распространение 10.1</span>
               <ExternalLink className="w-3 h-3 text-slate-400" />
@@ -551,7 +551,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                 <h3 className="text-base sm:text-lg font-black text-slate-900">
                   Каналы связи и социальные сети платформы (Realtime Sync)
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
                   Сквозная синхронизация
                 </span>
               </div>
@@ -561,7 +561,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
             </div>
           </div>
 
-          <span className="text-[11px] font-mono text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100 self-start sm:self-auto">
+          <span className="text-xs font-mono text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full border border-indigo-100 self-start sm:self-auto">
             Live Platform Links Hub
           </span>
         </div>
@@ -714,7 +714,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                 <h3 className="text-base sm:text-lg font-black text-slate-900">
                   Протокол инцидентов безопасности ПДн (ч. 3.1 ст. 21 № 152-ФЗ)
                 </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200">
                   Роскомнадзор 24ч Дедлайн
                 </span>
               </div>
@@ -791,7 +791,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                     <div>
                       <div className="flex items-center space-x-2">
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                          className={`px-2 py-0.5 rounded text-xs font-black uppercase ${
                             inc.severity === 'critical'
                               ? 'bg-rose-600 text-white'
                               : inc.severity === 'high'
@@ -803,13 +803,13 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                         </span>
                         <h4 className="text-sm font-bold text-slate-900">{inc.title}</h4>
                       </div>
-                      <span className="text-[11px] text-slate-400 font-mono">
+                      <span className="text-xs text-slate-400 font-mono">
                         Зафиксирован: {new Date(inc.timestamp).toLocaleString('ru-RU')}
                       </span>
                     </div>
 
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      className={`px-2 py-0.5 rounded-full text-xs font-bold ${
                         inc.status === 'resolved'
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                           : inc.status === 'notified_rkn'
@@ -829,7 +829,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                     {inc.description}
                   </p>
 
-                  <div className="text-[11px] text-slate-500 flex justify-between">
+                  <div className="text-xs text-slate-500 flex justify-between">
                     <span>Затронуто записей: <strong className="text-slate-800">{inc.affectedRecordsCount}</strong></span>
                     <span>{inc.reportedToRoskomnadzor ? '✓ Уведомлен Роскомнадзор' : '⚠ Требует отправки в РКН'}</span>
                   </div>
@@ -838,7 +838,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedIncidentDraft(inc)}
-                      className="text-[11px] font-bold text-sky-700 hover:text-sky-800 flex items-center space-x-1 cursor-pointer"
+                      className="text-xs font-bold text-sky-700 hover:text-sky-800 flex items-center space-x-1 cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5" />
                       <span>Черновик в РКН</span>
@@ -849,7 +849,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleUpdateIncidentStatus(inc, 'notified_rkn')}
-                          className="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                          className="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
                         >
                           Отметить отправку в РКН
                         </button>
@@ -858,7 +858,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleUpdateIncidentStatus(inc, 'resolved')}
-                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
                         >
                           Закрыть инцидент
                         </button>
@@ -886,7 +886,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                   <h3 className="text-base font-black text-slate-900">
                     Регистрация инцидента безопасности ПДн
                   </h3>
-                  <span className="text-[11px] font-bold text-rose-600">
+                  <span className="text-xs font-bold text-rose-600">
                     ч. 3.1 ст. 21 № 152-ФЗ (Дедлайн уведомления РКН: 24 часа)
                   </span>
                 </div>
@@ -894,6 +894,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAddIncidentModal(false)}
+                aria-label="Закрыть модальное окно инцидента"
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -959,7 +960,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                 />
               </div>
 
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
                 ⚖️ <strong>Внимание:</strong> После сохранения система автоматически сформирует официальный текст уведомления для направления в Федеральную службу по надзору в сфере связи, информационных технологий и массовых коммуникаций (Роскомнадзор).
               </div>
 
@@ -1007,7 +1008,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                   <h3 className="text-base font-black text-slate-900">
                     Официальный черновик уведомления в Роскомнадзор
                   </h3>
-                  <span className="text-[11px] font-bold text-slate-500">
+                  <span className="text-xs font-bold text-slate-500">
                     В соответствии с ч. 3.1 ст. 21 Федерального закона № 152-ФЗ
                   </span>
                 </div>
@@ -1015,6 +1016,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedIncidentDraft(null)}
+                aria-label="Закрыть карточку инцидента"
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1022,12 +1024,12 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
             </div>
 
             <div className="space-y-3 text-xs">
-              <div className="p-4 rounded-2xl bg-slate-900 text-slate-100 font-mono text-[11px] leading-relaxed whitespace-pre-wrap max-h-[380px] overflow-y-auto select-all border border-slate-800">
+              <div className="p-4 rounded-2xl bg-slate-900 text-slate-100 font-mono text-xs leading-relaxed whitespace-pre-wrap max-h-[380px] overflow-y-auto select-all border border-slate-800">
                 {selectedIncidentDraft.roskomnadzorDraft}
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <span className="text-[11px] text-slate-500 font-mono">
+                <span className="text-xs text-slate-500 font-mono">
                   Дедлайн направления: {selectedIncidentDraft.deadline24h ? new Date(selectedIncidentDraft.deadline24h).toLocaleString('ru-RU') : '—'}
                 </span>
 

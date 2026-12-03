@@ -89,7 +89,7 @@ export const LegalMemoGenerator: React.FC<LegalMemoGeneratorProps> = ({
               onClick={handleResetToStandard}
               className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold flex items-center space-x-1 transition-colors cursor-pointer"
               title="Сбросить к стандартному шаблону"
-            >
+             aria-label="Сбросить к стандартному шаблону">
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Сбросить</span>
             </button>
