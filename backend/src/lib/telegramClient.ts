@@ -64,10 +64,12 @@ export function popPendingWebhookReply(): any {
   return r;
 }
 
+const DEFAULT_TELEGRAM_TIMEOUT_MS = 5000;
+
 function makeHttpsPostRequest<T = any>(
   targetUrl: string,
   payload: Record<string, any>,
-  timeoutMs = 4500
+  timeoutMs = DEFAULT_TELEGRAM_TIMEOUT_MS
 ): Promise<TelegramApiResponse<T>> {
   return new Promise((resolve) => {
     let settled = false;
@@ -122,6 +124,9 @@ function makeHttpsPostRequest<T = any>(
         res.setEncoding('utf8');
         res.on('data', (chunk) => {
           data += chunk;
+        });
+        res.on('error', (err) => {
+          finish({ ok: false, description: err.message });
         });
         res.on('end', () => {
           try {
@@ -185,7 +190,10 @@ export async function callTelegramApi<T = any>(
 
   const baseUrl = (cfg.TELEGRAM_API_BASE_URL?.trim() || 'https://api.telegram.org').replace(/\/+$/, '');
   const url = `${baseUrl}/bot${token}/${method}`;
-  const timeoutMs = opts?.timeoutMs ?? 4500;
+  const timeoutMs = Math.min(
+    Math.max(1000, opts?.timeoutMs ?? DEFAULT_TELEGRAM_TIMEOUT_MS),
+    DEFAULT_TELEGRAM_TIMEOUT_MS
+  );
   const retryOnTimeout = opts?.retryOnTimeout === true;
 
   try {

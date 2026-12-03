@@ -350,6 +350,119 @@ export interface ValidationResult {
   incidentType?: string;
 }
 
+const BIK_FIELDS = ['bik', 'bankBik', 'escrowBankBik', 'sellerBik', 'sellerBankBik'] as const;
+const BANK_ACCOUNT_FIELDS = [
+  'escrowAccountNumber',
+  'bankAccount',
+  'bankAccountNumber',
+  'accountNumber',
+  'sbrAccountNumber',
+  'settlementAccount',
+  'sellerBankAccount',
+  'correspondentAccount',
+] as const;
+const KUVD_FIELDS = ['rosreestrKuvdNumber', 'kuvd', 'kuvdNumber', 'rosreestrKuvd'] as const;
+
+export function validateAndSanitizeClosingBankDetails(payload: Record<string, any>): ValidationResult {
+  if (!payload || typeof payload !== 'object') {
+    return { valid: true, sanitizedPayload: payload };
+  }
+
+  const cloned: Record<string, any> = { ...payload };
+  const nestedKeys = ['escrowWorkflow', 'bankDetails', 'bankRequisites'] as const;
+  const targets: Array<Record<string, any>> = [cloned];
+
+  for (const nk of nestedKeys) {
+    const sub = cloned[nk];
+    if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
+      cloned[nk] = { ...sub };
+      targets.push(cloned[nk]);
+    }
+  }
+
+  for (const obj of targets) {
+    for (const field of BIK_FIELDS) {
+      const val = obj[field];
+      if (val === undefined || val === null) continue;
+      if (typeof val !== 'string' && typeof val !== 'number') {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный БИК банка: требуется ровно 9 цифр',
+        };
+      }
+      const raw = String(val);
+      if (raw === '') continue;
+      const trimmed = raw.trim();
+      if (!/^\d{9}$/.test(trimmed)) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный БИК банка: требуется ровно 9 цифр',
+        };
+      }
+      obj[field] = trimmed;
+    }
+
+    for (const field of BANK_ACCOUNT_FIELDS) {
+      const val = obj[field];
+      if (val === undefined || val === null) continue;
+      if (typeof val !== 'string' && typeof val !== 'number') {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный номер банковского счёта: требуется ровно 20 цифр',
+        };
+      }
+      const raw = String(val);
+      if (raw === '') continue;
+      const trimmed = raw.trim();
+      if (!/^\d{20}$/.test(trimmed)) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный номер банковского счёта: требуется ровно 20 цифр',
+        };
+      }
+      obj[field] = trimmed;
+    }
+
+    for (const field of KUVD_FIELDS) {
+      const val = obj[field];
+      if (val === undefined || val === null) continue;
+      if (typeof val !== 'string') {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный номер КУВД: ожидается строка',
+        };
+      }
+      if (val === '') continue;
+      const clean = stripHtmlTagsPlain(val, 120);
+      if (!clean) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный номер КУВД: значение пустое после очистки HTML-тегов',
+        };
+      }
+      obj[field] = clean;
+    }
+
+    if (typeof obj.bankName === 'string' && obj.bankName.length > 0) {
+      obj.bankName = stripHtmlTagsPlain(obj.bankName, 160);
+    }
+  }
+
+  return { valid: true, sanitizedPayload: cloned };
+}
+
 /**
  * Central schema validation engine for data operations.
  */
@@ -941,6 +1054,16 @@ export async function validateCollectionPayload(params: {
         };
       }
       sanitized.email = sanitized.email.trim().toLowerCase();
+    }
+  }
+
+  if (collection === 'deals') {
+    const dealBankCheck = validateAndSanitizeClosingBankDetails(sanitized);
+    if (!dealBankCheck.valid) {
+      return dealBankCheck;
+    }
+    if (dealBankCheck.sanitizedPayload) {
+      Object.assign(sanitized, dealBankCheck.sanitizedPayload);
     }
   }
 

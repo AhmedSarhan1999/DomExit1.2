@@ -878,6 +878,12 @@ export function projectDealForAdminSummary(deal: Record<string, any>): Record<st
     dduContractPrice: deal.dduContractPrice,
     commissionRub: deal.commissionRub,
     closingStep: deal.closingStep,
+    sellerConsentSigned: deal.sellerConsentSigned,
+    buyerNdaSigned: deal.buyerNdaSigned,
+    buyerOfferSigned: deal.buyerOfferSigned,
+    fsspClear: deal.fsspClear,
+    efrsbClear: deal.efrsbClear,
+    platformFeeConfirmed: deal.platformFeeConfirmed,
     escrowWorkflow: ew
       ? {
           step: ew.step,
@@ -1280,6 +1286,9 @@ export async function handleData(
             error: valResult.error || `Ошибка валидации ${t.collection}`,
             code: valResult.code || valResult.incidentType,
           });
+        }
+        if (valResult.sanitizedPayload) {
+          Object.assign(t.payload, valResult.sanitizedPayload);
         }
         const createSchemaCheck = validateWhitelistedCreate({
           collection: t.collection,

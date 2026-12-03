@@ -4,6 +4,7 @@
 
 import { UserProfile } from '../types.js';
 import { isDealTerminalClosed } from './stateMachine.js';
+import { stripHtmlTagsPlain, validateAndSanitizeClosingBankDetails } from './validationAndGuards.js';
 
 export interface ClosingGateFailure {
   ok: false;
@@ -307,6 +308,27 @@ export async function verifyClosingGates(params: {
     };
   }
 
+  // 1c. Sanitize KUVD fields and validate bank details before advancing closingStep
+  const kuvdKeys = ['rosreestrKuvdNumber', 'kuvd', 'kuvdNumber', 'rosreestrKuvd'] as const;
+  for (const targetObj of [nextDeal, nextDeal.escrowWorkflow]) {
+    if (!targetObj || typeof targetObj !== 'object') continue;
+    for (const kField of kuvdKeys) {
+      const val = targetObj[kField];
+      if (typeof val === 'string' && val.length > 0) {
+        const clean = stripHtmlTagsPlain(val, 120);
+        if (!clean) {
+          return {
+            ok: false,
+            statusCode: 400,
+            code: 'BAD_REQUEST',
+            error: 'Некорректный номер КУВД: значение пустое после очистки HTML-тегов',
+          };
+        }
+        targetObj[kField] = clean;
+      }
+    }
+  }
+
   const prevStepNum = Math.max(
     getClosingStepOrder(existingDeal?.escrowWorkflow?.step),
     getClosingStepOrder(existingDeal?.closingStep)
@@ -332,6 +354,77 @@ export async function verifyClosingGates(params: {
     nextEw.step === 'deal_finalized' ||
     nextDeal.closingStep === 'platform_fee_and_close' ||
     nextDeal.closingStep === 'deal_finalized';
+
+  const isCancellingDeal =
+    nextEw.step === 'deal_cancelled' || nextDeal.closingStep === 'deal_cancelled';
+
+  if (!isCancellingDeal) {
+    const bankCheckKeys = [
+      'bik',
+      'bankBik',
+      'escrowBankBik',
+      'sellerBik',
+      'sellerBankBik',
+      'escrowAccountNumber',
+      'bankAccount',
+      'bankAccountNumber',
+      'accountNumber',
+      'sbrAccountNumber',
+      'settlementAccount',
+      'sellerBankAccount',
+      'correspondentAccount',
+    ] as const;
+
+    const hasBankFieldChange = (a: any, b: any): boolean => {
+      for (const k of bankCheckKeys) {
+        if ((a?.[k] ?? undefined) !== (b?.[k] ?? undefined)) return true;
+      }
+      return false;
+    };
+
+    const shouldValidateBankDetails =
+      nextStepNum >= 4 ||
+      attemptsFinalStage ||
+      hasBankFieldChange(nextDeal, existingDeal) ||
+      hasBankFieldChange(nextDeal.escrowWorkflow, existingDeal.escrowWorkflow) ||
+      hasBankFieldChange(nextDeal.bankDetails, existingDeal.bankDetails) ||
+      hasBankFieldChange(nextDeal.bankRequisites, existingDeal.bankRequisites);
+
+    if (shouldValidateBankDetails) {
+      const bankCheck = validateAndSanitizeClosingBankDetails(nextDeal);
+      if (!bankCheck.valid) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: bankCheck.error || 'Некорректные банковские реквизиты',
+        };
+      }
+      if (bankCheck.sanitizedPayload) {
+        const sp = bankCheck.sanitizedPayload;
+        if (sp.bankName !== undefined) nextDeal.bankName = sp.bankName;
+        for (const k of [...bankCheckKeys, ...kuvdKeys]) {
+          if (sp[k] !== undefined) nextDeal[k] = sp[k];
+        }
+        if (nextDeal.escrowWorkflow && sp.escrowWorkflow) {
+          if (sp.escrowWorkflow.bankName !== undefined) {
+            nextDeal.escrowWorkflow.bankName = sp.escrowWorkflow.bankName;
+          }
+          for (const k of [...bankCheckKeys, ...kuvdKeys]) {
+            if (sp.escrowWorkflow[k] !== undefined) {
+              nextDeal.escrowWorkflow[k] = sp.escrowWorkflow[k];
+            }
+          }
+        }
+        if (nextDeal.bankDetails && sp.bankDetails) {
+          nextDeal.bankDetails = sp.bankDetails;
+        }
+        if (nextDeal.bankRequisites && sp.bankRequisites) {
+          nextDeal.bankRequisites = sp.bankRequisites;
+        }
+      }
+    }
+  }
 
   const attemptsAdvancePastStep1 =
     attemptsFinalStage ||
@@ -482,6 +575,23 @@ export async function verifyClosingGates(params: {
           statusCode: 400,
           code: 'CLOSING_GATE_SBR_REQUIRED',
           error: 'Этап 3: Укажите банк, номер счёта СБР/аккредитива, загрузите квитанцию в S3 и подтвердите нотариальное согласие.',
+        };
+      }
+      if (!/^\d{20}$/.test(String(nextEw.escrowAccountNumber || '').trim())) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Этап 3: Номер счёта СБР/аккредитива должен состоять ровно из 20 цифр.',
+        };
+      }
+      const stepBik = nextEw.bik ?? nextEw.bankBik ?? nextDeal.bik ?? nextDeal.bankBik;
+      if (stepBik !== undefined && stepBik !== null && String(stepBik) !== '' && !/^\d{9}$/.test(String(stepBik).trim())) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Этап 3: БИК банка должен состоять ровно из 9 цифр.',
         };
       }
     }

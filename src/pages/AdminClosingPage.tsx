@@ -70,6 +70,11 @@ export const AdminClosingPage: React.FC = () => {
   const [proofVideos, setProofVideos] = useState<string[]>([]);
   const [rosreestrStampDoc, setRosreestrStampDoc] = useState<string>('');
   const [pepSignatures, setPepSignatures] = useState<any[]>([]);
+  const [pepApiFlags, setPepApiFlags] = useState<{
+    buyerNdaSigned?: boolean;
+    buyerOfferSigned?: boolean;
+    sellerConsentSigned?: boolean;
+  }>({});
   const [bankInput, setBankInput] = useState<string>('ПАО Сбербанк');
   const [bikInput, setBikInput] = useState<string>('');
   const [bikLoading, setBikLoading] = useState<boolean>(false);
@@ -154,10 +159,22 @@ export const AdminClosingPage: React.FC = () => {
       ]);
       setLot(linkedLot);
       setPepSignatures((pepRes as any)?.signatures || []);
+      setPepApiFlags({
+        buyerNdaSigned: Boolean(
+          (pepRes as any)?.buyerNdaSigned ?? (pepRes as any)?.pepSummary?.buyerNdaSigned
+        ),
+        buyerOfferSigned: Boolean(
+          (pepRes as any)?.buyerOfferSigned ?? (pepRes as any)?.pepSummary?.buyerOfferSigned
+        ),
+        sellerConsentSigned: Boolean(
+          (pepRes as any)?.sellerConsentSigned ?? (pepRes as any)?.pepSummary?.sellerConsentSigned
+        ),
+      });
     } else {
       hydratedDealIdRef.current = null;
       setLot(null);
       setPepSignatures([]);
+      setPepApiFlags({});
     }
   };
 
@@ -523,12 +540,38 @@ export const AdminClosingPage: React.FC = () => {
     }
   };
 
-  const { ndaSig, offerSig, sellerSig, signedCount: signedPepCount } = filterPartyPepSignatures(
+  const { ndaSig, offerSig, sellerSig } = filterPartyPepSignatures(
     pepSignatures,
     deal,
     lot
   );
-  const allThreePepSigned = Boolean(ndaSig && offerSig && sellerSig);
+  const isBuyerNdaSigned = Boolean(
+    ndaSig ||
+      (deal as any)?.buyerNdaSigned === true ||
+      (deal as any)?.pepSummary?.buyerNdaSigned === true ||
+      pepApiFlags.buyerNdaSigned === true
+  );
+  const isBuyerOfferSigned = Boolean(
+    offerSig ||
+      (deal as any)?.buyerOfferSigned === true ||
+      (deal as any)?.pepSummary?.buyerOfferSigned === true ||
+      pepApiFlags.buyerOfferSigned === true
+  );
+  const isSellerConsentSigned = Boolean(
+    sellerSig ||
+      (deal as any)?.sellerConsentSigned === true ||
+      (deal as any)?.pepSummary?.sellerConsentSigned === true ||
+      (deal?.escrowWorkflow as any)?.sellerConsentSigned === true ||
+      (lot as any)?.sellerConsentSigned === true ||
+      pepApiFlags.sellerConsentSigned === true
+  );
+  const signedPepCount =
+    (isBuyerNdaSigned ? 1 : 0) +
+    (isBuyerOfferSigned ? 1 : 0) +
+    (isSellerConsentSigned ? 1 : 0);
+  const allThreePepSigned = Boolean(
+    isBuyerNdaSigned && isBuyerOfferSigned && isSellerConsentSigned
+  );
   const lotAudit = (lot as any)?.legalAudit || (lot as any)?.legalAuditSummary;
   const isFsspClear =
     Boolean(deal?.fsspClear) &&
@@ -779,14 +822,14 @@ export const AdminClosingPage: React.FC = () => {
                     <div className="space-y-4 pt-2 border-t border-slate-100">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                         {[
-                          { label: '1. NDA покупателя (ПЭП)', sig: ndaSig },
-                          { label: '2. Оферта 2.5% покупателя (ПЭП)', sig: offerSig },
-                          { label: '3. Согласие продавца (ПЭП)', sig: sellerSig },
+                          { label: '1. NDA покупателя (ПЭП)', sig: ndaSig, signed: isBuyerNdaSigned },
+                          { label: '2. Оферта 2.5% покупателя (ПЭП)', sig: offerSig, signed: isBuyerOfferSigned },
+                          { label: '3. Согласие продавца (ПЭП)', sig: sellerSig, signed: isSellerConsentSigned },
                         ].map((item) => (
                           <div
                             key={item.label}
                             className={`p-3 rounded-2xl border flex items-center justify-between gap-2 ${
-                              item.sig ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-slate-50 border-slate-200 text-slate-600'
+                              item.signed ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-slate-50 border-slate-200 text-slate-600'
                             }`}
                           >
                             <div className="min-w-0">
@@ -797,6 +840,8 @@ export const AdminClosingPage: React.FC = () => {
                               <div className="text-xs font-mono truncate">
                                 {item.sig
                                   ? `✓ ${new Date(item.sig.signedAt).toLocaleString('ru-RU')} • ${(item.sig.documentTextHashSha256 || '').slice(0, 10)}...`
+                                  : item.signed
+                                  ? '✓ Подписано (подтверждено API)'
                                   : 'Не подписано'}
                               </div>
                             </div>
