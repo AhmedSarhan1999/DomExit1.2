@@ -36,7 +36,97 @@ function isSpaHtmlSubpath(p: string): boolean {
   return true;
 }
 
-async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any): Promise<YcHttpResponse> {
+interface SpaRouteMeta {
+  matched: boolean;
+  title: string;
+  noindex: boolean;
+}
+
+function matchKnownSpaRoute(rawPathname: string): SpaRouteMeta {
+  const cleaned = rawPathname === '/index.html' ? '/' : (rawPathname.replace(/\/+$/, '') || '/');
+
+  if (cleaned === '/') {
+    return { matched: true, title: 'DomExit — Платформа выкупа и переуступки квартир ДДУ в СПб и Москве', noindex: false };
+  }
+  if (cleaned === '/en' || cleaned.startsWith('/en/')) {
+    return { matched: true, title: 'DomExit — DDU Assignment & Real Estate Liquidity Platform', noindex: false };
+  }
+  if (cleaned === '/login') {
+    return { matched: true, title: 'Вход в личный кабинет — DomExit', noindex: true };
+  }
+  if (cleaned === '/register') {
+    return { matched: true, title: 'Регистрация — DomExit', noindex: true };
+  }
+  if (cleaned === '/opportunities') {
+    return { matched: true, title: 'Каталог закрытых лотов ДДУ с дисконтом — DomExit', noindex: false };
+  }
+  if (/^\/opportunities\/[^/]+$/.test(cleaned)) {
+    const code = decodeURIComponent(cleaned.split('/')[2] || '').toUpperCase();
+    return { matched: true, title: `Лот ${code} — Переуступка ДДУ | DomExit`, noindex: false };
+  }
+  if (cleaned === '/sellers') {
+    return { matched: true, title: 'Продавцам квартир по ДДУ — DomExit', noindex: false };
+  }
+  if (cleaned === '/partners') {
+    return { matched: true, title: 'Партнёрам и брокерам — DomExit', noindex: false };
+  }
+  if (cleaned === '/how-it-works') {
+    return { matched: true, title: 'Как работает платформа DomExit — Переуступка ДДУ по 214-ФЗ', noindex: false };
+  }
+  if (cleaned === '/story') {
+    return { matched: true, title: 'О проекте DomExit — История и миссия', noindex: false };
+  }
+  if (cleaned === '/journal') {
+    return { matched: true, title: 'Журнал DomExit — Аналитика рынка новостроек и переуступок', noindex: false };
+  }
+  if (/^\/journal\/[^/]+$/.test(cleaned)) {
+    return { matched: true, title: 'Статья — Журнал DomExit', noindex: false };
+  }
+  if (cleaned === '/faq') {
+    return { matched: true, title: 'Частые вопросы (FAQ) — DomExit', noindex: false };
+  }
+  if (cleaned === '/knowledge' || cleaned.startsWith('/knowledge/')) {
+    return { matched: true, title: 'База знаний 214-ФЗ — DomExit', noindex: false };
+  }
+  if (cleaned === '/legal' || cleaned.startsWith('/legal/')) {
+    return { matched: true, title: 'Правовая информация — DomExit', noindex: false };
+  }
+  if (cleaned === '/portal') {
+    return { matched: true, title: 'Личный кабинет — DomExit', noindex: true };
+  }
+  if (cleaned === '/track' || cleaned.startsWith('/track/')) {
+    return { matched: true, title: 'Статус заявки — DomExit', noindex: true };
+  }
+  if (cleaned === '/verify-email' || cleaned.startsWith('/verify/')) {
+    return { matched: true, title: 'Подтверждение — DomExit', noindex: true };
+  }
+  if (cleaned === '/admin' || cleaned.startsWith('/admin/')) {
+    return { matched: true, title: 'Панель управления — DomExit OS', noindex: true };
+  }
+
+  return { matched: false, title: '404 — Страница не найдена | DomExit', noindex: true };
+}
+
+function applySeoMetaToHtml(html: string, meta: SpaRouteMeta): string {
+  let out = html;
+  if (/<title>[\s\S]*?<\/title>/i.test(out)) {
+    out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${meta.title}</title>`);
+  } else if (/<\/head>/i.test(out)) {
+    out = out.replace(/<\/head>/i, `<title>${meta.title}</title></head>`);
+  }
+
+  if (meta.noindex) {
+    const robotsTag = '<meta name="robots" content="noindex, nofollow">';
+    if (/<meta\s+name=["']robots["'][^>]*>/i.test(out)) {
+      out = out.replace(/<meta\s+name=["']robots["'][^>]*>/i, robotsTag);
+    } else if (/<\/head>/i.test(out)) {
+      out = out.replace(/<\/head>/i, `${robotsTag}</head>`);
+    }
+  }
+  return out;
+}
+
+async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any, pathname: string): Promise<YcHttpResponse> {
   const webBucket =
     process.env.S3_WEB_BUCKET ||
     (cfg.APP_ENV === 'production' ? 'domexit-web-prod' : 'domexit-web-staging');
@@ -56,8 +146,11 @@ async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any): Promise<Y
     }
   }
 
+  const routeMeta = matchKnownSpaRoute(pathname);
+  const renderedHtml = applySeoMetaToHtml(html, routeMeta);
+
   return {
-    statusCode: 200,
+    statusCode: routeMeta.matched ? 200 : 404,
     headers: {
       ...MANDATORY_SECURITY_HEADERS,
       ...resolveCorsHeaders(event, cfg.PUBLIC_BASE_URL, cfg.APP_ENV, cfg.PROD_CUSTOM_DOMAIN),
@@ -65,7 +158,7 @@ async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any): Promise<Y
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
     },
-    body: html,
+    body: renderedHtml,
     isBase64Encoded: false,
   };
 }
@@ -129,7 +222,7 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
   try {
     // 0. Root HTML & all public SPA subpaths with strict HTTP security headers (BUG-203, 403)
     if (method === 'GET' && isSpaHtmlSubpath(path)) {
-      response = await serveRootHtmlWithHeaders(event, cfg);
+      response = await serveRootHtmlWithHeaders(event, cfg, path);
     }
     // 1. Health Check
     else if (path === '/api/health' || path === '/health') {

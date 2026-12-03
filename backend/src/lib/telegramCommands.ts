@@ -1,8 +1,11 @@
 import { telegramClient, escapeHtml } from './telegramClient.js';
 import {
   STAGE_LABELS,
+  STAGE_TRANSITIONS,
   relayBridgedMessage,
   findTelegramBindingByChat,
+  buildStaffAliasSet,
+  clearUserTelegramFields,
 } from './telegramWorkflow.js';
 import { handleTelegramCallback } from './telegramCallbacks.js';
 import { computeMatchScore, rankApplications } from './buyBoxEngine.js';
@@ -53,6 +56,7 @@ export async function showMainMenu(
       { text: '👥 Команда /team', callback_data: 'cmd_team' },
     ]);
     buttons.push([
+      { text: '🌐 Админка', url: `${cfg.PUBLIC_BASE_URL}/admin/dashboard` },
       { text: '🌐 Открыть сайт', url: cfg.PUBLIC_BASE_URL },
     ]);
   } else if (role === 'employee') {
@@ -66,7 +70,7 @@ export async function showMainMenu(
       { text: '🎯 Buy-Box /matches', callback_data: 'cmd_matches' },
     ]);
     buttons.push([
-      { text: '🌐 Личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/client/portal` },
+      { text: '🌐 Личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal` },
     ]);
   }
 
@@ -120,12 +124,26 @@ export async function showStats(chatId: string | number, binding: any, ydb: any,
     'pending_owner_approval',
     'approved_assigned',
   ]);
-  const moderationCount = lots.filter(
-    (l: any) => !l.status || INTAKE_AUDIT_PACKAGING_STATUSES.has(String(l.status))
-  ).length;
-  const activeCount = lots.filter((l: any) => l.status === 'available').length;
-  const inDealCount = lots.filter((l: any) => l.status === 'in_deal').length;
-  const closedLotsCount = lots.filter((l: any) => ['closed', 'sold'].includes(String(l.status || ''))).length;
+  let moderationCount = 0;
+  let activeCount = 0;
+  let inDealCount = 0;
+  let closedLotsCount = 0;
+  let rejectedLotsCount = 0;
+
+  for (const l of lots) {
+    const st = String(l.status || '').trim();
+    if (!st || INTAKE_AUDIT_PACKAGING_STATUSES.has(st)) {
+      moderationCount++;
+    } else if (st === 'available' || st === 'active') {
+      activeCount++;
+    } else if (st === 'in_deal' || st === 'reserved' || st === 'deal_closing') {
+      inDealCount++;
+    } else if (st === 'closed' || st === 'sold' || st === 'completed') {
+      closedLotsCount++;
+    } else {
+      rejectedLotsCount++;
+    }
+  }
 
   const TERMINAL_DEAL_STAGES = new Set(['completed', 'closed', 'cancelled', 'failed_audit']);
   const TERMINAL_DEAL_STATUSES = new Set(['closed', 'cancelled', 'failed_audit', 'completed']);
@@ -148,6 +166,7 @@ export async function showStats(chatId: string | number, binding: any, ydb: any,
     `• Активны в каталоге: <b>${activeCount}</b>`,
     `• В процессе сделки / бронь: <b>${inDealCount}</b>`,
     `• Успешно закрыто / продано: <b>${closedLotsCount}</b>`,
+    `• Отклонено / отменено / архив: <b>${rejectedLotsCount}</b>`,
     ``,
     `Активных сделок в работе: <b>${activeDealsCount}</b>`,
     `Закрытых / завершённых сделок: <b>${closedDealsCount}</b>`,
@@ -187,15 +206,73 @@ export async function showTasks(chatId: string | number, binding: any, ydb: any,
     return;
   }
 
-  const lots = await ydb.scanAll('lots', 500);
+  const [lots, deals] = await Promise.all([
+    ydb.scanAll('lots', 500),
+    ydb.scanAll('deals', 500),
+  ]);
   const isOwner = binding.role === 'owner';
-  const empId = binding.assignedEmployeeId || binding.userId;
+  const staffAliases = buildStaffAliasSet({
+    id: binding.userId,
+    assignedEmployeeId: binding.assignedEmployeeId,
+  });
 
-  const pendingLots = lots
-    .filter((l: any) => {
-      if (l.status === 'sold' || l.status === 'rejected' || l.status === 'cancelled') return false;
-      if (isOwner && cmd === '/tasks') return true;
-      return l.assignedEmployeeId === empId || (!l.assignedEmployeeId && isOwner);
+  const closedDealLotKeys = new Set<string>();
+  for (const d of deals || []) {
+    const dStage = String(d.stage || '').toLowerCase();
+    const dStatus = String(d.status || '').toLowerCase();
+    if (['completed', 'closed', 'sold'].includes(dStage) || ['completed', 'closed', 'sold'].includes(dStatus)) {
+      if (d.lotCode) closedDealLotKeys.add(String(d.lotCode).trim().toUpperCase());
+      if (d.lotId) closedDealLotKeys.add(String(d.lotId).trim().toUpperCase());
+    }
+  }
+
+  const EXCLUDED_TASK_STATUSES = new Set([
+    'closed',
+    'completed',
+    'sold',
+    'rejected',
+    'cancelled',
+    'archived',
+    'draft',
+  ]);
+
+  const dedupedByCode = new Map<string, any>();
+  for (const l of lots || []) {
+    const status = String(l.status || '').trim().toLowerCase();
+    if (EXCLUDED_TASK_STATUSES.has(status)) continue;
+
+    const codeKey = String(l.lotCode || l.id || '').trim().toUpperCase();
+    const idKey = String(l.id || '').trim().toUpperCase();
+    if (closedDealLotKeys.has(codeKey) || (idKey && closedDealLotKeys.has(idKey))) continue;
+
+    if (isOwner && cmd === '/tasks') {
+      if (!l.assignedEmployeeId && !l.complexName) continue;
+    } else {
+      const assignedCandidates = [
+        l.assignedEmployeeId,
+        l.assignedCuratorId,
+        l.curatorEmployeeId,
+        l.curatorId,
+      ]
+        .filter(Boolean)
+        .map((v: any) => String(v).trim().toLowerCase());
+      const matchesStaff = assignedCandidates.some((c: string) => staffAliases.has(c));
+      if (!matchesStaff && !(isOwner && !l.assignedEmployeeId)) continue;
+    }
+
+    const prev = dedupedByCode.get(codeKey);
+    const currTs = new Date(l.updatedAt || l.createdAt || 0).getTime();
+    const prevTs = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+    if (!prev || currTs >= prevTs) {
+      dedupedByCode.set(codeKey, l);
+    }
+  }
+
+  const pendingLots = Array.from(dedupedByCode.values())
+    .sort((a: any, b: any) => {
+      const ta = new Date(a.updatedAt || a.createdAt || 0).getTime();
+      const tb = new Date(b.updatedAt || b.createdAt || 0).getTime();
+      return tb - ta;
     })
     .slice(0, 5);
 
@@ -267,11 +344,11 @@ export async function showMyDeals(chatId: string | number, binding: any, ydb: an
         `🔒 <b>Требуется привязка аккаунта</b>`,
         ``,
         `Для просмотра ваших сделок привяжите Telegram на сайте:`,
-        `1. Перейдите в личный кабинет: ${cfg.PUBLIC_BASE_URL}/client/portal`,
+        `1. Перейдите в личный кабинет: ${cfg.PUBLIC_BASE_URL}/portal`,
         `2. Нажмите кнопку <b>«Подключить Telegram»</b>.`,
       ].join('\n'),
       reply_markup: {
-        inline_keyboard: [[{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }]],
+        inline_keyboard: [[{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal` }]],
       },
     });
     return;
@@ -289,7 +366,7 @@ export async function showMyDeals(chatId: string | number, binding: any, ydb: an
       reply_markup: {
         inline_keyboard: [
           [{ text: '🌐 Каталог объектов', url: `${cfg.PUBLIC_BASE_URL}/opportunities` }],
-          [{ text: '🌐 Личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }],
+          [{ text: '🌐 Личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal` }],
         ],
       },
     });
@@ -309,7 +386,7 @@ export async function showMyDeals(chatId: string | number, binding: any, ydb: an
     text: `📑 <b>Ваши сделки на платформе DomExit:</b>\n\n${list}`,
     reply_markup: {
       inline_keyboard: [
-        [{ text: '🌐 Открыть кабинет сделки', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }],
+        [{ text: '🌐 Открыть кабинет сделки', url: `${cfg.PUBLIC_BASE_URL}/portal` }],
       ],
     },
   });
@@ -364,7 +441,7 @@ export async function showMatches(
         `• Способ оплаты и готовность к быстрому выходу`,
       ].join('\n'),
       reply_markup: {
-        inline_keyboard: [[{ text: '⚙️ Настроить Buy-Box', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }]],
+        inline_keyboard: [[{ text: '⚙️ Настроить Buy-Box', url: `${cfg.PUBLIC_BASE_URL}/portal` }]],
       },
     });
     return;
@@ -581,7 +658,25 @@ export async function showDemand(
   }
 
   const allBuyBoxes = await ydb.scanAll('buy_boxes', 500);
-  const activeBoxes = (allBuyBoxes || []).filter((b: any) => b.active !== false);
+  const dedupedByUser = new Map<string, any>();
+  for (const bb of allBuyBoxes || []) {
+    const uid = String(bb.userId || bb.id || '').trim();
+    if (!uid) continue;
+    const prev = dedupedByUser.get(uid);
+    const isPreferred = bb.id === `bb:${uid}`;
+    if (!prev || isPreferred) {
+      dedupedByUser.set(uid, bb);
+    }
+  }
+  const activeBoxes = Array.from(dedupedByUser.values()).filter((b: any) => b.active !== false);
+
+  const normalizeCity = (raw: string): string => {
+    const c = String(raw || '').trim().toLowerCase();
+    if (!c) return '';
+    if (c === 'spb' || c.includes('санкт-петербург') || c.includes('петербург') || c === 'спб') return 'spb';
+    if (c === 'msk' || c.includes('москв') || c === 'мск') return 'msk';
+    return c;
+  };
 
   let spb = 0;
   let msk = 0;
@@ -595,9 +690,15 @@ export async function showDemand(
   let totalDiscount = 0;
 
   for (const bb of activeBoxes) {
-    if (bb.cities?.includes('spb')) spb++;
-    if (bb.cities?.includes('msk')) msk++;
-    if (bb.cities?.some((c: string) => c !== 'spb' && c !== 'msk')) otherCities++;
+    const rawCities: string[] = Array.isArray(bb.cities) && bb.cities.length > 0
+      ? bb.cities
+      : bb.targetCity
+      ? [bb.targetCity]
+      : [];
+    const normCities = new Set(rawCities.map(normalizeCity).filter(Boolean));
+    if (normCities.has('spb')) spb++;
+    if (normCities.has('msk')) msk++;
+    if (Array.from(normCities).some((c) => c !== 'spb' && c !== 'msk')) otherCities++;
 
     if (bb.tier === 'gold') gold++;
     else if (bb.tier === 'bronze') bronze++;
@@ -688,6 +789,74 @@ async function resolveLinkedUserForChat(
   return { user, effectiveBinding };
 }
 
+export async function showStageMenu(
+  chatId: string | number,
+  binding: any,
+  ydb: any,
+  lotCodeInput: string
+): Promise<void> {
+  if (!binding || (binding.role !== 'owner' && binding.role !== 'employee')) {
+    await telegramClient.sendMessage({
+      chat_id: chatId,
+      text: '⛔ Управление этапами лотов доступно только сотрудникам и владельцу платформы.',
+    });
+    return;
+  }
+
+  const lotCode = (lotCodeInput || '').trim();
+  if (!lotCode) {
+    await telegramClient.sendMessage({
+      chat_id: chatId,
+      text: 'Использование команды: <code>/stage КОД_ЛОТА</code>\nНапример: <code>/stage SPB-001</code>',
+    });
+    return;
+  }
+
+  let lot = await ydb.getItem('lots', lotCode).catch(() => null);
+  if (!lot) {
+    const allLots = await ydb.scanAll('lots', 500);
+    lot = (allLots || []).find(
+      (l: any) =>
+        String(l.lotCode || '').trim().toUpperCase() === lotCode.toUpperCase() ||
+        String(l.id || '').trim().toUpperCase() === lotCode.toUpperCase()
+    );
+  }
+
+  if (!lot) {
+    await telegramClient.sendMessage({
+      chat_id: chatId,
+      text: `❌ Лот #${escapeHtml(lotCode)} не найден в базе данных.`,
+    });
+    return;
+  }
+
+  const resolvedCode = lot.lotCode || lot.id || lotCode;
+  const currentStage = lot.status || 'intake_moderation';
+  const allowedNext = STAGE_TRANSITIONS[currentStage] || [];
+
+  if (allowedNext.length === 0) {
+    await telegramClient.sendMessage({
+      chat_id: chatId,
+      text: `Лот #${escapeHtml(resolvedCode)} находится на финальном этапе: <b>${escapeHtml(STAGE_LABELS[currentStage] || currentStage)}</b>`,
+    });
+    return;
+  }
+
+  const buttons = allowedNext.map((st) => [
+    {
+      text: `➡️ ${STAGE_LABELS[st] || st}`,
+      callback_data: `stage_set:${resolvedCode}:${st}`,
+    },
+  ]);
+  buttons.push([{ text: '❌ Отмена', callback_data: 'cancel' }]);
+
+  await telegramClient.sendMessage({
+    chat_id: chatId,
+    text: `Выберите новый этап для лота #${escapeHtml(resolvedCode)}:\nТекущий: <b>${escapeHtml(STAGE_LABELS[currentStage] || currentStage)}</b>`,
+    reply_markup: { inline_keyboard: buttons },
+  });
+}
+
 export async function handleTelegramMessage(
   msg: any,
   binding: any,
@@ -713,7 +882,7 @@ export async function handleTelegramMessage(
           text: '❌ Ссылка для привязки недействительна или срок ее действия истек.\n\nЗапросите новую ссылку в личном кабинете на сайте:',
           reply_markup: {
             inline_keyboard: [
-              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }],
+              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal` }],
             ],
           },
         });
@@ -726,7 +895,7 @@ export async function handleTelegramMessage(
           text: '⚠️ Этот токен уже был использован ранее.\n\nСгенерируйте новую ссылку в личном кабинете:',
           reply_markup: {
             inline_keyboard: [
-              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }],
+              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal` }],
             ],
           },
         });
@@ -739,7 +908,7 @@ export async function handleTelegramMessage(
           text: '⏰ Срок действия ссылки истек (10 минут).\n\nЗапросите новую ссылку в личном кабинете:',
           reply_markup: {
             inline_keyboard: [
-              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }],
+              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal` }],
             ],
           },
         });
@@ -772,7 +941,7 @@ export async function handleTelegramMessage(
           reply_markup: {
             inline_keyboard: [
               [{ text: '❌ Отвязать текущий профиль', callback_data: 'unlink' }],
-              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/client/portal` }],
+              [{ text: '🌐 Открыть личный кабинет', url: `${cfg.PUBLIC_BASE_URL}/portal` }],
             ],
           },
         });
@@ -965,6 +1134,14 @@ export async function handleTelegramMessage(
     return;
   }
 
+  // Command: /stage <lotCode>
+  if (text.startsWith('/stage')) {
+    const parts = text.split(/\s+/);
+    const lotCode = parts[1] || '';
+    await showStageMenu(chatId, binding, ydb, lotCode);
+    return;
+  }
+
   // Command: /demand
   if (text === '/demand') {
     await showDemand(chatId, binding, ydb, cfg);
@@ -973,6 +1150,7 @@ export async function handleTelegramMessage(
 
   // Command: /unlink
   if (text === '/unlink') {
+    let userIdToClear = binding?.userId;
     if (binding) {
       await ydb.deleteItem('telegram_bindings', `chat:${chatId}`);
       await ydb.deleteItem('telegram_bindings', `user:${binding.userId}`);
@@ -981,9 +1159,13 @@ export async function handleTelegramMessage(
       if (existingChat) {
         await ydb.deleteItem('telegram_bindings', `chat:${chatId}`);
         if (existingChat.userId) {
+          userIdToClear = existingChat.userId;
           await ydb.deleteItem('telegram_bindings', `user:${existingChat.userId}`);
         }
       }
+    }
+    if (userIdToClear) {
+      await clearUserTelegramFields(ydb, userIdToClear);
     }
     await telegramClient.sendMessage({
       chat_id: chatId,

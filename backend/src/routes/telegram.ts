@@ -10,11 +10,13 @@ import {
   findTelegramBindingByChat,
   assignCuratorToLot,
   transitionLotStage,
+  clearUserTelegramFields,
 } from '../lib/telegramWorkflow.js';
 import { logger } from '../lib/logger.js';
 import { consumeQuota } from '../lib/anomalyDetector.js';
 import { processTelegramUpdate } from '../lib/telegramCommands.js';
 import { formatMskDateTime } from '../lib/dateFormat.js';
+import { sendEmail } from '../lib/emailService.js';
 
 // In-memory replay de-duplication buffer (up to 500 recent update IDs)
 const seenUpdates = new Set<number>();
@@ -228,8 +230,8 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     });
   }
 
-  // POST /api/telegram/unlink
-  if (action === 'unlink' && method === 'POST') {
+  // DELETE / POST /api/telegram/unlink
+  if (action === 'unlink' && (method === 'POST' || method === 'DELETE')) {
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
     }
@@ -241,6 +243,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       }
       await ydb.deleteItem('telegram_bindings', `user:${authUser.id}`);
     }
+    await clearUserTelegramFields(ydb, authUser.id);
 
     return json(event, 200, { success: true });
   }
@@ -370,7 +373,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     }
   }
 
-  // POST /api/telegram/test (Authenticated bound user - 12s timeout guard)
+  // POST /api/telegram/test (Authenticated bound user - 9.5s timeout guard + email fallback)
   if (action === 'test' && method === 'POST') {
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
@@ -400,6 +403,8 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       const sendRes = await Promise.race([
         telegramClient.sendMessage({
           chat_id: binding.chatId,
+          timeoutMs: 4000,
+          retryOnTimeout: true,
           text: [
             `⚡ <b>Тестовое уведомление DomExit OS</b>`,
             `Связь установлена успешно!`,
@@ -408,14 +413,14 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
             `Пользователь: <b>${escapeHtml(authUser.email)}</b>`,
           ].join('\n'),
         }),
-          new Promise<{ ok: false; description: string; timedOut: true }>((resolve) => {
+        new Promise<{ ok: false; description: string; timedOut: true }>((resolve) => {
           timeoutHandle = setTimeout(() => {
             resolve({
               ok: false,
               timedOut: true,
-              description: 'Не удалось доставить за 26 сек — проверьте доступность Telegram',
+              description: 'Не удалось доставить в Telegram за 9.5 сек (лимит 26 сек) — проверьте доступность Telegram',
             });
-          }, 26_000);
+          }, 9_500);
         }),
       ]);
 
@@ -434,15 +439,42 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
             description: sendRes.description,
           },
         });
-        const msg = isTimeout
-          ? 'Не удалось доставить за 26 сек — проверьте доступность Telegram'
+
+        let emailFallbackSent = false;
+        if (authUser.email) {
+          try {
+            const emailRes = await sendEmail({
+              to: authUser.email,
+              subject: 'DomExit: резервное тестовое уведомление (Telegram недоступен)',
+              html: [
+                `<p>Здравствуйте!</p>`,
+                `<p>Тестовое уведомление в Telegram не удалось доставить (окружение: <code>${escapeHtml(cfg.APP_ENV)}</code>, время: <code>${nowMsk}</code>).</p>`,
+                `<p>Причина: ${escapeHtml(sendRes.description || 'Таймаут или недоступность Telegram API')}.</p>`,
+                `<p>Ваши уведомления в личном кабинете и по email работают в штатном режиме.</p>`,
+              ].join('\n'),
+            });
+            emailFallbackSent = Boolean(emailRes?.success);
+          } catch (emailErr: any) {
+            logger.warn('Telegram test email fallback failed', {
+              meta: { userId: authUser.id, error: emailErr?.message },
+            });
+          }
+        }
+
+        const baseMsg = isTimeout
+          ? 'Не удалось доставить в Telegram за 9.5 сек (лимит 26 сек) — проверьте доступность Telegram'
           : sendRes.description || 'Не удалось доставить уведомление в Telegram';
+        const msg = emailFallbackSent ? `${baseMsg}. Отправлено резервное письмо на email.` : baseMsg;
+
         return json(event, isTimeout ? 504 : 502, {
           ok: false,
           success: false,
           sent: false,
+          telegramDelivered: false,
+          emailFallbackSent,
           error: msg,
           description: msg,
+          code: isTimeout ? 'TELEGRAM_DELIVERY_TIMEOUT' : 'TELEGRAM_DELIVERY_FAILED',
         });
       }
 
@@ -450,13 +482,18 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
         ok: true,
         success: true,
         sent: true,
+        telegramDelivered: true,
         message: 'Тестовое уведомление отправлено',
       });
     } catch (err: any) {
       return json(event, 502, {
+        ok: false,
         success: false,
         sent: false,
+        telegramDelivered: false,
+        emailFallbackSent: false,
         error: err?.message || 'Ошибка при отправке уведомления в Telegram',
+        code: 'TELEGRAM_DELIVERY_FAILED',
       });
     } finally {
       if (timeoutHandle) clearTimeout(timeoutHandle);

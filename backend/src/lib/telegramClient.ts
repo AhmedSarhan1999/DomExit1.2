@@ -67,16 +67,34 @@ export function popPendingWebhookReply(): any {
 function makeHttpsPostRequest<T = any>(
   targetUrl: string,
   payload: Record<string, any>,
-  timeoutMs = 12000
+  timeoutMs = 4500
 ): Promise<TelegramApiResponse<T>> {
   return new Promise((resolve) => {
     let settled = false;
+    let wallTimer: ReturnType<typeof setTimeout> | undefined;
+    let activeReq: http.ClientRequest | undefined;
+
     const finish = (res: TelegramApiResponse<T>) => {
       if (!settled) {
         settled = true;
+        if (wallTimer) clearTimeout(wallTimer);
         resolve(res);
       }
     };
+
+    wallTimer = setTimeout(() => {
+      try {
+        activeReq?.destroy();
+      } catch {
+        // ignore
+      }
+      finish({
+        ok: false,
+        timedOut: true,
+        description: `Request timed out after ${timeoutMs}ms`,
+        networkError: { code: 'ETIMEDOUT', syscall: 'request' },
+      });
+    }, timeoutMs);
 
     try {
       const parsedUrl = new URL(targetUrl);
@@ -114,6 +132,7 @@ function makeHttpsPostRequest<T = any>(
           }
         });
       });
+      activeReq = req;
 
       req.on('timeout', () => {
         req.destroy();
@@ -151,7 +170,8 @@ function makeHttpsPostRequest<T = any>(
 
 export async function callTelegramApi<T = any>(
   method: string,
-  payload: Record<string, any> = {}
+  payload: Record<string, any> = {},
+  opts?: { timeoutMs?: number; retryOnTimeout?: boolean }
 ): Promise<TelegramApiResponse<T>> {
   const cfg = getConfig();
   const token = cfg.TELEGRAM_BOT_TOKEN?.trim();
@@ -165,16 +185,18 @@ export async function callTelegramApi<T = any>(
 
   const baseUrl = (cfg.TELEGRAM_API_BASE_URL?.trim() || 'https://api.telegram.org').replace(/\/+$/, '');
   const url = `${baseUrl}/bot${token}/${method}`;
+  const timeoutMs = opts?.timeoutMs ?? 4500;
+  const retryOnTimeout = opts?.retryOnTimeout === true;
 
   try {
-    let data = await makeHttpsPostRequest<T>(url, payload, 12000);
+    let data = await makeHttpsPostRequest<T>(url, payload, timeoutMs);
     const isTransient =
       data.timedOut ||
       ['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(
         String(data.networkError?.code || '')
       );
 
-    if (!data.ok && isTransient) {
+    if (!data.ok && isTransient && retryOnTimeout) {
       logger.warn(`Telegram API ${method} transient failure, retrying once`, {
         event: 'TELEGRAM_API_RETRY',
         meta: {
@@ -185,7 +207,7 @@ export async function callTelegramApi<T = any>(
           syscall: data.networkError?.syscall,
         },
       });
-      data = await makeHttpsPostRequest<T>(url, payload, 12000);
+      data = await makeHttpsPostRequest<T>(url, payload, timeoutMs);
     }
 
     if (!data.ok) {
@@ -231,19 +253,32 @@ export const telegramClient = {
     parse_mode?: 'HTML';
     reply_markup?: any;
     reply_to_message_id?: number;
+    timeoutMs?: number;
+    retryOnTimeout?: boolean;
   }) => {
-    setPendingWebhookReply({
-      method: 'sendMessage',
-      chat_id: params.chat_id,
-      text: params.text,
-      parse_mode: params.parse_mode || 'HTML',
-      reply_markup: params.reply_markup,
-    });
+    const { timeoutMs, retryOnTimeout, ...apiParams } = params;
+    const res = await callTelegramApi(
+      'sendMessage',
+      {
+        parse_mode: 'HTML',
+        ...apiParams,
+      },
+      { timeoutMs, retryOnTimeout }
+    );
 
-    return await callTelegramApi('sendMessage', {
-      parse_mode: 'HTML',
-      ...params,
-    });
+    if (res.ok) {
+      popPendingWebhookReply();
+    } else {
+      setPendingWebhookReply({
+        method: 'sendMessage',
+        chat_id: apiParams.chat_id,
+        text: apiParams.text,
+        parse_mode: apiParams.parse_mode || 'HTML',
+        reply_markup: apiParams.reply_markup,
+      });
+    }
+
+    return res;
   },
 
   editMessageText: async (params: {
@@ -289,12 +324,14 @@ export const telegramClient = {
 export async function sendTelegramMessage(
   chatId: number | string,
   text: string,
-  options: { parseMode?: 'HTML'; replyMarkup?: any } = {}
+  options: { parseMode?: 'HTML'; replyMarkup?: any; timeoutMs?: number; retryOnTimeout?: boolean } = {}
 ) {
   return await telegramClient.sendMessage({
     chat_id: chatId,
     text,
     parse_mode: options.parseMode || 'HTML',
     reply_markup: options.replyMarkup,
+    timeoutMs: options.timeoutMs,
+    retryOnTimeout: options.retryOnTimeout,
   });
 }

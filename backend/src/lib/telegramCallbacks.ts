@@ -4,6 +4,7 @@ import {
   assignCuratorToLot,
   transitionLotStage,
   findTelegramBindingByUser,
+  clearUserTelegramFields,
   STAGE_LABELS,
   STAGE_TRANSITIONS,
 } from './telegramWorkflow.js';
@@ -132,6 +133,7 @@ export async function handleTelegramCallback(
 
   // Unlink callback
   if (data === 'unlink' || data === 'settings:unlink') {
+    let userIdToClear = binding?.userId;
     if (binding) {
       await ydb.deleteItem('telegram_bindings', `chat:${chatId}`);
       await ydb.deleteItem('telegram_bindings', `user:${binding.userId}`);
@@ -140,9 +142,13 @@ export async function handleTelegramCallback(
       if (existingChat) {
         await ydb.deleteItem('telegram_bindings', `chat:${chatId}`);
         if (existingChat.userId) {
+          userIdToClear = existingChat.userId;
           await ydb.deleteItem('telegram_bindings', `user:${existingChat.userId}`);
         }
       }
+    }
+    if (userIdToClear) {
+      await clearUserTelegramFields(ydb, userIdToClear);
     }
     await telegramClient.sendMessage({
       chat_id: chatId,
@@ -408,6 +414,7 @@ export async function handleTelegramCallback(
           role: binding.role,
           name: `${cq.from.first_name || ''} ${cq.from.last_name || ''}`.trim() || 'Куратор',
           email: binding.userEmail,
+          assignedEmployeeId: binding.assignedEmployeeId,
         },
       });
 

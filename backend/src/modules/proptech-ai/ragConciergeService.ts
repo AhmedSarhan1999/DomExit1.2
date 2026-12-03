@@ -81,34 +81,45 @@ export async function getDailyConciergeStats(): Promise<{
   date: string;
   dailyMessagesUsed: number;
   dailyMessagesCap: number;
+  actorCounts: Record<string, number>;
 }> {
   const today = new Date().toISOString().slice(0, 10);
-  const mem = memoryCache.get<{ date: string; count: number }>(CONCIERGE_USAGE_MEM_KEY);
+  const mem = memoryCache.get<{ date: string; count: number; actorCounts: Record<string, number> }>(
+    CONCIERGE_USAGE_MEM_KEY
+  );
   if (mem && mem.date === today) {
     return {
       date: today,
       dailyMessagesUsed: mem.count,
       dailyMessagesCap: DAILY_CAP_GLOBAL,
+      actorCounts: mem.actorCounts || {},
     };
   }
 
   try {
     const ydb = getYdbClient();
     const doc = await ydb.getItem<any>('platform_settings', CONCIERGE_USAGE_DOC_ID);
-    const count = doc && doc.date === today && Number.isFinite(Number(doc.dailyMessagesUsed))
+    const isSameDay = doc && doc.date === today;
+    const count = isSameDay && Number.isFinite(Number(doc.dailyMessagesUsed))
       ? Number(doc.dailyMessagesUsed)
       : 0;
-    memoryCache.set(CONCIERGE_USAGE_MEM_KEY, { date: today, count }, 15);
+    const actorCounts: Record<string, number> =
+      isSameDay && doc.actorCounts && typeof doc.actorCounts === 'object'
+        ? { ...doc.actorCounts }
+        : {};
+    memoryCache.set(CONCIERGE_USAGE_MEM_KEY, { date: today, count, actorCounts }, 15_000);
     return {
       date: today,
       dailyMessagesUsed: count,
       dailyMessagesCap: DAILY_CAP_GLOBAL,
+      actorCounts,
     };
   } catch {
     return {
       date: today,
       dailyMessagesUsed: 0,
       dailyMessagesCap: DAILY_CAP_GLOBAL,
+      actorCounts: {},
     };
   }
 }
@@ -196,10 +207,10 @@ async function checkAndConsumeQuota(
   }
 
   const perActorLimit = isRegistered ? 40 : 15;
-  const key = `concierge_quota_${stats.date}_${identifier}`;
-  const currentActorCount = (appCache.get<number>(key) || 0) + 1;
+  const prevActorCount = Number(stats.actorCounts[identifier] || 0);
+  const nextActorCount = prevActorCount + 1;
 
-  if (currentActorCount > perActorLimit) {
+  if (nextActorCount > perActorLimit) {
     return {
       allowed: false,
       remaining: 0,
@@ -208,9 +219,13 @@ async function checkAndConsumeQuota(
     };
   }
 
-  appCache.set(key, currentActorCount, 24 * 60 * 60 * 1000);
   const nextGlobalCount = stats.dailyMessagesUsed + 1;
-  memoryCache.set(CONCIERGE_USAGE_MEM_KEY, { date: stats.date, count: nextGlobalCount }, 15);
+  const nextActorCounts = { ...stats.actorCounts, [identifier]: nextActorCount };
+  memoryCache.set(
+    CONCIERGE_USAGE_MEM_KEY,
+    { date: stats.date, count: nextGlobalCount, actorCounts: nextActorCounts },
+    15_000
+  );
 
   try {
     const ydb = getYdbClient();
@@ -219,6 +234,7 @@ async function checkAndConsumeQuota(
       date: stats.date,
       dailyMessagesUsed: nextGlobalCount,
       dailyMessagesCap: stats.dailyMessagesCap,
+      actorCounts: nextActorCounts,
       updatedAt: new Date().toISOString(),
     });
   } catch (err: any) {
@@ -227,7 +243,7 @@ async function checkAndConsumeQuota(
 
   return {
     allowed: true,
-    remaining: Math.min(perActorLimit - currentActorCount, stats.dailyMessagesCap - nextGlobalCount),
+    remaining: Math.max(0, Math.min(perActorLimit - nextActorCount, stats.dailyMessagesCap - nextGlobalCount)),
     dailyMessagesUsed: nextGlobalCount,
     dailyMessagesCap: stats.dailyMessagesCap,
   };
@@ -397,6 +413,7 @@ ${languageRule}
    - maxBudgetRub: number (число в рублях, например: 12000000)
    - paymentMethod: "cash_100" | "family_mortgage_approved" | "standard_mortgage_approved" | "alternative"
    - notesRu: string
+   ЗАПРЕЩЕНО утверждать, что критерии уже сохранены в Buy-Box! Когда вы формируете "suggestedBuyBox", обязательно напишите пользователю: «Я подготовил параметры поиска — нажмите кнопку «Сохранить параметры в мой Buy-Box» ниже для сохранения» (или на английском, если диалог на английском: "I have prepared your search criteria — click the «Save to my Buy-Box» button below to save them.").
    Если критерии не указаны, верните "suggestedBuyBox": null.
 
 ФОРМАТ ОТВЕТА (Строго валидный JSON):
@@ -457,6 +474,23 @@ ${rawText}`;
       replyRu = `Комиссия продавца на DomExit — 0%, комиссия покупателя — ${marketCtx.buyerCommissionPercent}% при закрытии сделки через СБР/аккредитив. Актуальная ключевая ставка ЦБ на платформе — ${marketCtx.cbrKeyRatePercent}%.\n\nИсточник: [${citations[0].title}](${citations[0].url}).`;
     }
     shouldOfferHandoff = true;
+  }
+
+  // Post-processing guard: never claim Buy-Box criteria are already saved when returning a draft
+  if (suggestedBuyBox) {
+    const ruPromptText = 'Я подготовил параметры поиска — нажмите кнопку «Сохранить параметры в мой Buy-Box» ниже для сохранения.';
+    const enPromptText = 'I have prepared your search criteria — click the «Save to my Buy-Box» button below to save them.';
+    const falseSavedClaimRu = /(?:критерии|параметры|данные|запрос|buy-?box)[^.!?\n]*(?:уже\s+)?(?:сохранен[ыа]?|записан[ыа]?|добавлен[ыа]?)(?:\s+в\s+(?:ваш\s+)?buy-?box)?[.!]?/gi;
+    const falseSavedClaimEn = /(?:your\s+)?(?:criteria|parameters|preferences|buy-?box)[^.!?\n]*(?:have\s+been|are|is)\s+(?:already\s+)?saved(?:\s+to\s+(?:your\s+)?buy-?box)?[.!]?/gi;
+    if (responseLang === 'en') {
+      if (falseSavedClaimEn.test(replyRu)) {
+        replyRu = replyRu.replace(falseSavedClaimEn, enPromptText);
+      }
+    } else {
+      if (falseSavedClaimRu.test(replyRu)) {
+        replyRu = replyRu.replace(falseSavedClaimRu, ruPromptText);
+      }
+    }
   }
 
   // 3. Save exchange to Session
@@ -662,7 +696,7 @@ ${draftDetails}.
       `📋 <b>Резюме диалога:</b>\n<i>${handoffSummaryRu}</i>\n\n` +
       `Последние сообщения:\n<code>${maskPii(recentExchanges.slice(0, 400))}</code>`;
 
-    await sendTelegramMessage(alertChatId, tgMessage, { parseMode: 'HTML' }).catch((e: any) => {
+    await sendTelegramMessage(alertChatId, tgMessage, { parseMode: 'HTML', timeoutMs: 2500 }).catch((e: any) => {
       logger.warn(`HANDOFF_TELEGRAM_NOTIFY_WARN: ${e.message}`);
     });
   }

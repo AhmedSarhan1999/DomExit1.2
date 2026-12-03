@@ -22,6 +22,7 @@ import crypto from 'node:crypto';
 import { YcHttpEvent, YcHttpResponse } from '../types.js';
 import { json, normalizeHeaders } from '../lib/http.js';
 import { getAuthenticatedUser } from '../lib/cryptoAuth.js';
+import { isEmployeeAssignedToRecord } from '../lib/rbac.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getConfig } from '../lib/config.js';
 import { consumeQuota } from '../lib/anomalyDetector.js';
@@ -792,7 +793,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     // Verify employee access if employee
     if (userRole === 'employee') {
       const lot = await ydb.getItem<any>('lots', lotCode);
-      if (lot && lot.assignedEmployeeId && lot.assignedEmployeeId !== authUser.id) {
+      if (lot && (lot.assignedEmployeeId || lot.assignedCuratorId || lot.curatorId) && !isEmployeeAssignedToRecord(authUser, lot)) {
         return json(event, 403, { error: 'Вы не назначены куратором данного объекта' });
       }
     }
@@ -896,7 +897,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     const ydb = getYdbClient();
     if (userRole === 'employee') {
       const lot = await ydb.getItem<any>('lots', lotCode);
-      if (lot && lot.assignedEmployeeId && lot.assignedEmployeeId !== authUser.id) {
+      if (lot && (lot.assignedEmployeeId || lot.assignedCuratorId || lot.curatorId) && !isEmployeeAssignedToRecord(authUser, lot)) {
         return json(event, 403, { error: 'Вы не назначены куратором данного объекта' });
       }
     }
@@ -1009,7 +1010,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
       targetUserId = app.userId;
       targetLotCode = app.lotId || app.lotCode;
 
-      if (userRole === 'employee' && app.assignedCuratorId && app.assignedCuratorId !== authUser.id) {
+      if (userRole === 'employee' && (app.assignedCuratorId || app.assignedEmployeeId || app.curatorId) && !isEmployeeAssignedToRecord(authUser, app)) {
         return json(event, 403, { error: 'Вы не назначены куратором данной заявки' });
       }
 
