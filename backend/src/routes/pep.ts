@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { YcHttpEvent, YcHttpResponse } from '../types.js';
-import { json, parseBody, getClientIp } from '../lib/http.js';
+import { json, parseBody, getClientIp, resolveCorsHeaders } from '../lib/http.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getAuthenticatedUser } from '../lib/cryptoAuth.js';
 import { getConfig } from '../lib/config.js';
@@ -731,8 +731,11 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
           : ((await ydb.scanAll<any>('buyer_applications', 500).catch(() => [])) || []);
 
         for (const app of buyerApps || []) {
-          if (!app || app.userId !== authUser.id) continue;
-          if (String(app.lotCode || '').trim().toUpperCase() !== canonicalLotCode) continue;
+          if (!app) continue;
+          const appOwnerId = app.userId || app.uid;
+          if (appOwnerId !== authUser.id) continue;
+          const appLotCode = String(app.lotCode || app.lotId || '').trim().toUpperCase();
+          if (appLotCode !== canonicalLotCode) continue;
           app.ndaSigned = true;
           app.ndaSignedAt = nowIso;
           app.ndaSignatureId = sigId;
@@ -770,10 +773,13 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       entityId: sigId,
       lotCode: canonicalLotCode,
       payload: {
+        signatureId: sigId,
         documentType,
         canonicalDocumentType: canonicalDocType,
         requestedDocumentType: documentType,
         deliveryChannel: channelUsed,
+        certificateUrl: `/api/pep/certificate/${sigId}`,
+        fileName: `PEP-Certificate-${canonicalLotCode}.html`,
       },
     });
 
@@ -790,56 +796,6 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       });
     } catch {}
 
-    // Send Telegram Signed Receipt
-    if (binding?.chatId) {
-      const receiptText = [
-        `✍️ <b>ДОКУМЕНТ УСПЕШНО ПОДПИСАН (ПЭП 63-ФЗ)</b>`,
-        `Документ: <b>${escapeHtml(doc.documentTitle)}</b>`,
-        `Объект: <code>#${escapeHtml(canonicalLotCode)}</code>`,
-        `Реестровый номер: <code>${sigId}</code>`,
-        `Хэш SHA-256: <code>${doc.documentTextHashSha256.substring(0, 16)}...</code>`,
-        `Время подписи: <code>${formatMskDateTime(nowIso)}</code>`,
-        ``,
-        `<i>Электронный акт сохранен в вашем личном кабинете DomExit и защищен неизменяемым реестром.</i>`,
-      ].join('\n');
-
-      try {
-        await telegramClient.sendMessage({
-          chat_id: binding.chatId,
-          text: receiptText,
-        });
-      } catch (err: any) {
-        logger.warn('Failed to send PEP signed receipt via Telegram', {
-          event: 'PEP_RECEIPT_TG_FAIL',
-          meta: { error: err.message, sigId },
-        });
-      }
-    }
-
-    // Notify staff when buyer/seller signs deal PEP documents
-    try {
-      const users = ydb.isV2TablesEnabled()
-        ? await Promise.all([
-            ydb.queryAllByIndex<any>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'owner' }),
-            ydb.queryAllByIndex<any>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'employee' }),
-          ]).then(([o, e]) => [...o, ...e])
-        : await ydb.scanAll<any>('users', 200);
-      const staffIds = (users || [])
-        .filter((u: any) => u.role === 'owner' || u.role === 'employee')
-        .map((u: any) => u.id);
-      const staffNote =
-        `✍️ <b>ПОДПИСАН ДОКУМЕНТ ПЭП (63-ФЗ): #${escapeHtml(canonicalLotCode)}</b>\n` +
-        `Подписант: <b>${escapeHtml(authUser.name || authUser.email)}</b> (${escapeHtml(authUser.role)})\n` +
-        `Документ: <b>${escapeHtml(doc.documentTitle)}</b>\n` +
-        `Канал: <code>${escapeHtml(channelUsed)}</code> • SHA-256: <code>${doc.documentTextHashSha256.substring(0, 12)}...</code>`;
-      for (const sid of staffIds) {
-        const sb = await findTelegramBindingByUser(sid).catch(() => null);
-        if (sb?.chatId) {
-          await telegramClient.sendMessage({ chat_id: sb.chatId, text: staffNote }).catch(() => {});
-        }
-      }
-    } catch {}
-
     const pepRespBody = {
       ok: true,
       success: true,
@@ -853,6 +809,77 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       actorId: authUser.id,
       routeKey: 'pep_verify_and_sign',
     });
+
+    // Send Telegram Signed Receipt + Staff Notifications in parallel, bounded <= 2500ms (P1-5)
+    const sendTelegramNotifications = async () => {
+      const tasks: Array<Promise<any>> = [];
+
+      if (binding?.chatId) {
+        const receiptText = [
+          `✍️ <b>ДОКУМЕНТ УСПЕШНО ПОДПИСАН (ПЭП 63-ФЗ)</b>`,
+          `Документ: <b>${escapeHtml(doc.documentTitle)}</b>`,
+          `Объект: <code>#${escapeHtml(canonicalLotCode)}</code>`,
+          `Реестровый номер: <code>${sigId}</code>`,
+          `Хэш SHA-256: <code>${doc.documentTextHashSha256.substring(0, 16)}...</code>`,
+          `Время подписи: <code>${formatMskDateTime(nowIso)}</code>`,
+          ``,
+          `<i>Электронный акт сохранен в вашем личном кабинете DomExit и защищен неизменяемым реестром.</i>`,
+        ].join('\n');
+
+        tasks.push(
+          Promise.race([
+            telegramClient
+              .sendMessage({
+                chat_id: binding.chatId,
+                text: receiptText,
+              })
+              .catch((err: any) => {
+                logger.warn('Failed to send PEP signed receipt via Telegram', {
+                  event: 'PEP_RECEIPT_TG_FAIL',
+                  meta: { error: err.message, sigId },
+                });
+              }),
+            new Promise((r) => setTimeout(r, 2200)),
+          ])
+        );
+      }
+
+      tasks.push(
+        (async () => {
+          try {
+            const users = ydb.isV2TablesEnabled()
+              ? await Promise.all([
+                  ydb.queryAllByIndex<any>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'owner' }),
+                  ydb.queryAllByIndex<any>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'employee' }),
+                ]).then(([o, e]) => [...o, ...e])
+              : await ydb.scanAll<any>('users', 200);
+            const staffIds = (users || [])
+              .filter((u: any) => u.role === 'owner' || u.role === 'employee')
+              .map((u: any) => u.id);
+            const staffNote =
+              `✍️ <b>ПОДПИСАН ДОКУМЕНТ ПЭП (63-ФЗ): #${escapeHtml(canonicalLotCode)}</b>\n` +
+              `Подписант: <b>${escapeHtml(authUser.name || authUser.email)}</b> (${escapeHtml(authUser.role)})\n` +
+              `Документ: <b>${escapeHtml(doc.documentTitle)}</b>\n` +
+              `Канал: <code>${escapeHtml(channelUsed)}</code> • SHA-256: <code>${doc.documentTextHashSha256.substring(0, 12)}...</code>`;
+            await Promise.allSettled(
+              staffIds.map(async (sid: string) => {
+                const sb = await findTelegramBindingByUser(sid).catch(() => null);
+                if (sb?.chatId) {
+                  await Promise.race([
+                    telegramClient.sendMessage({ chat_id: sb.chatId, text: staffNote }).catch(() => {}),
+                    new Promise((r) => setTimeout(r, 2200)),
+                  ]);
+                }
+              })
+            );
+          } catch {}
+        })()
+      );
+
+      await Promise.allSettled(tasks);
+    };
+
+    await Promise.race([sendTelegramNotifications(), new Promise<void>((r) => setTimeout(r, 2500))]);
 
     return json(event, 200, pepRespBody);
   }
@@ -941,12 +968,15 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 </html>`;
 
     const fileName = `PEP_Certificate_${String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(certId).replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
+    const isDownload = event.queryStringParameters?.download === '1';
+    const corsHeaders = resolveCorsHeaders(event);
     return {
       statusCode: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Content-Disposition': `${isDownload ? 'attachment' : 'inline'}; filename="${fileName}"`,
         'Cache-Control': 'private, no-store',
+        ...corsHeaders,
       },
       body: html,
     };

@@ -3,8 +3,8 @@
  * Owner always passes; employees only pass when explicitly assigned to the target lot/deal.
  */
 export function isEmployeeAssignedToRecord(
-  authUser: { id?: string; userId?: string; role?: string; assignedEmployeeId?: string; email?: string } | null | undefined,
-  record: { assignedEmployeeId?: string; assignedCuratorId?: string; curatorId?: string; curator?: any; assignedEmployeeName?: string; assignedCuratorName?: string } | null | undefined
+  authUser: { id?: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string } | null | undefined,
+  record: { assignedEmployeeId?: string; assignedCuratorId?: string; curatorEmployeeId?: string; curatorId?: string; curator?: any; assignedEmployeeName?: string; assignedCuratorName?: string } | null | undefined
 ): boolean {
   if (!authUser) return false;
   if (authUser.role === 'owner') return true;
@@ -13,6 +13,7 @@ export function isEmployeeAssignedToRecord(
   const candidateIds = [
     record?.assignedEmployeeId,
     record?.assignedCuratorId,
+    record?.curatorEmployeeId,
     record?.curatorId,
     record?.curator?.id,
   ]
@@ -22,15 +23,21 @@ export function isEmployeeAssignedToRecord(
   if (candidateIds.length === 0) return false;
 
   const staffIds = new Set(
-    [authUser.id, authUser.userId, authUser.assignedEmployeeId]
+    [
+      authUser.id,
+      authUser.userId,
+      authUser.assignedEmployeeId,
+      ...(Array.isArray(authUser.employeeAliases) ? authUser.employeeAliases : []),
+    ]
       .filter(Boolean)
       .map((v) => String(v).trim())
   );
 
-  // Canonical employee mapping: usr-staff-002 is emp-1 and vice versa
-  if (staffIds.has('usr-staff-002') || staffIds.has('emp-1')) {
+  // Canonical employee mapping: usr-staff-002 is emp-1 / emp-2 and vice versa
+  if (staffIds.has('usr-staff-002') || staffIds.has('emp-1') || staffIds.has('emp-2')) {
     staffIds.add('usr-staff-002');
     staffIds.add('emp-1');
+    staffIds.add('emp-2');
   }
 
   for (const assignedEmp of candidateIds) {
@@ -78,7 +85,7 @@ export function hasEmployeeModuleAccess(
  * Resolves all lots & deals explicitly assigned to an employee (BUG-314).
  */
 export async function getEmployeeAssignedScope(
-  authUser: { id: string; userId?: string; role?: string; assignedEmployeeId?: string; email?: string },
+  authUser: { id: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string },
   ydb: {
     scanAll: <T = any>(table: string, limit?: number) => Promise<T[]>;
     isV2TablesEnabled?: () => boolean;
@@ -95,10 +102,20 @@ export async function getEmployeeAssignedScope(
   let rawDeals: any[] = [];
 
   if (useV2 && ydb.queryAllByIndex) {
-    const staffIds = Array.from(new Set([authUser.id, authUser.userId, authUser.assignedEmployeeId].filter(Boolean) as string[]));
-    if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1')) {
+    const staffIds = Array.from(
+      new Set(
+        [
+          authUser.id,
+          authUser.userId,
+          authUser.assignedEmployeeId,
+          ...(Array.isArray(authUser.employeeAliases) ? authUser.employeeAliases : []),
+        ].filter(Boolean) as string[]
+      )
+    );
+    if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1') || staffIds.includes('emp-2')) {
       if (!staffIds.includes('usr-staff-002')) staffIds.push('usr-staff-002');
       if (!staffIds.includes('emp-1')) staffIds.push('emp-1');
+      if (!staffIds.includes('emp-2')) staffIds.push('emp-2');
     }
     const [lotLists, directDealLists] = await Promise.all([
       Promise.all(
@@ -188,7 +205,7 @@ export async function getEmployeeAssignedScope(
  * Returns role- and 152-FZ-scoped chat messages for owner, assigned employee, seller, or buyer.
  */
 export async function getVisibleChatMessages(
-  authUser: { id: string; userId?: string; role?: string; assignedEmployeeId?: string },
+  authUser: { id: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[] },
   ydb: {
     scanAll: <T = any>(table: string, limit?: number) => Promise<T[]>;
     isV2TablesEnabled?: () => boolean;
@@ -224,10 +241,20 @@ export async function getVisibleChatMessages(
     let lots: any[] = [];
     let deals: any[] = [];
     if (useV2 && ydb.queryAllByIndex) {
-      const staffIds = Array.from(new Set([authUser.id, authUser.assignedEmployeeId].filter(Boolean) as string[]));
-      if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1')) {
+      const staffIds = Array.from(
+        new Set(
+          [
+            authUser.id,
+            authUser.userId,
+            authUser.assignedEmployeeId,
+            ...(Array.isArray(authUser.employeeAliases) ? authUser.employeeAliases : []),
+          ].filter(Boolean) as string[]
+        )
+      );
+      if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1') || staffIds.includes('emp-2')) {
         if (!staffIds.includes('usr-staff-002')) staffIds.push('usr-staff-002');
         if (!staffIds.includes('emp-1')) staffIds.push('emp-1');
+        if (!staffIds.includes('emp-2')) staffIds.push('emp-2');
       }
       const [lotLists, dealLists] = await Promise.all([
         Promise.all(

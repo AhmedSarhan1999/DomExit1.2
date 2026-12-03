@@ -1117,6 +1117,9 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion,
       acceptedLegalAt: user.acceptedLegalAt,
     };
+    if ((user as any).employeeAliases) {
+      (cleanMe as any).employeeAliases = (user as any).employeeAliases;
+    }
     delete (cleanMe as any).passwordHash;
     delete (cleanMe as any).emailVerificationTokenHash;
     delete (cleanMe as any).emailVerificationExpiresAt;
@@ -1254,6 +1257,22 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     invalidateAuthUserCache(updatedUser.id);
     memoryCache.invalidate('curators');
     appCache.invalidatePrefix('curators');
+
+    if (updates.telegramUsername !== undefined) {
+      try {
+        const bindingId = `user:${updatedUser.id}`;
+        const existingBinding = await ydb.getItem<any>('telegram_bindings', bindingId).catch(() => null);
+        if (existingBinding) {
+          await ydb.putItem('telegram_bindings', {
+            ...existingBinding,
+            telegramUsername: String(updates.telegramUsername || '').replace(/^@+/, ''),
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
 
     // Synchronize employee card if owner/employee updates profile
     if (updatedUser.role === 'employee' || updatedUser.role === 'owner') {

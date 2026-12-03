@@ -141,9 +141,19 @@ export async function exportAnalyticsSnapshotsForDataLens({
   const curatorKpiRows: string[] = [];
 
   for (const c of (curators.length > 0 ? curators : [{ id: 'curator_system', role: 'owner' }])) {
-    const activeLots = lots.filter((l) => l.assignedCuratorId === c.id && l.status !== 'closed');
-    const closedLots = lots.filter((l) => l.assignedCuratorId === c.id && l.status === 'closed');
-    const auditCount = auditLogs.filter((a) => a.actorId === c.id).length;
+    const cAny = c as any;
+    const curatorIds = new Set(
+      [cAny.id, cAny.userId, cAny.employeeId, cAny.assignedEmployeeId]
+        .filter(Boolean)
+        .map((v: any) => String(v))
+    );
+    const matchesCurator = (l: any) =>
+      [l.assignedCuratorId, l.assignedEmployeeId, l.curatorEmployeeId].some(
+        (id) => id && curatorIds.has(String(id))
+      );
+    const activeLots = lots.filter((l) => matchesCurator(l) && l.status !== 'closed');
+    const closedLots = lots.filter((l) => matchesCurator(l) && l.status === 'closed');
+    const auditCount = auditLogs.filter((a) => a.actorId && curatorIds.has(String(a.actorId))).length;
 
     const row = {
       snapshotDate,

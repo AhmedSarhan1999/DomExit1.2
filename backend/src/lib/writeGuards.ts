@@ -153,6 +153,7 @@ const LOT_STAFF_MUTABLE_FIELDS = new Set<string>([
   'moderationReason',
   'assignedEmployeeId',
   'assignedCuratorId',
+  'curatorEmployeeId',
   'curatorId',
   'assignedEmployeeName',
   'assignedCuratorName',
@@ -228,6 +229,7 @@ const LOT_KNOWN_READONLY_FIELDS = new Set<string>([
   'legalVerification',
   'legalPassport',
   'antiBankruptcyIndex',
+  'curatorEmployeeId',
 ]);
 
 const DEAL_STAFF_MUTABLE_FIELDS = new Set<string>([
@@ -458,6 +460,10 @@ const SELLER_REQ_STAFF_MUTABLE_FIELDS = new Set<string>([
   'photos',
   'sellerUploadedPhotos',
   'documentIds',
+  'isNegotiable',
+  'is_negotiable',
+  'sellerBanks',
+  'seller_banks',
 ]);
 
 const SELLER_REQ_CLIENT_MUTABLE_FIELDS = new Set<string>([
@@ -472,6 +478,10 @@ const SELLER_REQ_CLIENT_MUTABLE_FIELDS = new Set<string>([
   'photos',
   'sellerUploadedPhotos',
   'documentIds',
+  'isNegotiable',
+  'is_negotiable',
+  'sellerBanks',
+  'seller_banks',
 ]);
 
 const SELLER_REQ_KNOWN_READONLY_FIELDS = new Set<string>([
@@ -681,6 +691,7 @@ export function prepareWhitelistedUpdate(params: {
 
   // Reject invented/unknown fields explicitly (BUG-508, BUG-227)
   const allCollectionKnownFields = new Set<string>([
+    ...mutableSet,
     ...staffMutableSet,
     ...knownReadonlySet,
     ...SYSTEM_READONLY_KEYS,
@@ -692,6 +703,22 @@ export function prepareWhitelistedUpdate(params: {
       statusCode: 400,
       code: 'UNKNOWN_FIELD',
       error: `Недопустимые или несуществующие поля для ${collection}: ${unknownFields.join(', ')}`,
+    };
+  }
+
+  // Reject explicit attempts to mutate disallowed/staff-only/readonly fields instead of silently dropping
+  const forbiddenMutations = keys.filter((k) => {
+    if (mutableSet!.has(k) || SYSTEM_READONLY_KEYS.has(k)) return false;
+    if (payload[k] === undefined) return false;
+    const prevVal = existing ? existing[k] : undefined;
+    return JSON.stringify(payload[k]) !== JSON.stringify(prevVal);
+  });
+  if (forbiddenMutations.length > 0) {
+    return {
+      ok: false,
+      statusCode: 403,
+      code: 'FORBIDDEN_FIELD_MUTATION',
+      error: `Изменение полей (${forbiddenMutations.join(', ')}) запрещено для вашей роли в коллекции ${collection}`,
     };
   }
 
@@ -826,10 +853,16 @@ export function validateWhitelistedCreate(params: {
     allowedBase = PARTNER_OWNER_MUTABLE_FIELDS;
     readonlyBase = PARTNER_KNOWN_READONLY_FIELDS;
   } else if (collection === 'buyer_applications') {
-    allowedBase = BUYER_APP_STAFF_MUTABLE_FIELDS;
+    allowedBase = new Set<string>([
+      ...BUYER_APP_STAFF_MUTABLE_FIELDS,
+      ...BUYER_APP_OWNER_CLIENT_MUTABLE_FIELDS,
+    ]);
     readonlyBase = BUYER_APP_KNOWN_READONLY_FIELDS;
   } else if (collection === 'seller_requests') {
-    allowedBase = SELLER_REQ_STAFF_MUTABLE_FIELDS;
+    allowedBase = new Set<string>([
+      ...SELLER_REQ_STAFF_MUTABLE_FIELDS,
+      ...SELLER_REQ_CLIENT_MUTABLE_FIELDS,
+    ]);
     readonlyBase = SELLER_REQ_KNOWN_READONLY_FIELDS;
   } else if (collection === 'users') {
     allowedBase = USER_OWNER_MUTABLE_FIELDS;

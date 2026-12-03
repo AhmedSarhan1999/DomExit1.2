@@ -321,8 +321,9 @@ export function validateLotMutation(params: {
   rawPayload: Record<string, any>;
   mergedItem: Record<string, any>;
   existingRecord: Record<string, any> | null;
+  callerRole?: string;
 }): StateValidationResult {
-  const { method, rawPayload, mergedItem, existingRecord } = params;
+  const { method, rawPayload, mergedItem, existingRecord, callerRole } = params;
 
   const numFields = [
     ['discountRub', 'Дисконт (₽)'],
@@ -368,6 +369,25 @@ export function validateLotMutation(params: {
   }
 
   if (method !== 'POST' && existingRecord) {
+    const isExistingClosed =
+      existingRecord.status === 'closed' ||
+      existingRecord.status === 'sold' ||
+      Boolean(existingRecord.closedAt);
+    const isAuthorizedClosedUnpublish =
+      callerRole === 'owner' &&
+      rawPayload._allowClosedUnpublish === true &&
+      mergedItem.status === 'closed' &&
+      mergedItem.isPublished === false &&
+      mergedItem.isApproved === false;
+    if (isExistingClosed && !isAuthorizedClosedUnpublish) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'LOT_ALREADY_CLOSED',
+        error: 'Лот уже закрыт и не может быть изменён или повторно опубликован',
+      };
+    }
+
     const prevStatus = String(existingRecord.status || 'intake_moderation').trim();
     if (nextStatus && prevStatus !== nextStatus) {
       if (EARLY_NON_FINAL_LOT_STATUSES.has(prevStatus) && FINAL_LOT_STATUSES.has(nextStatus)) {

@@ -71,6 +71,14 @@ export function stripHtmlTagsPlain(str: string, maxLen = 2000): string {
   let decoded = str;
   for (let i = 0; i < 3; i++) {
     const next = decoded
+      .replace(/&#(\d+);/g, (_m, dec) => {
+        const cp = Number(dec);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _m;
+      })
+      .replace(/&#x([0-9a-fA-F]+);/gi, (_m, hex) => {
+        const cp = parseInt(hex, 16);
+        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _m;
+      })
       .replace(/&amp;/g, '&')
       .replace(/&quot;/g, '"')
       .replace(/&#39;/g, "'")
@@ -874,6 +882,12 @@ export async function validateCollectionPayload(params: {
     if (sanitized.fullName) sanitized.fullName = stripHtmlTagsPlain(sanitized.fullName, 160);
     if (sanitized.email) sanitized.email = stripHtmlTagsPlain(sanitized.email, 160).toLowerCase();
     if (sanitized.organization) sanitized.organization = stripHtmlTagsPlain(sanitized.organization, 160);
+    if (sanitized.companyName) sanitized.companyName = stripHtmlTagsPlain(sanitized.companyName, 160);
+    if (sanitized.company) sanitized.company = stripHtmlTagsPlain(sanitized.company, 160);
+    if (sanitized.agencyName) sanitized.agencyName = stripHtmlTagsPlain(sanitized.agencyName, 160);
+    if (sanitized.specialization) sanitized.specialization = stripHtmlTagsPlain(sanitized.specialization, 300);
+    if (sanitized.comment) sanitized.comment = stripHtmlTagsPlain(sanitized.comment, 2000);
+    if (sanitized.notes) sanitized.notes = stripHtmlTagsPlain(sanitized.notes, 2000);
     if (sanitized.customProposal) sanitized.customProposal = stripHtmlTagsPlain(sanitized.customProposal, 2000);
   }
 

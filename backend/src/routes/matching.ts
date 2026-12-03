@@ -41,32 +41,41 @@ import { logger } from '../lib/logger.js';
 import { runSlaSweep } from '../lib/slaSweeperService.js';
 import { isEmployeeAssignedToRecord, hasEmployeeModuleAccess } from '../lib/rbac.js';
 import { calculateDealFinancials } from '../lib/dealFinancials.js';
-import { toPublicLotDto } from '../lib/dtoProjectors.js';
+import { toPublicLotDto, toScopedDealDto } from '../lib/dtoProjectors.js';
 import { verifyClosingGates } from '../lib/closingGates.js';
+import { normalizePepDocumentType } from '../lib/pepTemplates.js';
 
 async function notifyStaff(text: string): Promise<void> {
-  try {
-    const ydb = getYdbClient();
-    const users = ydb.isV2TablesEnabled()
-      ? await Promise.all([
-          ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'owner' }),
-          ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'employee' }),
-        ]).then(([owners, emps]) => [...owners, ...emps])
-      : await ydb.scanAll<UserProfile>('users', 200);
-    const staff = (users || []).filter((u) => u.role === 'owner' || u.role === 'employee');
-    for (const member of staff) {
-      const binding = await findTelegramBindingByUser(member.id);
-      if (binding && binding.chatId && binding.notificationsEnabled !== false) {
-        await callTelegramApi('sendMessage', {
-          chat_id: binding.chatId,
-          text,
-          parse_mode: 'HTML',
-        }).catch(() => {});
-      }
+  const run = async () => {
+    try {
+      const ydb = getYdbClient();
+      const users = ydb.isV2TablesEnabled()
+        ? await Promise.all([
+            ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'owner' }),
+            ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'employee' }),
+          ]).then(([owners, emps]) => [...owners, ...emps])
+        : await ydb.scanAll<UserProfile>('users', 200);
+      const staff = (users || []).filter((u) => u.role === 'owner' || u.role === 'employee');
+      await Promise.allSettled(
+        staff.map(async (member) => {
+          const binding = await findTelegramBindingByUser(member.id).catch(() => null);
+          if (binding && binding.chatId && binding.notificationsEnabled !== false) {
+            await Promise.race([
+              callTelegramApi('sendMessage', {
+                chat_id: binding.chatId,
+                text,
+                parse_mode: 'HTML',
+              }).catch(() => {}),
+              new Promise((r) => setTimeout(r, 2200)),
+            ]);
+          }
+        })
+      );
+    } catch (err: any) {
+      logger.warn('Failed to send staff telegram notification', { meta: { error: err.message } });
     }
-  } catch (err: any) {
-    logger.warn('Failed to send staff telegram notification', { meta: { error: err.message } });
-  }
+  };
+  await Promise.race([run(), new Promise<void>((r) => setTimeout(r, 2500))]);
 }
 
 async function notifyUserTelegram(userId: string, text: string): Promise<void> {
@@ -281,6 +290,29 @@ async function syncLotAndDealAssignment(
     }
     targetDeal.updatedAt = now;
     await ydb.putItem('deals', targetDeal);
+    memoryCache.invalidate('deals');
+    appCache.invalidatePrefix('deals');
+  } else if (winner) {
+    const newDealId = `DEAL-${targetCode}`;
+    const createdDeal = {
+      id: newDealId,
+      dealId: newDealId,
+      lotId: targetLot?.id || targetCode,
+      lotCode: targetCode,
+      buyerUserId: winner.userId,
+      buyerName: winner.userName || 'Покупатель',
+      sellerUserId: targetLot?.sellerUserId || targetLot?.sellerId || null,
+      assignedEmployeeId: targetLot?.assignedEmployeeId || targetLot?.assignedCuratorId || null,
+      assignedCuratorId: targetLot?.assignedCuratorId || targetLot?.assignedEmployeeId || null,
+      stage: 'buyer_selected',
+      status: 'in_deal',
+      route: targetLot?.dealRoute || 'ddu_assignment',
+      dduContractPrice: targetLot?.dduContractPrice ?? targetLot?.contractPriceRub ?? null,
+      cashPaidBySeller: targetLot?.cashPaidBySeller ?? targetLot?.paidAmountRub ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await ydb.putItem('deals', createdDeal);
     memoryCache.invalidate('deals');
     appCache.invalidatePrefix('deals');
   }
@@ -1175,7 +1207,11 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       ? await ydb.queryAllByIndex<any>({ tableName: 'pep_signatures', indexName: 'userId-signedAt-index', hashKey: 'userId', hashValue: authUser.id })
       : await ydb.scanAll<any>('pep_signatures', 200);
     const ndaSig = (allSigs || []).find(
-      (s) => s.lotCode === lotCode && s.userId === authUser.id && s.documentType === 'nda_viewing_act' && s.status === 'signed'
+      (s) =>
+        String(s.lotCode || '').trim().toUpperCase() === lotCode.toUpperCase() &&
+        s.userId === authUser.id &&
+        normalizePepDocumentType(s.documentType) === 'nda_viewing_act' &&
+        s.status === 'signed'
     );
     const ndaSigned = Boolean(ndaSig);
 
@@ -1266,6 +1302,20 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
             uploadedAt: String(d.uploadedAt || now.toISOString()),
           }))
       : [];
+
+    if (submittedPaymentMethod === 'cash_100' && sanitizedProofDocs.length === 0) {
+      return json(event, 400, {
+        code: 'PROOF_DOCUMENT_REQUIRED',
+        error: 'Для расчёта 100% наличными необходимо прикрепить подтверждающий документ (справку/выписку).',
+      });
+    }
+
+    if (sanitizedProofDocs.length === 0 && !ndaSigned) {
+      return json(event, 400, {
+        code: 'NDA_OR_PROOF_REQUIRED',
+        error: 'Необходимо подписать NDA или прикрепить подтверждающий документ.',
+      });
+    }
 
     if ((dropConfig as any)?.requireProofDocuments && sanitizedProofDocs.length === 0) {
       return json(event, 400, {
@@ -1365,19 +1415,6 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       payload: { paymentMethod: submittedPaymentMethod, confirmedCashRub: resolvedConfirmedCash },
     });
 
-    // Notify staff on Telegram
-    const text =
-      `📥 <b>НОВАЯ ЗАЯВКА В ТАКТОВЫЙ ДРОП: #${escapeHtml(lotCode)}</b>\n` +
-      `Покупатель: <b>${escapeHtml(newApp.userName || resolvedEmail)}</b> (Ранг: <b>${buyBox.tier.toUpperCase()}</b> • SLA: <b>${buyBox.reliabilityScore ?? 100}%</b>)\n` +
-      `Closing Score: <b>${closingRes.closingScore}/105</b> (Match: ${matchRes.score}%)\n` +
-      `Оплата: <b>${escapeHtml(submittedPaymentMethod)}</b> • Кэш: <b>${resolvedConfirmedCash.toLocaleString('ru-RU')} ₽</b>\n` +
-      `Документов прикреплено: <b>${sanitizedProofDocs.length}</b> • Готовность: 24ч=${body.readiness24h ? 'Да' : 'Нет'}, Депозит 48ч=${body.deposit48h ? 'Да' : 'Нет'}` +
-      (newApp.buyerComment ? `\nКомментарий: <i>${escapeHtml(newApp.buyerComment.slice(0, 220))}</i>` : '');
-
-    await notifyStaff(text).catch((err: any) =>
-      logger.warn('Failed to notify staff about queue application', { meta: { error: err.message } })
-    );
-
     const applyRespBody = {
       ok: true,
       application: newApp,
@@ -1392,6 +1429,19 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       actorId: authUser.id,
       routeKey: `matching_apply_${lotCode.toUpperCase()}`,
     });
+
+    // Notify staff on Telegram (bounded <= 2500ms)
+    const text =
+      `📥 <b>НОВАЯ ЗАЯВКА В ТАКТОВЫЙ ДРОП: #${escapeHtml(lotCode)}</b>\n` +
+      `Покупатель: <b>${escapeHtml(newApp.userName || resolvedEmail)}</b> (Ранг: <b>${buyBox.tier.toUpperCase()}</b> • SLA: <b>${buyBox.reliabilityScore ?? 100}%</b>)\n` +
+      `Closing Score: <b>${closingRes.closingScore}/105</b> (Match: ${matchRes.score}%)\n` +
+      `Оплата: <b>${escapeHtml(submittedPaymentMethod)}</b> • Кэш: <b>${resolvedConfirmedCash.toLocaleString('ru-RU')} ₽</b>\n` +
+      `Документов прикреплено: <b>${sanitizedProofDocs.length}</b> • Готовность: 24ч=${body.readiness24h ? 'Да' : 'Нет'}, Депозит 48ч=${body.deposit48h ? 'Да' : 'Нет'}` +
+      (newApp.buyerComment ? `\nКомментарий: <i>${escapeHtml(newApp.buyerComment.slice(0, 220))}</i>` : '');
+
+    await notifyStaff(text).catch((err: any) =>
+      logger.warn('Failed to notify staff about queue application', { meta: { error: err.message } })
+    );
 
     return json(event, 200, applyRespBody);
   }
@@ -3195,7 +3245,11 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       `Статус: <i>На проверке у куратора</i>`
     ).catch(() => {});
 
-    return json(event, 200, { ok: true, task: targetTask, deal });
+    return json(event, 200, {
+      ok: true,
+      task: targetTask,
+      deal: isStaff ? deal : (toScopedDealDto(deal, authUser) ?? deal),
+    });
   }
 
   const approveTaskMatch = subPath.match(/^\/deals\/([^/]+)\/tasks\/([^/]+)\/approve$/);
@@ -3243,7 +3297,11 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       }
     }
 
-    return json(event, 200, { ok: true, task: targetTask, deal });
+    return json(event, 200, {
+      ok: true,
+      task: targetTask,
+      deal: isStaff ? deal : (toScopedDealDto(deal, authUser) ?? deal),
+    });
   }
 
   return json(event, 404, { error: `Endpoint /api/matching${subPath} не найден` });

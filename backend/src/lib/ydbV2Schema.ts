@@ -291,8 +291,8 @@ export function sanitizeItemForV2(logicalTable: string, rawItem: Record<string, 
     if (!item.publishedAt || String(item.publishedAt).trim() === '') {
       item.publishedAt = item.createdAt || nowIso;
     }
-    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorId)) {
-      item.assignedCuratorId = item.assignedEmployeeId || item.curatorId;
+    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId)) {
+      item.assignedCuratorId = item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId;
     }
     if (!item.ownerId && (item.sellerId || item.sellerUserId)) {
       item.ownerId = item.sellerId || item.sellerUserId;
@@ -301,8 +301,8 @@ export function sanitizeItemForV2(logicalTable: string, rawItem: Record<string, 
     if (!item.lotId && item.lotCode) {
       item.lotId = String(item.lotCode).trim().toUpperCase();
     }
-    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorId)) {
-      item.assignedCuratorId = item.assignedEmployeeId || item.curatorId;
+    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId)) {
+      item.assignedCuratorId = item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId;
     }
   } else if (baseName === 'deals') {
     if (!item.lotId && item.lotCode) {
@@ -314,8 +314,8 @@ export function sanitizeItemForV2(logicalTable: string, rawItem: Record<string, 
     if (!item.sellerId && item.sellerUserId) {
       item.sellerId = item.sellerUserId;
     }
-    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorId)) {
-      item.assignedCuratorId = item.assignedEmployeeId || item.curatorId;
+    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId)) {
+      item.assignedCuratorId = item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId;
     }
   } else if (baseName === 'users') {
     if (typeof item.email === 'string' && item.email.trim()) {
@@ -363,8 +363,8 @@ export function sanitizeItemForV2(logicalTable: string, rawItem: Record<string, 
     if (!item.status || String(item.status).trim() === '') item.status = 'completed';
     if (!item.provider || String(item.provider).trim() === '') item.provider = 'mock_sandbox';
   } else if (baseName === 'seller_requests') {
-    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorId)) {
-      item.assignedCuratorId = item.assignedEmployeeId || item.curatorId;
+    if (!item.assignedCuratorId && (item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId)) {
+      item.assignedCuratorId = item.assignedEmployeeId || item.curatorEmployeeId || item.curatorId;
     }
   } else if (baseName === 'documents_vault') {
     if (!item.uploadedAt || String(item.uploadedAt).trim() === '') {

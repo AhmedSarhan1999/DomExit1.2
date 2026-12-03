@@ -163,6 +163,8 @@ export function toScopedLotDto(
     delete sellerDto.partnerRewardRub;
     delete sellerDto.referredByPartnerId;
     delete sellerDto.referredByPartnerCode;
+    delete sellerDto.createdBy;
+    delete sellerDto.ownerDossier;
     return sellerDto;
   }
 
@@ -179,7 +181,10 @@ export function toScopedLotDto(
     delete buyerDto.sellerInn;
     delete buyerDto.sellerBanks;
     delete buyerDto.sellerUserId;
+    delete buyerDto.sellerId;
     delete buyerDto.ownerId;
+    delete buyerDto.createdBy;
+    delete buyerDto.ownerDossier;
     delete buyerDto.partnerId;
     delete buyerDto.partnerRefCode;
     delete buyerDto.partnerRewardRub;
@@ -243,6 +248,8 @@ export function toScopedDealDto(
   delete scoped.partnerPayoutStatus;
   delete scoped.userId;
   delete scoped.uid;
+  delete scoped.ownerId;
+  delete scoped.createdBy;
   delete scoped.clientName;
   delete scoped.phone;
   delete scoped.email;
@@ -304,6 +311,8 @@ export function toPublicCuratorDto(
 
   const publicBase = {
     id: curator.id,
+    ...(curator.userId ? { userId: curator.userId } : {}),
+    ...(curator.employeeId ? { employeeId: curator.employeeId } : {}),
     name: curator.name,
     roleTitle: curator.roleTitle || curator.role || 'Куратор сделок',
     avatarUrl: curator.avatarUrl || curator.photoUrl || '',

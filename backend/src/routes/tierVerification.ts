@@ -35,28 +35,36 @@ const ALLOWED_MIME_TYPES = new Set([
 const MAX_PROOF_SIZE = 15 * 1024 * 1024; // 15MB
 
 async function notifyStaff(text: string): Promise<void> {
-  try {
-    const ydb = getYdbClient();
-    const users = ydb.isV2TablesEnabled()
-      ? await Promise.all([
-          ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'owner' }),
-          ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'employee' }),
-        ]).then(([o, e]) => [...o, ...e])
-      : await ydb.scanAll<UserProfile>('users', 200);
-    const staff = (users || []).filter((u) => u.role === 'owner' || u.role === 'employee');
-    for (const member of staff) {
-      const binding = await findTelegramBindingByUser(member.id);
-      if (binding && binding.chatId && binding.notificationsEnabled !== false) {
-        await callTelegramApi('sendMessage', {
-          chat_id: binding.chatId,
-          text,
-          parse_mode: 'HTML',
-        }).catch(() => {});
-      }
+  const run = async () => {
+    try {
+      const ydb = getYdbClient();
+      const users = ydb.isV2TablesEnabled()
+        ? await Promise.all([
+            ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'owner' }),
+            ydb.queryAllByIndex<UserProfile>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'employee' }),
+          ]).then(([o, e]) => [...o, ...e])
+        : await ydb.scanAll<UserProfile>('users', 200);
+      const staff = (users || []).filter((u) => u.role === 'owner' || u.role === 'employee');
+      await Promise.allSettled(
+        staff.map(async (member) => {
+          const binding = await findTelegramBindingByUser(member.id).catch(() => null);
+          if (binding && binding.chatId && binding.notificationsEnabled !== false) {
+            await Promise.race([
+              callTelegramApi('sendMessage', {
+                chat_id: binding.chatId,
+                text,
+                parse_mode: 'HTML',
+              }).catch(() => {}),
+              new Promise((r) => setTimeout(r, 2200)),
+            ]);
+          }
+        })
+      );
+    } catch (err: any) {
+      logger.warn('Failed to send staff telegram notification', { meta: { error: err.message } });
     }
-  } catch (err: any) {
-    logger.warn('Failed to send staff telegram notification', { meta: { error: err.message } });
-  }
+  };
+  await Promise.race([run(), new Promise<void>((r) => setTimeout(r, 2500))]);
 }
 
 async function notifyUserTelegram(userId: string, text: string): Promise<void> {

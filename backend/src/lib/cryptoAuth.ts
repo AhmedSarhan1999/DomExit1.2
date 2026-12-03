@@ -173,25 +173,49 @@ export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProf
       const ydb = getYdbClient();
       user = await ydb.getItem<UserProfile>('users', payload.userId);
       if (!user) return null;
-      if (user.role === 'employee') {
+      if (user.role === 'employee' || user.role === 'owner') {
         try {
           const empId = user.assignedEmployeeId || (user.id === 'usr-staff-002' ? 'emp-1' : undefined);
           let linkedEmp = empId ? await ydb.getItem<any>('employees', empId) : null;
-          if (!linkedEmp && user.email) {
+          if (!linkedEmp) {
             const emps = await ydb.scanAll<any>('employees', 100);
             linkedEmp = (emps || []).find(
               (e: any) =>
+                e.userId === user!.id ||
                 e.id === user!.id ||
                 (empId && e.id === empId) ||
-                (e.email && String(e.email).toLowerCase() === String(user!.email).toLowerCase())
+                (e.email && user!.email && String(e.email).toLowerCase() === String(user!.email).toLowerCase())
             );
           }
-          if (linkedEmp && Array.isArray(linkedEmp.permissions)) {
+          if (linkedEmp && Array.isArray(linkedEmp.permissions) && user.role === 'employee') {
             user.permissions = linkedEmp.permissions;
             user.modules = linkedEmp.permissions;
           }
+          const employeeAliases = Array.from(
+            new Set(
+              [
+                user.id,
+                user.assignedEmployeeId,
+                linkedEmp?.id,
+                ...(user.id === 'usr-staff-002' ? ['emp-1', 'emp-2'] : []),
+              ].filter(Boolean) as string[]
+            )
+          );
+          user.assignedEmployeeId = linkedEmp?.id || user.assignedEmployeeId || user.id;
+          (user as any).employeeAliases = employeeAliases;
         } catch {
           // Non-fatal fallback
+          const employeeAliases = Array.from(
+            new Set(
+              [
+                user.id,
+                user.assignedEmployeeId,
+                ...(user.id === 'usr-staff-002' ? ['emp-1', 'emp-2'] : []),
+              ].filter(Boolean) as string[]
+            )
+          );
+          user.assignedEmployeeId = user.assignedEmployeeId || user.id;
+          (user as any).employeeAliases = employeeAliases;
         }
       }
       appCache.set(cacheKey, user, AUTH_USER_CACHE_TTL_MS);

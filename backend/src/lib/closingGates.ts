@@ -35,8 +35,8 @@ export function getClosingStepOrder(step?: string): number {
 }
 
 const NDA_TYPES = new Set(['nda_viewing_act', 'buyer_nda']);
-const OFFER_TYPES = new Set(['buyer_reservation_terms', 'buyer_offer', 'application_offer']);
-const SELLER_CONSENT_TYPES = new Set(['seller_exclusive_consent', 'seller_consent']);
+const OFFER_TYPES = new Set(['buyer_reservation_terms', 'buyer_offer', 'application_offer', 'cession_preliminary']);
+const SELLER_CONSENT_TYPES = new Set(['seller_exclusive_consent', 'seller_consent', 'agency_agreement']);
 
 export async function fetchLotPepSignatures(
   ydb: any,
@@ -156,6 +156,7 @@ export async function verifyClosingGates(params: {
     nextStatus === 'completed' ||
     nextStatus === 'payout_completed' ||
     nextStatus === 'registered_rosreestr' ||
+    nextEw.step === 'platform_fee_and_close' ||
     nextEw.step === 'deal_finalized';
 
   const attemptsAdvancePastStep1 =
@@ -244,39 +245,31 @@ export async function verifyClosingGates(params: {
       };
     }
 
-    const ownerPaperOverride =
-      !isFinalize &&
-      !attemptsFinalStage &&
-      authUser?.role === 'owner' &&
-      Boolean(nextEw.pepOverrideDocKey && String(nextEw.pepOverrideReason || '').trim());
+    if (!sellerConsentSigned) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'CLOSING_GATE_SELLER_CONSENT_REQUIRED',
+        error: 'Ожидается подпись продавца (ПЭП 63-ФЗ — согласие на эксклюзивный выход / агентский договор). Переход заблокирован.',
+      };
+    }
 
-    if (attemptsFinalStage) {
-      if (!sellerConsentSigned || !buyerNdaSigned || !buyerOfferSigned) {
-        return {
-          ok: false,
-          statusCode: 409,
-          code: 'CLOSING_GATE_PARTY_SIGNATURES_MISSING',
-          error: 'Не все 3 подписи ПЭП (NDA покупателя, Оферта 2.5%, Согласие продавца) подписаны реальными сторонами сделки.',
-        };
-      }
-    } else {
-      if (!sellerConsentSigned) {
-        return {
-          ok: false,
-          statusCode: 409,
-          code: 'CLOSING_GATE_PARTY_SIGNATURES_MISSING',
-          error: 'Ожидается подпись продавца (ПЭП 63-ФЗ — согласие на эксклюзивный выход). Переход заблокирован.',
-        };
-      }
+    if (!buyerNdaSigned) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'CLOSING_GATE_BUYER_NDA_REQUIRED',
+        error: 'Покупатель не подписал NDA (ПЭП 63-ФЗ). Переход по этапам закрытия заблокирован.',
+      };
+    }
 
-      if ((!buyerNdaSigned || !buyerOfferSigned) && !ownerPaperOverride) {
-        return {
-          ok: false,
-          statusCode: 409,
-          code: 'CLOSING_GATE_PARTY_SIGNATURES_MISSING',
-          error: 'Покупатель не подписал NDA и Оферту 2.5% (ПЭП 63-ФЗ). Переход по этапам закрытия заблокирован.',
-        };
-      }
+    if (!buyerOfferSigned) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: 'CLOSING_GATE_BUYER_OFFER_REQUIRED',
+        error: 'Покупатель не подписал оферту / предварительный договор цессии (ПЭП 63-ФЗ). Переход по этапам закрытия заблокирован.',
+      };
     }
   }
 
@@ -337,12 +330,13 @@ export async function verifyClosingGates(params: {
 
   // 4. Finalization Legal Clearance & Closing Proofs Gate (BUG-064, 065, 329)
   if (attemptsFinalStage) {
-    if (!hasValidLegalClearance(nextDeal, resolvedLot)) {
+    const platformFeeConfirmed = nextEw.platformFeeConfirmed === true || nextDeal.platformFeeConfirmed === true;
+    if (!hasValidLegalClearance(nextDeal, resolvedLot) || !platformFeeConfirmed) {
       return {
         ok: false,
         statusCode: 409,
-        code: 'CLOSING_GATE_LEGAL_CLEARANCE_MISSING',
-        error: 'Не подтверждены юридические проверки (ФССП, ЕФРСБ / правовой аудит лота). Финализация сделки заблокирована.',
+        code: 'CLOSING_GATE_LEGAL_CLEARANCE_REQUIRED',
+        error: 'Не подтверждены юридические проверки (ФССП, ЕФРСБ) или комиссия платформы. Финализация сделки заблокирована.',
       };
     }
 
@@ -354,7 +348,7 @@ export async function verifyClosingGates(params: {
       return {
         ok: false,
         statusCode: 409,
-        code: 'CLOSING_GATE_LEGAL_CLEARANCE_MISSING',
+        code: 'CLOSING_GATE_LEGAL_CLEARANCE_REQUIRED',
         error: 'Отсутствуют обязательные банковские и регистрационные документы (квитанция СБР и КУВД / выписка ЕГРН в S3).',
       };
     }
