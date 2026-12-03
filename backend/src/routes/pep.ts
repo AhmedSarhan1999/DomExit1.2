@@ -968,13 +968,15 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
 </html>`;
 
     const fileName = `PEP_Certificate_${String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(certId).replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
-    const isDownload = event.queryStringParameters?.download === '1';
+    const isInline =
+      event.queryStringParameters?.inline === '1' ||
+      event.queryStringParameters?.preview === '1';
     const corsHeaders = resolveCorsHeaders(event);
     return {
       statusCode: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
-        'Content-Disposition': `${isDownload ? 'attachment' : 'inline'}; filename="${fileName}"`,
+        'Content-Disposition': `${isInline ? 'inline' : 'attachment'}; filename="${fileName}"`,
         'Cache-Control': 'private, no-store',
         ...corsHeaders,
       },
