@@ -44,6 +44,7 @@ import { calculateDealFinancials } from '../lib/dealFinancials.js';
 import { toPublicLotDto, toScopedDealDto } from '../lib/dtoProjectors.js';
 import { verifyClosingGates } from '../lib/closingGates.js';
 import { normalizePepDocumentType } from '../lib/pepTemplates.js';
+import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
 
 async function notifyStaff(text: string): Promise<void> {
   const run = async () => {
@@ -377,7 +378,19 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
             hashValue: 'active',
           }).catch(() => [])
         : await ydb.scanAll<BuyerBuyBox>('buy_boxes', 500);
-      const activeBoxes = (allBuyBoxes || []).filter((bb) => bb.active !== false);
+
+      const dedupedByUser = new Map<string, BuyerBuyBox>();
+      for (const bb of allBuyBoxes || []) {
+        if (!bb) continue;
+        const uid = String(bb.userId || '').trim() || String(bb.id || '').replace(/^bb:/i, '').trim();
+        if (!uid) continue;
+        const prev = dedupedByUser.get(uid);
+        const isCanonical = bb.id === `bb:${uid}`;
+        if (!prev || isCanonical) {
+          dedupedByUser.set(uid, bb);
+        }
+      }
+      const activeBoxes = Array.from(dedupedByUser.values()).filter((bb) => bb.active !== false);
 
       let goldCount = 0;
       let silverCount = 0;
@@ -793,11 +806,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       const matches: any[] = [];
 
       for (const rawLot of allLots || []) {
-        // Strictly allow only active approved & published lots with positive price in catalog matches (BUG-511, BUG-071)
-        const status = rawLot.status || 'available';
+        // Strictly allow only active approved & published non-canary lots with positive price in catalog matches (BUG-511, BUG-071, P1-11)
         if (
-          status !== 'available' ||
-          rawLot.isPublished !== true ||
+          !isPubliclyVisibleLot(rawLot) ||
           rawLot.isApproved !== true ||
           Number(rawLot.dduContractPrice || rawLot.cashPaidBySeller || 0) <= 0
         ) {
@@ -2912,9 +2923,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         signingProofPhotos: [],
         signingProofVideos: [],
       };
-      const feeConfirmed = Boolean(
-        body?.platformFeeConfirmed ?? deal.platformFeeConfirmed ?? deal.escrowWorkflow?.platformFeeConfirmed ?? true
-      );
+      deal.fsspClear = gateResult.legalClearance.fsspClear;
+      deal.efrsbClear = gateResult.legalClearance.efrsbClear;
+      const feeConfirmed = gateResult.legalClearance.platformFeeConfirmed;
       deal.platformFeeConfirmed = feeConfirmed;
       deal.escrowWorkflow.step = 'deal_finalized';
       deal.escrowWorkflow.platformFeeConfirmed = feeConfirmed;

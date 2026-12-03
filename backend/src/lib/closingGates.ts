@@ -20,18 +20,57 @@ export interface ClosingGateSuccess {
     sellerConsentSigned: boolean;
     signedCount: number;
   };
+  legalClearance: {
+    fsspClear: boolean;
+    efrsbClear: boolean;
+    platformFeeConfirmed: boolean;
+  };
 }
 
 export type ClosingGateResult = ClosingGateFailure | ClosingGateSuccess;
 
-export function getClosingStepOrder(step?: string): number {
-  if (step === 'pep_reservation' || step === 'curator_review') return 1;
-  if (step === 'developer_consent') return 2;
-  if (step === 'notary_and_sbr' || step === 'bank_escrow_deposit') return 3;
-  if (step === 'rosreestr_filing' || step === 'signing_photos') return 4;
-  if (step === 'egrn_and_payout' || step === 'bank_funds_release') return 5;
-  if (step === 'platform_fee_and_close' || step === 'deal_finalized') return 6;
+export function getClosingStepOrder(step?: string | number | null): number {
+  if (typeof step === 'number' && Number.isFinite(step)) {
+    const n = Math.trunc(step);
+    if (n >= 1 && n <= 6) return n;
+  }
+  const s = String(step ?? '').trim();
+  if (/^[1-6]$/.test(s)) return Number(s);
+  if (s === 'pep_reservation' || s === 'curator_review') return 1;
+  if (s === 'developer_consent') return 2;
+  if (s === 'notary_and_sbr' || s === 'bank_escrow_deposit') return 3;
+  if (s === 'rosreestr_filing' || s === 'signing_photos') return 4;
+  if (s === 'egrn_and_payout' || s === 'bank_funds_release') return 5;
+  if (s === 'platform_fee_and_close' || s === 'deal_finalized') return 6;
   return 1;
+}
+
+const VALID_CLOSING_STEP_VALUES = new Set<string>([
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  'pep_reservation',
+  'curator_review',
+  'developer_consent',
+  'notary_and_sbr',
+  'bank_escrow_deposit',
+  'rosreestr_filing',
+  'signing_photos',
+  'egrn_and_payout',
+  'bank_funds_release',
+  'platform_fee_and_close',
+  'deal_finalized',
+  'deal_cancelled',
+]);
+
+function isValidClosingStepValue(step: unknown): boolean {
+  if (step === undefined || step === null || step === '') return true;
+  if (typeof step === 'number') return Number.isInteger(step) && step >= 1 && step <= 6;
+  if (typeof step === 'string') return VALID_CLOSING_STEP_VALUES.has(step.trim());
+  return false;
 }
 
 const NDA_TYPES = new Set(['nda_viewing_act', 'buyer_nda']);
@@ -117,10 +156,97 @@ export async function fetchLotPepSignatures(
   return Array.from(dedup.values());
 }
 
-function hasValidLegalClearance(deal: Record<string, any>, lot?: Record<string, any> | null): boolean {
-  const fsspClear = (deal?.fsspClear ?? lot?.fsspClear) === true;
-  const efrsbClear = (deal?.efrsbClear ?? lot?.efrsbClear) === true;
-  return fsspClear && efrsbClear;
+const PLATFORM_FEE_DOC_CATEGORIES = new Set([
+  'platform_fee_receipt',
+  'commission_receipt',
+  'platform_fee_confirmation',
+  'fee_payment_proof',
+]);
+
+async function deriveLegalAuditClearance(
+  ydb: any,
+  lot?: Record<string, any> | null,
+  existingDeal?: Record<string, any> | null
+): Promise<{ fsspClear: boolean; efrsbClear: boolean; platformFeeConfirmed: boolean }> {
+  const radarArr: any[] = Array.isArray(lot?.legalRadarChecks) ? lot!.legalRadarChecks : [];
+  const radarMap = new Map<string, any>();
+  for (const rc of radarArr) {
+    const key = String(rc?.registryId || rc?.registry || '').trim().toLowerCase();
+    if (key) radarMap.set(key, rc);
+  }
+  const isCleanStatus = (status: unknown) =>
+    ['clean', 'clear', 'attention', 'warning'].includes(String(status || '').trim().toLowerCase());
+  const isCriticalStatus = (status: unknown) =>
+    ['critical', 'risk', 'critical_risk'].includes(String(status || '').trim().toLowerCase());
+
+  const axesArr: any[] = Array.isArray(lot?.legalAuditAxes) ? lot!.legalAuditAxes : [];
+  const bankruptcyAxis = axesArr.find((a) => a?.id === 'bankruptcy_debts');
+  const hasCriticalBankruptcyAxis = bankruptcyAxis?.status === 'critical_risk';
+
+  const fsspEntry = radarMap.get('fssp');
+  const efrsbEntry = radarMap.get('fedresurs') || radarMap.get('efrsb');
+
+  const passportFsspClean =
+    lot?.legalPassport && typeof lot.legalPassport === 'object'
+      ? isCleanStatus(lot.legalPassport.fsspStatus)
+      : false;
+  const passportEfrsbClean =
+    lot?.legalPassport && typeof lot.legalPassport === 'object'
+      ? isCleanStatus(lot.legalPassport.efrsbStatus)
+      : false;
+
+  const fsspClear =
+    !hasCriticalBankruptcyAxis &&
+    (fsspEntry
+      ? isCleanStatus(fsspEntry.status) && !isCriticalStatus(fsspEntry.status)
+      : passportFsspClean);
+
+  const efrsbClear =
+    !hasCriticalBankruptcyAxis &&
+    (efrsbEntry
+      ? isCleanStatus(efrsbEntry.status) && !isCriticalStatus(efrsbEntry.status)
+      : passportEfrsbClean);
+
+  let platformFeeConfirmed = Boolean(
+    lot?.platformFeeConfirmed === true ||
+      lot?.legalPassport?.platformFeeConfirmed === true ||
+      existingDeal?.escrowWorkflow?.platformFeeReceiptDocKey ||
+      existingDeal?.escrowWorkflow?.commissionReceiptDocKey
+  );
+
+  if (!platformFeeConfirmed && ydb) {
+    const targetLotCode = String(lot?.lotCode || existingDeal?.lotCode || '').trim().toUpperCase();
+    if (targetLotCode) {
+      try {
+        const lotDocs = ydb.isV2TablesEnabled?.()
+          ? await ydb.queryAllByIndex({
+              tableName: 'documents_vault',
+              indexName: 'lotId-uploadedAt-index',
+              hashKey: 'lotId',
+              hashValue: targetLotCode,
+              limit: 100,
+            })
+          : ((await ydb.scanAll('documents_vault', 300)) || []).filter(
+              (d: any) => String(d?.lotCode || d?.lotId || '').trim().toUpperCase() === targetLotCode
+            );
+
+        platformFeeConfirmed = (lotDocs || []).some((d: any) => {
+          const cat = String(d?.docCategory || d?.category || '').trim().toLowerCase();
+          const status = String(d?.status || d?.moderationStatus || '').trim().toLowerCase();
+          const isApproved =
+            d?.isApproved === true ||
+            status === 'approved' ||
+            status === 'verified' ||
+            status === 'confirmed';
+          return PLATFORM_FEE_DOC_CATEGORIES.has(cat) && isApproved;
+        });
+      } catch {
+        // non-fatal
+      }
+    }
+  }
+
+  return { fsspClear, efrsbClear, platformFeeConfirmed };
 }
 
 export async function verifyClosingGates(params: {
@@ -143,25 +269,73 @@ export async function verifyClosingGates(params: {
     };
   }
 
+  // 1b. Reject manual client mutation of server-derived legal audit & fee fields (P1-5)
+  if (!isFinalize) {
+    const forbiddenMutations: string[] = [];
+    if (Boolean(nextDeal.fsspClear) !== Boolean(existingDeal.fsspClear)) {
+      forbiddenMutations.push('fsspClear');
+    }
+    if (Boolean(nextDeal.efrsbClear) !== Boolean(existingDeal.efrsbClear)) {
+      forbiddenMutations.push('efrsbClear');
+    }
+    const prevFee =
+      existingDeal.platformFeeConfirmed === true ||
+      existingDeal.escrowWorkflow?.platformFeeConfirmed === true;
+    const nextFee =
+      nextDeal.platformFeeConfirmed === true ||
+      nextDeal.escrowWorkflow?.platformFeeConfirmed === true;
+    if (nextFee !== prevFee) {
+      forbiddenMutations.push('platformFeeConfirmed');
+    }
+    if (forbiddenMutations.length > 0) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'FORBIDDEN_FIELD_MUTATION',
+        error: `Ручное изменение полей юридического аудита запрещено (${forbiddenMutations.join(', ')}). Значения вычисляются сервером из подтверждённых записей аудита.`,
+      };
+    }
+  }
+
   const nextEw = nextDeal.escrowWorkflow || existingDeal.escrowWorkflow || {};
-  const prevStepNum = getClosingStepOrder(existingDeal?.escrowWorkflow?.step);
-  const nextStepNum = isFinalize ? 6 : getClosingStepOrder(nextEw.step);
+  if (!isFinalize && (!isValidClosingStepValue(nextEw.step) || !isValidClosingStepValue(nextDeal.closingStep))) {
+    return {
+      ok: false,
+      statusCode: 400,
+      code: 'INVALID_CLOSING_STEP',
+      error: 'Некорректное значение этапа закрытия сделки (closingStep / escrowWorkflow.step).',
+    };
+  }
+
+  const prevStepNum = Math.max(
+    getClosingStepOrder(existingDeal?.escrowWorkflow?.step),
+    getClosingStepOrder(existingDeal?.closingStep)
+  );
+  const nextEwStepNum = getClosingStepOrder(nextEw.step);
+  const nextClosingStepNum =
+    nextDeal.closingStep !== undefined && nextDeal.closingStep !== null && nextDeal.closingStep !== ''
+      ? getClosingStepOrder(nextDeal.closingStep)
+      : 1;
+  const nextStepNum = isFinalize ? 6 : Math.max(nextEwStepNum, nextClosingStepNum);
   const nextStatus = String(nextDeal.status || existingDeal.status || '').trim();
   const nextStage = String(nextDeal.stage || existingDeal.stage || '').trim();
 
   const attemptsFinalStage =
     isFinalize ||
+    nextClosingStepNum >= 6 ||
     nextStage === 'completed' ||
     nextStatus === 'closed' ||
     nextStatus === 'completed' ||
     nextStatus === 'payout_completed' ||
     nextStatus === 'registered_rosreestr' ||
     nextEw.step === 'platform_fee_and_close' ||
-    nextEw.step === 'deal_finalized';
+    nextEw.step === 'deal_finalized' ||
+    nextDeal.closingStep === 'platform_fee_and_close' ||
+    nextDeal.closingStep === 'deal_finalized';
 
   const attemptsAdvancePastStep1 =
     attemptsFinalStage ||
-    (nextEw.step !== 'deal_cancelled' && nextStepNum >= 2 && (nextStepNum > prevStepNum || nextStepNum >= 2));
+    (nextEw.step !== 'deal_cancelled' && nextDeal.closingStep !== 'deal_cancelled' && nextStepNum >= 2);
 
   const targetLotCode = String(nextDeal.lotCode || existingDeal.lotCode || lot?.lotCode || '')
     .trim()
@@ -172,15 +346,16 @@ export async function verifyClosingGates(params: {
       ? await ydb.getItem('lots', targetLotCode).catch(() => null)
       : null);
 
-  const buyerIds = new Set(
-    [nextDeal.buyerId, nextDeal.buyerUserId, existingDeal.buyerId, existingDeal.buyerUserId]
-      .map((v) => String(v || '').trim())
-      .filter(Boolean)
-  );
+  const existingBuyerIds = [existingDeal.buyerId, existingDeal.buyerUserId]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean);
+  const fallbackBuyerIds =
+    existingBuyerIds.length > 0
+      ? existingBuyerIds
+      : [nextDeal.buyerId, nextDeal.buyerUserId].map((v) => String(v || '').trim()).filter(Boolean);
+  const buyerIds = new Set(fallbackBuyerIds);
   const sellerIds = new Set(
     [
-      nextDeal.sellerId,
-      nextDeal.sellerUserId,
       existingDeal.sellerId,
       existingDeal.sellerUserId,
       resolvedLot?.sellerUserId,
@@ -209,17 +384,17 @@ export async function verifyClosingGates(params: {
   });
 
   const sellerConsentSigned = signedLotSigs.some((s: any) => {
-    const docType = String(s.documentType || '').trim();
+    const docType = String(s.documentType || '').trim().toLowerCase();
     const sigUserId = String(s.userId || '').trim();
     return SELLER_CONSENT_TYPES.has(docType) && sellerIds.size > 0 && sellerIds.has(sigUserId);
   });
   const buyerNdaSigned = signedLotSigs.some((s: any) => {
-    const docType = String(s.documentType || '').trim();
+    const docType = String(s.documentType || '').trim().toLowerCase();
     const sigUserId = String(s.userId || '').trim();
     return NDA_TYPES.has(docType) && buyerIds.size > 0 && buyerIds.has(sigUserId);
   });
   const buyerOfferSigned = signedLotSigs.some((s: any) => {
-    const docType = String(s.documentType || '').trim();
+    const docType = String(s.documentType || '').trim().toLowerCase();
     const sigUserId = String(s.userId || '').trim();
     return OFFER_TYPES.has(docType) && buyerIds.size > 0 && buyerIds.has(sigUserId);
   });
@@ -227,10 +402,19 @@ export async function verifyClosingGates(params: {
   const signedCount =
     (buyerNdaSigned ? 1 : 0) + (buyerOfferSigned ? 1 : 0) + (sellerConsentSigned ? 1 : 0);
 
-  if (nextEw.step === 'deal_cancelled') {
+  const derivedClearance = await deriveLegalAuditClearance(ydb, resolvedLot, existingDeal);
+
+  if (nextEw.step === 'deal_cancelled' || nextDeal.closingStep === 'deal_cancelled') {
+    nextDeal.fsspClear = derivedClearance.fsspClear;
+    nextDeal.efrsbClear = derivedClearance.efrsbClear;
+    nextDeal.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+    if (nextDeal.escrowWorkflow) {
+      nextDeal.escrowWorkflow.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+    }
     return {
       ok: true,
       pepSummary: { buyerNdaSigned, buyerOfferSigned, sellerConsentSigned, signedCount },
+      legalClearance: derivedClearance,
     };
   }
 
@@ -330,8 +514,11 @@ export async function verifyClosingGates(params: {
 
   // 4. Finalization Legal Clearance & Closing Proofs Gate (BUG-064, 065, 329)
   if (attemptsFinalStage) {
-    const platformFeeConfirmed = nextEw.platformFeeConfirmed === true || nextDeal.platformFeeConfirmed === true;
-    if (!hasValidLegalClearance(nextDeal, resolvedLot) || !platformFeeConfirmed) {
+    if (
+      !derivedClearance.fsspClear ||
+      !derivedClearance.efrsbClear ||
+      !derivedClearance.platformFeeConfirmed
+    ) {
       return {
         ok: false,
         statusCode: 409,
@@ -354,6 +541,14 @@ export async function verifyClosingGates(params: {
     }
   }
 
+  // Persist strictly server-derived legal clearance & fee flags onto nextDeal
+  nextDeal.fsspClear = derivedClearance.fsspClear;
+  nextDeal.efrsbClear = derivedClearance.efrsbClear;
+  nextDeal.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+  if (nextDeal.escrowWorkflow) {
+    nextDeal.escrowWorkflow.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+  }
+
   return {
     ok: true,
     pepSummary: {
@@ -362,6 +557,7 @@ export async function verifyClosingGates(params: {
       sellerConsentSigned,
       signedCount,
     },
+    legalClearance: derivedClearance,
   };
 }
 

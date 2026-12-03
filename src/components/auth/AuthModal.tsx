@@ -31,7 +31,7 @@ export const AuthModal: React.FC = () => {
     closeAuthModal, 
     loginWithYandex,
     loginWithEmail, 
-    registerWithEmail,
+    refreshUserProfile,
     authIntentText,
     loading,
     authError
@@ -40,6 +40,7 @@ export const AuthModal: React.FC = () => {
   const { language } = useLanguage();
 
   const [mode, setMode] = useState<'signin' | 'register' | 'forgot'>(authModalMode || 'signin');
+  const [registerLoading, setRegisterLoading] = useState(false);
 
   useEffect(() => {
     if (isAuthModalOpen) {
@@ -341,7 +342,35 @@ export const AuthModal: React.FC = () => {
           }
         }
       } else {
-        const registered = await registerWithEmail(cleanEmail, password, name.trim(), phone, 'buyer');
+        setRegisterLoading(true);
+        let registered: any = null;
+        try {
+          const res = await apiClient.post<{ success: boolean; user: any }>(
+            '/api/auth/register',
+            {
+              email: cleanEmail,
+              password,
+              name: name.trim(),
+              phone,
+              role: 'buyer',
+              consents: {
+                pdProcessing: consents.pdProcessing,
+                termsAgreed: consents.termsAgreed,
+                ads: consents.ads,
+              },
+              pdProcessing: consents.pdProcessing,
+              termsAgreed: consents.termsAgreed,
+              agreedPolicyVersion: '2026.1',
+              acceptedLegalVersion: '2026.1',
+            }
+          );
+          registered = res?.user;
+          if (!registered) {
+            throw new Error('Ошибка создания профиля пользователя');
+          }
+        } finally {
+          setRegisterLoading(false);
+        }
         if (registered) {
           try {
             await LegalRepository.logUserConsent({
@@ -360,6 +389,15 @@ export const AuthModal: React.FC = () => {
           } catch (logErr) {
             console.warn('[AuthModal] Consent log sync notice:', logErr);
           }
+          await refreshUserProfile();
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('domexit:dal_updated', {
+                detail: { collectionName: 'users', id: registered.id },
+              })
+            );
+          }
+          closeAuthModal();
           const rawReturnUrl =
             sessionStorage.getItem('domexit_return_url') ||
             (typeof window !== 'undefined'
@@ -856,10 +894,10 @@ export const AuthModal: React.FC = () => {
             <div className={mode === 'register' ? 'pt-3 pb-1 border-t border-slate-100' : ''}>
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || registerLoading}
                 className="w-full min-h-[44px] py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
               >
-                {loading ? (
+                {loading || registerLoading ? (
                   <span>{language === 'ru' ? 'Обработка...' : 'Processing...'}</span>
                 ) : (
                   <>

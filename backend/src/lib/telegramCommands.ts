@@ -17,6 +17,24 @@ import {
 import {
   handleConciergeMessage,
 } from '../modules/proptech-ai/ragConciergeService.js';
+import { isPubliclyVisibleLot, isCanaryLot } from './lotVisibility.js';
+
+function collectDistinctActiveBuyBoxes(allBuyBoxes: any[]): any[] {
+  const dedupedByUser = new Map<string, any>();
+  for (const bb of allBuyBoxes || []) {
+    if (!bb) continue;
+    const rawUid = String(bb.userId || '').trim() || String(bb.id || '').replace(/^bb:/i, '').trim();
+    if (!rawUid) continue;
+    const prev = dedupedByUser.get(rawUid);
+    const isCanonical = bb.id === `bb:${rawUid}`;
+    const currTs = new Date(bb.updatedAt || bb.createdAt || 0).getTime();
+    const prevTs = prev ? new Date(prev.updatedAt || prev.createdAt || 0).getTime() : -1;
+    if (!prev || isCanonical || currTs >= prevTs) {
+      dedupedByUser.set(rawUid, { ...bb, userId: rawUid });
+    }
+  }
+  return Array.from(dedupedByUser.values()).filter((b: any) => b.active !== false);
+}
 
 export async function showMainMenu(
   chatId: string | number,
@@ -110,8 +128,28 @@ export async function showStats(chatId: string | number, binding: any, ydb: any,
     return;
   }
 
-  const lots = await ydb.scanAll('lots', 500);
-  const deals = await ydb.scanAll('deals', 500);
+  const [rawLots, rawDeals, allBuyBoxes] = await Promise.all([
+    ydb.scanAll('lots', 500),
+    ydb.scanAll('deals', 500),
+    ydb.scanAll('buy_boxes', 500).catch(() => []),
+  ]);
+
+  const dedupedLotsMap = new Map<string, any>();
+  for (const l of rawLots || []) {
+    if (!l || isCanaryLot(l.lotCode) || isCanaryLot(l.code) || isCanaryLot(l.id)) continue;
+    const key = String(l.lotCode || l.id || '').trim().toUpperCase();
+    if (key) dedupedLotsMap.set(key, l);
+  }
+  const lots = Array.from(dedupedLotsMap.values());
+
+  const dedupedDealsMap = new Map<string, any>();
+  for (const d of rawDeals || []) {
+    if (!d || isCanaryLot(d.lotCode)) continue;
+    const key = String(d.dealId || d.id || '').trim();
+    if (key) dedupedDealsMap.set(key, d);
+  }
+  const deals = Array.from(dedupedDealsMap.values());
+  const activeBuyers = collectDistinctActiveBuyBoxes(allBuyBoxes || []);
 
   const INTAKE_AUDIT_PACKAGING_STATUSES = new Set([
     'draft',
@@ -170,6 +208,7 @@ export async function showStats(chatId: string | number, binding: any, ydb: any,
     ``,
     `Активных сделок в работе: <b>${activeDealsCount}</b>`,
     `Закрытых / завершённых сделок: <b>${closedDealsCount}</b>`,
+    `Активных инвесторов (Buy-Box): <b>${activeBuyers.length}</b>`,
   ].join('\n');
 
   await telegramClient.sendMessage({
@@ -449,7 +488,7 @@ export async function showMatches(
 
   const allLots = await ydb.scanAll('lots', 500);
   const activeLots = (allLots || []).filter((l: any) => {
-    if (l.status !== 'available' || l.isPublished !== true) return false;
+    if (!isPubliclyVisibleLot(l) || l.isApproved === false) return false;
     if (Number(l.dduContractPrice || l.cashPaidBySeller || 0) <= 0) return false;
     if (
       l.dropConfig?.waveStatus === 'expired_closed' ||
@@ -658,17 +697,7 @@ export async function showDemand(
   }
 
   const allBuyBoxes = await ydb.scanAll('buy_boxes', 500);
-  const dedupedByUser = new Map<string, any>();
-  for (const bb of allBuyBoxes || []) {
-    const uid = String(bb.userId || bb.id || '').trim();
-    if (!uid) continue;
-    const prev = dedupedByUser.get(uid);
-    const isPreferred = bb.id === `bb:${uid}`;
-    if (!prev || isPreferred) {
-      dedupedByUser.set(uid, bb);
-    }
-  }
-  const activeBoxes = Array.from(dedupedByUser.values()).filter((b: any) => b.active !== false);
+  const activeBoxes = collectDistinctActiveBuyBoxes(allBuyBoxes || []);
 
   const normalizeCity = (raw: string): string => {
     const c = String(raw || '').trim().toLowerCase();
@@ -678,42 +707,55 @@ export async function showDemand(
     return c;
   };
 
-  let spb = 0;
-  let msk = 0;
-  let otherCities = 0;
-  let gold = 0;
-  let silver = 0;
-  let bronze = 0;
-  let ddu = 0;
-  let secondary = 0;
+  const spbUsers = new Set<string>();
+  const mskUsers = new Set<string>();
+  const otherCityUsers = new Set<string>();
+  const goldUsers = new Set<string>();
+  const silverUsers = new Set<string>();
+  const bronzeUsers = new Set<string>();
+  const dduUsers = new Set<string>();
+  const secondaryUsers = new Set<string>();
   let totalBudget = 0;
   let totalDiscount = 0;
 
   for (const bb of activeBoxes) {
+    const uid = String(bb.userId);
     const rawCities: string[] = Array.isArray(bb.cities) && bb.cities.length > 0
       ? bb.cities
       : bb.targetCity
       ? [bb.targetCity]
       : [];
     const normCities = new Set(rawCities.map(normalizeCity).filter(Boolean));
-    if (normCities.has('spb')) spb++;
-    if (normCities.has('msk')) msk++;
-    if (Array.from(normCities).some((c) => c !== 'spb' && c !== 'msk')) otherCities++;
+    if (normCities.has('spb')) {
+      spbUsers.add(uid);
+    } else if (normCities.has('msk')) {
+      mskUsers.add(uid);
+    } else {
+      otherCityUsers.add(uid);
+    }
 
-    if (bb.tier === 'gold') gold++;
-    else if (bb.tier === 'bronze') bronze++;
-    else silver++;
+    if (bb.tier === 'gold') goldUsers.add(uid);
+    else if (bb.tier === 'bronze') bronzeUsers.add(uid);
+    else silverUsers.add(uid);
 
-    if (bb.dealTracks?.includes('ddu_cession')) ddu++;
-    if (bb.dealTracks?.includes('secondary_dkp')) secondary++;
+    if (bb.dealTracks?.includes('ddu_cession')) dduUsers.add(uid);
+    if (bb.dealTracks?.includes('secondary_dkp')) secondaryUsers.add(uid);
 
     totalBudget += Number(bb.maxBudgetRub || 0);
     totalDiscount += Number(bb.minDiscountPercent || 0);
   }
 
-  const count = activeBoxes.length || 1;
-  const avgBudget = Math.round(totalBudget / count);
-  const avgDiscount = (totalDiscount / count).toFixed(1);
+  const spb = spbUsers.size;
+  const msk = mskUsers.size;
+  const otherCities = otherCityUsers.size;
+  const gold = goldUsers.size;
+  const silver = silverUsers.size;
+  const bronze = bronzeUsers.size;
+  const ddu = dduUsers.size;
+  const secondary = secondaryUsers.size;
+
+  const avgBudget = activeBoxes.length > 0 ? Math.round(totalBudget / activeBoxes.length) : 0;
+  const avgDiscount = activeBoxes.length > 0 ? (totalDiscount / activeBoxes.length).toFixed(1) : '0.0';
 
   const text = [
     `📊 <b>РАДАР СПРОСА И ЛИКВИДНОСТИ (BUY-BOX RADAR)</b>`,
@@ -1351,10 +1393,13 @@ async function processTelegramConciergeQuery(
     });
   } catch (err: any) {
     const isQuota = err.message === 'DAILY_CONCIERGE_QUOTA_EXCEEDED';
+    const isTooLong = err.message === 'MESSAGE_TOO_LONG' || err.message === 'MESSAGE_TOO_LONG_MAX_600';
     await telegramClient.sendMessage({
       chat_id: chatId,
       text: isQuota
         ? '⚠️ Вы исчерпали дневной лимит сообщений AI-Консьержа. Для срочных вопросов вы можете связаться с куратором.'
+        : isTooLong
+        ? '⚠️ Сообщение слишком длинное (максимум 600 символов). Сократите вопрос и отправьте снова.'
         : `⚠️ Ошибка AI-Консьержа: ${escapeHtml(err.message)}`,
     });
   }

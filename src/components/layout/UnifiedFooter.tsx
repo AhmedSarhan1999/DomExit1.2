@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { ShieldCheck, Phone, Mail, MapPin, Send, Building2, MessageCircle, Bot } from 'lucide-react';
@@ -8,11 +8,17 @@ import { useAiFeatureFlags } from '../../hooks/useAiFeatureFlags';
 import { COMPANY_PROFILE } from '../../config/companyProfile';
 
 export const UnifiedFooter: React.FC = () => {
-  const { language, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const { profile } = useCompanyProfileStore();
   const { channels } = usePublicChannelsStore();
   const { isFeatureEnabled } = useAiFeatureFlags();
   const isJournalVisible = isFeatureEnabled('publicJournalSeo');
+
+  useEffect(() => {
+    if (language !== 'ru') {
+      setLanguage('ru');
+    }
+  }, [language, setLanguage]);
 
   return (
     <footer className="bg-[#F8FAFC] border-t border-slate-200 text-slate-700 pt-16 pb-12 transition-colors">
@@ -57,24 +63,24 @@ export const UnifiedFooter: React.FC = () => {
               </li>
               <li>
                 <Link to="/partners" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
-                  {language === 'ru' ? 'Партнерская сеть (бонус 30 000 ₽)' : 'Partner Network (30,000 ₽ bonus)'}
+                  Партнерская сеть (бонус 30 000 ₽)
                 </Link>
               </li>
               <li>
                 <Link to="/knowledge" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
-                  {language === 'ru' ? 'База знаний по переуступкам' : 'Knowledge Hub'}
+                  База знаний по переуступкам
                 </Link>
               </li>
               {isJournalVisible && (
                 <li>
                   <Link to="/journal" className="min-h-[44px] inline-flex items-center text-indigo-600 hover:text-indigo-800 font-bold transition-colors">
-                    {language === 'ru' ? 'DomExit Журнал (Статьи)' : 'DomExit Journal'}
+                    DomExit Журнал (Статьи)
                   </Link>
                 </li>
               )}
               <li>
                 <Link to="/faq" className="min-h-[44px] inline-flex items-center text-slate-600 hover:text-emerald-600 transition-colors">
-                  {language === 'ru' ? 'Частые вопросы (FAQ)' : 'FAQ & Legal Answers'}
+                  Частые вопросы (FAQ)
                 </Link>
               </li>
             </ul>
@@ -93,9 +99,7 @@ export const UnifiedFooter: React.FC = () => {
               <div className="flex items-start space-x-2">
                 <Building2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>
-                  {language === 'ru'
-                    ? `Офис урегулирования расчетов: ${COMPANY_PROFILE.moscowOffice}`
-                    : `Settlement Office: ${COMPANY_PROFILE.moscowOffice}`}
+                  {`Офис урегулирования расчетов: ${COMPANY_PROFILE.moscowOffice}`}
                 </span>
               </div>
             </div>
@@ -148,7 +152,7 @@ export const UnifiedFooter: React.FC = () => {
                   className="min-h-[44px] bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2"
                 >
                   <Bot className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                  <span className="truncate">{language === 'ru' ? 'Бот' : 'Bot'}</span>
+                  <span className="truncate">Бот</span>
                 </a>
               )}
               {(channels.vkCommunityUrl || COMPANY_PROFILE.vkUrl) && (
@@ -159,7 +163,7 @@ export const UnifiedFooter: React.FC = () => {
                   className="min-h-[44px] bg-slate-100 hover:bg-slate-200/80 text-slate-700 border border-slate-200/90 rounded-lg px-3 py-2 text-xs font-medium transition-colors flex items-center gap-2"
                 >
                   <span className="font-bold text-xs text-emerald-700 shrink-0">VK</span>
-                  <span className="truncate">{language === 'ru' ? 'ВКонтакте' : 'VK'}</span>
+                  <span className="truncate">ВКонтакте</span>
                 </a>
               )}
               {(channels.maxProfileUrl || COMPANY_PROFILE.maxUrl) && (
@@ -185,53 +189,51 @@ export const UnifiedFooter: React.FC = () => {
               {profile.fullName || COMPANY_PROFILE.name}
             </div>
             <div>
-              {language === 'ru' ? 'ОГРН' : 'OGRN'}: <span className="font-mono">{profile.ogrn || COMPANY_PROFILE.ogrn}</span> •{' '}
-              {language === 'ru' ? 'ИНН' : 'INN'}: <span className="font-mono">{profile.inn || COMPANY_PROFILE.inn}</span> •{' '}
-              {language === 'ru' ? 'КПП' : 'KPP'}: <span className="font-mono">{profile.kpp || COMPANY_PROFILE.kpp}</span>
+              ОГРН: <span className="font-mono">{profile.ogrn || COMPANY_PROFILE.ogrn}</span> •{' '}
+              ИНН: <span className="font-mono">{profile.inn || COMPANY_PROFILE.inn}</span> •{' '}
+              КПП: <span className="font-mono">{profile.kpp || COMPANY_PROFILE.kpp}</span>
             </div>
             <div>
-              {language === 'ru' ? 'Юридический адрес:' : 'Legal Address:'} {profile.legalAddress || COMPANY_PROFILE.legalAddress}
+              Юридический адрес: {profile.legalAddress || COMPANY_PROFILE.legalAddress}
             </div>
             <div>
-              {language === 'ru' ? 'Расчетный банк:' : 'Settlement Bank:'} {profile.bankName || COMPANY_PROFILE.bankName} (
-              {language === 'ru' ? 'БИК' : 'BIK'}: <span className="font-mono">{profile.bik || COMPANY_PROFILE.bik}</span>,{' '}
-              {language === 'ru' ? 'р/с' : 'Acc'}: <span className="font-mono">{profile.checkingAccount || COMPANY_PROFILE.checkingAccount}</span>)
+              Расчетный банк: {profile.bankName || COMPANY_PROFILE.bankName} (
+              БИК: <span className="font-mono">{profile.bik || COMPANY_PROFILE.bik}</span>,{' '}
+              р/с: <span className="font-mono">{profile.checkingAccount || COMPANY_PROFILE.checkingAccount}</span>)
             </div>
           </div>
 
           <div className="flex flex-col lg:flex-row items-center justify-between gap-4 pt-3 pb-14 sm:pb-4 text-xs text-slate-500 border-t border-slate-200/80">
             <div>
-              {language === 'ru'
-                ? `© 2026 ${COMPANY_PROFILE.shortName}. Все права защищены. Безопасные расчеты через банковский аккредитив.`
-                : `© 2026 ${COMPANY_PROFILE.shortNameEn}. All rights reserved. Secure settlements via bank letter of credit.`}
+              {`© 2026 ${COMPANY_PROFILE.shortName}. Все права защищены. Безопасные расчеты через банковский аккредитив.`}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-medium">
               <Link to="/legal" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline font-semibold text-emerald-900">
-                {language === 'ru' ? 'Правовой центр' : 'Legal Center'}
+                Правовой центр
               </Link>
               <Link to="/legal/privacy" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
-                {language === 'ru' ? 'Политика конфиденциальности' : 'Privacy Policy'}
+                Политика конфиденциальности
               </Link>
               <Link to="/legal/terms" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
-                {language === 'ru' ? 'Пользовательское соглашение' : 'Terms of Service'}
+                Пользовательское соглашение
               </Link>
               <Link to="/legal/consent-pd" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
-                {language === 'ru' ? 'Согласие на обработку ПД' : 'PD Consent'}
+                Согласие на обработку ПД
               </Link>
               <Link to="/legal/consent-ads" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
-                {language === 'ru' ? 'Реклама (ФЗ-38)' : 'Ad Consent (38-FZ)'}
+                Реклама (ФЗ-38)
               </Link>
               <Link to="/legal/consent-distribution" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
-                {language === 'ru' ? 'Распространение ПД (ст. 10.1)' : 'Distribution Consent'}
+                Распространение ПД (ст. 10.1)
               </Link>
               <Link to="/legal/cookies" className="min-h-[44px] min-w-[44px] px-2 inline-flex items-center justify-center hover:text-emerald-700 underline">
                 Cookie
               </Link>
               <Link to="/legal/call-recording" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
-                {language === 'ru' ? 'Запись звонков' : 'Call Recording'}
+                Запись звонков
               </Link>
               <Link to="/legal/archive" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline text-emerald-800 font-bold">
-                {language === 'ru' ? 'Архив редакций (SHA-256)' : 'Version Archive (SHA-256)'}
+                Архив редакций (SHA-256)
               </Link>
             </div>
           </div>

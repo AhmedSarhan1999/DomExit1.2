@@ -1,5 +1,158 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import { URL } from 'node:url';
 import { YcHttpEvent, YcHttpResponse } from '../types.js';
+
+try {
+  dns.setDefaultResultOrder?.('ipv4first');
+} catch {
+  // ignore if unsupported
+}
+
+async function postTelegramApiIpv4(
+  method: string,
+  payload: Record<string, any>,
+  timeoutMs = 15_000
+): Promise<{
+  ok: boolean;
+  result?: any;
+  description?: string;
+  statusCode?: number;
+  timedOut?: boolean;
+  networkError?: { code?: string; errno?: number; syscall?: string };
+}> {
+  const cfg = getConfig();
+  const token = cfg.TELEGRAM_BOT_TOKEN?.trim();
+  if (!token || !telegramClient.isConfigured()) {
+    return { ok: false, description: 'Telegram bot not configured' };
+  }
+
+  const baseUrl = (cfg.TELEGRAM_API_BASE_URL?.trim() || 'https://api.telegram.org').replace(/\/+$/, '');
+  const targetUrl = `${baseUrl}/bot${token}/${method}`;
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reqRef: http.ClientRequest | undefined;
+
+    const finish = (res: {
+      ok: boolean;
+      result?: any;
+      description?: string;
+      statusCode?: number;
+      timedOut?: boolean;
+      networkError?: { code?: string; errno?: number; syscall?: string };
+    }) => {
+      if (!settled) {
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(res);
+      }
+    };
+
+    timer = setTimeout(() => {
+      try {
+        reqRef?.destroy();
+      } catch {
+        // ignore
+      }
+      finish({
+        ok: false,
+        timedOut: true,
+        description: `Не удалось доставить в Telegram за ${Math.round(timeoutMs / 1000)} сек — проверьте доступность Telegram`,
+        networkError: { code: 'ETIMEDOUT', syscall: 'request' },
+      });
+    }, timeoutMs);
+
+    try {
+      const parsedUrl = new URL(targetUrl);
+      const isHttps = parsedUrl.protocol === 'https:';
+      const postData = JSON.stringify(payload);
+      const transport = isHttps ? https : http;
+
+      const reqOptions: https.RequestOptions & { autoSelectFamily?: boolean } = {
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port || (isHttps ? 443 : 80),
+        path: parsedUrl.pathname + parsedUrl.search,
+        method: 'POST',
+        family: 4,
+        lookup: (hostname, _options, callback) => {
+          dns.lookup(hostname, { family: 4, all: false }, (err, address, family) => {
+            callback(err, address, family || 4);
+          });
+        },
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(postData),
+        },
+        ...(isHttps ? { autoSelectFamily: false } : {}),
+      };
+
+      const req = transport.request(reqOptions, (res) => {
+        let data = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          const statusCode = res.statusCode || 0;
+          let parsed: any = null;
+          try {
+            parsed = data ? JSON.parse(data) : null;
+          } catch {
+            parsed = null;
+          }
+          if (statusCode === 200) {
+            if (parsed && parsed.ok === false) {
+              finish({
+                ok: false,
+                statusCode,
+                description: parsed.description || 'Telegram API error',
+              });
+              return;
+            }
+            finish({ ok: true, result: parsed?.result, statusCode: 200 });
+            return;
+          }
+          finish({
+            ok: false,
+            statusCode,
+            description: parsed?.description || `Telegram API HTTP ${statusCode}`,
+          });
+        });
+      });
+      reqRef = req;
+
+      req.on('timeout', () => {
+        req.destroy();
+        finish({
+          ok: false,
+          timedOut: true,
+          description: `Не удалось доставить в Telegram за ${Math.round(timeoutMs / 1000)} сек — проверьте доступность Telegram`,
+          networkError: { code: 'ETIMEDOUT', syscall: 'request' },
+        });
+      });
+
+      req.on('error', (err) => {
+        const e = err as NodeJS.ErrnoException;
+        finish({
+          ok: false,
+          timedOut: e.code === 'ETIMEDOUT' || e.code === 'ESOCKETTIMEDOUT',
+          description: err.message,
+          networkError: { code: e.code, errno: e.errno, syscall: e.syscall },
+        });
+      });
+
+      req.write(postData);
+      req.end();
+    } catch (err: any) {
+      finish({ ok: false, description: err?.message || 'Telegram request error' });
+    }
+  });
+}
 import { json, parseBody, normalizeHeaders } from '../lib/http.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getAuthenticatedUser } from '../lib/cryptoAuth.js';
@@ -373,7 +526,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     }
   }
 
-  // POST /api/telegram/test (Authenticated bound user - 9.5s timeout guard + email fallback)
+  // POST /api/telegram/test (Authenticated bound user - 15s IPv4 timeout guard + email fallback)
   if (action === 'test' && method === 'POST') {
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
@@ -401,26 +554,29 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
     try {
       const sendRes = await Promise.race([
-        telegramClient.sendMessage({
-          chat_id: binding.chatId,
-          timeoutMs: 4000,
-          retryOnTimeout: true,
-          text: [
-            `⚡ <b>Тестовое уведомление DomExit OS</b>`,
-            `Связь установлена успешно!`,
-            `Окружение: <code>${escapeHtml(cfg.APP_ENV)}</code>`,
-            `Время проверки: <code>${nowMsk}</code>`,
-            `Пользователь: <b>${escapeHtml(authUser.email)}</b>`,
-          ].join('\n'),
-        }),
+        postTelegramApiIpv4(
+          'sendMessage',
+          {
+            chat_id: binding.chatId,
+            parse_mode: 'HTML',
+            text: [
+              `⚡ <b>Тестовое уведомление DomExit OS</b>`,
+              `Связь установлена успешно!`,
+              `Окружение: <code>${escapeHtml(cfg.APP_ENV)}</code>`,
+              `Время проверки: <code>${nowMsk}</code>`,
+              `Пользователь: <b>${escapeHtml(authUser.email)}</b>`,
+            ].join('\n'),
+          },
+          15_000
+        ),
         new Promise<{ ok: false; description: string; timedOut: true }>((resolve) => {
           timeoutHandle = setTimeout(() => {
             resolve({
               ok: false,
               timedOut: true,
-              description: 'Не удалось доставить в Telegram за 9.5 сек (лимит 26 сек) — проверьте доступность Telegram',
+              description: 'Не удалось доставить в Telegram за 15 сек (лимит 26 сек) — проверьте доступность Telegram',
             });
-          }, 9_500);
+          }, 16_000);
         }),
       ]);
 
@@ -462,7 +618,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
         }
 
         const baseMsg = isTimeout
-          ? 'Не удалось доставить в Telegram за 9.5 сек (лимит 26 сек) — проверьте доступность Telegram'
+          ? 'Не удалось доставить в Telegram за 15 сек (лимит 26 сек) — проверьте доступность Telegram'
           : sendRes.description || 'Не удалось доставить уведомление в Telegram';
         const msg = emailFallbackSent ? `${baseMsg}. Отправлено резервное письмо на email.` : baseMsg;
 

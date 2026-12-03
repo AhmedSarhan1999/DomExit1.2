@@ -77,6 +77,38 @@ const DAILY_CAP_GLOBAL = 200;
 const CONCIERGE_USAGE_DOC_ID = 'ai_concierge_usage';
 const CONCIERGE_USAGE_MEM_KEY = 'ai:concierge:daily_usage';
 
+let quotaMutex: Promise<void> = Promise.resolve();
+
+function sanitizeBuyBoxDraftReply(reply: string, lang: 'ru' | 'en'): string {
+  const ruPromptText =
+    'Я подготовил параметры поиска — нажмите кнопку «Сохранить параметры в мой Buy-Box» ниже для сохранения.';
+  const enPromptText =
+    'I have prepared your search criteria — click the «Save to my Buy-Box» button below to save them.';
+
+  let cleaned = String(reply || '')
+    .replace(/(?:Я подготовил\s+){2,}/gi, 'Я подготовил ')
+    .trim();
+
+  if (lang === 'en') {
+    const falseSavedClaimEn =
+      /[^.!?\n]*(?:your\s+)?(?:criteria|parameters|preferences|buy-?box)[^.!?\n]*(?:have\s+been|are|is)\s+(?:already\s+)?saved(?:\s+to\s+(?:your\s+)?buy-?box)?[^.!?\n]*[.!]?/gi;
+    cleaned = cleaned.replace(falseSavedClaimEn, '').replace(/\s{2,}/g, ' ').trim();
+    if (!cleaned.toLowerCase().includes('save to my buy-box')) {
+      cleaned = cleaned ? `${cleaned}\n\n${enPromptText}` : enPromptText;
+    }
+    return cleaned;
+  }
+
+  const falseSavedClaimRu =
+    /[^.!?\n]*(?:критерии|параметры|данные|запрос|buy-?box)[^.!?\n]*(?:уже\s+)?(?:сохранен[ыа]?|записан[ыа]?|добавлен[ыа]?)(?:\s+в\s+(?:ваш\s+)?buy-?box)?[^.!?\n]*[.!]?/gi;
+  cleaned = cleaned.replace(falseSavedClaimRu, '').replace(/\s{2,}/g, ' ').trim();
+  cleaned = cleaned.replace(/(?:Я подготовил\s+){2,}/gi, 'Я подготовил ');
+  if (!cleaned.includes('Сохранить параметры в мой Buy-Box')) {
+    cleaned = cleaned ? `${cleaned}\n\n${ruPromptText}` : ruPromptText;
+  }
+  return cleaned;
+}
+
 export async function getDailyConciergeStats(): Promise<{
   date: string;
   dailyMessagesUsed: number;
@@ -190,63 +222,100 @@ export function maskPii(text: string): string {
 }
 
 /**
- * Checks and consumes daily message quota.
+ * Checks and consumes daily message quota atomically (strictly +1 per valid request).
  */
 async function checkAndConsumeQuota(
   identifier: string,
   isRegistered: boolean
 ): Promise<{ allowed: boolean; remaining: number; dailyMessagesUsed: number; dailyMessagesCap: number }> {
-  const stats = await getDailyConciergeStats();
-  if (stats.dailyMessagesUsed >= stats.dailyMessagesCap) {
+  const run = async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const mem = memoryCache.get<{ date: string; count: number; actorCounts: Record<string, number> }>(
+      CONCIERGE_USAGE_MEM_KEY
+    );
+
+    let dbCount = 0;
+    let dbActors: Record<string, number> = {};
+    try {
+      const ydb = getYdbClient();
+      const doc = await ydb.getItem<any>('platform_settings', CONCIERGE_USAGE_DOC_ID);
+      if (doc && doc.date === today) {
+        dbCount = Number.isFinite(Number(doc.dailyMessagesUsed)) ? Number(doc.dailyMessagesUsed) : 0;
+        if (doc.actorCounts && typeof doc.actorCounts === 'object') {
+          dbActors = { ...doc.actorCounts };
+        }
+      }
+    } catch {
+      // fall back to mem if available
+    }
+
+    const memSameDay = mem && mem.date === today ? mem : null;
+    const baseGlobalCount = Math.max(dbCount, memSameDay?.count || 0);
+    const mergedActorCounts: Record<string, number> = { ...dbActors };
+    if (memSameDay?.actorCounts) {
+      for (const [k, v] of Object.entries(memSameDay.actorCounts)) {
+        mergedActorCounts[k] = Math.max(Number(mergedActorCounts[k] || 0), Number(v || 0));
+      }
+    }
+
+    if (baseGlobalCount >= DAILY_CAP_GLOBAL) {
+      return {
+        allowed: false,
+        remaining: 0,
+        dailyMessagesUsed: baseGlobalCount,
+        dailyMessagesCap: DAILY_CAP_GLOBAL,
+      };
+    }
+
+    const perActorLimit = isRegistered ? 40 : 15;
+    const prevActorCount = Number(mergedActorCounts[identifier] || 0);
+    const nextActorCount = prevActorCount + 1;
+
+    if (nextActorCount > perActorLimit) {
+      return {
+        allowed: false,
+        remaining: 0,
+        dailyMessagesUsed: baseGlobalCount,
+        dailyMessagesCap: DAILY_CAP_GLOBAL,
+      };
+    }
+
+    const nextGlobalCount = baseGlobalCount + 1;
+    const nextActorCounts = { ...mergedActorCounts, [identifier]: nextActorCount };
+    memoryCache.set(
+      CONCIERGE_USAGE_MEM_KEY,
+      { date: today, count: nextGlobalCount, actorCounts: nextActorCounts },
+      15_000
+    );
+
+    try {
+      const ydb = getYdbClient();
+      await ydb.putItem('platform_settings', {
+        id: CONCIERGE_USAGE_DOC_ID,
+        date: today,
+        dailyMessagesUsed: nextGlobalCount,
+        dailyMessagesCap: DAILY_CAP_GLOBAL,
+        actorCounts: nextActorCounts,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      logger.warn(`CONCIERGE_QUOTA_PERSIST_WARN: ${err.message}`);
+    }
+
     return {
-      allowed: false,
-      remaining: 0,
-      dailyMessagesUsed: stats.dailyMessagesUsed,
-      dailyMessagesCap: stats.dailyMessagesCap,
-    };
-  }
-
-  const perActorLimit = isRegistered ? 40 : 15;
-  const prevActorCount = Number(stats.actorCounts[identifier] || 0);
-  const nextActorCount = prevActorCount + 1;
-
-  if (nextActorCount > perActorLimit) {
-    return {
-      allowed: false,
-      remaining: 0,
-      dailyMessagesUsed: stats.dailyMessagesUsed,
-      dailyMessagesCap: stats.dailyMessagesCap,
-    };
-  }
-
-  const nextGlobalCount = stats.dailyMessagesUsed + 1;
-  const nextActorCounts = { ...stats.actorCounts, [identifier]: nextActorCount };
-  memoryCache.set(
-    CONCIERGE_USAGE_MEM_KEY,
-    { date: stats.date, count: nextGlobalCount, actorCounts: nextActorCounts },
-    15_000
-  );
-
-  try {
-    const ydb = getYdbClient();
-    await ydb.putItem('platform_settings', {
-      id: CONCIERGE_USAGE_DOC_ID,
-      date: stats.date,
+      allowed: true,
+      remaining: Math.max(0, Math.min(perActorLimit - nextActorCount, DAILY_CAP_GLOBAL - nextGlobalCount)),
       dailyMessagesUsed: nextGlobalCount,
-      dailyMessagesCap: stats.dailyMessagesCap,
-      actorCounts: nextActorCounts,
-      updatedAt: new Date().toISOString(),
-    });
-  } catch (err: any) {
-    logger.warn(`CONCIERGE_QUOTA_PERSIST_WARN: ${err.message}`);
-  }
-
-  return {
-    allowed: true,
-    remaining: Math.max(0, Math.min(perActorLimit - nextActorCount, stats.dailyMessagesCap - nextGlobalCount)),
-    dailyMessagesUsed: nextGlobalCount,
-    dailyMessagesCap: stats.dailyMessagesCap,
+      dailyMessagesCap: DAILY_CAP_GLOBAL,
+    };
   };
+
+  const resultPromise = quotaMutex.then(run, run);
+  quotaMutex = resultPromise.then(
+    () => undefined,
+    () => undefined
+  );
+  return resultPromise;
 }
 
 /**
@@ -301,11 +370,17 @@ async function getOrCreateSession(req: ConciergeChatRequest): Promise<ConciergeS
 export async function handleConciergeMessage(req: ConciergeChatRequest): Promise<ConciergeChatResponse> {
   const rawText = (req.messageText || '').trim();
   if (!rawText) {
-    throw new Error('MESSAGE_EMPTY');
+    const err = new Error('MESSAGE_EMPTY') as Error & { statusCode?: number; code?: string };
+    err.statusCode = 400;
+    err.code = 'MESSAGE_EMPTY';
+    throw err;
   }
 
   if (rawText.length > 600) {
-    throw new Error('MESSAGE_TOO_LONG_MAX_600');
+    const err = new Error('MESSAGE_TOO_LONG') as Error & { statusCode?: number; code?: string };
+    err.statusCode = 400;
+    err.code = 'MESSAGE_TOO_LONG';
+    throw err;
   }
 
   const isRegistered = Boolean(req.user?.id);
@@ -478,19 +553,7 @@ ${rawText}`;
 
   // Post-processing guard: never claim Buy-Box criteria are already saved when returning a draft
   if (suggestedBuyBox) {
-    const ruPromptText = 'Я подготовил параметры поиска — нажмите кнопку «Сохранить параметры в мой Buy-Box» ниже для сохранения.';
-    const enPromptText = 'I have prepared your search criteria — click the «Save to my Buy-Box» button below to save them.';
-    const falseSavedClaimRu = /(?:критерии|параметры|данные|запрос|buy-?box)[^.!?\n]*(?:уже\s+)?(?:сохранен[ыа]?|записан[ыа]?|добавлен[ыа]?)(?:\s+в\s+(?:ваш\s+)?buy-?box)?[.!]?/gi;
-    const falseSavedClaimEn = /(?:your\s+)?(?:criteria|parameters|preferences|buy-?box)[^.!?\n]*(?:have\s+been|are|is)\s+(?:already\s+)?saved(?:\s+to\s+(?:your\s+)?buy-?box)?[.!]?/gi;
-    if (responseLang === 'en') {
-      if (falseSavedClaimEn.test(replyRu)) {
-        replyRu = replyRu.replace(falseSavedClaimEn, enPromptText);
-      }
-    } else {
-      if (falseSavedClaimRu.test(replyRu)) {
-        replyRu = replyRu.replace(falseSavedClaimRu, ruPromptText);
-      }
-    }
+    replyRu = sanitizeBuyBoxDraftReply(replyRu, responseLang);
   }
 
   // 3. Save exchange to Session
@@ -567,6 +630,32 @@ function mapRoomNumbersToTokens(rawRooms?: any): string[] {
   return Array.from(out);
 }
 
+function extractRoomsCountNumbers(rawRoomsCount?: any, rawRooms?: any): number[] {
+  const source = Array.isArray(rawRoomsCount)
+    ? rawRoomsCount
+    : Array.isArray(rawRooms)
+    ? rawRooms
+    : [];
+  const out = new Set<number>();
+  for (const item of source) {
+    if (typeof item === 'number' && Number.isFinite(item) && item >= 0 && item <= 10) {
+      out.add(Math.trunc(item));
+      continue;
+    }
+    const s = String(item || '').trim().toLowerCase();
+    if (!s) continue;
+    if (s === '0' || s.includes('studio') || s.includes('студ')) out.add(0);
+    else {
+      const m = s.match(/\d+/);
+      if (m) {
+        const n = Number(m[0]);
+        if (Number.isFinite(n) && n >= 0 && n <= 10) out.add(n);
+      }
+    }
+  }
+  return Array.from(out).sort((a, b) => a - b);
+}
+
 /**
  * Applies the extracted Buy-Box parameters to the user's unified record in buy_boxes_v2.
  */
@@ -591,10 +680,11 @@ export async function applyConciergeBuyBoxDraft(sessionId: string, user: { id: s
     ? draft.districts.map((d: any) => String(d).trim()).filter(Boolean)
     : [];
   const rooms = mapRoomNumbersToTokens(draft.rooms || draft.roomsCount);
+  const roomsCount = extractRoomsCountNumbers(draft.roomsCount, draft.rooms);
   const parsedBudget = Number(draft.maxBudgetRub || 0);
   const targetCity = String(draft.targetCity || '').trim();
 
-  if (!targetCity && districts.length === 0 && rooms.length === 0 && !(Number.isFinite(parsedBudget) && parsedBudget > 0)) {
+  if (!targetCity && districts.length === 0 && rooms.length === 0 && roomsCount.length === 0 && !(Number.isFinite(parsedBudget) && parsedBudget > 0)) {
     throw new Error('NO_VALID_BUYBOX_CRITERIA');
   }
 
@@ -602,16 +692,24 @@ export async function applyConciergeBuyBoxDraft(sessionId: string, user: { id: s
   const canonicalId = `bb:${user.id}`;
   const nowIso = new Date().toISOString();
 
-  const cityCode = mapCityNameToCode(targetCity);
-  const existingCities = Array.isArray(existingBox?.cities) ? existingBox!.cities : [];
-  const mergedCities = Array.from(new Set([cityCode, ...existingCities])).filter(Boolean);
+  const draftCities = Array.isArray(draft.cities)
+    ? Array.from(new Set(draft.cities.map((c: any) => mapCityNameToCode(String(c))).filter(Boolean)))
+    : [];
+  const resolvedCities =
+    draftCities.length > 0
+      ? draftCities
+      : targetCity
+      ? [mapCityNameToCode(targetCity)]
+      : Array.isArray(existingBox?.cities) && existingBox!.cities.length > 0
+      ? existingBox!.cities
+      : ['spb'];
 
   const buyBoxPayload: any = {
     ...(existingBox || {}),
     id: canonicalId,
     userId: user.id,
     active: true,
-    cities: mergedCities.length > 0 ? mergedCities : ['spb'],
+    cities: resolvedCities,
     targetCity: targetCity || 'Санкт-Петербург',
     districts,
     complexNames: Array.isArray(existingBox?.complexNames) ? existingBox!.complexNames : [],
@@ -619,6 +717,7 @@ export async function applyConciergeBuyBoxDraft(sessionId: string, user: { id: s
       ? existingBox!.dealTracks
       : ['ddu_cession'],
     rooms,
+    roomsCount: roomsCount.length > 0 ? roomsCount : (Array.isArray((existingBox as any)?.roomsCount) ? (existingBox as any).roomsCount : []),
     maxBudgetRub: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : (existingBox?.maxBudgetRub || 15000000),
     minDiscountPercent: existingBox?.minDiscountPercent ?? 0,
     paymentMethod: draft.paymentMethod || existingBox?.paymentMethod || 'cash_100',

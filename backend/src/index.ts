@@ -24,6 +24,8 @@ import { handleAiLab } from './routes/aiLab.js';
 import { handlePublicJournal } from './routes/publicJournal.js';
 import { handleLegalCoreV1 } from './routes/legalCoreV1.js';
 import { setRuntimeIamToken } from './lib/runtimeIam.js';
+import { getYdbClient } from './lib/ydbClient.js';
+import { isCanaryLot, isPubliclyVisibleLot } from './lib/lotVisibility.js';
 
 let cachedHtmlEntry: { html: string; bucket: string; fetchedAt: number } | null = null;
 
@@ -42,14 +44,39 @@ interface SpaRouteMeta {
   noindex: boolean;
 }
 
-function matchKnownSpaRoute(rawPathname: string): SpaRouteMeta {
+const KNOWN_LEGAL_SLUGS = new Set([
+  'privacy',
+  'terms',
+  'consent-pd',
+  'consent-ads',
+  'consent-distribution',
+  'cookies',
+  'call-recording',
+  'archive',
+]);
+
+const KNOWN_SHORTHAND_ROUTES = new Set([
+  '/terms',
+  '/privacy',
+  '/consent-pd',
+  '/cookies',
+  '/consent-ads',
+  '/consent-distribution',
+  '/call-recording',
+  '/legal-archive',
+  '/archive',
+  '/catalog',
+  '/invest',
+]);
+
+async function resolveSpaRouteMeta(rawPathname: string): Promise<SpaRouteMeta> {
   const cleaned = rawPathname === '/index.html' ? '/' : (rawPathname.replace(/\/+$/, '') || '/');
 
   if (cleaned === '/') {
     return { matched: true, title: 'DomExit — Платформа выкупа и переуступки квартир ДДУ в СПб и Москве', noindex: false };
   }
   if (cleaned === '/en' || cleaned.startsWith('/en/')) {
-    return { matched: true, title: 'DomExit — DDU Assignment & Real Estate Liquidity Platform', noindex: false };
+    return { matched: true, title: 'DomExit — Платформа выкупа и переуступки квартир ДДУ в СПб и Москве', noindex: true };
   }
   if (cleaned === '/login') {
     return { matched: true, title: 'Вход в личный кабинет — DomExit', noindex: true };
@@ -61,7 +88,37 @@ function matchKnownSpaRoute(rawPathname: string): SpaRouteMeta {
     return { matched: true, title: 'Каталог закрытых лотов ДДУ с дисконтом — DomExit', noindex: false };
   }
   if (/^\/opportunities\/[^/]+$/.test(cleaned)) {
-    const code = decodeURIComponent(cleaned.split('/')[2] || '').toUpperCase();
+    const code = decodeURIComponent(cleaned.split('/')[2] || '').trim().toUpperCase();
+    if (!code || isCanaryLot(code)) {
+      return { matched: false, title: '404 — Лот не найден | DomExit', noindex: true };
+    }
+    try {
+      const ydb = getYdbClient();
+      let lot = await ydb.getItem<any>('lots', code).catch(() => null);
+      if (!lot && ydb.isV2TablesEnabled?.()) {
+        const byCode = await ydb
+          .queryAllByIndex<any>({
+            tableName: 'lots',
+            indexName: 'lotCode-index',
+            hashKey: 'lotCode',
+            hashValue: code,
+            limit: 5,
+          })
+          .catch(() => []);
+        lot = byCode[0] || null;
+      }
+      const isAllowedStatus =
+        isPubliclyVisibleLot(lot) ||
+        (lot &&
+          !isCanaryLot(lot.lotCode || lot.id) &&
+          lot.isPublished === true &&
+          ['available', 'in_deal', 'reserved'].includes(String(lot.status || '')));
+      if (!lot || !isAllowedStatus) {
+        return { matched: false, title: '404 — Лот не найден | DomExit', noindex: true };
+      }
+    } catch {
+      return { matched: false, title: '404 — Лот не найден | DomExit', noindex: true };
+    }
     return { matched: true, title: `Лот ${code} — Переуступка ДДУ | DomExit`, noindex: false };
   }
   if (cleaned === '/sellers') {
@@ -80,7 +137,18 @@ function matchKnownSpaRoute(rawPathname: string): SpaRouteMeta {
     return { matched: true, title: 'Журнал DomExit — Аналитика рынка новостроек и переуступок', noindex: false };
   }
   if (/^\/journal\/[^/]+$/.test(cleaned)) {
-    return { matched: true, title: 'Статья — Журнал DomExit', noindex: false };
+    const slug = decodeURIComponent(cleaned.split('/')[2] || '').trim();
+    try {
+      const ydb = getYdbClient();
+      const articles = await ydb.findByField<any>('journal_articles', 'slug', slug).catch(() => []);
+      const published = (articles || []).find((a: any) => a && a.status === 'published');
+      if (!published) {
+        return { matched: false, title: '404 — Статья не найдена | DomExit', noindex: true };
+      }
+      return { matched: true, title: `${published.titleRu || 'Статья'} — Журнал DomExit`, noindex: false };
+    } catch {
+      return { matched: false, title: '404 — Статья не найдена | DomExit', noindex: true };
+    }
   }
   if (cleaned === '/faq') {
     return { matched: true, title: 'Частые вопросы (FAQ) — DomExit', noindex: false };
@@ -88,8 +156,31 @@ function matchKnownSpaRoute(rawPathname: string): SpaRouteMeta {
   if (cleaned === '/knowledge' || cleaned.startsWith('/knowledge/')) {
     return { matched: true, title: 'База знаний 214-ФЗ — DomExit', noindex: false };
   }
-  if (cleaned === '/legal' || cleaned.startsWith('/legal/')) {
+  if (cleaned === '/legal') {
     return { matched: true, title: 'Правовая информация — DomExit', noindex: false };
+  }
+  if (/^\/legal\/archive\/[^/]+$/.test(cleaned)) {
+    const archiveId = decodeURIComponent(cleaned.split('/')[3] || '').trim();
+    try {
+      const ydb = getYdbClient();
+      const rev = archiveId ? await ydb.getItem<any>('legal_revisions', archiveId).catch(() => null) : null;
+      if (!rev) {
+        return { matched: false, title: '404 — Редакция документа не найдена | DomExit', noindex: true };
+      }
+      return { matched: true, title: 'Архив редакции документа — DomExit', noindex: false };
+    } catch {
+      return { matched: false, title: '404 — Редакция документа не найдена | DomExit', noindex: true };
+    }
+  }
+  if (/^\/legal\/[^/]+$/.test(cleaned)) {
+    const slug = decodeURIComponent(cleaned.split('/')[2] || '').trim().toLowerCase();
+    if (!KNOWN_LEGAL_SLUGS.has(slug)) {
+      return { matched: false, title: '404 — Страница не найдена | DomExit', noindex: true };
+    }
+    return { matched: true, title: 'Правовая информация — DomExit', noindex: false };
+  }
+  if (KNOWN_SHORTHAND_ROUTES.has(cleaned) || /^\/legal-archive\/[^/]+$/.test(cleaned)) {
+    return { matched: true, title: 'DomExit — Правовая информация и каталог', noindex: false };
   }
   if (cleaned === '/portal') {
     return { matched: true, title: 'Личный кабинет — DomExit', noindex: true };
@@ -146,7 +237,7 @@ async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any, pathname: 
     }
   }
 
-  const routeMeta = matchKnownSpaRoute(pathname);
+  const routeMeta = await resolveSpaRouteMeta(pathname);
   const renderedHtml = applySeoMetaToHtml(html, routeMeta);
 
   return {
@@ -157,6 +248,7 @@ async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any, pathname: 
       'Content-Security-Policy': PUBLIC_HTML_CSP,
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
+      ...(routeMeta.noindex ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
     },
     body: renderedHtml,
     isBase64Encoded: false,
@@ -295,6 +387,22 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
     else if (path.startsWith('/api/ai')) {
       const subPath = path.substring('/api/ai'.length) || '/';
       response = await handleAiLab(event, subPath);
+      if (
+        subPath === '/concierge/chat' &&
+        method === 'POST' &&
+        response.statusCode === 500 &&
+        typeof response.body === 'string' &&
+        (response.body.includes('MESSAGE_TOO_LONG') || response.body.includes('MESSAGE_EMPTY'))
+      ) {
+        const isEmpty = response.body.includes('MESSAGE_EMPTY');
+        response = json(event, 400, {
+          ok: false,
+          code: isEmpty ? 'MESSAGE_EMPTY' : 'MESSAGE_TOO_LONG',
+          error: isEmpty
+            ? 'Текст сообщения не может быть пустым.'
+            : 'Сообщение слишком длинное (максимум 600 символов).',
+        });
+      }
     }
     // 10c. Public SEO & Journal (/api/public/* and /sitemap.xml)
     else if (path.startsWith('/api/public') || path === '/sitemap.xml') {

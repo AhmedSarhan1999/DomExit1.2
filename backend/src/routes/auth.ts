@@ -38,6 +38,7 @@ import { memoryCache, appCache } from '../lib/memoryCache.js';
 import { writeServerAuditLog } from '../lib/auditLogger.js';
 
 const CLIENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CANONICAL_POLICY_VERSION = '2026.1';
 
 async function generateUniqueClientCode(ydb: ReturnType<typeof getYdbClient>): Promise<string> {
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -137,6 +138,18 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       name?: unknown;
       phone?: unknown;
       role?: unknown;
+      consents?: unknown;
+      pdProcessing?: unknown;
+      termsAgreed?: unknown;
+      acceptedPrivacy?: unknown;
+      acceptedTerms?: unknown;
+      consentPd?: unknown;
+      consentTerms?: unknown;
+      consentAccepted?: unknown;
+      consentsAccepted?: unknown;
+      acceptedLegal?: unknown;
+      agreedPolicyVersion?: unknown;
+      acceptedLegalVersion?: unknown;
     }>(event);
 
     if (
@@ -147,6 +160,35 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       (body?.role !== undefined && typeof body.role !== 'string')
     ) {
       return json(event, 400, { error: 'Некорректный тип параметров регистрации (ожидаются строки)' });
+    }
+
+    const consentsObj =
+      body.consents && typeof body.consents === 'object' ? (body.consents as Record<string, unknown>) : null;
+    if (consentsObj && (consentsObj.pdProcessing !== true || consentsObj.termsAgreed !== true)) {
+      return json(event, 400, {
+        code: 'CONSENT_REQUIRED',
+        error: 'Для регистрации необходимо согласие на обработку персональных данных и принятие Пользовательского соглашения.',
+      });
+    }
+    const pdAccepted =
+      consentsObj?.pdProcessing === true ||
+      body.pdProcessing === true ||
+      body.acceptedPrivacy === true ||
+      body.consentPd === true;
+    const termsAccepted =
+      consentsObj?.termsAgreed === true ||
+      body.termsAgreed === true ||
+      body.acceptedTerms === true ||
+      body.consentTerms === true;
+    const unifiedAccepted =
+      body.consentAccepted === true ||
+      body.consentsAccepted === true ||
+      body.acceptedLegal === true;
+    if (!((pdAccepted && termsAccepted) || unifiedAccepted)) {
+      return json(event, 400, {
+        code: 'CONSENT_REQUIRED',
+        error: 'Для регистрации необходимо согласие на обработку персональных данных и принятие Пользовательского соглашения.',
+      });
     }
 
     const email = body.email.trim().toLowerCase();
@@ -170,8 +212,9 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     if (rawPhone) {
       const phoneDigits = rawPhone.replace(/\D/g, '');
       if (
-        phoneDigits.length !== 10 &&
-        !(phoneDigits.length === 11 && (phoneDigits.startsWith('7') || phoneDigits.startsWith('8')))
+        /[A-Za-zА-Яа-яЁё]/.test(rawPhone) ||
+        (phoneDigits.length !== 10 &&
+          !(phoneDigits.length === 11 && (phoneDigits.startsWith('7') || phoneDigits.startsWith('8'))))
       ) {
         return json(event, 400, { error: 'Укажите корректный российский номер телефона (+7 XXX XXX-XX-XX)' });
       }
@@ -222,6 +265,9 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         authProviders: Array.from(providers) as Array<'password' | 'yandex' | 'phone'>,
         tokenVersion: (existing.tokenVersion ?? 1) + 1,
         authProvider: existing.authProvider || 'local',
+        agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+        acceptedLegalVersion: CANONICAL_POLICY_VERSION,
+        acceptedLegalAt: existing.acceptedLegalAt || now,
       };
     } else {
       const userId = `usr-${crypto.randomUUID().substring(0, 12)}`;
@@ -243,6 +289,9 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         tokenVersion: 1,
         favorites: [],
         passwordHash,
+        agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+        acceptedLegalVersion: CANONICAL_POLICY_VERSION,
+        acceptedLegalAt: now,
       };
     }
 
@@ -351,6 +400,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       emailVerified: Boolean(userToSave.emailVerified),
       authProviders: userToSave.authProviders || ['password'],
       tokenVersion,
+      agreedPolicyVersion: userToSave.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: userToSave.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
     };
     delete cleanUser.passwordHash;
     delete (cleanUser as any).emailVerificationTokenHash;
@@ -465,6 +516,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       favorites: Array.isArray(user.favorites) ? user.favorites : [],
       authProviders: user.authProviders || ['password'],
       tokenVersion,
+      agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: user.acceptedLegalVersion || user.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
     };
     delete cleanUser.passwordHash;
     delete (cleanUser as any).emailVerificationTokenHash;
@@ -655,6 +708,15 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
     }
     if (newPassword !== confirmPassword) {
       return json(event, 400, { error: 'Новый пароль и подтверждение пароля не совпадают' });
+    }
+    if (
+      (currentPassword && (newPassword === currentPassword || newPassword === currentPassword.trim())) ||
+      (dbUser.passwordHash && (await verifyPassword(newPassword, dbUser.passwordHash)))
+    ) {
+      return json(event, 400, {
+        code: 'PASSWORD_SAME_AS_CURRENT',
+        error: 'Новый пароль не должен совпадать с текущим паролем',
+      });
     }
 
     const passwordHash = await hashPassword(newPassword);
@@ -1113,8 +1175,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       ...user,
       favorites: Array.isArray(user.favorites) ? user.favorites : [],
       emailVerified: Boolean(user.emailVerified),
-      acceptedLegalVersion: user.acceptedLegalVersion || user.agreedPolicyVersion,
-      agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion,
+      acceptedLegalVersion: user.acceptedLegalVersion || user.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
+      agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
       acceptedLegalAt: user.acceptedLegalAt,
     };
     if ((user as any).employeeAliases) {
@@ -1203,17 +1265,48 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       }
     }
 
-    // Auto-normalize Russian phone if provided
+    // Auto-normalize Russian phone if provided; reject invalid phones with 400 (do not silently wipe)
     if (body.phone !== undefined) {
       const rawPhone = String(body.phone).trim();
-      if (rawPhone) {
+      if (rawPhone.length > 0) {
         const digits = rawPhone.replace(/\D/g, '');
-        if (digits.length > 0 && digits.length !== 10 && !(digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8')))) {
+        if (
+          /[A-Za-zА-Яа-яЁё]/.test(rawPhone) ||
+          digits.length === 0 ||
+          (digits.length !== 10 && !(digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8'))))
+        ) {
           return json(event, 400, { error: 'Некорректный российский номер телефона', code: 'INVALID_PHONE' });
         }
+        const normPhone = normalizeRussianPhone(rawPhone);
+        const normE164 = normalizeE164Phone(rawPhone);
+        if (!normPhone || !normE164) {
+          return json(event, 400, { error: 'Некорректный российский номер телефона', code: 'INVALID_PHONE' });
+        }
+        updates.phone = normPhone;
+        updates.phoneNormalized = normE164;
+      } else {
+        updates.phone = '';
+        updates.phoneNormalized = '';
       }
-      updates.phone = normalizeRussianPhone(rawPhone) || '';
-      updates.phoneNormalized = normalizeE164Phone(rawPhone) || '';
+    } else if (body.phoneNormalized !== undefined) {
+      const rawPhoneNorm = String(body.phoneNormalized).trim();
+      if (rawPhoneNorm.length > 0) {
+        const digits = rawPhoneNorm.replace(/\D/g, '');
+        if (
+          /[A-Za-zА-Яа-яЁё]/.test(rawPhoneNorm) ||
+          digits.length === 0 ||
+          (digits.length !== 10 && !(digits.length === 11 && (digits.startsWith('7') || digits.startsWith('8'))))
+        ) {
+          return json(event, 400, { error: 'Некорректный российский номер телефона', code: 'INVALID_PHONE' });
+        }
+        const normE164 = normalizeE164Phone(rawPhoneNorm);
+        if (!normE164) {
+          return json(event, 400, { error: 'Некорректный российский номер телефона', code: 'INVALID_PHONE' });
+        }
+        updates.phoneNormalized = normE164;
+      } else {
+        updates.phoneNormalized = '';
+      }
     }
 
     // Auto-sanitize and harmonize Telegram account (@username and username)
@@ -1251,6 +1344,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       isInvestorApproved: existing.isInvestorApproved,
       registeredAt: existing.registeredAt,
       authProvider: existing.authProvider,
+      agreedPolicyVersion: existing.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: existing.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
     };
 
     await ydb.putItem('users', updatedUser);
@@ -1469,6 +1564,9 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       if (user.passwordHash) providers.add('password');
       user.authProviders = Array.from(providers) as Array<'password' | 'yandex' | 'phone'>;
       user.tokenVersion = user.tokenVersion ?? 1;
+      if (!user.agreedPolicyVersion) user.agreedPolicyVersion = CANONICAL_POLICY_VERSION;
+      if (!user.acceptedLegalVersion) user.acceptedLegalVersion = CANONICAL_POLICY_VERSION;
+      if (!user.acceptedLegalAt) user.acceptedLegalAt = new Date().toISOString();
       // Do NOT erase passwordHash!
       await ydb.putItem('users', user);
       invalidateAuthUserCache(user.id);
@@ -1480,6 +1578,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         : ['buyer', 'seller'];
 
       const clientCode = await generateUniqueClientCode(ydb);
+      const nowIso = new Date().toISOString();
       user = {
         id: `usr-yx-${crypto.randomUUID().substring(0, 10)}`,
         email: yandexEmail,
@@ -1494,10 +1593,13 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
         photoURL: yandexAvatar,
         emailVerified: true,
         favorites: [],
-        registeredAt: new Date().toISOString(),
+        registeredAt: nowIso,
         authProvider: 'yandex',
         authProviders: ['yandex'],
         tokenVersion: 1,
+        agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+        acceptedLegalVersion: CANONICAL_POLICY_VERSION,
+        acceptedLegalAt: nowIso,
       };
       await ydb.putItem('users', user);
       invalidateAuthUserCache(user.id);
