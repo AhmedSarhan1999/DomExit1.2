@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Users, Sparkles, TrendingUp, ShieldCheck, Banknote } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
 import { formatRubles } from '../../utils/formatters';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export interface SellerDemandRadarBannerProps {
   city?: string;
@@ -14,6 +15,8 @@ export const SellerDemandRadarBanner: React.FC<SellerDemandRadarBannerProps> = (
   priceRub = 12500000,
   dealTrack = 'ddu_cession',
 }) => {
+  const { language } = useLanguage();
+  const isRu = language === 'ru';
   const [loading, setLoading] = useState<boolean>(true);
   const [radarData, setRadarData] = useState<{
     totalMatched: number;
@@ -72,24 +75,38 @@ export const SellerDemandRadarBanner: React.FC<SellerDemandRadarBannerProps> = (
           <div className="flex items-center space-x-2 text-emerald-700">
             <Sparkles className="w-4 h-4 shrink-0" />
             <span className="text-xs font-black uppercase tracking-wider">
-              РАДАР ЛИКВИДНОСТИ DOMEXIT В ВАШЕМ РЕГИОНЕ
+              {isRu ? 'РАДАР ЛИКВИДНОСТИ DOMEXIT В ВАШЕМ РЕГИОНЕ' : 'DOMEXIT LIQUIDITY RADAR IN YOUR REGION'}
             </span>
           </div>
 
           <p className="text-xs sm:text-sm font-bold text-slate-800">
             {loading ? (
-              <span className="text-slate-500">Калибровка пула покупателей по вашим параметрам...</span>
-            ) : totalMatched > 0 ? (
-              <span>
-                В базе DomExit сейчас{' '}
-                <strong className="text-emerald-700 font-extrabold text-sm sm:text-base underline decoration-emerald-400 underline-offset-4">
-                  {totalMatched} проверенных инвесторов
-                </strong>{' '}
-                с подтвержденным бюджетом под ваш объект
+              <span className="text-slate-500">
+                {isRu ? 'Калибровка пула покупателей по вашим параметрам...' : 'Calibrating buyer pool for your parameters...'}
               </span>
+            ) : totalMatched > 0 ? (
+              isRu ? (
+                <span>
+                  В базе DomExit сейчас{' '}
+                  <strong className="text-emerald-700 font-extrabold text-sm sm:text-base underline decoration-emerald-400 underline-offset-4">
+                    {totalMatched} проверенных инвесторов
+                  </strong>{' '}
+                  с подтвержденным бюджетом под ваш объект
+                </span>
+              ) : (
+                <span>
+                  DomExit currently has{' '}
+                  <strong className="text-emerald-700 font-extrabold text-sm sm:text-base underline decoration-emerald-400 underline-offset-4">
+                    {totalMatched} verified investors
+                  </strong>{' '}
+                  with confirmed budget matching your property
+                </span>
+              )
             ) : (
               <span>
-                В базе DomExit зарегистрированы инвесторы с открытым лимитом ликвидности в вашем регионе
+                {isRu
+                  ? 'В базе DomExit зарегистрированы инвесторы с открытым лимитом ликвидности в вашем регионе'
+                  : 'DomExit has registered investors with open liquidity limits in your region'}
               </span>
             )}
           </p>
@@ -100,12 +117,12 @@ export const SellerDemandRadarBanner: React.FC<SellerDemandRadarBannerProps> = (
           <div className="flex flex-wrap items-center gap-2 shrink-0 text-xs">
             {goldCount > 0 && (
               <span className="px-2.5 py-1 rounded-xl bg-amber-100/80 text-amber-900 border border-amber-300 font-bold flex items-center space-x-1">
-                <span>🥇 Gold: {goldCount} (100% кэш)</span>
+                <span>{isRu ? `🥇 Gold: ${goldCount} (100% кэш)` : `🥇 Gold: ${goldCount} (100% cash)`}</span>
               </span>
             )}
             {silverCount > 0 && (
               <span className="px-2.5 py-1 rounded-xl bg-slate-200/80 text-slate-800 border border-slate-300 font-bold flex items-center space-x-1">
-                <span>🥈 Silver: {silverCount} (Ипотека)</span>
+                <span>{isRu ? `🥈 Silver: ${silverCount} (Ипотека)` : `🥈 Silver: ${silverCount} (Mortgage)`}</span>
               </span>
             )}
             {liquidity > 0 && (

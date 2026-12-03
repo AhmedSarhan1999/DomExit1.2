@@ -874,7 +874,7 @@ export const HomePage: React.FC<{ skipSeoMeta?: boolean }> = ({ skipSeoMeta = fa
                         step="100000"
                         value={paidAmount}
                         onChange={(e) => setPaidAmount(Number(e.target.value))}
-                        className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                        className="w-full min-h-[44px] accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
                       />
                     </div>
                     <div className="flex justify-between text-xs text-slate-400">

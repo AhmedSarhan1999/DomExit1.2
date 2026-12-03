@@ -187,7 +187,7 @@ export const JournalListPage: React.FC = () => {
             </p>
             <Link
               to="/opportunities"
-              className="inline-flex items-center space-x-2 px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all cursor-pointer"
+              className="min-h-[44px] inline-flex items-center space-x-2 px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition-all cursor-pointer"
             >
               <span>{language === 'ru' ? 'Смотреть доступные лоты ДДУ' : 'Browse Available DDU Lots'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -202,7 +202,7 @@ export const JournalListPage: React.FC = () => {
                   key={key}
                   type="button"
                   onClick={() => setSelectedCategory(key)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                  className={`min-h-[44px] px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                     selectedCategory === key
                       ? 'bg-indigo-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -303,7 +303,7 @@ export const JournalListPage: React.FC = () => {
                   type="button"
                   onClick={() => loadArticles(false)}
                   disabled={loadingMore}
-                  className="px-6 py-2.5 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 rounded-xl font-bold text-xs shadow-xs transition-all flex items-center space-x-2 mx-auto cursor-pointer"
+                  className="min-h-[44px] px-6 py-2.5 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 rounded-xl font-bold text-xs shadow-xs transition-all flex items-center space-x-2 mx-auto cursor-pointer"
                 >
                   {loadingMore ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                   <span>Загрузить ещё статьи</span>
@@ -328,13 +328,13 @@ export const JournalListPage: React.FC = () => {
               <div className="flex items-center space-x-3 flex-shrink-0">
                 <Link
                   to="/opportunities"
-                  className="px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-xs"
+                  className="min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs rounded-xl transition-all shadow-xs"
                 >
                   Каталог лотов со скидкой
                 </Link>
                 <Link
                   to="/sellers"
-                  className="px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-all border border-white/20"
+                  className="min-h-[44px] inline-flex items-center justify-center px-5 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition-all border border-white/20"
                 >
                   Продать свой ДДУ (0%)
                 </Link>

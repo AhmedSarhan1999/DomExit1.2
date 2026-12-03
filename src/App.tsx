@@ -1,4 +1,4 @@
-import React, { useEffect, Suspense } from 'react';
+import React, { useEffect, useLayoutEffect, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { LanguageProvider, useLanguage } from './i18n/LanguageContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -149,24 +149,39 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
+const SkipToMainLink: React.FC = () => {
+  const { language } = useLanguage();
+  return (
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-white focus:px-4 focus:py-2 focus:rounded focus:shadow-lg focus:text-slate-900"
+    >
+      {language === 'ru' ? 'Перейти к основному содержимому' : 'Skip to main content'}
+    </a>
+  );
+};
+
 // Per-route document.title synchronization for internal/CRM routes (public pages manage SEO via useSeoMeta)
 const RouteTitleSync: React.FC = () => {
   const { pathname } = useLocation();
   const { language } = useLanguage();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const isRu = language === 'ru';
     const exactTitles: Record<string, string> = {
-      '/portal': language === 'ru' ? 'Личный кабинет | DomExit' : 'Client Portal | DomExit',
-      '/legal/archive': language === 'ru' ? 'Архив версий правовых документов | DomExit' : 'Legal Document Archive | DomExit',
-      '/admin/dashboard': 'Дашборд — DomExit CRM',
-      '/admin/pipeline': 'Пайплайн сделок — DomExit CRM',
-      '/admin/packaging': 'Упаковка лотов — DomExit CRM',
-      '/admin/legal-audit': 'Юридический аудит — DomExit CRM',
-      '/admin/matchmaker': 'Матчмейкер и очереди — DomExit CRM',
-      '/admin/closing': 'Закрытие сделок — DomExit CRM',
-      '/admin/brokers': 'Брокеры и партнёры — DomExit CRM',
-      '/admin/archive-logs': 'Архив и журнал решений — DomExit CRM',
-      '/admin/profile': 'Профиль куратора — DomExit CRM',
+      '/login': isRu ? 'Вход в личный кабинет | DomExit' : 'Sign In | DomExit',
+      '/register': isRu ? 'Регистрация аккаунта | DomExit' : 'Create Account | DomExit',
+      '/portal': isRu ? 'Личный кабинет | DomExit' : 'Client Portal | DomExit',
+      '/legal/archive': isRu ? 'Архив версий правовых документов | DomExit' : 'Legal Document Archive | DomExit',
+      '/admin/dashboard': isRu ? 'Дашборд — DomExit CRM' : 'Dashboard — DomExit CRM',
+      '/admin/pipeline': isRu ? 'Пайплайн сделок — DomExit CRM' : 'Deal Pipeline — DomExit CRM',
+      '/admin/packaging': isRu ? 'Упаковка лотов — DomExit CRM' : 'Lot Packaging — DomExit CRM',
+      '/admin/legal-audit': isRu ? 'Юридический аудит — DomExit CRM' : 'Legal Audit — DomExit CRM',
+      '/admin/matchmaker': isRu ? 'Матчмейкер и очереди — DomExit CRM' : 'Matchmaker & Queues — DomExit CRM',
+      '/admin/closing': isRu ? 'Закрытие сделок — DomExit CRM' : 'Deal Closing — DomExit CRM',
+      '/admin/brokers': isRu ? 'Брокеры и партнёры — DomExit CRM' : 'Brokers & Partners — DomExit CRM',
+      '/admin/archive-logs': isRu ? 'Архив и журнал решений — DomExit CRM' : 'Archive & Decision Journal — DomExit CRM',
+      '/admin/profile': isRu ? 'Профиль куратора — DomExit CRM' : 'Curator Profile — DomExit CRM',
     };
 
     if (exactTitles[pathname]) {
@@ -175,21 +190,56 @@ const RouteTitleSync: React.FC = () => {
     }
 
     if (pathname.startsWith('/admin/packaging/')) {
-      document.title = 'Упаковка лота — DomExit CRM';
+      document.title = isRu ? 'Упаковка лота — DomExit CRM' : 'Lot Packaging — DomExit CRM';
     } else if (pathname.startsWith('/admin/legal-audit/')) {
-      document.title = 'Юридический аудит — DomExit CRM';
+      document.title = isRu ? 'Юридический аудит — DomExit CRM' : 'Legal Audit — DomExit CRM';
     } else if (pathname.startsWith('/admin/matchmaker/')) {
-      document.title = 'Матчмейкер лота — DomExit CRM';
+      document.title = isRu ? 'Матчмейкер лота — DomExit CRM' : 'Lot Matchmaker — DomExit CRM';
     } else if (pathname.startsWith('/admin/closing/')) {
-      document.title = 'Закрытие сделки — DomExit CRM';
+      document.title = isRu ? 'Закрытие сделки — DomExit CRM' : 'Deal Closing — DomExit CRM';
+    } else if (pathname === '/admin' || pathname === '/admin/partners-bot') {
+      document.title = isRu ? 'CRM DomExit — Панель управления' : 'DomExit CRM — Control Panel';
     } else if (pathname.startsWith('/admin/')) {
-      document.title = 'CRM DomExit — Панель управления';
+      document.title = isRu ? '404 — Раздел CRM не найден | DomExit CRM' : '404 — CRM Section Not Found | DomExit CRM';
     } else if (pathname.startsWith('/portal/')) {
-      document.title = language === 'ru' ? 'Личный кабинет | DomExit' : 'Client Portal | DomExit';
+      document.title = isRu ? 'Личный кабинет | DomExit' : 'Client Portal | DomExit';
     } else if (pathname.startsWith('/track/') || pathname.startsWith('/client/tracker/')) {
-      document.title = language === 'ru' ? 'Трекер сделки | DomExit' : 'Deal Tracker | DomExit';
+      document.title = isRu ? 'Трекер сделки | DomExit' : 'Deal Tracker | DomExit';
     } else if (pathname.startsWith('/verify/')) {
-      document.title = language === 'ru' ? 'Проверка сертификата ПЭП | DomExit' : 'PEP Certificate Verification | DomExit';
+      document.title = isRu ? 'Проверка сертификата ПЭП | DomExit' : 'PEP Certificate Verification | DomExit';
+    } else {
+      const knownPublicPrefixes = [
+        '/',
+        '/sellers',
+        '/opportunities',
+        '/how-it-works',
+        '/story',
+        '/partners',
+        '/verify-email',
+        '/knowledge',
+        '/faq',
+        '/journal',
+        '/legal',
+        '/legal-archive',
+        '/archive',
+        '/terms',
+        '/privacy',
+        '/consent-pd',
+        '/cookies',
+        '/consent-ads',
+        '/consent-distribution',
+        '/call-recording',
+        '/en',
+        '/catalog',
+        '/invest',
+        '/dossier',
+      ];
+      const isKnownPublic = knownPublicPrefixes.some((p) =>
+        p === '/' ? pathname === '/' : pathname === p || pathname.startsWith(`${p}/`)
+      );
+      if (!isKnownPublic) {
+        document.title = isRu ? '404 — Страница не найдена | DomExit' : '404 — Page Not Found | DomExit';
+      }
     }
   }, [pathname, language]);
 
@@ -207,12 +257,7 @@ export const App: React.FC = () => {
       <LanguageProvider>
         <AuthProvider>
         <BrowserRouter>
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[120] focus:bg-white focus:px-4 focus:py-2 focus:rounded focus:shadow-lg focus:text-slate-900"
-          >
-            Перейти к основному содержимому
-          </a>
+          <SkipToMainLink />
           <ScrollToTop />
           <RouteTitleSync />
           <CookieConsentBanner />

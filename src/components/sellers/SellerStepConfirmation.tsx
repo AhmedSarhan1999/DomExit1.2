@@ -36,6 +36,8 @@ export const SellerStepConfirmation: React.FC<SellerStepConfirmationProps> = ({
   onResetNewCalculation,
 }) => {
   const { language } = useLanguage();
+  const isRu = language === 'ru';
+  const regionLabel = isRu ? activeRegionConfig.shortLabelRu : activeRegionConfig.shortLabelEn || activeRegionConfig.shortLabelRu;
 
   return (
     <div className="max-w-xl mx-auto py-8 text-center space-y-6">
@@ -45,43 +47,56 @@ export const SellerStepConfirmation: React.FC<SellerStepConfirmationProps> = ({
 
       <div className="space-y-2">
         <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-800 text-xs font-bold font-mono">
-          Сделка #{createdDealId} • Лот #{createdLotCode}
+          {isRu ? `Сделка #${createdDealId} • Лот #${createdLotCode}` : `Deal #${createdDealId} • Lot #${createdLotCode}`}
         </span>
         <h1 className="text-2xl sm:text-3xl font-black text-slate-950">
-          {language === 'ru'
+          {isRu
             ? 'Заявка сохранена в живом реестре DomExit!'
             : 'Request Saved in Live DomExit Registry!'}
         </h1>
         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-          Зафиксирована сумма чистого возврата{' '}
-          <strong>{formatRubles(cleanReturnDomExit)}</strong>. Заявка поступила на стол
-          Владельца платформы для назначения профильного юриста-куратора по региону{' '}
-          <strong>{activeRegionConfig.shortLabelRu}</strong>.
+          {isRu ? (
+            <>
+              Зафиксирована сумма чистого возврата{' '}
+              <strong>{formatRubles(cleanReturnDomExit)}</strong>. Заявка поступила на стол
+              Владельца платформы для назначения профильного юриста-куратора по региону{' '}
+              <strong>{regionLabel}</strong>.
+            </>
+          ) : (
+            <>
+              Net return amount locked at{' '}
+              <strong>{formatRubles(cleanReturnDomExit)}</strong>. Your request has been routed to the
+              Platform Owner desk to assign a dedicated legal curator for{' '}
+              <strong>{regionLabel}</strong>.
+            </>
+          )}
         </p>
       </div>
 
       <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 text-xs space-y-2.5 text-left">
         <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 border-b border-slate-200/60 pb-2 sm:border-0 sm:pb-0">
-          <span className="text-slate-500 shrink-0">Объект и регион:</span>
+          <span className="text-slate-500 shrink-0">{isRu ? 'Объект и регион:' : 'Property & Region:'}</span>
           <span className="font-bold text-slate-900 sm:text-right break-words">
-            {complexName} ({activeRegionConfig.shortLabelRu}, {district})
+            {complexName} ({regionLabel}, {district})
           </span>
         </div>
         <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 border-b border-slate-200/60 pb-2 sm:border-0 sm:pb-0">
-          <span className="text-slate-500 shrink-0">Правообладатель / ИНН:</span>
+          <span className="text-slate-500 shrink-0">{isRu ? 'Правообладатель / ИНН:' : 'Right Holder / INN:'}</span>
           <span className="font-mono font-bold text-slate-900 sm:text-right break-words">
-            {sellerName} • ИНН {sellerInn}
+            {sellerName} • {isRu ? 'ИНН' : 'INN'} {sellerInn}
           </span>
         </div>
         <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4 border-b border-slate-200/60 pb-2 sm:border-0 sm:pb-0">
-          <span className="text-slate-500 shrink-0">Выплата на руки (100%):</span>
+          <span className="text-slate-500 shrink-0">{isRu ? 'Выплата на руки (100%):' : 'Net Payout (100%):'}</span>
           <span className="font-black text-emerald-700 font-mono sm:text-right whitespace-nowrap">
             {formatRubles(cleanReturnDomExit)}
           </span>
         </div>
         <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 sm:gap-4">
-          <span className="text-slate-500 shrink-0">Документов к заявке:</span>
-          <span className="font-bold text-indigo-700 sm:text-right">{vaultDocsCount} шт.</span>
+          <span className="text-slate-500 shrink-0">{isRu ? 'Документов к заявке:' : 'Attached Documents:'}</span>
+          <span className="font-bold text-indigo-700 sm:text-right">
+            {isRu ? `${vaultDocsCount} шт.` : `${vaultDocsCount} files`}
+          </span>
         </div>
       </div>
 
@@ -93,24 +108,24 @@ export const SellerStepConfirmation: React.FC<SellerStepConfirmationProps> = ({
         <button
           type="button"
           onClick={onOpenSellerPortal}
-          className="flex-1 py-3.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center space-x-2 shadow-xs cursor-pointer"
+          className="min-h-[44px] flex-1 py-3.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center space-x-2 shadow-xs cursor-pointer"
         >
-          <span>Открыть кабинет продавца</span>
+          <span>{isRu ? 'Открыть кабинет продавца' : 'Open Seller Portal'}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
         <button
           type="button"
           onClick={() => onOpenTracker(createdDealId)}
-          className="py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer"
+          className="min-h-[44px] py-3.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer"
         >
-          Трекер сделки 5 этапов
+          {isRu ? 'Трекер сделки 5 этапов' : '5-Stage Deal Tracker'}
         </button>
         <button
           type="button"
           onClick={onResetNewCalculation}
-          className="py-3.5 px-4 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          className="min-h-[44px] py-3.5 px-4 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
         >
-          Новый расчет
+          {isRu ? 'Новый расчет' : 'New Calculation'}
         </button>
       </div>
     </div>

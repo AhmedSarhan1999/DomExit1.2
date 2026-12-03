@@ -12,6 +12,8 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useLanguage } from '../../i18n/LanguageContext';
 import {
   MessageSquare,
   X,
@@ -43,14 +45,25 @@ interface MessageItem {
   createdAt: string;
 }
 
-const STARTER_PROMPTS = [
+const STARTER_PROMPTS_RU = [
   'Как работает переуступка ДДУ?',
   'Подобрать квартиру в Buy-Box',
   'Как защищена сделка через СБР?',
   'Продать свою квартиру с 0% комиссии',
 ];
 
+const STARTER_PROMPTS_EN = [
+  'How does DDU assignment work?',
+  'Find an apartment in my Buy-Box',
+  'How is the deal protected via Escrow?',
+  'Sell my apartment with 0% commission',
+];
+
 export const DomExitConciergeWidget: React.FC = () => {
+  const location = useLocation();
+  const { language } = useLanguage();
+  const isRu = language === 'ru';
+  const starterPrompts = isRu ? STARTER_PROMPTS_RU : STARTER_PROMPTS_EN;
   const { isFeatureEnabled, loading: flagsLoading } = useAiFeatureFlags();
   const isEnabled = isFeatureEnabled('aiConciergeRag');
 
@@ -121,17 +134,22 @@ export const DomExitConciergeWidget: React.FC = () => {
 
   // Initial welcome message
   useEffect(() => {
+    const welcomeText = isRu
+      ? 'Здравствуйте! Я официальный AI-Консьерж DomExit. Отвечу на любые вопросы о безопасной покупке и продаже переуступок по 214-ФЗ, расчетах через эскроу/СБР и помогу сформировать ваш Buy-Box.'
+      : 'Hello! I am the official DomExit AI Concierge. I can answer questions about safe buying and selling of 214-FZ DDU assignments, escrow/SBR settlements, and help build your Buy-Box.';
     if (messages.length === 0) {
       setMessages([
         {
           id: 'welcome',
           role: 'assistant',
-          text: 'Здравствуйте! Я официальный AI-Консьерж DomExit. Отвечу на любые вопросы о безопасной покупке и продаже переуступок по 214-ФЗ, расчетах через эскроу/СБР и помогу сформировать ваш Buy-Box.',
+          text: welcomeText,
           createdAt: new Date().toISOString(),
         },
       ]);
+    } else if (messages.length === 1 && messages[0].id === 'welcome' && messages[0].text !== welcomeText) {
+      setMessages([{ ...messages[0], text: welcomeText }]);
     }
-  }, [messages.length]);
+  }, [messages.length, isRu]);
 
   const handleSendMessage = useCallback(
     async (textToSend?: string) => {
@@ -183,12 +201,14 @@ export const DomExitConciergeWidget: React.FC = () => {
           setMessages((prev) => [...prev, assistantMsg]);
         }
       } catch (err: any) {
-        setErrorMessage(err.message || 'Не удалось получить ответ. Попробуйте еще раз.');
+        setErrorMessage(
+          err.message || (isRu ? 'Не удалось получить ответ. Попробуйте еще раз.' : 'Failed to get a response. Please try again.')
+        );
       } finally {
         setSending(false);
       }
     },
-    [inputText, sending, sessionId, anonymousId]
+    [inputText, sending, sessionId, anonymousId, isRu]
   );
 
   const handleApplyBuyBox = async () => {
@@ -205,13 +225,21 @@ export const DomExitConciergeWidget: React.FC = () => {
           // non-browser safe
         }
       } else {
-        setErrorMessage('Не удалось подтвердить сохранение Buy-Box. Попробуйте ещё раз.');
+        setErrorMessage(
+          isRu
+            ? 'Не удалось подтвердить сохранение Buy-Box. Попробуйте ещё раз.'
+            : 'Failed to confirm Buy-Box save. Please try again.'
+        );
       }
     } catch (err: any) {
       if (err.status === 401 || err.message?.includes('AUTH_REQUIRED')) {
-        setErrorMessage('Для сохранения критериев Buy-Box войдите в личный кабинет на сайте.');
+        setErrorMessage(
+          isRu
+            ? 'Для сохранения критериев Buy-Box войдите в личный кабинет на сайте.'
+            : 'Please sign in to your account to save Buy-Box criteria.'
+        );
       } else {
-        setErrorMessage(err.message || 'Ошибка сохранения Buy-Box');
+        setErrorMessage(err.message || (isRu ? 'Ошибка сохранения Buy-Box' : 'Failed to save Buy-Box'));
       }
     } finally {
       setSavingBuyBox(false);
@@ -223,19 +251,19 @@ export const DomExitConciergeWidget: React.FC = () => {
     try {
       setRequestingHandoff(true);
       const res = await apiClient.aiLab.requestConciergeHandoff(sessionId, {
-        contactNote: 'Вызов из веб-виджета AI-Консьержа',
+        contactNote: isRu ? 'Вызов из веб-виджета AI-Консьержа' : 'Requested from AI Concierge web widget',
       });
       if (res.ok) {
         setHandoffDone(true);
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Ошибка вызова куратора');
+      setErrorMessage(err.message || (isRu ? 'Ошибка вызова куратора' : 'Failed to request curator'));
     } finally {
       setRequestingHandoff(false);
     }
   };
 
-  if (flagsLoading || !isEnabled || (isHiddenByModal && !isOpen)) {
+  if (location.pathname.startsWith('/admin') || flagsLoading || !isEnabled || (isHiddenByModal && !isOpen)) {
     return null;
   }
 
@@ -247,13 +275,15 @@ export const DomExitConciergeWidget: React.FC = () => {
           type="button"
           onClick={() => setIsOpen(true)}
           className="group relative w-12 h-12 sm:w-auto sm:h-auto flex items-center justify-center sm:space-x-2.5 bg-gradient-to-r from-indigo-600 via-indigo-700 to-slate-900 text-white sm:px-4 sm:py-3 rounded-full shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-200 cursor-pointer border border-indigo-400/30"
-          aria-label="Открыть AI-Консьерж DomExit"
+          aria-label={isRu ? 'Открыть AI-Консьерж DomExit' : 'Open DomExit AI Concierge'}
         >
           <div className="relative flex items-center justify-center">
             <Bot className="w-5 h-5 text-indigo-200 group-hover:rotate-12 transition-transform" />
             <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full animate-pulse border-2 border-slate-900" />
           </div>
-          <span className="hidden sm:inline text-xs font-bold tracking-wide">AI-Консьерж</span>
+          <span className="hidden sm:inline text-xs font-bold tracking-wide">
+            {isRu ? 'AI-Консьерж' : 'AI Concierge'}
+          </span>
         </button>
       )}
 
@@ -275,13 +305,15 @@ export const DomExitConciergeWidget: React.FC = () => {
               <div>
                 <div className="flex items-center space-x-1.5">
                   <h4 id="concierge-dialog-title" className="text-xs font-bold text-white">
-                    AI-Консьерж DomExit
+                    {isRu ? 'AI-Консьерж DomExit' : 'DomExit AI Concierge'}
                   </h4>
                   <span className="px-1.5 py-0.2 bg-emerald-500/20 text-emerald-300 rounded text-xs font-bold border border-emerald-500/30">
-                    152-ФЗ
+                    {isRu ? '152-ФЗ' : '152-FZ'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">RAG • YandexGPT • Суверенная база</p>
+                <p className="text-xs text-slate-400">
+                  {isRu ? 'RAG • YandexGPT • Суверенная база' : 'RAG • YandexGPT • Sovereign Base'}
+                </p>
               </div>
             </div>
 
@@ -290,7 +322,7 @@ export const DomExitConciergeWidget: React.FC = () => {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 className="w-7 h-7 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                title="Свернуть"
+                title={isRu ? 'Свернуть' : 'Minimize'}
               >
                 <ChevronDown className="w-4 h-4" />
               </button>
@@ -298,7 +330,7 @@ export const DomExitConciergeWidget: React.FC = () => {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 className="w-7 h-7 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                title="Закрыть"
+                title={isRu ? 'Закрыть' : 'Close'}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -354,7 +386,7 @@ export const DomExitConciergeWidget: React.FC = () => {
                         <div className="flex items-center space-x-2">
                           <Building className="w-3.5 h-3.5 text-indigo-500" />
                           <div>
-                            <span className="font-bold text-slate-800">Лот #{lot.lotCode}</span>
+                            <span className="font-bold text-slate-800">{isRu ? `Лот #${lot.lotCode}` : `Lot #${lot.lotCode}`}</span>
                             <span className="text-slate-400 ml-1.5 text-xs">{lot.district}</span>
                           </div>
                         </div>
@@ -369,18 +401,25 @@ export const DomExitConciergeWidget: React.FC = () => {
                   <div className="mt-2.5 p-3 bg-gradient-to-br from-emerald-50 via-white to-emerald-50/50 rounded-2xl border border-emerald-200 text-xs text-slate-800 shadow-xs max-w-[92%] space-y-2">
                     <div className="flex items-center space-x-1.5 text-emerald-800 font-bold text-xs">
                       <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Параметры для вашего Buy-Box:</span>
+                      <span>{isRu ? 'Параметры для вашего Buy-Box:' : 'Parameters for your Buy-Box:'}</span>
                     </div>
 
                     <div className="text-xs text-slate-600 space-y-0.5">
                       {msg.suggestedBuyBox.targetCity && (
-                        <p>📍 Город: <span className="font-semibold text-slate-800">{msg.suggestedBuyBox.targetCity}</span></p>
+                        <p>📍 {isRu ? 'Город:' : 'City:'} <span className="font-semibold text-slate-800">{msg.suggestedBuyBox.targetCity}</span></p>
                       )}
                       {msg.suggestedBuyBox.districts && msg.suggestedBuyBox.districts.length > 0 && (
-                        <p>🏙️ Районы: <span className="font-semibold text-slate-800">{msg.suggestedBuyBox.districts.join(', ')}</span></p>
+                        <p>🏙️ {isRu ? 'Районы:' : 'Districts:'} <span className="font-semibold text-slate-800">{msg.suggestedBuyBox.districts.join(', ')}</span></p>
                       )}
                       {msg.suggestedBuyBox.maxBudgetRub && (
-                        <p>💰 Бюджет: <span className="font-semibold text-slate-800">до {(msg.suggestedBuyBox.maxBudgetRub / 1000000).toFixed(1)} млн ₽</span></p>
+                        <p>
+                          💰 {isRu ? 'Бюджет:' : 'Budget:'}{' '}
+                          <span className="font-semibold text-slate-800">
+                            {isRu
+                              ? `до ${(msg.suggestedBuyBox.maxBudgetRub / 1000000).toFixed(1)} млн ₽`
+                              : `up to ${(msg.suggestedBuyBox.maxBudgetRub / 1000000).toFixed(1)}M ₽`}
+                          </span>
+                        </p>
                       )}
                     </div>
 
@@ -392,11 +431,11 @@ export const DomExitConciergeWidget: React.FC = () => {
                         className="w-full mt-1.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer shadow-2xs"
                       >
                         {savingBuyBox ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                        <span>✓ Сохранить параметры в мой Buy-Box</span>
+                        <span>{isRu ? '✓ Сохранить параметры в мой Buy-Box' : '✓ Save parameters to my Buy-Box'}</span>
                       </button>
                     ) : (
                       <div className="p-1.5 bg-emerald-100/60 rounded-xl text-center text-emerald-800 font-bold text-xs">
-                        ✓ Критерии успешно сохранены в ваш профиль!
+                        {isRu ? '✓ Критерии успешно сохранены в ваш профиль!' : '✓ Criteria saved to your profile!'}
                       </div>
                     )}
                   </div>
@@ -408,7 +447,7 @@ export const DomExitConciergeWidget: React.FC = () => {
             {sending && (
               <div className="flex items-center space-x-2 text-slate-400 text-xs py-1">
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
-                <span>AI-Консьерж формирует ответ из базы...</span>
+                <span>{isRu ? 'AI-Консьерж формирует ответ из базы...' : 'AI Concierge is generating an answer...'}</span>
               </div>
             )}
 
@@ -423,7 +462,9 @@ export const DomExitConciergeWidget: React.FC = () => {
             {/* Handoff Confirmation */}
             {handoffDone && (
               <div className="p-2.5 bg-sky-50 border border-sky-200 text-sky-800 rounded-xl text-xs text-center font-bold">
-                ✓ Куратор уведомлен о вашем диалоге и свяжется с вами в течение 10 минут!
+                {isRu
+                  ? '✓ Куратор уведомлен о вашем диалоге и свяжется с вами в течение 10 минут!'
+                  : '✓ A curator has been notified and will contact you within 10 minutes!'}
               </div>
             )}
 
@@ -433,7 +474,7 @@ export const DomExitConciergeWidget: React.FC = () => {
           {/* Quick Starter Prompts */}
           {messages.length <= 2 && (
             <div className="px-4 py-2.5 bg-white border-t border-slate-100 flex flex-wrap gap-2 shrink-0">
-              {STARTER_PROMPTS.map((prompt, idx) => (
+              {starterPrompts.map((prompt, idx) => (
                 <button
                   key={idx}
                   type="button"
@@ -456,7 +497,7 @@ export const DomExitConciergeWidget: React.FC = () => {
                 className="w-full py-1 text-slate-500 hover:text-slate-800 text-xs font-bold flex items-center justify-center space-x-1 cursor-pointer transition-colors"
               >
                 <UserCheck className="w-3 h-3 text-slate-400" />
-                <span>Позвать живого куратора платформы</span>
+                <span>{isRu ? 'Позвать живого куратора платформы' : 'Call a live platform curator'}</span>
               </button>
             )}
 
@@ -473,13 +514,13 @@ export const DomExitConciergeWidget: React.FC = () => {
                 maxLength={600}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder="Задайте вопрос о переуступке ДДУ..."
+                placeholder={isRu ? 'Задайте вопрос о переуступке ДДУ...' : 'Ask a question about DDU assignment...'}
                 className="flex-1 min-h-[44px] bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2 text-base md:text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-400"
               />
               <button
                 type="submit"
                 disabled={!inputText.trim() || sending}
-                aria-label="Отправить сообщение"
+                aria-label={isRu ? 'Отправить сообщение' : 'Send message'}
                 className="min-w-[44px] min-h-[44px] bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 shrink-0"
               >
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -488,9 +529,13 @@ export const DomExitConciergeWidget: React.FC = () => {
 
             {(quotaRemaining !== null || dailyUsageText) && (
               <p className="text-xs text-center text-slate-400">
-                {quotaRemaining !== null ? `Осталось запросов на сегодня: ${quotaRemaining}` : ''}
+                {quotaRemaining !== null
+                  ? isRu
+                    ? `Осталось запросов на сегодня: ${quotaRemaining}`
+                    : `Requests left today: ${quotaRemaining}`
+                  : ''}
                 {quotaRemaining !== null && dailyUsageText ? ' • ' : ''}
-                {dailyUsageText ? `Всего сегодня: ${dailyUsageText}` : ''}
+                {dailyUsageText ? (isRu ? `Всего сегодня: ${dailyUsageText}` : `Total today: ${dailyUsageText}`) : ''}
               </p>
             )}
           </div>

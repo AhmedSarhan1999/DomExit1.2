@@ -160,7 +160,7 @@ export const CookieConsentBanner: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowSettingsModal(true)}
-                    className="text-emerald-700 underline font-semibold cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center px-2 text-emerald-700 underline font-semibold cursor-pointer"
                   >
                     {language === 'ru' ? 'Подробнее' : 'Learn more'}
                   </button>

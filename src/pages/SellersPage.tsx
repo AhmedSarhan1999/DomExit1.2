@@ -48,6 +48,7 @@ import {
   Send,
   Building,
   Home,
+  ChevronDown,
 } from 'lucide-react';
 import { GosuslugiEgrnGuide } from '../components/shared/GosuslugiEgrnGuide';
 
@@ -223,6 +224,93 @@ export const SellersPage: React.FC = () => {
   // Step 4 Created IDs
   const [createdDealId, setCreatedDealId] = useState<string>('');
   const [createdLotCode, setCreatedLotCode] = useState<string>('');
+  const [auditExpandedMobile, setAuditExpandedMobile] = useState<boolean>(false);
+  const [guaranteesExpandedMobile, setGuaranteesExpandedMobile] = useState<boolean>(false);
+
+  const saveSellerDraft = (stepOverride?: number) => {
+    try {
+      sessionStorage.setItem(
+        'domexit_seller_draft',
+        JSON.stringify({
+          draftLotCode,
+          dealTrack,
+          locationRegion,
+          district,
+          streetAddress,
+          metroName,
+          metroTime,
+          metroTransport,
+          developerName,
+          developerInn,
+          isAddingNewDeveloper,
+          complexName,
+          dduCode,
+          rooms,
+          areaM2,
+          floor,
+          totalFloors,
+          contractPriceStr,
+          paidAmountStr,
+          todayMarketPriceStr,
+          exitRoute,
+          usedMatkap,
+          isNegotiable,
+          sellerBanks,
+          agreeTerms,
+          sellerName,
+          sellerPhone,
+          sellerInn,
+          partnerRefCode,
+          currentStep: stepOverride ?? currentStep,
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  // Restore draft from sessionStorage on mount (e.g. after guest auth redirect)
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('domexit_seller_draft');
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.draftLotCode) setDraftLotCode(d.draftLotCode);
+      if (d.dealTrack) setDealTrack(d.dealTrack);
+      if (d.locationRegion) setLocationRegion(d.locationRegion);
+      if (d.district) setDistrict(d.district);
+      if (d.streetAddress !== undefined) setStreetAddress(d.streetAddress);
+      if (d.metroName !== undefined) setMetroName(d.metroName);
+      if (d.metroTime !== undefined) setMetroTime(d.metroTime);
+      if (d.metroTransport) setMetroTransport(d.metroTransport);
+      if (d.developerName !== undefined) setDeveloperName(d.developerName);
+      if (d.developerInn !== undefined) setDeveloperInn(d.developerInn);
+      if (typeof d.isAddingNewDeveloper === 'boolean') setIsAddingNewDeveloper(d.isAddingNewDeveloper);
+      if (d.complexName !== undefined) setComplexName(d.complexName);
+      if (d.dduCode !== undefined) setDduCode(d.dduCode);
+      if (d.rooms) setRooms(d.rooms);
+      if (d.areaM2 !== undefined) setAreaM2(d.areaM2);
+      if (d.floor !== undefined) setFloor(d.floor);
+      if (d.totalFloors !== undefined) setTotalFloors(d.totalFloors);
+      if (d.contractPriceStr !== undefined) setContractPriceStr(d.contractPriceStr);
+      if (d.paidAmountStr !== undefined) setPaidAmountStr(d.paidAmountStr);
+      if (d.todayMarketPriceStr !== undefined) setTodayMarketPriceStr(d.todayMarketPriceStr);
+      if (d.exitRoute) setExitRoute(d.exitRoute);
+      if (d.usedMatkap) setUsedMatkap(d.usedMatkap);
+      if (typeof d.isNegotiable === 'boolean') setIsNegotiable(d.isNegotiable);
+      if (Array.isArray(d.sellerBanks) && d.sellerBanks.length > 0) setSellerBanks(d.sellerBanks);
+      if (typeof d.agreeTerms === 'boolean') setAgreeTerms(d.agreeTerms);
+      if (d.sellerName !== undefined) setSellerName(d.sellerName);
+      if (d.sellerPhone !== undefined) setSellerPhone(d.sellerPhone);
+      if (d.sellerInn !== undefined) setSellerInn(d.sellerInn);
+      if (d.partnerRefCode !== undefined) setPartnerRefCode(d.partnerRefCode);
+      if (typeof d.currentStep === 'number' && d.currentStep >= 1 && d.currentStep <= 3) {
+        setCurrentStep(d.currentStep);
+      }
+    } catch {
+      // ignore invalid draft JSON
+    }
+  }, []);
 
   useEffect(() => {
     MarketSettingsRepository.getSettings().then((s) => {
@@ -341,7 +429,9 @@ export const SellersPage: React.FC = () => {
       markTouched('dduCode');
       setStep1Error(
         isSecondary
-          ? 'Укажите кадастровый номер или номер права собственности (например: 78:34:0004123:4567).'
+          ? (language === 'ru'
+              ? 'Укажите кадастровый номер или номер права собственности (например: 78:34:0004123:4567).'
+              : 'Enter a valid cadastral number or ownership title (e.g. 78:34:0004123:4567).')
           : (language === 'ru' ? dduCheck.messageRu! : dduCheck.messageEn!)
       );
       focusSellerField('dduCode');
@@ -395,7 +485,11 @@ export const SellersPage: React.FC = () => {
 
     if (isSecondary && !readyPndAndFullPrice) {
       markTouched('readyPndAndFullPrice');
-      setStep1Error('Для вторичного жилья подтвердите готовность предоставить справки ПНД/НД и указать полную стоимость в ДКП.');
+      setStep1Error(
+        language === 'ru'
+          ? 'Для вторичного жилья подтвердите готовность предоставить справки ПНД/НД и указать полную стоимость в ДКП.'
+          : 'For secondary properties, confirm readiness to provide PND/ND certificates and state the full price in the SPA.'
+      );
       focusSellerField('readyPndAndFullPrice');
       return;
     }
@@ -473,13 +567,11 @@ export const SellersPage: React.FC = () => {
     setPhotoNeedsAuth(false);
 
     if (!user) {
-      try {
-        sessionStorage.setItem(
-          'domexit_seller_draft',
-          JSON.stringify({ draftLotCode, complexName, developerName, dduCode, sellerName, sellerPhone, sellerInn, currentStep: 3 })
-        );
-      } catch {}
-      const authMsg = 'Войдите в аккаунт для защищённой загрузки документов.';
+      saveSellerDraft(3);
+      const authMsg =
+        language === 'ru'
+          ? 'Войдите в аккаунт для защищённой загрузки документов.'
+          : 'Sign in to securely upload documents.';
       setPhotoNeedsAuth(true);
       setStep3Error(authMsg);
       setSlotErrors((prev) => ({ ...prev, [category]: authMsg }));
@@ -512,15 +604,21 @@ export const SellersPage: React.FC = () => {
         });
         return [...filtered, uploadedDoc];
       });
-      showSuccessToast(`Документ «${file.name}» загружен`);
+      showSuccessToast(
+        language === 'ru' ? `Документ «${file.name}» загружен` : `Document "${file.name}" uploaded`
+      );
     } catch (err: any) {
       console.error('[SellersPage] Failed to upload slot document:', err);
       const status = err?.status || err?.statusCode;
-      const msg =
-        status === 401 || String(err?.message || '').includes('авторизац')
+      const isAuthErr = status === 401 || String(err?.message || '').includes('авторизац');
+      const authMsg =
+        language === 'ru'
           ? 'Войдите в аккаунт для защищённой загрузки документов.'
-          : showErrorToast(err, 'Ошибка загрузки документа в хранилище');
-      if (status === 401 || String(err?.message || '').includes('авторизац')) {
+          : 'Sign in to securely upload documents.';
+      const msg = isAuthErr
+        ? authMsg
+        : showErrorToast(err, language === 'ru' ? 'Ошибка загрузки документа в хранилище' : 'Document upload failed');
+      if (isAuthErr) {
         setPhotoNeedsAuth(true);
         showErrorToast(msg);
       }
@@ -539,15 +637,14 @@ export const SellersPage: React.FC = () => {
       setPhotoNeedsAuth(false);
 
       if (!user) {
-        try {
-          sessionStorage.setItem(
-            'domexit_seller_draft',
-            JSON.stringify({ draftLotCode, complexName, developerName, dduCode, sellerName, sellerPhone, sellerInn, currentStep: 3 })
-          );
-        } catch {}
+        saveSellerDraft(3);
+        const authMsg =
+          language === 'ru'
+            ? 'Войдите в аккаунт для защищённой загрузки фото и документов.'
+            : 'Sign in to securely upload photos and documents.';
         setPhotoNeedsAuth(true);
-        setStep3Error('Войдите в аккаунт для защищённой загрузки фото и документов.');
-        openAuthModal('Войдите в аккаунт для защищённой загрузки фото и документов');
+        setStep3Error(authMsg);
+        openAuthModal(authMsg);
         return;
       }
 
@@ -728,13 +825,21 @@ export const SellersPage: React.FC = () => {
             });
           }
 
-          await UserConsentsRepository.recordConsent({
-            userId: activeUser.id,
-            phone: sellerPhone,
-            email: activeUser.email,
-            consents,
-            context: 'seller_wizard_submission',
-          });
+          try {
+            await UserConsentsRepository.recordConsent({
+              userId: activeUser.id,
+              phone: sellerPhone,
+              email: activeUser.email,
+              consents,
+              context: 'seller_wizard_submission',
+            });
+          } catch (consentErr) {
+            console.warn('[SellersPage] Non-fatal consent record notice:', consentErr);
+          }
+
+          try {
+            sessionStorage.removeItem('domexit_seller_draft');
+          } catch {}
 
           setCreatedDealId(result.dealId);
           setCreatedLotCode(result.lot.lotCode);
@@ -918,7 +1023,12 @@ export const SellersPage: React.FC = () => {
                   onReadyPndAndFullPriceChange={setReadyPndAndFullPrice}
                   user={user}
                   onOpenAuthModal={() => {
-                    openAuthModal('Авторизуйтесь в личном кабинете для подачи заявки на выход из ДДУ');
+                    saveSellerDraft(1);
+                    openAuthModal(
+                      language === 'ru'
+                        ? 'Авторизуйтесь в личном кабинете для подачи заявки на выход из ДДУ'
+                        : 'Sign in to submit your DDU exit request'
+                    );
                   }}
                   step1Error={step1Error}
                   locationRegion={locationRegion}
@@ -1007,30 +1117,46 @@ export const SellersPage: React.FC = () => {
               </div>
 
               <div className="w-full lg:w-[380px] xl:w-[420px] lg:shrink-0 lg:sticky lg:top-24">
-                <SellerLiveAuditCard
-                  dealTrack={dealTrack}
-                  contractPrice={contractPrice}
-                  paidAmount={paidAmount}
-                  todayMarketPrice={todayMarketPrice}
-                  penaltyRatePercent={penaltyRatePercent}
-                  activeRegionConfig={activeRegionConfig}
-                  district={district}
-                  cleanReturnDomExit={cleanReturnDomExit}
-                  devPenalty={devPenalty}
-                  netFamilyBenefit={netFamilyBenefit}
-                />
+                <button
+                  type="button"
+                  onClick={() => setAuditExpandedMobile((v) => !v)}
+                  aria-expanded={auditExpandedMobile}
+                  className="md:hidden w-full min-h-[44px] flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-black text-slate-900 mb-3 cursor-pointer"
+                >
+                  <span>
+                    {language === 'ru'
+                      ? 'Сравнительный финансовый аудит и AVM-оценка'
+                      : 'Comparative Financial Audit & AVM Valuation'}
+                  </span>
+                  <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${auditExpandedMobile ? 'rotate-180' : ''}`} />
+                </button>
 
-                {isFeatureEnabled('avmValuation') && (
-                  <SellerAvmQuickCard
-                    complexName={complexName}
-                    developerName={developerName}
-                    region={locationRegion}
-                    areaSqm={Number(areaM2) || 0}
-                    dduFullPriceRub={contractPrice}
-                    paidToDeveloperRub={paidAmount}
+                <div className={auditExpandedMobile ? 'block' : 'hidden md:block'}>
+                  <SellerLiveAuditCard
+                    dealTrack={dealTrack}
+                    contractPrice={contractPrice}
+                    paidAmount={paidAmount}
                     todayMarketPrice={todayMarketPrice}
+                    penaltyRatePercent={penaltyRatePercent}
+                    activeRegionConfig={activeRegionConfig}
+                    district={district}
+                    cleanReturnDomExit={cleanReturnDomExit}
+                    devPenalty={devPenalty}
+                    netFamilyBenefit={netFamilyBenefit}
                   />
-                )}
+
+                  {isFeatureEnabled('avmValuation') && (
+                    <SellerAvmQuickCard
+                      complexName={complexName}
+                      developerName={developerName}
+                      region={locationRegion}
+                      areaSqm={Number(areaM2) || 0}
+                      dduFullPriceRub={contractPrice}
+                      paidToDeveloperRub={paidAmount}
+                      todayMarketPrice={todayMarketPrice}
+                    />
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1119,6 +1245,9 @@ export const SellersPage: React.FC = () => {
               onOpenSellerPortal={() => navigate('/portal?tab=seller')}
               onOpenTracker={(dealId) => navigate(`/client/tracker/${dealId}`)}
               onResetNewCalculation={() => {
+                try {
+                  sessionStorage.removeItem('domexit_seller_draft');
+                } catch {}
                 setDraftLotCode(`U-${Math.floor(12000 + Math.random() * 87000)}`);
                 setVaultDocs([]);
                 setCurrentStep(1);
@@ -1129,8 +1258,22 @@ export const SellersPage: React.FC = () => {
       </section>
 
       {/* 3. Bottom 3 Guarantee Cards & Telegram Banner */}
-      <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <section className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
+        <button
+          type="button"
+          onClick={() => setGuaranteesExpandedMobile((v) => !v)}
+          aria-expanded={guaranteesExpandedMobile}
+          className="md:hidden w-full min-h-[44px] flex items-center justify-between px-4 py-3 rounded-2xl bg-white border border-slate-200 text-xs font-black text-slate-900 shadow-xs cursor-pointer"
+        >
+          <span>
+            {language === 'ru'
+              ? 'Юридические гарантии сделки DomExit (3 пункта)'
+              : 'DomExit Deal Legal Guarantees (3 items)'}
+          </span>
+          <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${guaranteesExpandedMobile ? 'rotate-180' : ''}`} />
+        </button>
+
+        <div className={`${guaranteesExpandedMobile ? 'grid' : 'hidden md:grid'} grid-cols-1 md:grid-cols-3 gap-6`}>
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-2">
             <ShieldCheck className="w-6 h-6 text-emerald-600" />
             <h2 className="font-bold text-sm text-slate-900">

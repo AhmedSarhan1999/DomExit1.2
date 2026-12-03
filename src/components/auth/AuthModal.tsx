@@ -45,6 +45,7 @@ export const AuthModal: React.FC = () => {
     if (isAuthModalOpen) {
       setMode(authModalMode || 'signin');
       setLocalError(null);
+      setFieldErrors({});
     }
   }, [isAuthModalOpen, authModalMode]);
   const [name, setName] = useState('');
@@ -52,11 +53,25 @@ export const AuthModal: React.FC = () => {
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('+7 ');
   const [localError, setLocalError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    phone?: string;
+    email?: string;
+    password?: string;
+    consents?: string;
+  }>({});
   const [consents, setConsents] = useState<ConsentState>({
     pdProcessing: false,
     termsAgreed: false,
     ads: false,
   });
+
+  const nameInputRef = React.useRef<HTMLInputElement>(null);
+  const phoneInputRef = React.useRef<HTMLInputElement>(null);
+  const emailInputRef = React.useRef<HTMLInputElement>(null);
+  const passwordInputRef = React.useRef<HTMLInputElement>(null);
+  const consentsRef = React.useRef<HTMLDivElement>(null);
+  const submitErrorRef = React.useRef<HTMLDivElement>(null);
 
   // Password recovery state (2 steps)
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
@@ -77,6 +92,23 @@ export const AuthModal: React.FC = () => {
       }
     };
   }, [isAuthModalOpen]);
+
+  // Lock body scroll while AuthModal is open (BUG-729)
+  useEffect(() => {
+    if (!isAuthModalOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isAuthModalOpen]);
+
+  // Scroll error banner into view when server/form error appears
+  useEffect(() => {
+    if (authError || localError) {
+      submitErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [authError, localError]);
 
   const dialogRef = React.useRef<HTMLDivElement>(null);
 
@@ -183,20 +215,106 @@ export const AuthModal: React.FC = () => {
     }
   };
 
+  const validateField = (
+    field: 'name' | 'phone' | 'email' | 'password' | 'consents',
+    overrideMode?: 'signin' | 'register' | 'forgot'
+  ): string | undefined => {
+    const activeMode = overrideMode || mode;
+    const isRu = language === 'ru';
+    if (field === 'name' && activeMode === 'register') {
+      const trimmed = name.trim();
+      if (trimmed.length < 2 || trimmed.length > 120) {
+        return isRu ? 'Имя должно содержать от 2 до 120 символов' : 'Name must be between 2 and 120 characters';
+      }
+      if (!/[a-zA-Zа-яА-ЯёЁ]/.test(trimmed) || /[<>]/.test(trimmed)) {
+        return isRu ? 'Укажите корректное имя без спецсимволов < >' : 'Enter a valid name containing letters and no < >';
+      }
+      return undefined;
+    }
+    if (field === 'phone' && activeMode === 'register') {
+      if (!isValidRussianPhone(phone.trim())) {
+        return isRu
+          ? 'Номер телефона должен соответствовать стандарту РФ: +7 (XXX) XXX-XX-XX'
+          : 'Phone number must match format: +7 (XXX) XXX-XX-XX';
+      }
+      return undefined;
+    }
+    if (field === 'email') {
+      const cleanEmail = email.trim();
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return isRu ? 'Введите корректный email' : 'Enter a valid email';
+      }
+      return undefined;
+    }
+    if (field === 'password') {
+      if (!password) {
+        return isRu ? 'Введите пароль' : 'Password is required';
+      }
+      if (activeMode === 'register') {
+        if (password.length < 8 || !/[a-zA-Zа-яА-ЯёЁ]/.test(password) || !/\d/.test(password)) {
+          return isRu
+            ? 'Пароль должен содержать минимум 8 символов, включая букву и цифру'
+            : 'Password must be at least 8 characters and include a letter and a digit';
+        }
+      }
+      return undefined;
+    }
+    if (field === 'consents' && activeMode === 'register') {
+      if (!consents.pdProcessing || !consents.termsAgreed) {
+        return isRu
+          ? 'Необходимо согласие на обработку ПД и принятие Пользовательского соглашения'
+          : 'Please accept terms and personal data processing to register';
+      }
+      return undefined;
+    }
+    return undefined;
+  };
+
+  const handleFieldBlur = (field: 'name' | 'phone' | 'email' | 'password') => {
+    const err = validateField(field);
+    setFieldErrors((prev) => ({ ...prev, [field]: err }));
+  };
+
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError(null);
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const cleanEmail = email.trim();
+    const nextErrors: typeof fieldErrors = {};
 
-    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
-      setLocalError(language === 'ru' ? 'Введите корректный email' : 'Enter a valid email');
-      return;
+    if (mode === 'register') {
+      const nameErr = validateField('name', 'register');
+      if (nameErr) nextErrors.name = nameErr;
+      const phoneErr = validateField('phone', 'register');
+      if (phoneErr) nextErrors.phone = phoneErr;
+    }
+    const emailErr = validateField('email');
+    if (emailErr) nextErrors.email = emailErr;
+    const passwordErr = validateField('password');
+    if (passwordErr) nextErrors.password = passwordErr;
+    if (mode === 'register') {
+      const consentsErr = validateField('consents', 'register');
+      if (consentsErr) nextErrors.consents = consentsErr;
     }
 
-    if (!password) {
-      setLocalError(language === 'ru' ? 'Заполните email и пароль' : 'Please provide email and password');
+    setFieldErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      if (nextErrors.name) {
+        nameInputRef.current?.focus();
+        nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (nextErrors.phone) {
+        phoneInputRef.current?.focus();
+        phoneInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (nextErrors.email) {
+        emailInputRef.current?.focus();
+        emailInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (nextErrors.password) {
+        passwordInputRef.current?.focus();
+        passwordInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (nextErrors.consents) {
+        consentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
@@ -223,25 +341,7 @@ export const AuthModal: React.FC = () => {
           }
         }
       } else {
-        if (!consents.pdProcessing || !consents.termsAgreed) {
-          setLocalError(
-            language === 'ru'
-              ? 'Для регистрации необходимо подтвердить согласие на обработку персональных данных и принять Пользовательское соглашение'
-              : 'Please accept terms and personal data processing to register'
-          );
-          return;
-        }
-
-        if (!isValidRussianPhone(phone.trim())) {
-          setLocalError(
-            language === 'ru'
-              ? 'Номер телефона должен соответствовать стандарту РФ: +7 (XXX) XXX-XX-XX'
-              : 'Phone number must match format: +7 (XXX) XXX-XX-XX'
-          );
-          return;
-        }
-
-        const registered = await registerWithEmail(cleanEmail, password, name, phone, 'buyer');
+        const registered = await registerWithEmail(cleanEmail, password, name.trim(), phone, 'buyer');
         if (registered) {
           try {
             await LegalRepository.logUserConsent({
@@ -283,7 +383,7 @@ export const AuthModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-slate-900/40 backdrop-blur-xs animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
@@ -554,7 +654,7 @@ export const AuthModal: React.FC = () => {
           <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold">
             <button
               type="button"
-              onClick={() => { setMode('signin'); setLocalError(null); }}
+              onClick={() => { setMode('signin'); setLocalError(null); setFieldErrors({}); }}
               className={`min-h-[44px] py-2 rounded-lg transition-all cursor-pointer ${
                 mode === 'signin'
                   ? 'bg-white text-slate-950 shadow-xs'
@@ -565,7 +665,7 @@ export const AuthModal: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => { setMode('register'); setLocalError(null); }}
+              onClick={() => { setMode('register'); setLocalError(null); setFieldErrors({}); }}
               className={`min-h-[44px] py-2 rounded-lg transition-all cursor-pointer ${
                 mode === 'register'
                   ? 'bg-white text-slate-950 shadow-xs'
@@ -587,15 +687,28 @@ export const AuthModal: React.FC = () => {
                   <div className="relative">
                     <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                     <input
+                      ref={nameInputRef}
                       type="text"
                       required
                       autoComplete="name"
+                      aria-invalid={Boolean(fieldErrors.name)}
                       placeholder={language === 'ru' ? 'Иван Сергеевич' : 'John Doe'}
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                      }}
+                      onBlur={() => handleFieldBlur('name')}
+                      className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
+                        fieldErrors.name ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
+                      }`}
                     />
                   </div>
+                  {fieldErrors.name && (
+                    <p role="alert" className="text-xs text-rose-600 mt-1">
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -605,15 +718,28 @@ export const AuthModal: React.FC = () => {
                   <div className="relative">
                     <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                     <input
+                      ref={phoneInputRef}
                       type="tel"
                       required
                       autoComplete="tel"
+                      aria-invalid={Boolean(fieldErrors.phone)}
                       placeholder="+7 (911) 000-00-00"
                       value={phone}
-                      onChange={(e) => setPhone(formatRussianPhoneInput(e.target.value))}
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white font-mono"
+                      onChange={(e) => {
+                        setPhone(formatRussianPhoneInput(e.target.value));
+                        if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                      }}
+                      onBlur={() => handleFieldBlur('phone')}
+                      className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white font-mono ${
+                        fieldErrors.phone ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
+                      }`}
                     />
                   </div>
+                  {fieldErrors.phone && (
+                    <p role="alert" className="text-xs text-rose-600 mt-1">
+                      {fieldErrors.phone}
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -625,15 +751,28 @@ export const AuthModal: React.FC = () => {
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
+                  ref={emailInputRef}
                   type="email"
                   required
                   autoComplete="email"
+                  aria-invalid={Boolean(fieldErrors.email)}
                   placeholder="name@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                  }}
+                  onBlur={() => handleFieldBlur('email')}
+                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
+                    fieldErrors.email ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
+                  }`}
                 />
               </div>
+              {fieldErrors.email && (
+                <p role="alert" className="text-xs text-rose-600 mt-1">
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
             <div>
@@ -648,6 +787,7 @@ export const AuthModal: React.FC = () => {
                       setMode('forgot');
                       setForgotStep(1);
                       setLocalError(null);
+                      setFieldErrors({});
                       setForgotSuccess(null);
                     }}
                     className="min-h-[44px] inline-flex items-center text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline cursor-pointer transition-colors"
@@ -659,23 +799,57 @@ export const AuthModal: React.FC = () => {
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
+                  ref={passwordInputRef}
                   type="password"
                   required
                   autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                  aria-invalid={Boolean(fieldErrors.password)}
                   placeholder="••••••••"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                  }}
+                  onBlur={() => handleFieldBlur('password')}
+                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
+                    fieldErrors.password ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
+                  }`}
                 />
               </div>
+              {fieldErrors.password && (
+                <p role="alert" className="text-xs text-rose-600 mt-1">
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
 
             {mode === 'register' && (
-              <div className="pt-1">
+              <div ref={consentsRef} className="pt-1">
                 <ConsentCheckboxes
                   value={consents}
-                  onChange={setConsents}
+                  onChange={(next) => {
+                    setConsents(next);
+                    if (fieldErrors.consents && next.pdProcessing && next.termsAgreed) {
+                      setFieldErrors((prev) => ({ ...prev, consents: undefined }));
+                    }
+                  }}
                 />
+                {fieldErrors.consents && (
+                  <p role="alert" className="text-xs text-rose-600 mt-1">
+                    {fieldErrors.consents}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {(authError || localError) && (
+              <div
+                ref={submitErrorRef}
+                role="alert"
+                className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start space-x-2"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="leading-relaxed">{authError || localError}</div>
               </div>
             )}
 

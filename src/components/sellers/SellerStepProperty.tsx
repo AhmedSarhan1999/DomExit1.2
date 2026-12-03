@@ -14,6 +14,7 @@ import {
   Home,
   ShieldCheck,
   FileCheck,
+  ChevronDown,
 } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import {
@@ -185,7 +186,9 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
   onGoToStep2,
 }) => {
   const { language } = useLanguage();
+  const isRu = language === 'ru';
   const [showAllBanks, setShowAllBanks] = React.useState(false);
+  const [banksExpandedMobile, setBanksExpandedMobile] = React.useState(false);
   const regionDistricts = getDistrictsForRegion(locationRegion);
   const activeRegionConfig = getRegionByCode(locationRegion);
   const isSecondary = dealTrack === 'secondary_dkp';
@@ -197,8 +200,14 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           <div className="flex items-center space-x-2.5">
             <Lock className="w-5 h-5 text-sky-600 shrink-0" />
             <div>
-              <span className="font-bold text-sky-950 block">Вы оформляете заявку в гостевом режиме</span>
-              <span className="text-sky-800 text-xs">Войдите в личный кабинет, чтобы сохранить черновик и отслеживать статус выхода</span>
+              <span className="font-bold text-sky-950 block">
+                {isRu ? 'Вы оформляете заявку в гостевом режиме' : 'You are submitting in guest mode'}
+              </span>
+              <span className="text-sky-800 text-xs">
+                {isRu
+                  ? 'Войдите в личный кабинет, чтобы сохранить черновик и отслеживать статус выхода'
+                  : 'Sign in to save your draft and track your exit status'}
+              </span>
             </div>
           </div>
           <button
@@ -209,9 +218,9 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               }
               onOpenAuthModal();
             }}
-            className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold shrink-0 transition-colors cursor-pointer text-center"
+            className="min-h-[44px] inline-flex items-center justify-center px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold shrink-0 transition-colors cursor-pointer text-center"
           >
-            Войти / Регистрация
+            {isRu ? 'Войти / Регистрация' : 'Sign In / Register'}
           </button>
         </div>
       )}
@@ -231,7 +240,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           ) : (
             <Building className="w-4 h-4 text-emerald-600 shrink-0" />
           )}
-          <span>{language === 'ru' ? 'Тип объекта и формат сделки *' : 'Property Type & Deal Format *'}</span>
+          <span>{isRu ? 'Тип объекта и формат сделки *' : 'Property Type & Deal Format *'}</span>
         </label>
         <select
           id="seller-deal-track"
@@ -246,18 +255,26 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-base md:text-sm font-black text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner cursor-pointer"
         >
           <option value="ddu_cession">
-            Новостройка — переуступка по ДДУ / рассрочка (214-ФЗ)
+            {isRu
+              ? 'Новостройка — переуступка по ДДУ / рассрочка (214-ФЗ)'
+              : 'New Build — DDU Assignment / Installment (214-FZ)'}
           </option>
           <option value="secondary_dkp">
-            Вторичное жилье — готовая собственность (ДКП / ГК РФ)
+            {isRu
+              ? 'Вторичное жилье — готовая собственность (ДКП / ГК РФ)'
+              : 'Secondary Market — Ready Title Ownership (SPA)'}
           </option>
         </select>
         <div className="flex items-center gap-2 text-xs text-slate-600 pt-0.5">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
           <span>
             {isSecondary
-              ? 'Готовая квартира с оформленным правом собственности. Без комиссий с продавца, расчет через безопасный аккредитив Сбербанк/ВТБ.'
-              : 'Строящийся дом по 214-ФЗ. Возврат 100% внесенных застройщику средств без штрафов и потери капитала.'}
+              ? (isRu
+                  ? 'Готовая квартира с оформленным правом собственности. Без комиссий с продавца, расчет через безопасный аккредитив Сбербанк/ВТБ.'
+                  : 'Ready apartment with registered title. 0% seller commission, settled via Sberbank/VTB letter of credit.')
+              : (isRu
+                  ? 'Строящийся дом по 214-ФЗ. Возврат 100% внесенных застройщику средств без штрафов и потери капитала.'
+                  : 'Under-construction 214-FZ property. 100% return of funds paid to developer with zero penalties.')}
           </span>
         </div>
       </div>
@@ -314,7 +331,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={onStreetAddressChange}
             onBlur={() => markTouched('streetAddress')}
             cityCode={locationRegion}
-            placeholder="Например: Комендантский пр-т, д. 62, к. 1"
+            placeholder={isRu ? 'Например: Комендантский пр-т, д. 62, к. 1' : 'e.g. Komendantsky Ave, 62, bldg 1'}
             onSelectAddress={onSelectAddressDetails}
           />
         </div>
@@ -323,7 +340,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         <div>
           <label htmlFor="seller-metro-name" className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
             <Train className="w-3.5 h-3.5 text-sky-600" />
-            <span>{language === 'ru' ? 'Ближайшая станция метро' : 'Nearest Metro Station'}</span>
+            <span>{isRu ? 'Ближайшая станция метро' : 'Nearest Metro Station'}</span>
           </label>
           <input
             id="seller-metro-name"
@@ -331,7 +348,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             value={metroName}
             onChange={(e) => onMetroNameChange(e.target.value)}
             onBlur={() => markTouched('metroName')}
-            placeholder="Например: Комендантский проспект"
+            placeholder={isRu ? 'Например: Комендантский проспект' : 'e.g. Komendantsky Prospekt'}
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
           />
         </div>
@@ -340,7 +357,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         <div>
           <label htmlFor="seller-metro-time" className="block text-xs font-bold text-slate-800 mb-1 flex items-center space-x-1">
             <Clock className="w-3.5 h-3.5 text-slate-500" />
-            <span>{language === 'ru' ? 'Время и способ до метро' : 'Time & Mode to Metro'}</span>
+            <span>{isRu ? 'Время и способ до метро' : 'Time & Mode to Metro'}</span>
           </label>
           <div className="flex items-center space-x-2">
             <div className="relative w-1/2">
@@ -354,31 +371,31 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 className="w-full px-3 py-2.5 pr-8 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-mono font-bold text-slate-900 placeholder:text-slate-400 text-center focus:outline-none focus:border-emerald-500"
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">
-                мин
+                {isRu ? 'мин' : 'min'}
               </span>
             </div>
             <div className="w-1/2 flex rounded-xl border border-slate-300 bg-white p-0.5">
               <button
                 type="button"
                 onClick={() => onMetroTransportChange('walk')}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[44px] flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   metroTransport === 'walk'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Пешком
+                {isRu ? 'Пешком' : 'Walk'}
               </button>
               <button
                 type="button"
                 onClick={() => onMetroTransportChange('transport')}
-                className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`min-h-[44px] flex-1 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   metroTransport === 'transport'
                     ? 'bg-emerald-600 text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                Транспорт
+                {isRu ? 'Транспорт' : 'Transit'}
               </button>
             </div>
           </div>
@@ -391,16 +408,16 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1">
               <label htmlFor={isAddingNewDeveloper ? 'seller-new-developer-name' : 'seller-developer-select'} className="block text-xs font-bold text-slate-800">
-                {language === 'ru' ? 'Застройщик *' : 'Developer *'}
+                {isRu ? 'Застройщик *' : 'Developer *'}
               </label>
               <button
                 type="button"
                 onClick={onToggleAddingNewDeveloper}
-                className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                className="min-h-[44px] inline-flex items-center text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
               >
                 {isAddingNewDeveloper
-                  ? '← Выбрать из списка застройщиков'
-                  : '+ Добавить нового застройщика'}
+                  ? (isRu ? '← Выбрать из списка застройщиков' : '← Select from developer list')
+                  : (isRu ? '+ Добавить нового застройщика' : '+ Add new developer')}
               </button>
             </div>
 
@@ -425,7 +442,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 >
                   {accreditedDevelopers.length === 0 ? (
                     <option value="" disabled>
-                      -- Нет аккредитованных застройщиков (0) --
+                      {isRu ? '-- Нет аккредитованных застройщиков (0) --' : '-- No accredited developers (0) --'}
                     </option>
                   ) : (
                     accreditedDevelopers.map((d) => (
@@ -435,13 +452,19 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     ))
                   )}
                   <option value="__ADD_NEW__" className="font-bold text-emerald-700 bg-emerald-50">
-                    + Добавить нового застройщика
+                    {isRu ? '+ Добавить нового застройщика' : '+ Add new developer'}
                   </option>
                 </select>
                 {developerInn && !isAddingNewDeveloper && (
                   <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>ИНН застройщика: <strong className="font-mono">{developerInn}</strong> (аккредитован, проверен ФНС)</span>
+                    <span>
+                      {isRu ? (
+                        <>ИНН застройщика: <strong className="font-mono">{developerInn}</strong> (аккредитован, проверен ФНС)</>
+                      ) : (
+                        <>Developer INN: <strong className="font-mono">{developerInn}</strong> (accredited, FNS verified)</>
+                      )}
+                    </span>
                   </div>
                 )}
                 {accreditedDevelopers.length > 0 && (
@@ -462,7 +485,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                               );
                               if (matched?.inn) onDeveloperInnChange(matched.inn);
                             }}
-                            className={`px-2 py-0.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                            className={`min-h-[44px] inline-flex items-center px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
                               cleanDeveloperName(developerName) === cleanDev
                                 ? 'bg-emerald-600 text-white'
                                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -480,49 +503,53 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                     <Building2 className="w-4 h-4 text-amber-700" />
-                    <span>Добавление нового застройщика</span>
+                    <span>{isRu ? 'Добавление нового застройщика' : 'Add New Developer'}</span>
                   </span>
                   {accreditedDevelopers.length > 0 && (
                     <button
                       type="button"
                       onClick={onToggleAddingNewDeveloper}
-                      className="text-xs font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center text-xs font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
                     >
-                      Выбрать из списка ({accreditedDevelopers.length})
+                      {isRu ? `Выбрать из списка (${accreditedDevelopers.length})` : `Select from list (${accreditedDevelopers.length})`}
                     </button>
                   )}
                 </div>
 
                 <div>
                   <label htmlFor="seller-new-developer-name" className="block text-xs font-bold text-slate-700 mb-1">
-                    Наименование нового застройщика *
+                    {isRu ? 'Наименование нового застройщика *' : 'New Developer Name *'}
                   </label>
                   <input
                     id="seller-new-developer-name"
                     autoComplete="organization"
                     data-seller-field="developerName"
-                    aria-invalid={Boolean(touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid)}
+                    aria-invalid={Boolean(touched['developerName'] && !validateTextEntityName(developerName, isRu ? 'Застройщик' : 'Developer').valid)}
                     type="text"
                     value={developerName}
                     onChange={(e) => onDeveloperNameChange(e.target.value)}
                     onBlur={() => markTouched('developerName')}
-                    placeholder="Например: СК «Северный Горизонт» или А101"
+                    placeholder={isRu ? 'Например: СК «Северный Горизонт» или А101' : 'e.g. Setl Group or A101'}
                     className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-base md:text-sm font-semibold focus:outline-none ${
-                      touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid
+                      touched['developerName'] && !validateTextEntityName(developerName, isRu ? 'Застройщик' : 'Developer').valid
                         ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                         : 'border-slate-300 focus:border-emerald-500'
                     }`}
                   />
-                  {touched['developerName'] && !validateTextEntityName(developerName, 'Застройщик').valid && (
+                  {touched['developerName'] && !validateTextEntityName(developerName, isRu ? 'Застройщик' : 'Developer').valid && (
                     <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3 h-3 shrink-0" />
-                      <span>{validateTextEntityName(developerName, 'Застройщик').messageRu}</span>
+                      <span>
+                        {isRu
+                          ? validateTextEntityName(developerName, 'Застройщик').messageRu
+                          : validateTextEntityName(developerName, 'Developer').messageEn}
+                      </span>
                     </p>
                   )}
                 </div>
                 <div>
                   <label htmlFor="seller-new-developer-inn" className="block text-xs font-bold text-slate-700 mb-1">
-                    ИНН застройщика (10 цифр) *
+                    {isRu ? 'ИНН застройщика (10 цифр) *' : 'Developer INN (10 digits) *'}
                   </label>
                   <input
                     id="seller-new-developer-inn"
@@ -534,7 +561,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                     value={developerInn}
                     onChange={(e) => onDeveloperInnChange(sanitizeDigitsOnly(e.target.value, 10))}
                     onBlur={() => markTouched('developerInn')}
-                    placeholder="Например: 7813654901"
+                    placeholder={isRu ? 'Например: 7813654901' : 'e.g. 7813654901'}
                     className={`w-full px-3.5 py-2.5 rounded-xl border bg-white text-base md:text-sm font-mono font-bold focus:outline-none ${
                       touched['developerInn'] && !validateDeveloperInn(developerInn).valid
                         ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
@@ -544,19 +571,25 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                   {developerInn.length === 10 && validateDeveloperInn(developerInn).valid && (
                     <p className="text-xs text-emerald-700 mt-1 flex items-center gap-1 font-medium">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>ИНН застройщика подтвержден (10 цифр, КС верна)</span>
+                      <span>
+                        {isRu ? 'ИНН застройщика подтвержден (10 цифр, КС верна)' : 'Developer INN verified (10 digits)'}
+                      </span>
                     </p>
                   )}
                   {touched['developerInn'] && !validateDeveloperInn(developerInn).valid && (
                     <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                       <AlertCircle className="w-3 h-3 shrink-0" />
-                      <span>{validateDeveloperInn(developerInn).messageRu}</span>
+                      <span>
+                        {isRu ? validateDeveloperInn(developerInn).messageRu : validateDeveloperInn(developerInn).messageEn}
+                      </span>
                     </p>
                   )}
                 </div>
 
                 <div className="p-3 bg-white/90 border border-amber-300/80 rounded-xl text-xs text-amber-950 leading-relaxed font-medium">
-                  «Заявка на добавление застройщика отправлена администратору платформы. После проверки ИНН застройщик появится в общем списке».
+                  {isRu
+                    ? '«Заявка на добавление застройщика отправлена администратору платформы. После проверки ИНН застройщик появится в общем списке».'
+                    : 'A request to add this developer will be sent to platform admins. After INN verification, it will appear in the general list.'}
                 </div>
               </div>
             )}
@@ -564,27 +597,31 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
 
           <div>
             <label htmlFor="seller-complex-name" className="block text-xs font-bold text-slate-800 mb-1">
-              {language === 'ru' ? 'Название Жилого Комплекса *' : 'Residential Complex *'}
+              {isRu ? 'Название Жилого Комплекса *' : 'Residential Complex *'}
             </label>
             <input
               id="seller-complex-name"
               data-seller-field="complexName"
-              aria-invalid={Boolean(touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid)}
+              aria-invalid={Boolean(touched['complexName'] && !validateTextEntityName(complexName, isRu ? 'Название жилого комплекса' : 'Complex Name').valid)}
               type="text"
               value={complexName}
               onChange={(e) => onComplexNameChange(e.target.value)}
               onBlur={() => markTouched('complexName')}
-              placeholder="Например: ЖК «Чистое Небо»"
+              placeholder={isRu ? 'Например: ЖК «Чистое Небо»' : 'e.g. Chistoe Nebo'}
               className={`w-full px-4 py-3 rounded-xl border text-base md:text-sm font-semibold placeholder:text-slate-400 focus:outline-none ${
-                touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid
+                touched['complexName'] && !validateTextEntityName(complexName, isRu ? 'Название жилого комплекса' : 'Complex Name').valid
                   ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
                   : 'border-slate-300 focus:border-emerald-500'
               }`}
             />
-            {touched['complexName'] && !validateTextEntityName(complexName, 'Название жилого комплекса').valid && (
+            {touched['complexName'] && !validateTextEntityName(complexName, isRu ? 'Название жилого комплекса' : 'Complex Name').valid && (
               <p className="text-xs text-rose-600 mt-1 flex items-center gap-1">
                 <AlertCircle className="w-3 h-3 shrink-0" />
-                <span>{validateTextEntityName(complexName, 'Название жилого комплекса').messageRu}</span>
+                <span>
+                  {isRu
+                    ? validateTextEntityName(complexName, 'Название жилого комплекса').messageRu
+                    : validateTextEntityName(complexName, 'Complex Name').messageEn}
+                </span>
               </p>
             )}
           </div>
@@ -593,7 +630,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         /* Secondary Housing: Developer is not required, Complex is optional/landmark */
         <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
           <label htmlFor="seller-complex-name" className="block text-xs font-bold text-slate-800 mb-1">
-            {language === 'ru' ? 'ЖК или ориентир (необязательно)' : 'Complex or Landmark (Optional)'}
+            {isRu ? 'ЖК или ориентир (необязательно)' : 'Complex or Landmark (Optional)'}
           </label>
           <input
             id="seller-complex-name"
@@ -601,7 +638,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             value={complexName}
             onChange={(e) => onComplexNameChange(e.target.value)}
             onBlur={() => markTouched('complexName')}
-            placeholder="Например: ЖК «Приморский квартал», дом старого фонда или ориентир"
+            placeholder={isRu ? 'Например: ЖК «Приморский квартал», дом старого фонда или ориентир' : 'e.g. Primorsky Kvartal or landmark'}
             className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
           />
         </div>
@@ -612,8 +649,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         <div className="col-span-2 sm:col-span-1">
           <label htmlFor="seller-ddu-code" className="block text-xs font-bold text-slate-700 mb-1">
             {isSecondary
-              ? 'Кадастровый номер / Право собственности *'
-              : language === 'ru'
+              ? (isRu ? 'Кадастровый номер / Право собственности *' : 'Cadastral Number / Title *')
+              : isRu
               ? 'Номер договора ДДУ *'
               : 'DDU Number *'}
           </label>
@@ -625,7 +662,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             value={dduCode}
             onChange={(e) => onDduCodeChange(e.target.value)}
             onBlur={() => markTouched('dduCode')}
-            placeholder={isSecondary ? '78:34:0004123:4567' : 'Например: ДДУ-78/10566'}
+            placeholder={isSecondary ? '78:34:0004123:4567' : (isRu ? 'Например: ДДУ-78/10566' : 'e.g. DDU-78/10566')}
             className={`w-full px-3 py-2.5 rounded-xl border text-base md:text-sm font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
               touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid
                 ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
@@ -634,14 +671,16 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           />
           {touched['dduCode'] && !validateDduOrLotCode(dduCode, isSecondary).valid && (
             <p className="text-xs text-rose-600 mt-1">
-              {validateDduOrLotCode(dduCode, isSecondary).messageRu}
+              {isRu
+                ? validateDduOrLotCode(dduCode, isSecondary).messageRu
+                : validateDduOrLotCode(dduCode, isSecondary).messageEn}
             </p>
           )}
         </div>
 
         <div>
           <label htmlFor="seller-rooms" className="block text-xs font-bold text-slate-700 mb-1">
-            {language === 'ru' ? 'Комнатность' : 'Rooms'}
+            {isRu ? 'Комнатность' : 'Rooms'}
           </label>
           <select
             id="seller-rooms"
@@ -649,17 +688,17 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             onChange={(e) => onRoomsChange(e.target.value as Lot['rooms'])}
             className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold focus:outline-none focus:border-emerald-500"
           >
-            <option value="studio">Студия</option>
-            <option value="1-room">1-комн.</option>
-            <option value="euro">Евро-2 / Евро-3</option>
-            <option value="2-room">2-комн.</option>
-            <option value="3-room">3-комн.+</option>
+            <option value="studio">{isRu ? 'Студия' : 'Studio'}</option>
+            <option value="1-room">{isRu ? '1-комн.' : '1-Room'}</option>
+            <option value="euro">{isRu ? 'Евро-2 / Евро-3' : 'Euro-2 / Euro-3'}</option>
+            <option value="2-room">{isRu ? '2-комн.' : '2-Room'}</option>
+            <option value="3-room">{isRu ? '3-комн.+' : '3-Room+'}</option>
           </select>
         </div>
 
         <div>
           <label htmlFor="seller-area-m2" className="block text-xs font-bold text-slate-700 mb-1">
-            {language === 'ru' ? 'Площадь (м²) *' : 'Area (m²) *'}
+            {isRu ? 'Площадь (м²) *' : 'Area (m²) *'}
           </label>
           <input
             id="seller-area-m2"
@@ -672,7 +711,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               onAreaM2Change(e.target.value.replace(/[^0-9.]/g, '').slice(0, 6))
             }
             onBlur={() => markTouched('areaM2')}
-            placeholder="Например: 42.5"
+            placeholder={isRu ? 'Например: 42.5' : 'e.g. 42.5'}
             className={`w-full px-3 py-2.5 rounded-xl border text-base md:text-sm font-mono font-bold placeholder:text-slate-400 focus:outline-none ${
               touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500)
                 ? 'border-rose-500 ring-2 ring-rose-500/20 focus:border-rose-600'
@@ -680,7 +719,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             }`}
           />
           {touched['areaM2'] && (!Number.isFinite(Number(areaM2)) || Number(areaM2) < 16 || Number(areaM2) > 500) && (
-            <p className="text-xs text-rose-600 mt-1">От 16 до 500 м²</p>
+            <p className="text-xs text-rose-600 mt-1">{isRu ? 'От 16 до 500 м²' : 'From 16 to 500 m²'}</p>
           )}
         </div>
 
@@ -730,8 +769,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         <div>
           <label htmlFor="seller-contract-price" className="block text-xs font-bold text-slate-800 mb-1">
             {isSecondary
-              ? 'Рыночная стоимость аналогов (₽) *'
-              : language === 'ru'
+              ? (isRu ? 'Рыночная стоимость аналогов (₽) *' : 'Market Price of Comparables (₽) *')
+              : isRu
               ? 'Полная цена договора ДДУ (₽) *'
               : 'Total DDU Contract Price (₽) *'}
           </label>
@@ -742,7 +781,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             type="text"
             inputMode="numeric"
             value={contractPriceStr}
-            placeholder={isSecondary ? 'Например: 11 000 000' : 'Например: 10 500 000'}
+            placeholder={isSecondary ? (isRu ? 'Например: 11 000 000' : 'e.g. 11000000') : (isRu ? 'Например: 10 500 000' : 'e.g. 10500000')}
             onChange={(e) => {
               const val = sanitizeDigitsOnly(e.target.value, 10);
               onContractPriceStrChange(val);
@@ -766,13 +805,13 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           <div className="flex justify-between items-center mb-1">
             <label htmlFor="seller-paid-amount" className="text-xs font-bold text-slate-800">
               {isSecondary
-                ? 'Желаемая цена срочного выхода (₽) *'
-                : language === 'ru'
+                ? (isRu ? 'Желаемая цена срочного выхода (₽) *' : 'Target Fast-Exit Price (₽) *')
+                : isRu
                 ? 'Выплачено застройщику (₽) *'
                 : 'Paid to Developer (₽) *'}
             </label>
             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-              {isSecondary ? 'Срочная выплата' : '2 – 50 млн ₽'}
+              {isSecondary ? (isRu ? 'Срочная выплата' : 'Fast payout') : (isRu ? '2 – 50 млн ₽' : '2 – 50M ₽')}
             </span>
           </div>
           <input
@@ -782,7 +821,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             type="text"
             inputMode="numeric"
             value={paidAmountStr}
-            placeholder={isSecondary ? 'Например: 10 200 000' : 'Например: 3 500 000'}
+            placeholder={isSecondary ? (isRu ? 'Например: 10 200 000' : 'e.g. 10200000') : (isRu ? 'Например: 3 500 000' : 'e.g. 3500000')}
             onChange={(e) => onPaidAmountStrChange(sanitizeDigitsOnly(e.target.value, 10))}
             onBlur={() => markTouched('paidAmount')}
             className={`w-full px-4 py-3 rounded-xl border text-base md:text-sm font-mono font-bold placeholder:text-slate-400 placeholder:font-sans placeholder:font-normal focus:outline-none transition-colors ${
@@ -794,15 +833,21 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           <span className="text-xs text-emerald-700 font-mono font-bold block mt-1">
             {paidAmount > 0 ? (
               isSecondary ? (
-                <>К получению на аккредитив / СБР: {formatRubles(paidAmount)} (0% комиссии с продавца)</>
+                <>
+                  {isRu ? 'К получению на аккредитив / СБР:' : 'Escrow / SBR payout:'} {formatRubles(paidAmount)} ({isRu ? '0% комиссии с продавца' : '0% seller fee'})
+                </>
               ) : (
                 <>
-                  На руки 100%: {formatRubles(paidAmount)} • Остаток долга:{' '}
-                  {contractPrice - paidAmount === 0 ? '0 ₽ (оплачено 100%)' : formatRubles(Math.max(0, contractPrice - paidAmount))}
+                  {isRu ? 'На руки 100%:' : 'Net payout 100%:'} {formatRubles(paidAmount)} • {isRu ? 'Остаток долга:' : 'Balance:'}{' '}
+                  {contractPrice - paidAmount === 0
+                    ? (isRu ? '0 ₽ (оплачено 100%)' : '0 ₽ (100% paid)')
+                    : formatRubles(Math.max(0, contractPrice - paidAmount))}
                 </>
               )
             ) : (
-              <span className="text-slate-400 font-normal">Сумма к получению на аккредитив</span>
+              <span className="text-slate-400 font-normal">
+                {isRu ? 'Сумма к получению на аккредитив' : 'Amount to receive via escrow'}
+              </span>
             )}
           </span>
         </div>
@@ -812,7 +857,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         !financialValidation.valid &&
         (contractPrice > 0 || paidAmount > 0) && (
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold">
-            {language === 'ru'
+            {isRu
               ? financialValidation.paidErrorRu || financialValidation.contractErrorRu
               : financialValidation.paidErrorEn || financialValidation.contractErrorEn}
           </div>
@@ -822,8 +867,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         <div>
           <label htmlFor="seller-today-price" className="block text-xs font-bold text-slate-800 mb-1">
             {isSecondary
-              ? 'Ориентировочная скидка для срочной продажи (₽)'
-              : language === 'ru'
+              ? (isRu ? 'Ориентировочная скидка для срочной продажи (₽)' : 'Estimated Fast-Sale Discount (₽)')
+              : isRu
               ? 'Текущая цена аналога у застройщика (₽)'
               : 'Current Developer Price (₽)'}
           </label>
@@ -834,8 +879,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             value={todayMarketPriceStr}
             placeholder={
               isSecondary
-                ? (contractPrice > 0 ? `Дисконт: ${formatRubles(Math.max(0, contractPrice - paidAmount))}` : '0')
-                : (contractPrice > 0 ? `Например: ${Math.round(contractPrice * 1.24)}` : 'Например: 13 200 000')
+                ? (contractPrice > 0 ? `${isRu ? 'Дисконт:' : 'Discount:'} ${formatRubles(Math.max(0, contractPrice - paidAmount))}` : '0')
+                : (contractPrice > 0 ? `${isRu ? 'Например:' : 'e.g.'} ${Math.round(contractPrice * 1.24)}` : (isRu ? 'Например: 13 200 000' : 'e.g. 13200000'))
             }
             onChange={(e) =>
               onTodayMarketPriceStrChange(sanitizeDigitsOnly(e.target.value, 10))
@@ -846,7 +891,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
 
         <div>
           <label htmlFor="seller-exit-route" className="block text-xs font-bold text-slate-800 mb-1">
-            {isSecondary ? 'Формат срочного выхода' : language === 'ru' ? 'Маршрут выхода из ДДУ' : 'Exit Route'}
+            {isSecondary
+              ? (isRu ? 'Формат срочного выхода' : 'Fast-Exit Format')
+              : isRu
+              ? 'Маршрут выхода из ДДУ'
+              : 'Exit Route'}
           </label>
           <select
             id="seller-exit-route"
@@ -856,15 +905,27 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           >
             {isSecondary ? (
               <>
-                <option value="ddu_assignment">Срочный выход через DomExit (закрытие 7–14 дней, 0% комиссии)</option>
-                <option value="fast_cash">Экспресс-выкуп за наличные / СБР (3–5 дней)</option>
-                <option value="trade_in_6">Trade-In / Обмен вторички на новостройку</option>
+                <option value="ddu_assignment">
+                  {isRu ? 'Срочный выход через DomExit (закрытие 7–14 дней, 0% комиссии)' : 'Fast Exit via DomExit (7–14 days, 0% fee)'}
+                </option>
+                <option value="fast_cash">
+                  {isRu ? 'Экспресс-выкуп за наличные / СБР (3–5 дней)' : 'Express Cash / SBR Buyout (3–5 days)'}
+                </option>
+                <option value="trade_in_6">
+                  {isRu ? 'Trade-In / Обмен вторички на новостройку' : 'Trade-In / Swap for New Build'}
+                </option>
               </>
             ) : (
               <>
-                <option value="ddu_assignment">Классическая уступка прав (100% возврат)</option>
-                <option value="fast_cash">Срочный выход за 5–7 дней (приоритетный пул)</option>
-                <option value="trade_in_6">Обмен / Перевод на Семейную ипотеку 6%</option>
+                <option value="ddu_assignment">
+                  {isRu ? 'Классическая уступка прав (100% возврат)' : 'Standard DDU Assignment (100% return)'}
+                </option>
+                <option value="fast_cash">
+                  {isRu ? 'Срочный выход за 5–7 дней (приоритетный пул)' : 'Fast Exit in 5–7 days (priority pool)'}
+                </option>
+                <option value="trade_in_6">
+                  {isRu ? 'Обмен / Перевод на Семейную ипотеку 6%' : 'Trade-In / Family Mortgage 6%'}
+                </option>
               </>
             )}
           </select>
@@ -878,10 +939,14 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <label className="text-xs font-black text-slate-900 flex items-center gap-1.5">
               <span className="text-rose-600">*</span>
-              <span>Использовался ли материнский капитал (Маткапитал) при оплате договора ДДУ?</span>
+              <span>
+                {isRu
+                  ? 'Использовался ли материнский капитал (Маткапитал) при оплате договора ДДУ?'
+                  : 'Was Maternity Capital used to pay for this DDU contract?'}
+              </span>
             </label>
-            <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-200 text-slate-700">
-              Маткапитал
+            <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-200 text-slate-700 self-start sm:self-auto">
+              {isRu ? 'Маткапитал' : 'MatCapital'}
             </span>
           </div>
 
@@ -889,7 +954,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             <button
               type="button"
               onClick={() => onUsedMatkapChange('no')}
-              className={`px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+              className={`min-h-[44px] px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
                 usedMatkap === 'no'
                   ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -897,15 +962,17 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             >
               <span className="flex items-center gap-2">
                 <CheckCircle2 className={`w-4 h-4 ${usedMatkap === 'no' ? 'text-emerald-600' : 'text-slate-400'}`} />
-                <span>Нет, не использовался</span>
+                <span>{isRu ? 'Нет, не использовался' : 'No, not used'}</span>
               </span>
-              <span className="text-xs font-semibold text-emerald-700">✓ Подходит для DomExit</span>
+              <span className="text-xs font-semibold text-emerald-700">
+                {isRu ? '✓ Подходит для DomExit' : '✓ Eligible'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => onUsedMatkapChange('yes')}
-              className={`px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+              className={`min-h-[44px] px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
                 usedMatkap === 'yes'
                   ? 'bg-rose-50 border-rose-500 text-rose-950 ring-2 ring-rose-500/20 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -913,9 +980,11 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             >
               <span className="flex items-center gap-2">
                 <AlertTriangle className={`w-4 h-4 ${usedMatkap === 'yes' ? 'text-rose-600' : 'text-slate-400'}`} />
-                <span>Да, использовался</span>
+                <span>{isRu ? 'Да, использовался' : 'Yes, used'}</span>
               </span>
-              <span className="text-xs font-semibold text-rose-700">Ограничение платформы</span>
+              <span className="text-xs font-semibold text-rose-700">
+                {isRu ? 'Ограничение платформы' : 'Not supported'}
+              </span>
             </button>
           </div>
 
@@ -923,10 +992,16 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             <div className="p-4 rounded-xl bg-rose-50 border-2 border-rose-300 text-rose-950 space-y-2 animate-fade-in">
               <div className="flex items-center space-x-2 font-bold text-xs text-rose-900">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>Переуступка прав с материнским капиталом не осуществляется</span>
+                <span>
+                  {isRu
+                    ? 'Переуступка прав с материнским капиталом не осуществляется'
+                    : 'DDU assignment with maternity capital is not supported'}
+                </span>
               </div>
               <p className="text-xs text-rose-800 leading-relaxed">
-                Переуступка прав по ДДУ с использованием материнского капитала требует предварительного разрешения органов опеки и обязательного выделения долей детям. В целях защиты участников и соблюдения регламента сроков платформа DomExit не принимает такие объекты в работу.
+                {isRu
+                  ? 'Переуступка прав по ДДУ с использованием материнского капитала требует предварительного разрешения органов опеки и обязательного выделения долей детям. В целях защиты участников и соблюдения регламента сроков платформа DomExit не принимает такие объекты в работу.'
+                  : 'DDU assignments involving maternity capital require guardianship approval and mandatory child share allocation. DomExit does not accept such units to protect participants and timelines.'}
               </p>
             </div>
           )}
@@ -937,38 +1012,38 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           <div className="flex items-center space-x-2 pb-2 border-b border-slate-200">
             <FileCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             <h4 className="text-xs font-black text-slate-900">
-              Юридический аудит вторичного жилья (ДКП / Росреестр)
+              {isRu ? 'Юридический аудит вторичного жилья (ДКП / Росреестр)' : 'Secondary Property Legal Audit (SPA / Rosreestr)'}
             </h4>
           </div>
 
           {/* 1. Ownership Duration */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-800 block">
-              1. Срок владения квартирой в собственности *
+              {isRu ? '1. Срок владения квартирой в собственности *' : '1. Ownership Duration *'}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => onOwnershipDurationChange?.('more_3_5')}
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
                   ownershipDuration === 'more_3_5'
                     ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <span>Более 3–5 лет (без налога НДФЛ)</span>
+                <span>{isRu ? 'Более 3–5 лет (без налога НДФЛ)' : 'Over 3–5 years (0% personal income tax)'}</span>
                 {ownershipDuration === 'more_3_5' && <span className="text-emerald-700">✓</span>}
               </button>
               <button
                 type="button"
                 onClick={() => onOwnershipDurationChange?.('less_3_5')}
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
                   ownershipDuration === 'less_3_5'
                     ? 'bg-amber-50 border-amber-500 text-amber-950 ring-2 ring-amber-500/20'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <span>Менее 3–5 лет (с налогом / зачет)</span>
+                <span>{isRu ? 'Менее 3–5 лет (с налогом / зачет)' : 'Under 3–5 years (taxable / offset)'}</span>
                 {ownershipDuration === 'less_3_5' && <span className="text-amber-700">✓</span>}
               </button>
             </div>
@@ -977,37 +1052,39 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           {/* 2. Children / Maternal Capital */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-800 block">
-              2. Использовался ли материнский капитал / выделены доли детям? *
+              {isRu ? '2. Использовался ли материнский капитал / выделены доли детям? *' : '2. Was Maternity Capital used / child shares allocated? *'}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => onSecondaryMatkapOrKidsChange?.('no')}
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
                   secondaryMatkapOrKids === 'no'
                     ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <span>Нет, детских долей нет</span>
+                <span>{isRu ? 'Нет, детских долей нет' : 'No child shares'}</span>
                 {secondaryMatkapOrKids === 'no' && <span className="text-emerald-700">✓</span>}
               </button>
               <button
                 type="button"
                 onClick={() => onSecondaryMatkapOrKidsChange?.('yes')}
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
                   secondaryMatkapOrKids === 'yes'
                     ? 'bg-amber-50 border-amber-500 text-amber-950 ring-2 ring-amber-500/20'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <span>Да, есть детские доли / маткапитал</span>
+                <span>{isRu ? 'Да, есть детские доли / маткапитал' : 'Yes, child shares / maternity capital'}</span>
                 {secondaryMatkapOrKids === 'yes' && <span className="text-amber-700">⚠</span>}
               </button>
             </div>
             {secondaryMatkapOrKids === 'yes' && (
               <p className="text-xs text-amber-800 bg-amber-50 p-2.5 rounded-xl border border-amber-200">
-                Потребуется согласование приказа органов опеки. Сделка проводится через нотариуса и аккредитив.
+                {isRu
+                  ? 'Потребуется согласование приказа органов опеки. Сделка проводится через нотариуса и аккредитив.'
+                  : 'Guardianship approval will be required. The deal proceeds via notary and letter of credit.'}
               </p>
             )}
           </div>
@@ -1015,31 +1092,31 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           {/* 3. Registered Tenants (Form 9) */}
           <div className="space-y-1.5">
             <label className="text-xs font-bold text-slate-800 block">
-              3. Зарегистрированные лица (Справка Форма 9) *
+              {isRu ? '3. Зарегистрированные лица (Справка Форма 9) *' : '3. Registered Residents (Form 9 Certificate) *'}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => onRegisteredTenantsChange?.('no')}
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
                   registeredTenants === 'no'
                     ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <span>Никто не прописан (свободна)</span>
+                <span>{isRu ? 'Никто не прописан (свободна)' : 'No registered residents (vacant)'}</span>
                 {registeredTenants === 'no' && <span className="text-emerald-700">✓</span>}
               </button>
               <button
                 type="button"
                 onClick={() => onRegisteredTenantsChange?.('yes')}
-                className={`px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
+                className={`min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-all ${
                   registeredTenants === 'yes'
                     ? 'bg-amber-50 border-amber-500 text-amber-950 ring-2 ring-amber-500/20'
                     : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                 }`}
               >
-                <span>Есть прописанные (выписка до сделки)</span>
+                <span>{isRu ? 'Есть прописанные (выписка до сделки)' : 'Has residents (deregistration before deal)'}</span>
                 {registeredTenants === 'yes' && <span className="text-amber-700">✓</span>}
               </button>
             </div>
@@ -1053,17 +1130,19 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                 : 'border-transparent'
             }`}
           >
-            <label className="flex items-start space-x-2.5 cursor-pointer text-xs font-bold text-slate-800">
+            <label className="min-h-[44px] flex items-start space-x-2.5 cursor-pointer text-xs font-bold text-slate-800 py-1">
               <input
                 data-seller-field="readyPndAndFullPrice"
                 aria-invalid={Boolean(touched['readyPndAndFullPrice'] && !readyPndAndFullPrice)}
                 type="checkbox"
                 checked={readyPndAndFullPrice}
                 onChange={(e) => onReadyPndAndFullPriceChange?.(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded text-emerald-600 accent-emerald-600"
+                className="mt-0.5 w-4 h-4 rounded text-emerald-600 accent-emerald-600 shrink-0"
               />
               <span className="leading-snug">
-                Готовность предоставить справки ПНД / НД и указать полную стоимость в договоре купли-продажи (ДКП) *
+                {isRu
+                  ? 'Готовность предоставить справки ПНД / НД и указать полную стоимость в договоре купли-продажи (ДКП) *'
+                  : 'Ready to provide PND/ND medical certificates and state full price in the SPA *'}
               </span>
             </label>
           </div>
@@ -1074,90 +1153,108 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
         <div>
           <label className="text-xs font-black text-slate-900 block mb-1">
-            {language === 'ru' ? 'Возможен ли торг по цене выхода?' : 'Is price negotiation allowed?'}
+            {isRu ? 'Возможен ли торг по цене выхода?' : 'Is price negotiation allowed?'}
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             <button
               type="button"
               onClick={() => onIsNegotiableChange(false)}
-              className={`px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+              className={`min-h-[44px] px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
                 !isNegotiable
                   ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              <span>Нет, цена фиксированная (без торга)</span>
+              <span>{isRu ? 'Нет, цена фиксированная (без торга)' : 'No, fixed price (non-negotiable)'}</span>
               {!isNegotiable && <span className="text-emerald-700 text-xs">✓</span>}
             </button>
 
             <button
               type="button"
               onClick={() => onIsNegotiableChange(true)}
-              className={`px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+              className={`min-h-[44px] px-4 py-3 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
                 isNegotiable
                   ? 'bg-amber-50 border-amber-500 text-amber-950 ring-2 ring-amber-500/20 shadow-xs'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
               }`}
             >
-              <span>Да, возможен торг</span>
+              <span>{isRu ? 'Да, возможен торг' : 'Yes, negotiable'}</span>
               {isNegotiable && <span className="text-amber-700 text-xs font-black">🤝</span>}
             </button>
           </div>
         </div>
 
         <div>
-          <span className="text-xs font-black text-slate-900 block mb-1">
-            {language === 'ru'
-              ? 'Банки продавца для проведения аккредитивных расчетов'
-              : 'Seller Banks for Letter of Credit Settlements'}
-          </span>
-          <p className="text-xs text-slate-500 mb-2">
-            Покупатель сможет выбрать один из этих банков при подаче предложения о покупке:
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {(showAllBanks ? RUSSIAN_BANKS : RUSSIAN_BANKS.slice(0, 6)).map((b) => {
-              const isSelected = sellerBanks.includes(b.name);
-              const bankInputId = `seller-bank-${b.id}`;
-              return (
-                <label
-                  key={b.id}
-                  htmlFor={bankInputId}
-                  className={`min-h-[44px] flex items-center space-x-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
-                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  <input
-                    id={bankInputId}
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        onSellerBanksChange([...sellerBanks, b.name]);
-                      } else {
-                        if (sellerBanks.length <= 1) return;
-                        onSellerBanksChange(sellerBanks.filter((n) => n !== b.name));
-                      }
-                    }}
-                    className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 shrink-0"
-                  />
-                  <span className="truncate">{b.shortName || b.name}</span>
-                </label>
-              );
-            })}
+          <button
+            type="button"
+            onClick={() => setBanksExpandedMobile((v) => !v)}
+            aria-expanded={banksExpandedMobile}
+            className="md:hidden w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-black text-slate-900 cursor-pointer"
+          >
+            <span>
+              {isRu
+                ? `Банки для аккредитива (${sellerBanks.length} выбрано)`
+                : `Settlement Banks (${sellerBanks.length} selected)`}
+            </span>
+            <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform ${banksExpandedMobile ? 'rotate-180' : ''}`} />
+          </button>
+
+          <div className={banksExpandedMobile ? 'block mt-3' : 'hidden md:block'}>
+            <span className="text-xs font-black text-slate-900 block mb-1">
+              {isRu
+                ? 'Банки продавца для проведения аккредитивных расчетов'
+                : 'Seller Banks for Letter of Credit Settlements'}
+            </span>
+            <p className="text-xs text-slate-500 mb-2">
+              {isRu
+                ? 'Покупатель сможет выбрать один из этих банков при подаче предложения о покупке:'
+                : 'The buyer can choose one of these banks when submitting an offer:'}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {(showAllBanks ? RUSSIAN_BANKS : RUSSIAN_BANKS.slice(0, 6)).map((b) => {
+                const isSelected = sellerBanks.includes(b.name);
+                const bankInputId = `seller-bank-${b.id}`;
+                return (
+                  <label
+                    key={b.id}
+                    htmlFor={bankInputId}
+                    className={`min-h-[44px] flex items-center space-x-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                      isSelected
+                        ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold'
+                        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    <input
+                      id={bankInputId}
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          onSellerBanksChange([...sellerBanks, b.name]);
+                        } else {
+                          if (sellerBanks.length <= 1) return;
+                          onSellerBanksChange(sellerBanks.filter((n) => n !== b.name));
+                        }
+                      }}
+                      className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 shrink-0"
+                    />
+                    <span className="truncate">{b.shortName || b.name}</span>
+                  </label>
+                );
+              })}
+            </div>
+            {RUSSIAN_BANKS.length > 6 && (
+              <button
+                type="button"
+                onClick={() => setShowAllBanks((v) => !v)}
+                className="mt-2.5 min-h-[44px] w-full sm:w-auto px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
+              >
+                {showAllBanks
+                  ? (isRu ? 'Свернуть список банков' : 'Collapse bank list')
+                  : (isRu ? `Показать все банки (${RUSSIAN_BANKS.length})` : `Show all banks (${RUSSIAN_BANKS.length})`)}
+              </button>
+            )}
           </div>
-          {RUSSIAN_BANKS.length > 6 && (
-            <button
-              type="button"
-              onClick={() => setShowAllBanks((v) => !v)}
-              className="mt-2.5 min-h-[44px] w-full sm:w-auto px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-colors cursor-pointer"
-            >
-              {showAllBanks
-                ? 'Свернуть список банков'
-                : `Показать все банки (${RUSSIAN_BANKS.length})`}
-            </button>
-          )}
         </div>
       </div>
 
@@ -1168,7 +1265,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             : 'border-transparent pt-1'
         }`}
       >
-        <label htmlFor="seller-agree-terms" className="flex items-start space-x-3 cursor-pointer text-xs text-slate-700">
+        <label htmlFor="seller-agree-terms" className="min-h-[44px] flex items-start space-x-3 cursor-pointer text-xs text-slate-700 py-1">
           <input
             id="seller-agree-terms"
             data-seller-field="agreeTerms"
@@ -1176,19 +1273,23 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             type="checkbox"
             checked={agreeTerms}
             onChange={(e) => onAgreeTermsChange(e.target.checked)}
-            className="mt-0.5 w-4 h-4 rounded text-emerald-600 accent-emerald-600"
+            className="mt-0.5 w-4 h-4 rounded text-emerald-600 accent-emerald-600 shrink-0"
           />
           <span className="leading-snug">
             {isSecondary
-              ? 'Согласен на срочную реализацию объекта через платформу DomExit с расчетом через банковский аккредитив / СБР (0% комиссии с продавца).'
-              : language === 'ru'
+              ? (isRu
+                  ? 'Согласен на срочную реализацию объекта через платформу DomExit с расчетом через банковский аккредитив / СБР (0% комиссии с продавца).'
+                  : 'I agree to sell the property via DomExit using bank letter of credit / SBR (0% seller commission).')
+              : isRu
               ? 'Согласен на реализацию лота по цене старого договора ДДУ без наценки (0 ₽ НДФЛ) с расчетом через банковский аккредитив.'
               : 'I agree to sell the lot at original DDU contract price with 0% markup via bank letter of credit.'}
           </span>
         </label>
         {!agreeTerms && (
           <p className="text-xs text-amber-700 font-semibold mt-1.5 pl-7">
-            Отметьте это обязательное согласие для перехода к данным продавца.
+            {isRu
+              ? 'Отметьте это обязательное согласие для перехода к данным продавца.'
+              : 'Check this required agreement to proceed to seller details.'}
           </p>
         )}
       </div>
@@ -1209,7 +1310,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
           type="button"
           disabled={!isSecondary && usedMatkap === 'yes'}
           onClick={onGoToStep2}
-          className={`w-full py-4 rounded-2xl font-bold text-sm shadow-md transition-all flex items-center justify-center space-x-2 ${
+          className={`min-h-[44px] w-full py-4 rounded-2xl font-bold text-sm shadow-md transition-all flex items-center justify-center space-x-2 ${
             !isSecondary && usedMatkap === 'yes'
               ? 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300 shadow-none'
               : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
@@ -1217,8 +1318,8 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         >
           <span>
             {isSecondary
-              ? 'Подтвердить параметры и перейти к данным собственника'
-              : language === 'ru'
+              ? (isRu ? 'Подтвердить параметры и перейти к данным собственника' : 'Confirm Details & Proceed to Owner Info')
+              : isRu
               ? 'Подтвердить расчет и перейти к данным дольщика'
               : 'Confirm Calculation & Proceed'}
           </span>

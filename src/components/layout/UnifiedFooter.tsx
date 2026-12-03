@@ -224,7 +224,7 @@ export const UnifiedFooter: React.FC = () => {
               <Link to="/legal/consent-distribution" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
                 {language === 'ru' ? 'Распространение ПД (ст. 10.1)' : 'Distribution Consent'}
               </Link>
-              <Link to="/legal/cookies" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">
+              <Link to="/legal/cookies" className="min-h-[44px] min-w-[44px] px-2 inline-flex items-center justify-center hover:text-emerald-700 underline">
                 Cookie
               </Link>
               <Link to="/legal/call-recording" className="min-h-[44px] inline-flex items-center hover:text-emerald-700 underline">

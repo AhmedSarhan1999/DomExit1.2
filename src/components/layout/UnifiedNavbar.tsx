@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
 import { usePublicChannelsStore } from '../../stores/usePublicChannelsStore';
-import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
 import { useAiFeatureFlags } from '../../hooks/useAiFeatureFlags';
 import { 
   ShieldCheck, 
@@ -83,7 +82,8 @@ export const UnifiedNavbar: React.FC = () => {
     },
   ];
 
-  const formatRoleCountRu = (n: number) => {
+  const formatRoleCount = (n: number) => {
+    if (language !== 'ru') return `${n} ${n === 1 ? 'role' : 'roles'}`;
     if (n % 10 === 1 && n % 100 !== 11) return `${n} роль`;
     if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return `${n} роли`;
     return `${n} ролей`;
@@ -101,30 +101,23 @@ export const UnifiedNavbar: React.FC = () => {
     visibleRoleOptions.find((o) => o.id === user?.role) ||
     visibleRoleOptions[0];
 
-  // Verify staff / owner access strictly from session roles (no hardcoded emails)
+  // Verify staff / owner access strictly from session roles (zero 403 /api/data/employees calls on public pages)
   useEffect(() => {
-    async function checkAccess() {
-      if (!isAuthenticated || !user) {
-        setHasStaffAccess(false);
-        return;
-      }
-      if (
-        user.role === 'owner' ||
-        user.role === 'admin' ||
-        user.role === 'employee' ||
-        user.activeRole === 'owner' ||
-        user.activeRole === 'employee' ||
-        user.roles?.includes('owner') ||
-        user.roles?.includes('employee')
-      ) {
-        setHasStaffAccess(true);
-        return;
-      }
-      const isEmp = await EmployeesRepository.isEmployeeEmail(user.email);
-      setHasStaffAccess(isEmp);
+    if (!isAuthenticated || !user) {
+      setHasStaffAccess(false);
+      return;
     }
-    checkAccess();
-  }, [isAuthenticated, user?.email, user?.role, user?.activeRole, user?.roles]);
+    const hasAccess =
+      user.role === 'owner' ||
+      user.role === 'admin' ||
+      user.role === 'employee' ||
+      user.activeRole === 'owner' ||
+      user.activeRole === 'employee' ||
+      Boolean(user.roles?.includes('owner')) ||
+      Boolean(user.roles?.includes('admin' as any)) ||
+      Boolean(user.roles?.includes('employee'));
+    setHasStaffAccess(hasAccess);
+  }, [isAuthenticated, user?.role, user?.activeRole, user?.roles]);
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -186,19 +179,19 @@ export const UnifiedNavbar: React.FC = () => {
         <div className="domexit-global-header-inner flex items-center justify-between h-14 sm:h-20 gap-2 min-w-0">
           
           {/* Left: Brand Logo & Emerald Badge */}
-          <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 shrink-1">
-            <Link to="/" className="flex items-center space-x-2.5 sm:space-x-3 group min-w-0">
+          <div className="flex items-center space-x-2.5 sm:space-x-3 min-w-0 shrink-1 overflow-hidden">
+            <Link to="/" className="min-h-[44px] flex items-center space-x-2.5 sm:space-x-3 group min-w-0">
               <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-600 p-0.5 shadow-md shadow-emerald-900/40 group-hover:scale-105 transition-transform flex items-center justify-center shrink-0">
                 <span className="font-extrabold text-white tracking-wider text-lg sm:text-xl">D</span>
               </div>
-              <div className="flex flex-col min-w-0">
+              <div className="flex flex-col min-w-0 overflow-hidden">
                 <div className="flex items-center space-x-1.5 sm:space-x-2 min-w-0">
                   <span className="text-lg sm:text-2xl font-black tracking-tight text-white truncate">DomExit</span>
-                  <span className="hidden min-[360px]:inline-block bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                  <span className="hidden 2xl:inline-flex bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold px-1.5 sm:px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                     {t.brandTagline}
                   </span>
                 </div>
-                <span className="text-xs text-slate-400 font-medium hidden sm:block truncate">
+                <span className="text-xs text-slate-400 font-medium hidden 2xl:block truncate">
                   {language === 'ru' ? 'Выход из ДДУ и рассрочек 0% наценки' : 'Clean Exit from DDU & Installments'}
                 </span>
               </div>
@@ -206,10 +199,10 @@ export const UnifiedNavbar: React.FC = () => {
           </div>
 
           {/* Center: Main Navigation (Unified single xl breakpoint >=1280px) */}
-          <nav className="hidden xl:flex items-center space-x-1.5 shrink-0">
+          <nav className="hidden xl:flex items-center space-x-0.5 2xl:space-x-1.5 shrink-0">
             <Link
               to="/sellers"
-              className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+              className={`px-2.5 2xl:px-3 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
                 isActive('/sellers')
                   ? 'bg-slate-800 text-emerald-400 border border-slate-700'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -219,7 +212,7 @@ export const UnifiedNavbar: React.FC = () => {
             </Link>
             <Link
               to="/opportunities"
-              className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+              className={`px-2.5 2xl:px-3 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
                 isActive('/opportunities')
                   ? 'bg-slate-800 text-emerald-400 border border-slate-700'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -229,7 +222,7 @@ export const UnifiedNavbar: React.FC = () => {
             </Link>
             <Link
               to="/how-it-works"
-              className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+              className={`px-2.5 2xl:px-3 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
                 isActive('/how-it-works')
                   ? 'bg-slate-800 text-emerald-400 border border-slate-700'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -239,7 +232,7 @@ export const UnifiedNavbar: React.FC = () => {
             </Link>
             <Link
               to="/story"
-              className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+              className={`px-2.5 2xl:px-3 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
                 isActive('/story')
                   ? 'bg-slate-800 text-emerald-400 border border-slate-700'
                   : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -251,7 +244,7 @@ export const UnifiedNavbar: React.FC = () => {
             {isJournalVisible && (
               <Link
                 to="/journal"
-                className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                className={`px-2.5 2xl:px-3 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
                   isActive('/journal')
                     ? 'bg-slate-800 text-indigo-400 border border-slate-700'
                     : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -267,7 +260,7 @@ export const UnifiedNavbar: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setServicesDropdownOpen(!servicesDropdownOpen)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-1.5 cursor-pointer ${
+                  className={`px-2.5 2xl:px-3 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-1.5 cursor-pointer whitespace-nowrap ${
                     location.pathname.startsWith('/admin')
                       ? 'bg-amber-950/80 text-amber-300 border border-amber-600/70'
                       : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
@@ -323,21 +316,21 @@ export const UnifiedNavbar: React.FC = () => {
             )}
           </nav>
 
-          {/* Right: Instant Role Switcher, Direct Actions, Language & Profile */}
-          <div className="hidden xl:flex items-center space-x-2.5 shrink-0">
+          {/* Right: Instant Role Switcher (visible on lg+), Direct Actions, Language & Profile */}
+          <div className="flex items-center space-x-1.5 2xl:space-x-2.5 shrink-0">
             
             {/* MISSION 2.1: Instant Account & Role Switcher */}
             {canSwitchRole && currentRoleOption && (
-              <div className="relative" ref={roleSwitcherRef}>
+              <div className="hidden lg:block relative" ref={roleSwitcherRef}>
                 <button
                   type="button"
                   onClick={() => setRoleSwitcherOpen(!roleSwitcherOpen)}
-                  className="h-9 px-3 rounded-xl bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 hover:from-indigo-900 hover:to-indigo-900 border border-indigo-500/50 text-indigo-200 text-xs font-bold transition-all flex items-center space-x-2 shadow-xs cursor-pointer group"
-                  title="Сменить аккаунт / Роль платформы"
+                  className="h-9 px-2.5 2xl:px-3 rounded-xl bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 hover:from-indigo-900 hover:to-indigo-900 border border-indigo-500/50 text-indigo-200 text-xs font-bold transition-all flex items-center space-x-1.5 2xl:space-x-2 shadow-xs cursor-pointer group"
+                  title={language === 'ru' ? 'Сменить аккаунт / Роль платформы' : 'Switch Account / Platform Role'}
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-400 group-hover:rotate-12 transition-transform shrink-0" />
-                  <span className="hidden xl:inline text-slate-400 text-xs">{language === 'ru' ? 'Роль:' : 'Role:'}</span>
-                  <span className="text-white font-extrabold flex items-center space-x-1 truncate max-w-[120px]">
+                  <span className="hidden 2xl:inline text-slate-400 text-xs">{language === 'ru' ? 'Роль:' : 'Role:'}</span>
+                  <span className="text-white font-extrabold flex items-center space-x-1 truncate max-w-[110px]">
                     <span>{currentRoleOption.icon}</span>
                     <span className="truncate">{currentRoleOption.badge.replace(/^[^\w\sа-яА-ЯёЁ]+/, '') || currentRoleOption.title}</span>
                   </span>
@@ -348,7 +341,7 @@ export const UnifiedNavbar: React.FC = () => {
                   <div className="absolute right-0 top-full mt-2 w-80 bg-slate-900/98 border border-slate-700/80 rounded-2xl shadow-2xl p-2.5 z-50 animate-fade-in space-y-1 text-slate-100 backdrop-blur-xl">
                     <div className="px-3 py-2 text-xs font-bold text-slate-400 uppercase tracking-wider border-b border-slate-800 flex items-center justify-between">
                       <span>{language === 'ru' ? 'Сменить аккаунт / Роль:' : 'Switch Account / Role:'}</span>
-                      <span className="text-xs text-emerald-400 font-mono">{formatRoleCountRu(visibleRoleOptions.length)}</span>
+                      <span className="text-xs text-emerald-400 font-mono">{formatRoleCount(visibleRoleOptions.length)}</span>
                     </div>
 
                     <div className="max-h-[380px] overflow-y-auto space-y-1 pt-1">
@@ -383,57 +376,49 @@ export const UnifiedNavbar: React.FC = () => {
               </div>
             )}
 
+            <div className="hidden xl:flex items-center space-x-1.5 2xl:space-x-2.5 shrink-0">
             {/* Dynamic Telegram Channel Shortcut */}
             <a
               href={channels.telegramChannelUrl}
               target="_blank"
               rel="noreferrer"
-              title="Telegram-канал проверенных лотов"
-              className="hidden xl:inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 text-xs font-bold transition-all"
+              title={language === 'ru' ? 'Telegram-канал проверенных лотов' : 'Telegram channel of verified lots'}
+              className="hidden 2xl:inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 text-xs font-bold transition-all"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Telegram</span>
             </a>
 
-            {/* Dual Language Switcher: RU only inside Admin CRM (BUG-619), RU / EN on public routes */}
-            {location.pathname.startsWith('/admin') ? (
-              <span
-                className="px-2.5 py-1 rounded-xl bg-slate-800/90 border border-slate-700 text-xs font-bold text-emerald-300 whitespace-nowrap"
-                title="Внутренняя CRM работает на русском языке (контур РФ)"
+            {/* Dual Language Switcher (RU / EN across all routes including /admin) */}
+            <div className="flex items-center bg-slate-800/90 rounded-xl p-0.5 border border-slate-700 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setLanguage('ru')}
+                className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                  language === 'ru'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-400 hover:text-white'
+                }`}
               >
-                {language === 'en' ? 'Russian Regulatory Interface (RU)' : 'RU (Контур РФ)'}
-              </span>
-            ) : (
-              <div className="flex items-center bg-slate-800/90 rounded-xl p-0.5 border border-slate-700 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setLanguage('ru')}
-                  className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
-                    language === 'ru'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  RU
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLanguage('en')}
-                  className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
-                    language === 'en'
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
-            )}
+                RU
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`px-2 py-1 rounded-lg transition-all cursor-pointer ${
+                  language === 'en'
+                    ? 'bg-emerald-600 text-white shadow-xs'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
 
             {/* "Want to Buy" Button */}
             <Link
               to="/opportunities"
-              className="h-9 px-3.5 rounded-xl text-xs font-bold text-slate-200 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 shadow-xs transition-colors flex items-center justify-center whitespace-nowrap"
+              className="h-9 px-2.5 2xl:px-3.5 rounded-xl text-xs font-bold text-slate-200 bg-slate-800/80 hover:bg-slate-700 border border-slate-700 shadow-xs transition-colors flex items-center justify-center whitespace-nowrap"
             >
               {t.nav.wantBuy}
             </Link>
@@ -441,7 +426,7 @@ export const UnifiedNavbar: React.FC = () => {
             {/* Prominent Emerald Green "Want to Sell" Button */}
             <Link
               to="/sellers"
-              className="h-9 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-sm shadow-emerald-900/40 hover:shadow-emerald-900/60 transition-all flex items-center justify-center space-x-1.5 whitespace-nowrap"
+              className="h-9 px-3 2xl:px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 shadow-sm shadow-emerald-900/40 hover:shadow-emerald-900/60 transition-all flex items-center justify-center space-x-1.5 whitespace-nowrap"
             >
               <span>{t.nav.wantSell}</span>
               <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -456,7 +441,7 @@ export const UnifiedNavbar: React.FC = () => {
                   ? (language === 'ru' ? `Кабинет: ${user?.name}` : `Cabinet: ${user?.name}`)
                   : (language === 'ru' ? 'Войти / Вход' : 'Sign In')
               }
-              className={`h-9 px-3 rounded-xl border transition-all flex items-center space-x-2 cursor-pointer ${
+              className={`h-9 px-2.5 2xl:px-3 rounded-xl border transition-all flex items-center space-x-1.5 2xl:space-x-2 cursor-pointer ${
                 isAuthenticated 
                   ? location.pathname.startsWith('/portal')
                     ? 'bg-emerald-900/90 border-emerald-400 text-emerald-200 ring-2 ring-emerald-500/40 shadow-xs'
@@ -469,7 +454,7 @@ export const UnifiedNavbar: React.FC = () => {
                 {isAuthenticated ? user?.name.split(' ')[0] : (language === 'ru' ? 'Войти' : 'Sign In')}
               </span>
             </button>
-          </div>
+            </div>
 
           {/* Mobile Hamburger & Compact Actions (<xl / <1280px) */}
           <div className="flex xl:hidden items-center space-x-1.5 sm:space-x-2 shrink-0">
@@ -477,8 +462,8 @@ export const UnifiedNavbar: React.FC = () => {
               <button
                 type="button"
                 onClick={handleProfileClick}
-                aria-label="Личный кабинет"
-                title={user?.name || 'Личный кабинет'}
+                aria-label={language === 'ru' ? 'Личный кабинет' : 'Client Portal'}
+                title={user?.name || (language === 'ru' ? 'Личный кабинет' : 'Client Portal')}
                 className="min-w-[44px] min-h-[44px] px-2 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center space-x-1.5 cursor-pointer"
               >
                 <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center shrink-0">
@@ -487,24 +472,23 @@ export const UnifiedNavbar: React.FC = () => {
                 <span className="hidden sm:inline truncate max-w-[80px]">{user?.name?.split(' ')[0]}</span>
               </button>
             )}
-            {!location.pathname.startsWith('/admin') && (
-              <button
-                type="button"
-                onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')}
-                aria-label={language === 'ru' ? 'Сменить язык' : 'Switch language'}
-                className="min-w-[44px] min-h-[44px] px-2.5 bg-slate-800 rounded-xl text-xs font-bold text-slate-200 border border-slate-700 cursor-pointer flex items-center justify-center shrink-0"
-              >
-                {language.toUpperCase()}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setLanguage(language === 'ru' ? 'en' : 'ru')}
+              aria-label={language === 'ru' ? 'Сменить язык' : 'Switch language'}
+              className="min-w-[44px] min-h-[44px] px-2.5 bg-slate-800 rounded-xl text-xs font-bold text-slate-200 border border-slate-700 cursor-pointer flex items-center justify-center shrink-0"
+            >
+              {language.toUpperCase()}
+            </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="min-w-[44px] min-h-[44px] p-2 rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700 cursor-pointer flex items-center justify-center shrink-0"
-              aria-label="Toggle menu"
+              aria-label={language === 'ru' ? 'Открыть меню' : 'Toggle menu'}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
             </button>
+          </div>
           </div>
 
         </div>
@@ -522,7 +506,7 @@ export const UnifiedNavbar: React.FC = () => {
                 : 'text-slate-200 hover:bg-slate-800'
             }`}
           >
-            {t.nav.sellers} (0% комиссии)
+            {t.nav.sellers} ({language === 'ru' ? '0% комиссии' : '0% commission'})
           </Link>
           <Link
             to="/opportunities"
@@ -604,35 +588,29 @@ export const UnifiedNavbar: React.FC = () => {
                 className="min-h-[44px] px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/30 text-sky-300 text-xs font-bold inline-flex items-center space-x-2"
               >
                 <Send className="w-4 h-4" />
-                <span>Telegram-канал</span>
+                <span>{language === 'ru' ? 'Telegram-канал' : 'Telegram channel'}</span>
               </a>
             )}
-            {location.pathname.startsWith('/admin') ? (
-              <span className="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-emerald-300">
-                {language === 'en' ? 'Russian Regulatory Interface (RU)' : 'RU (Контур РФ)'}
-              </span>
-            ) : (
-              <div className="inline-flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={() => setLanguage('ru')}
-                  className={`min-w-[44px] min-h-[44px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                    language === 'ru' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  RU
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLanguage('en')}
-                  className={`min-w-[44px] min-h-[44px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                    language === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
-            )}
+            <div className="inline-flex items-center bg-slate-800 rounded-xl p-1 border border-slate-700 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setLanguage('ru')}
+                className={`min-w-[44px] min-h-[44px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  language === 'ru' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                RU
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`min-w-[44px] min-h-[44px] px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  language === 'en' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
           </div>
 
           {/* Mobile Role Switcher */}
@@ -640,7 +618,7 @@ export const UnifiedNavbar: React.FC = () => {
             <div className="pt-2 border-t border-slate-800 space-y-1">
               <div className="text-xs font-bold text-slate-400 uppercase px-3 py-1 flex items-center justify-between">
                 <span>{language === 'ru' ? 'Быстрая смена роли:' : 'Quick Role Switch:'}</span>
-                <span className="text-emerald-400 font-mono">{formatRoleCountRu(visibleRoleOptions.length)}</span>
+                <span className="text-emerald-400 font-mono">{formatRoleCount(visibleRoleOptions.length)}</span>
               </div>
               <div className="grid grid-cols-2 gap-1.5 pt-1">
                 {visibleRoleOptions.map((opt) => (
