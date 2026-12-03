@@ -4,6 +4,7 @@ import { Heart, ArrowRight } from 'lucide-react';
 import { Lot } from '../../types';
 import { formatRubles } from '../../utils/formatters';
 import { LotThumbnail } from '../shared/LotThumbnail';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export interface FavoritesTabProps {
   favoriteLots: Lot[];
@@ -14,6 +15,8 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
   favoriteLots,
   onToggleFavorite,
 }) => {
+  const { language } = useLanguage();
+  const isRu = language === 'ru';
   return (
     <div className="space-y-6">
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xl space-y-6">
@@ -21,17 +24,19 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
           <div>
             <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center space-x-2">
               <Heart className="w-5 h-5 text-rose-600 fill-rose-600" />
-              <span>Избранные объекты ({favoriteLots.length})</span>
+              <span>{isRu ? `Избранные объекты (${favoriteLots.length})` : `Favorite Lots (${favoriteLots.length})`}</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Сохраненные лоты с оперативным отслеживанием статуса сделки.
+              {isRu
+                ? 'Сохраненные лоты с оперативным отслеживанием статуса сделки.'
+                : 'Saved lots with live deal status tracking.'}
             </p>
           </div>
           <Link
             to="/opportunities"
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition-colors"
+            className="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition-colors"
           >
-            Перейти в общий каталог
+            {isRu ? 'Перейти в общий каталог' : 'Browse Catalog'}
           </Link>
         </div>
 
@@ -39,16 +44,18 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
           <div className="text-center py-12 space-y-3">
             <Heart className="w-10 h-10 text-slate-300 mx-auto" />
             <h3 className="font-bold text-base text-slate-700">
-              У вас пока нет сохраненных объектов
+              {isRu ? 'У вас пока нет сохраненных объектов' : 'No saved lots yet'}
             </h3>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
-              Нажимайте на иконку сердца на карточке любого лота в каталоге для быстрого доступа.
+              {isRu
+                ? 'Нажимайте на иконку сердца на карточке любого лота в каталоге для быстрого доступа.'
+                : 'Click the heart icon on any lot in the catalog for quick access.'}
             </p>
             <Link
               to="/opportunities"
-              className="inline-block px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+              className="min-h-[44px] inline-flex items-center px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
             >
-              Открыть каталог предложений
+              {isRu ? 'Открыть каталог предложений' : 'Open Opportunities Catalog'}
             </Link>
           </div>
         ) : (
@@ -75,16 +82,17 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
                       }`}
                     >
                       {fav.status === 'available'
-                        ? 'Доступен'
+                        ? isRu ? 'Доступен' : 'Available'
                         : fav.status === 'processing'
-                        ? 'В сделке'
-                        : 'Закрыт'}
+                        ? isRu ? 'В сделке' : 'In Deal'
+                        : isRu ? 'Закрыт' : 'Closed'}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => onToggleFavorite(fav.lotCode)}
-                    className="absolute top-3 right-3 p-2 bg-white/90 hover:bg-white rounded-full text-rose-600 shadow-sm cursor-pointer"
+                    aria-label={isRu ? 'Убрать из избранного' : 'Remove from favorites'}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center absolute top-2 right-2 p-2 bg-white/90 hover:bg-white rounded-full text-rose-600 shadow-sm cursor-pointer"
                   >
                     <Heart className="w-4 h-4 fill-rose-600" />
                   </button>
@@ -97,22 +105,24 @@ export const FavoritesTab: React.FC<FavoritesTabProps> = ({
                     </span>
                     <h4 className="font-bold text-sm text-slate-900 mt-1">{fav.complexName}</h4>
                     <span className="text-xs text-slate-500">
-                      {fav.district} • {fav.developer} • {fav.areaM2} м²
+                      {fav.district} • {fav.developer} • {fav.areaM2} {isRu ? 'м²' : 'm²'}
                     </span>
                   </div>
 
                   <div className="flex justify-between items-baseline pt-2 border-t border-slate-100 text-xs">
                     <div>
-                      <span className="text-xs text-slate-500 block">Кэш продавцу:</span>
+                      <span className="text-xs text-slate-500 block">
+                        {isRu ? 'Кэш продавцу:' : 'Cash to seller:'}
+                      </span>
                       <span className="font-mono font-bold text-emerald-700 text-sm">
                         {formatRubles(fav.cashPaidBySeller)}
                       </span>
                     </div>
                     <Link
                       to={`/opportunities/${fav.lotCode}`}
-                      className="text-xs font-bold text-sky-700 hover:text-sky-900 flex items-center space-x-1"
+                      className="min-h-[44px] inline-flex items-center text-xs font-bold text-sky-700 hover:text-sky-900 space-x-1"
                     >
-                      <span>Паспорт лота</span>
+                      <span>{isRu ? 'Паспорт лота' : 'Lot Passport'}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>

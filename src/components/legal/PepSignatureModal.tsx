@@ -77,9 +77,11 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
   const [deliveryTargetText, setDeliveryTargetText] = useState('');
   const [needsTelegramLink, setNeedsTelegramLink] = useState(false);
   const [signedCertificate, setSignedCertificate] = useState<any | null>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     // Full state reset on open, close, or document/lot switch (BUG-042, 043, 060, 116)
+    idempotencyKeyRef.current = null;
     setError(null);
     setNeedsTelegramLink(false);
     setDeliveryChannel('email');
@@ -183,6 +185,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
       }
 
       // Transition to OTP entry state ONLY after actual 200 OK { ok: true }
+      idempotencyKeyRef.current = null;
       setOtpRequested(true);
       setOtpCode('');
       setRateLimitSec(0);
@@ -237,8 +240,16 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
     try {
       setSignLoading(true);
       setError(null);
-      const idempotencyKey = `pep-${documentType}-${lotCode}-${Date.now()}`;
-      const res = await apiClient.pep.verifyAndSign(documentType, lotCode, otpCode.trim(), idempotencyKey);
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = `pep-${documentType}-${lotCode}-${Date.now()}`;
+      }
+      const res = await apiClient.pep.verifyAndSign(
+        documentType,
+        lotCode,
+        otpCode.trim(),
+        idempotencyKeyRef.current
+      );
+      idempotencyKeyRef.current = null;
       const sigRec = res.signature || res.certificate || {};
       setSignedCertificate({
         id: sigRec.id,
@@ -259,6 +270,49 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
         onSigned(sigRec);
       }
     } catch (err: any) {
+      const isTimeoutOrAbort =
+        err?.status === 0 || err?.status === 408 || err?.name === 'AbortError';
+
+      if (isTimeoutOrAbort) {
+        try {
+          const checkRes = await apiClient.pep.getMySignatures(lotCode);
+          const existing = (checkRes?.signatures || []).find(
+            (s: any) =>
+              String(s.documentType || '').toLowerCase() === String(documentType || '').toLowerCase()
+          );
+          if (existing) {
+            idempotencyKeyRef.current = null;
+            setSignedCertificate({
+              id: existing.id,
+              lotCode: existing.lotCode || lotCode,
+              signedAt: existing.signedAt || new Date().toISOString(),
+              documentType: existing.documentType || documentType,
+              documentTitle: existing.documentTitle || docPreview?.documentTitle || 'Документ ПЭП',
+              documentTextHashSha256:
+                existing.documentTextHashSha256 ||
+                existing.docHashSha256 ||
+                docPreview?.documentTextHashSha256 ||
+                '',
+              deliveryChannel: existing.deliveryChannel || deliveryChannel,
+              verificationMethod: existing.verificationMethod || 'email_otp_63fz',
+              ipHash: existing.ipHash,
+              userName: existing.userName || existing.userNameMasked || 'Пользователь',
+              userEmail: existing.userEmail,
+              legalNote:
+                'Документ подписан простой электронной подписью (ПЭП) в соответствии со ст. 5 и 9 Федерального закона № 63-ФЗ «Об электронной подписи».',
+            });
+            if (onSigned) {
+              onSigned(existing);
+            }
+            return;
+          }
+        } catch {
+          // Fall through to timeout message
+        }
+        setError('Превышено время ожидания ответа от сервера. Нажмите «Подписать» ещё раз для безопасного повтора.');
+        return;
+      }
+
       const msg = showErrorToast(err, 'Ошибка проверки кода подтверждения');
       setError(msg);
     } finally {

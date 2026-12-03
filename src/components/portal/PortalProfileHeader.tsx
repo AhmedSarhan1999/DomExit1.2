@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../../types';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { useAuth } from '../../context/AuthContext';
 import { UserAvatar } from '../shared/UserAvatar';
 import { apiClient } from '../../services/apiClient';
 import { showDownloadToast } from '../../utils/downloadManager';
@@ -49,8 +50,38 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
   onLogout,
 }) => {
   const { language } = useLanguage();
+  const { switchRole } = useAuth();
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const [resendingEmail, setResendingEmail] = useState<boolean>(false);
+  const [switchingRole, setSwitchingRole] = useState<boolean>(false);
+
+  const userRoles = Array.isArray(user?.roles) && user.roles.length > 0 ? user.roles : [];
+  const activeRole = user?.activeRole || user?.role || 'buyer';
+  const roleLabelMap: Record<string, { ru: string; en: string }> = {
+    buyer: { ru: 'Покупатель', en: 'Buyer' },
+    seller: { ru: 'Продавец', en: 'Seller' },
+    partner: { ru: 'Партнёр', en: 'Partner' },
+    employee: { ru: 'Сотрудник', en: 'Staff' },
+    curator: { ru: 'Куратор', en: 'Curator' },
+    owner: { ru: 'Владелец', en: 'Owner' },
+  };
+
+  const handleRoleSwitch = async (targetRole: string) => {
+    if (!switchRole || switchingRole || targetRole === activeRole) return;
+    setSwitchingRole(true);
+    try {
+      await switchRole(targetRole as any);
+      const label = roleLabelMap[targetRole]?.[language] || targetRole;
+      showDownloadToast(
+        language === 'ru' ? `Роль переключена: ${label}` : `Switched role: ${label}`,
+        'success'
+      );
+    } catch (err: any) {
+      showErrorToast(err, language === 'ru' ? 'Не удалось переключить роль' : 'Failed to switch role');
+    } finally {
+      setSwitchingRole(false);
+    }
+  };
 
   const handleResendVerification = async () => {
     if (resendingEmail) return;
@@ -162,6 +193,33 @@ export const PortalProfileHeader: React.FC<PortalProfileHeaderProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {userRoles.length > 1 && (
+              <div
+                className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200"
+                role="group"
+                aria-label={language === 'ru' ? 'Переключение роли' : 'Role switcher'}
+              >
+                {userRoles.map((r) => {
+                  const isActive = r === activeRole;
+                  const label = roleLabelMap[r]?.[language] || r;
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      disabled={switchingRole}
+                      onClick={() => handleRoleSwitch(r)}
+                      className={`min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 ${
+                        isActive
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {user?.email && !Boolean((user as any)?.emailVerified) && (
               <button
                 type="button"

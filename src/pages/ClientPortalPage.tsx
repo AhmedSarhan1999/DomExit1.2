@@ -235,6 +235,15 @@ export const ClientPortalPage: React.FC = () => {
     const clientCode = user?.clientCode || '';
     const partnerRefCode = user?.partnerRefCode || user?.referralCode || '';
     const partnerId = user?.partnerId || uid;
+    const isPartnerUser = Boolean(
+      user?.role === 'partner' ||
+        user?.activeRole === 'partner' ||
+        (Array.isArray(user?.roles) && user.roles.includes('partner')) ||
+        user?.partnerRefCode ||
+        user?.referralCode ||
+        user?.partnerId ||
+        user?.isPartnerApproved
+    );
 
     const [
       lotsData,
@@ -253,13 +262,13 @@ export const ClientPortalPage: React.FC = () => {
       LotsRepository.getAll({ status: 'all', includePendingApproval: true }),
       CandidatesRepository.getByUserId(uid, clientCode),
       PartnerRequestsRepository.getPendingByClientCode(clientCode),
-      PartnerRequestsRepository.getByPartner(uid, partnerRefCode),
-      DealsRepository.getByPartner(partnerRefCode, partnerId),
+      isPartnerUser ? PartnerRequestsRepository.getByPartner(uid, partnerRefCode) : Promise.resolve([]),
+      isPartnerUser ? DealsRepository.getByPartner(partnerRefCode, partnerId) : Promise.resolve([]),
       EmployeesRepository.getAssignableCurators(),
       LotsRepository.getBySeller(uid, clientCode, user?.email, user?.phone),
       DealsRepository.getBySeller(uid, clientCode),
       SellerRequestsRepository.getByUser(uid, clientCode),
-      PartnersRepository.getById(uid || clientCode),
+      isPartnerUser ? PartnersRepository.getById(uid || clientCode) : Promise.resolve(null),
       DealsRepository.getAll(),
       LegalPoliciesRepository.getUserConsents(uid || clientCode),
     ]);
@@ -743,6 +752,7 @@ export const ClientPortalPage: React.FC = () => {
               onSelectSellerLotCode={setSelectedSellerLotCode}
               activeSellerLot={activeSellerLot}
               activeSellerDeal={activeSellerDeal}
+              allDeals={allDeals}
               activeSellerRequest={activeSellerRequest}
               sellerVaultDocs={sellerVaultDocs}
               curator={curator}
@@ -832,10 +842,16 @@ export const ClientPortalPage: React.FC = () => {
                   const docTitle =
                     sig.documentTitle ||
                     (sig.documentType === 'nda_viewing_act'
-                      ? 'Акт осмотра и NDA'
+                      ? language === 'ru'
+                        ? 'Акт осмотра и NDA'
+                        : 'Viewing Act & NDA'
                       : sig.documentType === 'seller_exclusive_consent'
-                      ? 'Согласие продавца'
-                      : 'Условия бронирования 2.5%');
+                      ? language === 'ru'
+                        ? 'Согласие продавца'
+                        : 'Seller Consent'
+                      : language === 'ru'
+                      ? 'Условия бронирования 2.5%'
+                      : 'Reservation Terms 2.5%');
                   return (
                     <div
                       key={sig.id}
@@ -851,19 +867,19 @@ export const ClientPortalPage: React.FC = () => {
                           </h4>
                         </div>
                         <span className="px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs shrink-0">
-                          ✓ Подписано
+                          {language === 'ru' ? '✓ Подписано' : '✓ Signed'}
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                        <span>{new Date(sig.signedAt).toLocaleString('ru-RU')}</span>
+                        <span>{new Date(sig.signedAt).toLocaleString(language === 'ru' ? 'ru-RU' : 'en-US')}</span>
                         <span className="font-medium text-emerald-800">{channelRu}</span>
                       </div>
 
                       {hashVal && (
                         <details className="rounded-xl bg-white border border-slate-200 px-3 py-2">
                           <summary className="cursor-pointer font-semibold text-xs text-slate-700 select-none">
-                            SHA-256 хеш документа
+                            {language === 'ru' ? 'SHA-256 хеш документа' : 'Document SHA-256 Hash'}
                           </summary>
                           <div className="mt-2 flex items-center justify-between gap-2">
                             <code className="font-mono text-xs text-slate-600 break-all">
@@ -873,12 +889,16 @@ export const ClientPortalPage: React.FC = () => {
                               type="button"
                               onClick={() => {
                                 navigator.clipboard?.writeText(hashVal);
-                                setActionNotice('SHA-256 хеш скопирован в буфер обмена');
+                                setActionNotice(
+                                  language === 'ru'
+                                    ? 'SHA-256 хеш скопирован в буфер обмена'
+                                    : 'SHA-256 hash copied to clipboard'
+                                );
                                 setTimeout(() => setActionNotice(null), 2500);
                               }}
                               className="min-w-[44px] min-h-[44px] px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs shrink-0 cursor-pointer"
                             >
-                              Копир.
+                              {language === 'ru' ? 'Копир.' : 'Copy'}
                             </button>
                           </div>
                         </details>
@@ -886,11 +906,19 @@ export const ClientPortalPage: React.FC = () => {
 
                       <button
                         type="button"
-                        onClick={() => downloadPepCertificate(sig)}
+                        onClick={async () => {
+                          await downloadPepCertificate(sig);
+                          setActionNotice(
+                            language === 'ru'
+                              ? `Сертификат ПЭП по #${sig.lotCode} скачан`
+                              : `PEP Certificate for #${sig.lotCode} downloaded`
+                          );
+                          setTimeout(() => setActionNotice(null), 2500);
+                        }}
                         className="w-full min-h-[44px] inline-flex items-center justify-center space-x-2 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs cursor-pointer"
                       >
                         <Download className="w-4 h-4" />
-                        <span>Скачать сертификат ПЭП</span>
+                        <span>{language === 'ru' ? 'Скачать сертификат ПЭП' : 'Download PEP Certificate'}</span>
                       </button>
                     </div>
                   );
@@ -902,12 +930,12 @@ export const ClientPortalPage: React.FC = () => {
                 <table className="w-full text-left text-xs text-slate-700">
                   <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider text-xs border-b border-slate-200">
                     <tr>
-                      <th className="py-2.5 px-3">Дата (МСК)</th>
-                      <th className="py-2.5 px-3">Документ</th>
-                      <th className="py-2.5 px-3">Лот</th>
-                      <th className="py-2.5 px-3">Статус подписи</th>
-                      <th className="py-2.5 px-3">Хеш (SHA-256)</th>
-                      <th className="py-2.5 px-3 text-right">Сертификат</th>
+                      <th className="py-2.5 px-3">{language === 'ru' ? 'Дата (МСК)' : 'Date (MSK)'}</th>
+                      <th className="py-2.5 px-3">{language === 'ru' ? 'Документ' : 'Document'}</th>
+                      <th className="py-2.5 px-3">{language === 'ru' ? 'Лот' : 'Lot'}</th>
+                      <th className="py-2.5 px-3">{language === 'ru' ? 'Статус подписи' : 'Signature Status'}</th>
+                      <th className="py-2.5 px-3">{language === 'ru' ? 'Хеш (SHA-256)' : 'Hash (SHA-256)'}</th>
+                      <th className="py-2.5 px-3 text-right">{language === 'ru' ? 'Сертификат' : 'Certificate'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-mono">
@@ -917,19 +945,25 @@ export const ClientPortalPage: React.FC = () => {
                       return (
                         <tr key={sig.id} className="hover:bg-slate-50">
                           <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
-                            {new Date(sig.signedAt).toLocaleString('ru-RU')}
+                            {new Date(sig.signedAt).toLocaleString(language === 'ru' ? 'ru-RU' : 'en-US')}
                           </td>
                           <td className="py-2.5 px-3 font-sans font-bold text-slate-900">
                             {sig.documentTitle ||
                               (sig.documentType === 'nda_viewing_act'
-                                ? 'Акт осмотра и NDA'
+                                ? language === 'ru'
+                                  ? 'Акт осмотра и NDA'
+                                  : 'Viewing Act & NDA'
                                 : sig.documentType === 'seller_exclusive_consent'
-                                ? 'Согласие продавца'
-                                : 'Условия бронирования 2.5%')}
+                                ? language === 'ru'
+                                  ? 'Согласие продавца'
+                                  : 'Seller Consent'
+                                : language === 'ru'
+                                ? 'Условия бронирования 2.5%'
+                                : 'Reservation Terms 2.5%')}
                           </td>
                           <td className="py-2.5 px-3 font-bold text-indigo-700">#{sig.lotCode}</td>
                           <td className="py-2.5 px-3 font-sans text-emerald-700 font-semibold">
-                            ✓ Подписано ({channelRu})
+                            {language === 'ru' ? `✓ Подписано (${channelRu})` : `✓ Signed (${channelRu})`}
                           </td>
                           <td className="py-2.5 px-3 text-slate-500 truncate max-w-xs" title={hashVal}>
                             {hashVal ? `${hashVal.substring(0, 16)}...` : '—'}
@@ -937,7 +971,15 @@ export const ClientPortalPage: React.FC = () => {
                           <td className="py-2.5 px-3 text-right font-sans">
                             <button
                               type="button"
-                              onClick={() => downloadPepCertificate(sig)}
+                              onClick={async () => {
+                                await downloadPepCertificate(sig);
+                                setActionNotice(
+                                  language === 'ru'
+                                    ? `Сертификат ПЭП по #${sig.lotCode} скачан`
+                                    : `PEP Certificate for #${sig.lotCode} downloaded`
+                                );
+                                setTimeout(() => setActionNotice(null), 2500);
+                              }}
                               className="min-h-[44px] inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />
@@ -969,44 +1011,62 @@ export const ClientPortalPage: React.FC = () => {
       </div>
 
       {/* Interactive Cloud Document Vault Modal for Seller */}
-      {activeSellerLot && (
-        <DocumentVaultModal
-          isOpen={isSellerVaultOpen}
-          onClose={() => setIsSellerVaultOpen(false)}
-          entityType="lot"
-          entityId={activeSellerLot.lotCode}
-          secondaryEntityType="deal"
-          secondaryEntityId={
-            activeSellerDeal?.dealId ||
-            allDeals.find((d) => String(d.lotCode || '').toUpperCase() === String(activeSellerLot.lotCode || '').toUpperCase())?.dealId
-          }
-          entityTitle={`${activeSellerLot.complexName} (#${activeSellerLot.lotCode})`}
-          uploadedByUid={user?.id || 'usr-seller-001'}
-          clientCode={user?.clientCode || ''}
-          mode="seller"
-          canUpload={activeSellerLot.status !== 'closed'}
-          canReview={false}
-          onDocumentsChanged={(updated) => setSellerVaultDocs(updated)}
-        />
-      )}
+      {activeSellerLot && (() => {
+        const sellerDeal =
+          activeSellerDeal ||
+          allDeals.find((d) => String(d.lotCode || '').toUpperCase() === String(activeSellerLot.lotCode || '').toUpperCase());
+        const isSellerClosed = activeSellerLot.status === 'closed' || sellerDeal?.status === 'closed';
+        return (
+          <DocumentVaultModal
+            isOpen={isSellerVaultOpen}
+            onClose={() => setIsSellerVaultOpen(false)}
+            entityType="lot"
+            entityId={activeSellerLot.lotCode}
+            secondaryEntityType="deal"
+            secondaryEntityId={sellerDeal?.dealId}
+            vaultScope={isSellerClosed ? 'secondary' : undefined}
+            entityTitle={`${activeSellerLot.complexName} (#${activeSellerLot.lotCode})`}
+            uploadedByUid={user?.id || 'usr-seller-001'}
+            clientCode={user?.clientCode || ''}
+            mode="seller"
+            canUpload={!isSellerClosed}
+            canReview={false}
+            onDocumentsChanged={(updated) => setSellerVaultDocs(updated)}
+          />
+        );
+      })()}
 
       {/* Interactive Cloud Document Vault Modal for Buyer */}
-      <DocumentVaultModal
-        isOpen={isBuyerVaultOpen}
-        onClose={() => setIsBuyerVaultOpen(false)}
-        entityType="lot"
-        entityId={buyerVaultLotCode}
-        secondaryEntityType="deal"
-        secondaryEntityId={
-          allDeals.find((d) => String(d.lotCode || '').toUpperCase() === String(buyerVaultLotCode || '').toUpperCase())?.dealId
-        }
-        entityTitle={`Документы по сделке (#${buyerVaultLotCode})`}
-        uploadedByUid={user?.id || 'usr-buyer-001'}
-        clientCode={user?.clientCode || ''}
-        mode="general"
-        canUpload={true}
-        canReview={false}
-      />
+      {(() => {
+        const buyerDeal = allDeals.find(
+          (d) => String(d.lotCode || '').toUpperCase() === String(buyerVaultLotCode || '').toUpperCase()
+        );
+        const buyerLot = allLots.find(
+          (l) => String(l.lotCode || '').toUpperCase() === String(buyerVaultLotCode || '').toUpperCase()
+        );
+        const isBuyerClosed = buyerDeal?.status === 'closed' || buyerLot?.status === 'closed';
+        return (
+          <DocumentVaultModal
+            isOpen={isBuyerVaultOpen}
+            onClose={() => setIsBuyerVaultOpen(false)}
+            entityType="lot"
+            entityId={buyerVaultLotCode}
+            secondaryEntityType="deal"
+            secondaryEntityId={buyerDeal?.dealId}
+            vaultScope={isBuyerClosed ? 'secondary' : undefined}
+            entityTitle={
+              language === 'ru'
+                ? `Документы по сделке (#${buyerVaultLotCode})`
+                : `Deal Documents (#${buyerVaultLotCode})`
+            }
+            uploadedByUid={user?.id || 'usr-buyer-001'}
+            clientCode={user?.clientCode || ''}
+            mode="general"
+            canUpload={!isBuyerClosed}
+            canReview={false}
+          />
+        );
+      })()}
 
       <UserProfileModal
         isOpen={isProfileModalOpen}

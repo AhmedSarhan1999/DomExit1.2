@@ -138,6 +138,7 @@ export const PartnersPublicPage: React.FC = () => {
         activeUser = await login({
           name: fullName.trim(),
           phone,
+          email: email.trim().toLowerCase() || undefined,
           role: 'buyer',
         });
       }

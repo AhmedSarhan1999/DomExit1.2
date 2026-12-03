@@ -60,6 +60,7 @@ export interface SellerLotsTabProps {
   onSelectSellerLotCode: (lotCode: string) => void;
   activeSellerLot: Lot | null;
   activeSellerDeal: DealTrack | null;
+  allDeals?: DealTrack[];
   activeSellerRequest: SellerExitRequest | null;
   sellerVaultDocs: DocumentMetadata[];
   curator: Employee | null;
@@ -76,6 +77,7 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
   onSelectSellerLotCode,
   activeSellerLot,
   activeSellerDeal,
+  allDeals = [],
   activeSellerRequest,
   sellerVaultDocs,
   curator,
@@ -189,7 +191,12 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
             </h4>
           </div>
           <div className="space-y-3">
-            {closedLots.map((closedLot) => (
+            {closedLots.map((closedLot) => {
+              const closedDeal =
+                allDeals.find(
+                  (d) => String(d.lotCode || '').toUpperCase() === String(closedLot.lotCode || '').toUpperCase()
+                ) || (activeSellerDeal?.lotCode === closedLot.lotCode ? activeSellerDeal : null);
+              return (
               <div
                 key={closedLot.id}
                 className="p-5 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
@@ -203,13 +210,22 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       {closedLot.complexName}
                     </span>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-bold">
-                      ✓ Сделка закрыта
+                      {language === 'ru' ? '✓ Сделка закрыта' : '✓ Deal Closed'}
                     </span>
                   </div>
                   <p className="text-slate-700 text-xs">
-                    Выплата продавцу: <strong className="text-emerald-900">{formatRubles(closedLot.cashPaidBySeller || activeSellerDeal?.sellerReturnRub || 0)}</strong>{' '}
-                    <span className="text-slate-500">(100% кэш, 0% комиссии)</span>
-                    {closedLot.closedAt ? ` • Закрыта: ${new Date(closedLot.closedAt).toLocaleDateString('ru-RU')}` : ''}
+                    {language === 'ru' ? 'Выплата продавцу:' : 'Seller payout:'}{' '}
+                    <strong className="text-emerald-900">
+                      {formatRubles(closedLot.cashPaidBySeller || closedDeal?.sellerReturnRub || 0)}
+                    </strong>{' '}
+                    <span className="text-slate-500">
+                      {language === 'ru' ? '(100% кэш, 0% комиссии)' : '(100% cash, 0% fee)'}
+                    </span>
+                    {closedLot.closedAt
+                      ? ` • ${language === 'ru' ? 'Закрыта:' : 'Closed:'} ${new Date(closedLot.closedAt).toLocaleDateString(
+                          language === 'ru' ? 'ru-RU' : 'en-US'
+                        )}`
+                      : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -219,14 +235,15 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       onSelectSellerLotCode(closedLot.lotCode);
                       onOpenSellerVault();
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
                   >
                     <FolderLock className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Документы сделки →</span>
+                    <span>{language === 'ru' ? 'Документы сделки →' : 'Deal Documents →'}</span>
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
@@ -743,7 +760,12 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
             </h4>
           </div>
           <div className="space-y-3">
-            {closedLots.map((closedLot) => (
+            {closedLots.map((closedLot) => {
+              const closedDeal =
+                allDeals.find(
+                  (d) => String(d.lotCode || '').toUpperCase() === String(closedLot.lotCode || '').toUpperCase()
+                ) || (activeSellerDeal?.lotCode === closedLot.lotCode ? activeSellerDeal : null);
+              return (
               <div
                 key={closedLot.id}
                 className="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
@@ -753,13 +775,20 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                     <span className="font-mono font-bold text-emerald-800">#{closedLot.lotCode}</span>
                     <span className="font-black text-slate-900">{closedLot.complexName}</span>
                     <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-bold">
-                      ✓ Сделка закрыта
+                      {language === 'ru' ? '✓ Сделка закрыта' : '✓ Deal Closed'}
                     </span>
                   </div>
                   <p className="text-slate-600">
-                    Выплата продавцу: <strong>{formatRubles(closedLot.cashPaidBySeller || activeSellerDeal?.sellerReturnRub || 0)}</strong>{' '}
-                    <span className="text-slate-500">(100% кэш, 0% комиссии)</span>
-                    {closedLot.closedAt ? ` • Закрыта: ${new Date(closedLot.closedAt).toLocaleDateString('ru-RU')}` : ''}
+                    {language === 'ru' ? 'Выплата продавцу:' : 'Seller payout:'}{' '}
+                    <strong>{formatRubles(closedLot.cashPaidBySeller || closedDeal?.sellerReturnRub || 0)}</strong>{' '}
+                    <span className="text-slate-500">
+                      {language === 'ru' ? '(100% кэш, 0% комиссии)' : '(100% cash, 0% fee)'}
+                    </span>
+                    {closedLot.closedAt
+                      ? ` • ${language === 'ru' ? 'Закрыта:' : 'Closed:'} ${new Date(closedLot.closedAt).toLocaleDateString(
+                          language === 'ru' ? 'ru-RU' : 'en-US'
+                        )}`
+                      : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -769,14 +798,15 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
                       onSelectSellerLotCode(closedLot.lotCode);
                       onOpenSellerVault();
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs cursor-pointer inline-flex items-center space-x-1.5"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs cursor-pointer inline-flex items-center space-x-1.5"
                   >
                     <FolderLock className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Документы закрытия →</span>
+                    <span>{language === 'ru' ? 'Документы закрытия →' : 'Closing Documents →'}</span>
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

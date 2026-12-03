@@ -1,7 +1,7 @@
 import { Lot } from '../../types';
 import { DatabaseGateway } from '../DatabaseGateway';
 import { AuditLogsRepository } from './AuditLogsRepository';
-import { EmployeesRepository } from './EmployeesRepository';
+import { EmployeesRepository, getExpandedCuratorIds, matchesCuratorId } from './EmployeesRepository';
 import { PropertyLifecycleService } from '../../services/propertyLifecycleService';
 import { swrCache } from '../cache/SWRCache';
 import { apiClient } from '../../services/apiClient';
@@ -284,19 +284,16 @@ export class LotsRepository {
 
 
   static async getByAssignedEmployee(employeeId: string, extraUserId?: string): Promise<Lot[]> {
-    const ids = new Set([employeeId, extraUserId].map((x) => String(x || '').trim()).filter(Boolean));
+    const ids = getExpandedCuratorIds([employeeId, extraUserId]);
     const list = await this.getSummary();
     return list.filter((l) => {
-      const assigned = [
-        l.assignedEmployeeId,
-        (l as any).assignedCuratorId,
-        (l as any).curatorId,
-        l.sellerUserId,
-        (l as any).ownerId,
-      ]
+      if (matchesCuratorId(l as any, [employeeId, extraUserId])) {
+        return true;
+      }
+      const ownerIds = [l.sellerUserId, (l as any).ownerId]
         .map((x) => String(x || '').trim())
         .filter(Boolean);
-      return assigned.some((a) => ids.has(a));
+      return ownerIds.some((a) => ids.has(a) || ids.has(a.toLowerCase()));
     });
   }
 
@@ -500,7 +497,7 @@ export class LotsRepository {
     bio?: string;
   }): Promise<void> {
     const list = await this.getAll({ includePendingApproval: true });
-    const matched = list.filter((l) => l.assignedEmployeeId === employee.id);
+    const matched = list.filter((l) => matchesCuratorId(l as any, employee.id));
     for (const lot of matched) {
       lot.assignedEmployeeName = employee.name;
       lot.curator = {

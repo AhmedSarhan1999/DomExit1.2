@@ -27,6 +27,7 @@ import {
   ApplicationProofDocument,
 } from '../../types';
 import { formatRubles } from '../../utils/formatters';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export interface LotDropApplicationCardProps {
   lot: Lot;
@@ -49,6 +50,8 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   user,
   onOpenAuth,
 }) => {
+  const { language } = useLanguage();
+  const isRu = language === 'ru';
   const dropConfig = lot.dropConfig;
 
   const defaultCash = Number(
@@ -73,11 +76,17 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [userTier, setUserTier] = useState<BuyBoxTier>('silver');
   const [hasGoldProofApproved, setHasGoldProofApproved] = useState<boolean>(false);
+  const [hasSignedNda, setHasSignedNda] = useState<boolean>(false);
   const [hasExistingApp, setHasExistingApp] = useState<boolean>(false);
   const [activeSlotsCount, setActiveSlotsCount] = useState<number>(0);
   const [localCurrentCount, setLocalCurrentCount] = useState<number>(
     dropConfig?.currentValidApplications || 0
   );
+  const idempotencyKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    idempotencyKeyRef.current = null;
+  }, [lot.lotCode, user?.id]);
 
   useEffect(() => {
     setLocalCurrentCount(dropConfig?.currentValidApplications || 0);
@@ -129,11 +138,18 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
     if (!user) return;
     const fetchUserStatus = async () => {
       try {
-        const [bbRes, myAppsRes, tierReqRes] = await Promise.all([
+        const [bbRes, myAppsRes, tierReqRes, mySigsRes] = await Promise.all([
           apiClient.matching.getMyBuyBox().catch(() => null),
           apiClient.matching.getMyApplications().catch(() => null),
           apiClient.get<{ ok?: boolean; requests?: any[] }>('/api/tier-requests/my').catch(() => null),
+          apiClient.pep.getMySignatures(lot.lotCode).catch(() => null),
         ]);
+
+        const sigs = mySigsRes?.signatures || [];
+        const hasNda = sigs.some((s: any) =>
+          String(s.documentType || '').toLowerCase().includes('nda')
+        );
+        setHasSignedNda(hasNda);
 
         const resolvedTier =
           bbRes?.buyBox?.tier || bbRes?.tier || myAppsRes?.tier || (user.buyerTier as BuyBoxTier);
@@ -346,7 +362,29 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
     }
 
     if (!confirmedCashRub || confirmedCashRub <= 0) {
-      setErrorMessage('Укажите сумму подтверждённых средств (₽).');
+      setErrorMessage(
+        isRu
+          ? 'Укажите сумму подтверждённых средств (₽).'
+          : 'Enter the confirmed available budget (₽).'
+      );
+      return;
+    }
+
+    if (paymentMethod === 'cash_100' && proofDocuments.length === 0) {
+      setErrorMessage(
+        isRu
+          ? 'Для 100% наличных / СБР обязательно прикрепите выписку со счёта или подтверждение средств.'
+          : 'For 100% cash / SBR, you must attach a bank statement or proof of funds.'
+      );
+      return;
+    }
+
+    if (paymentMethod !== 'cash_100' && !hasSignedNda && proofDocuments.length === 0) {
+      setErrorMessage(
+        isRu
+          ? 'Для подачи заявки прикрепите подтверждающий документ (одобрение ипотеки / выписку) или подпишите NDA (ПЭП 63-ФЗ).'
+          : 'Please attach a proof document (mortgage approval / statement) or sign the NDA (63-FZ) before applying.'
+      );
       return;
     }
 
@@ -354,8 +392,12 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
     setSubmitting(true);
     setErrorMessage(null);
 
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = `drop-${lot.lotCode}-${user.id}-${Date.now()}`;
+    }
+    const idempotencyKey = idempotencyKeyRef.current;
+
     try {
-      const idempotencyKey = `drop-${lot.lotCode}-${user.id}-${Date.now()}`;
       const res = await apiClient.matching.applyToLotDrop(
         lot.lotCode,
         {
@@ -371,6 +413,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
       );
 
       if (res.ok) {
+        idempotencyKeyRef.current = null;
         setAppliedApp(res.application);
         setHasExistingApp(true);
         setActiveSlotsCount((c) => c + 1);
@@ -379,12 +422,61 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         } else {
           setLocalCurrentCount((c) => c + 1);
         }
-        showSuccessToast(`✓ Заявка по лоту #${lot.lotCode} успешно отправлена!`);
+        showSuccessToast(
+          isRu
+            ? `✓ Заявка по лоту #${lot.lotCode} успешно отправлена!`
+            : `✓ Application for lot #${lot.lotCode} submitted!`
+        );
       } else {
-        throw new Error((res as any)?.error || 'Не удалось отправить заявку в тактовый дроп');
+        throw new Error(
+          (res as any)?.error ||
+            (isRu ? 'Не удалось отправить заявку в тактовый дроп' : 'Failed to submit drop application')
+        );
       }
     } catch (err: any) {
-      const msg = showErrorToast(err, 'Не удалось отправить заявку в тактовый дроп');
+      const isTimeoutOrNetwork =
+        err?.status === 0 || err?.status === 408 || err?.name === 'AbortError';
+
+      if (isTimeoutOrNetwork) {
+        try {
+          const checkRes = await apiClient.matching.getMyApplications();
+          if (checkRes?.ok) {
+            const targetCode = String(lot.lotCode || '').trim().toUpperCase();
+            const foundApp =
+              (checkRes.activeApplications || []).find(
+                (a: any) => String(a.lotCode || '').trim().toUpperCase() === targetCode
+              ) ||
+              (checkRes.archivedApplications || []).find(
+                (a: any) => String(a.lotCode || '').trim().toUpperCase() === targetCode
+              );
+            if (foundApp) {
+              idempotencyKeyRef.current = null;
+              setAppliedApp(foundApp);
+              setHasExistingApp(true);
+              setActiveSlotsCount(checkRes.activeCount || 1);
+              showSuccessToast(
+                isRu
+                  ? `✓ Заявка по лоту #${lot.lotCode} принята сервером!`
+                  : `✓ Application for lot #${lot.lotCode} confirmed by server!`
+              );
+              return;
+            }
+          }
+        } catch {
+          // Fall through to retryable error banner
+        }
+        setErrorMessage(
+          isRu
+            ? 'Превышено время ожидания ответа от сервера. Нажмите «Отправить заявку» ещё раз для безопасного повтора.'
+            : 'Request timed out. Click "Submit Application" again to safely retry.'
+        );
+        return;
+      }
+
+      const msg = showErrorToast(
+        err,
+        isRu ? 'Не удалось отправить заявку в тактовый дроп' : 'Failed to submit drop application'
+      );
       setErrorMessage(msg);
     } finally {
       submitLockRef.current = false;
@@ -399,30 +491,62 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         <div className="flex items-center space-x-2">
           <span
             className={`px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider border flex items-center space-x-1.5 ${
-              isGoldWave
+              lot.status === 'closed'
+                ? 'bg-slate-200 text-slate-900 border-slate-300'
+                : isGoldWave
                 ? 'bg-amber-100 text-amber-900 border-amber-300'
                 : dropConfig.waveStatus === 'silver_wave'
                 ? 'bg-slate-100 text-slate-800 border-slate-300'
+                : (dropConfig.waveStatus as string) === 'open' ||
+                  (dropConfig.waveStatus as string) === 'active' ||
+                  !dropConfig.waveStatus
+                ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                 : 'bg-rose-100 text-rose-800 border-rose-300'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>
               {isCompletedWinner
-                ? '🏆 СДЕЛКА ЗАВЕРШЕНА'
+                ? isRu
+                  ? '🏆 СДЕЛКА ЗАВЕРШЕНА'
+                  : '🏆 DEAL COMPLETED'
                 : isActiveWinner
-                ? '👑 ВЫ — ПОБЕДИТЕЛЬ ОТБОРА'
-                : lot.status === 'closed' || lot.status === 'in_deal' || lot.isPublished === false
-                ? '🔒 ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
+                ? isRu
+                  ? '👑 ВЫ — ПОБЕДИТЕЛЬ ОТБОРА'
+                  : '👑 YOU ARE SELECTED'
+                : lot.status === 'closed'
+                ? isRu
+                  ? '🏆 СДЕЛКА ЗАКРЫТА'
+                  : '🏆 DEAL CLOSED'
+                : lot.status === 'in_deal' || lot.isPublished === false
+                ? isRu
+                  ? '🔒 ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
+                  : '🔒 IN ACTIVE DEAL — APPLICATIONS PAUSED'
                 : isPausedWave
-                ? '⏸ ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
+                ? isRu
+                  ? '⏸ ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
+                  : '⏸ APPLICATIONS PAUSED'
                 : isGoldWave
-                ? '🥇 РАННИЙ ДОСТУП: ВОЛНА GOLD'
+                ? isRu
+                  ? '🥇 РАННИЙ ДОСТУП: ВОЛНА GOLD'
+                  : '🥇 EARLY ACCESS: GOLD WAVE'
                 : dropConfig.waveStatus === 'silver_wave'
-                ? '🥈 ОТКРЫТЫЙ РАУНД: SILVER'
+                ? isRu
+                  ? '🥈 ОТКРЫТЫЙ РАУНД: SILVER'
+                  : '🥈 OPEN ROUND: SILVER'
                 : isCapped
-                ? '🛑 КВОТА ИСЧЕРПАНА'
-                : '⌛ РАУНД ЗАВЕРШЕН'}
+                ? isRu
+                  ? '🛑 КВОТА ИСЧЕРПАНА'
+                  : '🛑 QUOTA FULL'
+                : (dropConfig.waveStatus as string) === 'open' ||
+                  (dropConfig.waveStatus as string) === 'active' ||
+                  !dropConfig.waveStatus
+                ? isRu
+                  ? '🔥 ОТКРЫТЫЙ РАУНД'
+                  : '🔥 OPEN ROUND'
+                : isRu
+                ? '⌛ РАУНД ЗАВЕРШЕН'
+                : '⌛ ROUND CLOSED'}
             </span>
           </span>
         </div>
@@ -651,17 +775,17 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             )}
           </div>
         </div>
-      ) : lot.status === 'closed' || lot.status === 'in_deal' || lot.isPublished === false ? (
+      ) : lot.status === 'closed' ? (
         <div className="space-y-2.5">
-          <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">
+          <div className="p-4 bg-slate-100 border border-slate-200 rounded-2xl text-xs text-slate-800 space-y-1">
             <div className="font-bold flex items-center space-x-1.5">
-              <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН</span>
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{isRu ? '🏆 СДЕЛКА ЗАКРЫТА' : '🏆 DEAL CLOSED'}</span>
             </div>
-            <p className="text-xs text-amber-800">
-              {lot.status === 'closed'
+            <p className="text-xs text-slate-600">
+              {isRu
                 ? 'Объект продан, права требования зарегистрированы в Росреестре.'
-                : 'Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.'}
+                : 'This unit has been sold and assignment rights are registered.'}
             </p>
           </div>
           <button
@@ -669,7 +793,32 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             disabled
             className="w-full py-3.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed"
           >
-            Приём заявок приостановлен
+            {isRu ? 'Сделка завершена' : 'Deal Completed'}
+          </button>
+        </div>
+      ) : lot.status === 'in_deal' || lot.isPublished === false ? (
+        <div className="space-y-2.5">
+          <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1">
+            <div className="font-bold flex items-center space-x-1.5">
+              <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                {isRu
+                  ? 'ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
+                  : 'IN ACTIVE DEAL — APPLICATIONS PAUSED'}
+              </span>
+            </div>
+            <p className="text-xs text-amber-800">
+              {isRu
+                ? 'Приоритетный покупатель выбран и оформляет сделку с куратором. Новые заявки временно приостановлены.'
+                : 'A priority buyer has been selected and is finalizing the deal. New applications are paused.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled
+            className="w-full py-3.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed"
+          >
+            {isRu ? 'Приём заявок приостановлен' : 'Applications Paused'}
           </button>
         </div>
       ) : isPausedWave ? (
@@ -727,7 +876,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Подать заявку в тактовый дроп</span>
+            <span>{isRu ? 'Подать заявку в тактовый дроп' : 'Apply to Staged Drop'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>
@@ -883,14 +1032,34 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           </div>
 
           {/* 6. Private Proof Documents Uploader */}
-          <div className="space-y-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+          <div
+            className={`space-y-2 p-3 rounded-2xl border ${
+              paymentMethod === 'cash_100' && proofDocuments.length === 0
+                ? 'bg-amber-50/70 border-amber-300'
+                : 'bg-slate-50 border-slate-200'
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-700 flex items-center space-x-1">
                 <Lock className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                <span>Прикрепить подтверждающие документы (до 3)</span>
+                <span>
+                  {isRu ? 'Подтверждающие документы (до 3)' : 'Proof Documents (up to 3)'}
+                  {paymentMethod === 'cash_100' && (
+                    <span className="ml-1.5 text-rose-600 font-black">
+                      {isRu ? '* Обязательно' : '* Required'}
+                    </span>
+                  )}
+                </span>
               </span>
-              <span className="text-xs text-slate-400">PDF/JPG/PNG/WebP ≤ 15 МБ</span>
+              <span className="text-xs text-slate-400">PDF/JPG/PNG/WebP ≤ 15 {isRu ? 'МБ' : 'MB'}</span>
             </div>
+            {paymentMethod === 'cash_100' && proofDocuments.length === 0 && (
+              <p className="text-xs text-amber-800 font-semibold">
+                {isRu
+                  ? 'Для оплаты 100% наличными / СБР приложите выписку со счёта или справку о наличии средств.'
+                  : 'For 100% cash / SBR, attach a bank statement or proof of funds.'}
+              </p>
+            )}
 
             <input
               ref={fileInputRef}
@@ -971,11 +1140,11 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               className="flex-1 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
             >
               {submitting ? (
-                <span>Отправка заявки...</span>
+                <span>{isRu ? 'Отправка заявки...' : 'Submitting application...'}</span>
               ) : (
                 <>
                   <Sparkles className="w-4 h-4" />
-                  <span>Отправить заявку</span>
+                  <span>{isRu ? 'Отправить заявку' : 'Submit Application'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

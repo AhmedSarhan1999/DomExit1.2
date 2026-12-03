@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePublicChannelsStore } from '../stores/usePublicChannelsStore';
 import { Lot, Employee, DistrictYieldConfig } from '../types';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
+import { matchesCuratorId } from '../dal/repositories/EmployeesRepository';
 import { MarketSettingsRepository } from '../dal/repositories/MarketSettingsRepository';
 import { DevelopersRepository } from '../dal/repositories/DevelopersRepository';
 import { apiClient } from '../services/apiClient';
@@ -76,6 +77,22 @@ export const LotDetailsPage: React.FC = () => {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [accordionDevOpen, setAccordionDevOpen] = useState(false);
   const [accordionLawOpen, setAccordionLawOpen] = useState(false);
+  const [sectionCalcOpen, setSectionCalcOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [sectionSettlementOpen, setSectionSettlementOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [sectionRentalOpen, setSectionRentalOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [sectionLegalOpen, setSectionLegalOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [sectionMapOpen, setSectionMapOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [financialDetailsOpen, setFinancialDetailsOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isNdaModalOpen, setIsNdaModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
@@ -161,7 +178,7 @@ export const LotDetailsPage: React.FC = () => {
             LotsRepository.getAll({ status: 'available' }),
             MarketSettingsRepository.getDistrictYieldConfig(data.district),
             DevelopersRepository.resolvePropertyFinancing(data),
-            apiClient.get<{ items: Employee[] }>('/api/data/curators'),
+            user ? apiClient.get<{ items: Employee[] }>('/api/data/curators') : Promise.resolve({ items: [] }),
           ]).then((results) => {
             const allAvailable =
               results[0].status === 'fulfilled'
@@ -198,8 +215,8 @@ export const LotDetailsPage: React.FC = () => {
                 ? results[3].value.items
                 : [];
             if (curatorsRes.length > 0) {
-              if (data.assignedEmployeeId) {
-                const emp = curatorsRes.find((e) => e.id === data.assignedEmployeeId);
+              if (data.assignedEmployeeId || (data as any).assignedCuratorId || (data as any).curatorEmployeeId) {
+                const emp = curatorsRes.find((e) => matchesCuratorId(data as any, e));
                 if (emp) setCuratorEmployee(emp);
               } else if (data.curator?.name) {
                 const curatorNameStr = safeLower(data.curator.name);
@@ -394,15 +411,17 @@ export const LotDetailsPage: React.FC = () => {
   const dailyRentPercent = roundRateClean(districtYield?.dailyRentPercentOfMarket ?? 0.05, 3);
   const annualGrowthPercent = roundRateClean(districtYield?.annualGrowthPercent ?? 11.5, 2);
 
-  const computedLongTermMonthlyRub = Number.isFinite(todayDevPrice * (monthlyRentPercent / 100))
-    ? Math.round(todayDevPrice * (monthlyRentPercent / 100))
-    : 0;
-  const computedShortTermDailyRub = Number.isFinite(todayDevPrice * (dailyRentPercent / 100))
-    ? Math.round(todayDevPrice * (dailyRentPercent / 100))
-    : 0;
+  const computedLongTermMonthlyRub =
+    todayDevPrice > 0 && Number.isFinite(todayDevPrice * (monthlyRentPercent / 100))
+      ? Math.round(todayDevPrice * (monthlyRentPercent / 100))
+      : 0;
+  const computedShortTermDailyRub =
+    todayDevPrice > 0 && Number.isFinite(todayDevPrice * (dailyRentPercent / 100))
+      ? Math.round(todayDevPrice * (dailyRentPercent / 100))
+      : 0;
   // Strictly relative to actual DomExit DDU purchase price (NOT developer price):
   const computedAnnualRentalYieldPercent =
-    dduPrice > 0
+    dduPrice > 0 && computedLongTermMonthlyRub > 0
       ? roundRateClean(((computedLongTermMonthlyRub * 12) / dduPrice) * 100, 2)
       : 0;
   // Instant Equity Growth relative to DDU purchase price:
@@ -412,14 +431,16 @@ export const LotDetailsPage: React.FC = () => {
       : 0;
   // 3-Year and 5-Year Capital Growth Forecast:
   const growthFactor = 1 + annualGrowthPercent / 100;
-  const projectedPrice3Years = Number.isFinite(todayDevPrice * Math.pow(growthFactor, 3))
-    ? Math.round(todayDevPrice * Math.pow(growthFactor, 3))
-    : 0;
-  const projectedPrice5Years = Number.isFinite(todayDevPrice * Math.pow(growthFactor, 5))
-    ? Math.round(todayDevPrice * Math.pow(growthFactor, 5))
-    : 0;
-  const projectedGain3Years = Math.max(0, projectedPrice3Years - dduPrice);
-  const projectedGain5Years = Math.max(0, projectedPrice5Years - dduPrice);
+  const projectedPrice3Years =
+    todayDevPrice > 0 && Number.isFinite(todayDevPrice * Math.pow(growthFactor, 3))
+      ? Math.round(todayDevPrice * Math.pow(growthFactor, 3))
+      : 0;
+  const projectedPrice5Years =
+    todayDevPrice > 0 && Number.isFinite(todayDevPrice * Math.pow(growthFactor, 5))
+      ? Math.round(todayDevPrice * Math.pow(growthFactor, 5))
+      : 0;
+  const projectedGain3Years = todayDevPrice > 0 ? Math.max(0, projectedPrice3Years - dduPrice) : 0;
+  const projectedGain5Years = todayDevPrice > 0 ? Math.max(0, projectedPrice5Years - dduPrice) : 0;
 
   const floorNum = finiteNum(lot.floor, 0);
   const totalFloorsNum = finiteNum(lot.totalFloors, 0);
@@ -544,26 +565,32 @@ export const LotDetailsPage: React.FC = () => {
                 <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300">
                   <Clock className="w-3.5 h-3.5" />
                   <span>
-                    ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН
+                    {isQueuePaused && lot.status !== 'in_deal'
+                      ? language === 'ru'
+                        ? 'ПРИЁМ ЗАЯВОК ВРЕМЕННО ПРИОСТАНОВЛЕН'
+                        : 'APPLICATIONS TEMPORARILY PAUSED'
+                      : language === 'ru'
+                      ? 'ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
+                      : 'IN ACTIVE DEAL — APPLICATIONS PAUSED'}
                   </span>
                 </span>
               )}
               {lotStatus === 'closed' && (
-                <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-slate-200 text-slate-800 text-xs font-bold border border-slate-300">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН (СДЕЛКА ЗАКРЫТА)</span>
+                <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-slate-200 text-slate-900 text-xs font-bold border border-slate-300">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{language === 'ru' ? '🏆 СДЕЛКА ЗАКРЫТА' : '🏆 DEAL CLOSED'}</span>
                 </span>
               )}
 
               <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-slate-100 text-slate-700 text-xs font-semibold border border-slate-200">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>5 РАЗДЕЛОВ ПРАВОВОГО АУДИТА</span>
+                <span>{language === 'ru' ? '5 РАЗДЕЛОВ ПРАВОВОГО АУДИТА' : '5-AXIS LEGAL AUDIT'}</span>
               </span>
 
               {lot.isUrgentExit && lotStatus === 'available' && (
                 <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded bg-rose-600 text-white text-xs font-bold">
                   <Flame className="w-3.5 h-3.5" />
-                  <span>СРОЧНЫЙ ВЫХОД</span>
+                  <span>{language === 'ru' ? 'СРОЧНЫЙ ВЫХОД' : 'URGENT EXIT'}</span>
                 </span>
               )}
 
@@ -642,17 +669,21 @@ export const LotDetailsPage: React.FC = () => {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           
-          {/* Left Column (8 cols): Gallery, Technical Specs, Smart Calculator, Rental Potential, Legal Passport, Map */}
-          <div className="lg:col-span-8 space-y-8">
+          {/* Top-Left Column (8 cols): Gallery & Technical Specs */}
+          <div className="lg:col-start-1 lg:col-span-8 space-y-8">
             
             {/* Media Gallery */}
             <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
               {gallery.length === 0 ? (
                 <div className="relative h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 flex flex-col items-center justify-center border border-dashed border-slate-300 text-slate-500 p-6 text-center space-y-2">
                   <Building2 className="w-12 h-12 text-slate-400 stroke-1" />
-                  <span className="text-sm font-bold text-slate-700">Фотографии загружаются</span>
+                  <span className="text-sm font-bold text-slate-700">
+                    {language === 'ru' ? 'Фотографии загружаются' : 'Photos are being uploaded'}
+                  </span>
                   <span className="text-xs text-slate-500 max-w-sm">
-                    Куратор готовит визуализацию, рендеры и планировки объекта для публикации в каталоге.
+                    {language === 'ru'
+                      ? 'Куратор готовит визуализацию, рендеры и планировки объекта для публикации в каталоге.'
+                      : 'The curator is preparing visualizations, renders, and floor plans for the catalog.'}
                   </span>
                   {readinessPct > 0 && (
                     <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-white/95 text-slate-800 border border-slate-200/60 shadow-xs backdrop-blur-md text-xs font-bold">
@@ -766,7 +797,7 @@ export const LotDetailsPage: React.FC = () => {
                     {formatRubles(devPricePerM2)}/м²
                   </span>
                   <span className="text-xs text-slate-500 mt-0.5 block">
-                    {lot.developer} (отдел продаж)
+                    {lot.developer} ({language === 'ru' ? 'отдел продаж' : 'sales office'})
                   </span>
                 </div>
 
@@ -825,21 +856,68 @@ export const LotDetailsPage: React.FC = () => {
                 </div>
               </div>
             </div>
+          </div>
 
+          {/* Bottom-Left Column (8 cols): Collapsible Analytics, Legal Audit & Map */}
+          <div className="lg:col-start-1 lg:col-span-8 space-y-6">
             {/* Phase 4 Requirement: Smart Mortgage & Credit Calculator */}
-            <SmartMortgageCalculator
-              lot={lot}
-            />
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSectionCalcOpen((v) => !v)}
+                className="w-full min-h-[48px] px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="text-sm sm:text-base font-black text-slate-900">
+                  {language === 'ru' ? 'Ипотечный и кредитный калькулятор' : 'Smart Mortgage & Credit Calculator'}
+                </span>
+                {sectionCalcOpen ? <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />}
+              </button>
+              {sectionCalcOpen && (
+                <div className="border-t border-slate-100">
+                  <SmartMortgageCalculator lot={lot} />
+                </div>
+              )}
+            </div>
 
             {/* Phase 5B Requirement: Safe Bank Settlement Assistant & Calculator */}
-            <BankSettlementAssistant
-              dealPriceRub={lot.cashPaidBySeller || lot.sellerReturnRub || 0}
-              dealTrack={lot.dealTrack}
-              className="my-2"
-            />
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSectionSettlementOpen((v) => !v)}
+                className="w-full min-h-[48px] px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="text-sm sm:text-base font-black text-slate-900">
+                  {language === 'ru' ? 'Безопасные банковские расчёты (СБР / Аккредитив)' : 'Safe Bank Settlement & Escrow Assistant'}
+                </span>
+                {sectionSettlementOpen ? <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />}
+              </button>
+              {sectionSettlementOpen && (
+                <div className="border-t border-slate-100 p-2 sm:p-4">
+                  <BankSettlementAssistant
+                    dealPriceRub={lot.cashPaidBySeller || lot.sellerReturnRub || 0}
+                    dealTrack={lot.dealTrack}
+                    className="my-0"
+                  />
+                </div>
+              )}
+            </div>
 
             {/* Phase 4 Requirement: Rental & Income Potential of Location */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-5">
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSectionRentalOpen((v) => !v)}
+                className="w-full min-h-[48px] px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="text-sm sm:text-base font-black text-slate-900">
+                  {language === 'ru'
+                    ? `Арендный потенциал и прогноз роста (${lot.district})`
+                    : `Rental Yield & 3-5Yr Forecast (${lot.district})`}
+                </span>
+                {sectionRentalOpen ? <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />}
+              </button>
+              {sectionRentalOpen && (
+                <div className="p-6 sm:p-8 pt-4 border-t border-slate-100 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center space-x-2.5">
                   <div className="w-10 h-10 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center">
@@ -916,39 +994,43 @@ export const LotDetailsPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 block">
-                      ПРОГНОЗ КАПИТАЛИЗАЦИИ РАЙОНА ({String(lot.district || 'Район').toUpperCase()})
+                      {language === 'ru'
+                        ? `ПРОГНОЗ КАПИТАЛИЗАЦИИ РАЙОНА (${String(lot.district || 'Район').toUpperCase()})`
+                        : `DISTRICT CAPITALIZATION FORECAST (${String(lot.district || 'District').toUpperCase()})`}
                     </span>
                     <h4 className="text-sm sm:text-base font-black text-slate-900">
-                      Прогноз рыночной стоимости актива через 3 года и 5 лет
+                      {language === 'ru'
+                        ? 'Прогноз рыночной стоимости актива через 3 года и 5 лет'
+                        : '3-Year & 5-Year Asset Value Forecast'}
                     </h4>
                   </div>
                   <span className="px-3 py-1 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-slate-800">
-                    Капитализация и прирост актива
+                    {language === 'ru' ? 'Капитализация и прирост актива' : 'Capitalization & Growth'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                   <div className="bg-white rounded-xl p-3.5 border border-slate-200">
                     <div className="text-xs font-semibold text-slate-500">
-                      Рыночная оценка сегодня (Застройщик)
+                      {language === 'ru' ? 'Рыночная оценка сегодня (Застройщик)' : 'Developer Market Price Today'}
                     </div>
                     <div className="text-lg font-black text-slate-900 mt-0.5">
                       {formatRubles(lot.todayDeveloperPrice)}
                     </div>
                     <div className="text-xs font-bold text-emerald-700 mt-0.5">
-                      Ваша точка входа ДДУ: {formatRubles(lot.dduContractPrice)}
+                      {language === 'ru' ? 'Ваша точка входа ДДУ:' : 'Your DDU entry:'} {formatRubles(lot.dduContractPrice)}
                     </div>
                   </div>
 
                   <div className="bg-white rounded-xl p-3.5 border border-emerald-200">
                     <div className="text-xs font-semibold text-slate-500">
-                      Прогноз стоимости через 3 года
+                      {language === 'ru' ? 'Прогноз стоимости через 3 года' : '3-Year Value Projection'}
                     </div>
                     <div className="text-lg font-black text-slate-900 mt-0.5">
                       {formatRubles(projectedPrice3Years)}
                     </div>
                     <div className="text-xs font-bold text-emerald-700 mt-0.5">
-                      Прирост к цене ДДУ: +{formatRubles(projectedGain3Years)}
+                      {language === 'ru' ? 'Прирост к цене ДДУ:' : 'Gain vs DDU:'} +{formatRubles(projectedGain3Years)}
                     </div>
                   </div>
 
@@ -970,22 +1052,38 @@ export const LotDetailsPage: React.FC = () => {
                     : 'This projection is for informational purposes only and does not constitute individual investment advice.'}
                 </p>
               </div>
+                </div>
+              )}
             </div>
 
             {/* Legal Passport + S3 Cloud Document Vault Inspection */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSectionLegalOpen((v) => !v)}
+                className="w-full min-h-[48px] px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="text-sm sm:text-base font-black text-slate-900">
+                  {language === 'ru'
+                    ? `Юридический паспорт цессии #${lot.lotCode} (5 разделов)`
+                    : `Cession Legal Passport #${lot.lotCode} (5-Axis Audit)`}
+                </span>
+                {sectionLegalOpen ? <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />}
+              </button>
+              {sectionLegalOpen && (
+                <div className="p-6 sm:p-8 pt-4 border-t border-slate-100 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div className="space-y-1">
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">
-                    РЕЗУЛЬТАТ КОМПЛАЕНС-АУДИТА DOMEXIT
+                    {language === 'ru' ? 'РЕЗУЛЬТАТ КОМПЛАЕНС-АУДИТА DOMEXIT' : 'DOMEXIT COMPLIANCE AUDIT RESULT'}
                   </span>
                   <h2 className="text-xl font-black text-slate-950">
-                    Юридический паспорт цессии #{lot.lotCode}
+                    {language === 'ru' ? `Юридический паспорт цессии #${lot.lotCode}` : `Cession Legal Passport #${lot.lotCode}`}
                   </h2>
                 </div>
                 <span className="px-3 py-1.5 rounded-full bg-emerald-500 text-slate-950 text-xs font-black shadow-md flex items-center space-x-1.5">
                   <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
-                  <span>Проверка завершена • 5 из 5 разделов</span>
+                  <span>{language === 'ru' ? 'Проверка завершена • 5 из 5 разделов' : 'Audit Completed • 5 of 5 Axes'}</span>
                 </span>
               </div>
 
@@ -1015,7 +1113,7 @@ export const LotDetailsPage: React.FC = () => {
                     >
                       <div className="space-y-1.5">
                         <span className="font-bold text-slate-900 block leading-tight">
-                          {axis.title}
+                          {language === 'ru' ? axis.title : (axis as any).titleEn || axis.title}
                         </span>
                         <p className="text-xs text-slate-600 leading-relaxed">
                           {axis.notes || cfg.descriptionRu}
@@ -1030,7 +1128,7 @@ export const LotDetailsPage: React.FC = () => {
                           {axis.status === 'condition_found' && <AlertCircle className="w-3 h-3 text-amber-600 shrink-0" />}
                           {axis.status === 'unverified' && <Clock className="w-3 h-3 text-slate-500 shrink-0" />}
                           {axis.status === 'critical_risk' && <AlertCircle className="w-3 h-3 text-rose-600 shrink-0" />}
-                          <span>{cfg.labelRu}</span>
+                          <span>{language === 'ru' ? cfg.labelRu : cfg.labelEn || cfg.labelRu}</span>
                         </span>
                       </div>
                     </div>
@@ -1046,7 +1144,7 @@ export const LotDetailsPage: React.FC = () => {
                   className="flex-1 py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-colors cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Публичное юридическое заключение</span>
+                  <span>{language === 'ru' ? 'Публичное юридическое заключение' : 'Public Legal Report'}</span>
                 </button>
 
                 <Link
@@ -1054,7 +1152,7 @@ export const LotDetailsPage: React.FC = () => {
                   className="py-3 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-xs flex items-center justify-center space-x-2 transition-colors"
                 >
                   <Award className="w-4 h-4 text-emerald-700" />
-                  <span>Сертификат юридической проверки (в реестре)</span>
+                  <span>{language === 'ru' ? 'Сертификат юридической проверки (в реестре)' : 'Legal Verification Certificate'}</span>
                 </Link>
               </div>
 
@@ -1108,10 +1206,26 @@ export const LotDetailsPage: React.FC = () => {
                   )}
                 </div>
               </div>
+                </div>
+              )}
             </div>
 
             {/* Dynamic Infrastructure, Metro Stations & Interactive Yandex Map */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm space-y-5">
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setSectionMapOpen((v) => !v)}
+                className="w-full min-h-[48px] px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <span className="text-sm sm:text-base font-black text-slate-900">
+                  {language === 'ru'
+                    ? `Инфраструктура и карта (${lot.district})`
+                    : `Location, Metro & Map (${lot.district})`}
+                </span>
+                {sectionMapOpen ? <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />}
+              </button>
+              {sectionMapOpen && (
+                <div className="p-6 sm:p-8 pt-4 border-t border-slate-100 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center space-x-2">
@@ -1163,12 +1277,14 @@ export const LotDetailsPage: React.FC = () => {
                 metroStations={geo.metroStations}
                 isSafeRadius={Boolean(lot.ownerDossier?.hideExactFloor)}
               />
+                </div>
+              )}
             </div>
 
           </div>
 
           {/* Right Column (4 cols): Sticky Financial Card, District Link & Curator */}
-          <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-24">
+          <div className="lg:col-start-9 lg:col-span-4 lg:row-start-1 lg:row-span-2 space-y-6 lg:sticky lg:top-24 lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto lg:pr-1">
             
             {/* 1. Unified Financial Summary Card */}
             <div className="bg-white rounded-3xl border-2 border-emerald-500 shadow-xl p-6 sm:p-7 space-y-5">
@@ -1222,68 +1338,8 @@ export const LotDetailsPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="space-y-2 pt-2 border-t border-slate-100 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>{language === 'ru' ? 'Полная стоимость квартиры по ДДУ:' : 'Total DDU Contract Price:'}</span>
-                  <span className="font-semibold text-slate-900">{formatRubles(lot.dduContractPrice)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>{language === 'ru' ? 'Остаток долга застройщику:' : 'Remaining Debt to Developer:'}</span>
-                  <span className="font-semibold text-slate-900">{formatRubles(lot.remainingInstallmentDebt)}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>{language === 'ru' ? 'Срок ввода объекта:' : 'Delivery Date:'}</span>
-                  <span className="font-semibold text-slate-900">{lot.deliveryDate}</span>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>{language === 'ru' ? 'Сервисный сбор платформы (2.5%):' : 'Platform Service Fee (2.5%):'}</span>
-                  <span className="font-semibold text-slate-900">{formatRubles(lot.serviceCommissionRub)}</span>
-                </div>
-                <span className="text-xs text-slate-400 block italic">
-                  {language === 'ru'
-                    ? '* Сервисный сбор оплачивается строго после регистрации уступки в Росреестре.'
-                    : '* Service fee is payable strictly upon assignment registration.'}
-                </span>
-
-                {/* Developer consent fee display */}
-                {isConsentPaidByBuyer ? (
-                  <div className="space-y-0.5 pt-1">
-                    <div className="flex justify-between text-slate-600">
-                      <span>{language === 'ru' ? 'Согласие застройщика на уступку:' : 'Developer Assignment Consent:'}</span>
-                      <span className="font-semibold text-slate-900">{formatRubles(lot.developerConsentFeeRub || 0)}</span>
-                    </div>
-                    <span className="text-xs text-slate-400 block italic">
-                      {language === 'ru'
-                        ? '* Оплачивается покупателем по установленному регламенту застройщика.'
-                        : '* Paid by buyer directly per developer rules.'}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="space-y-0.5 pt-1">
-                    <div className="flex justify-between text-emerald-800 font-bold bg-emerald-50/70 px-2.5 py-1.5 rounded-lg border border-emerald-200/60">
-                      <span>{language === 'ru' ? 'Согласие застройщика на уступку:' : 'Developer Consent Fee:'}</span>
-                      <span className="text-emerald-700 font-extrabold">
-                        {language === 'ru' ? 'Включено в сбор (0 ₽ доплат)' : 'Included (0 ₽ extra)'}
-                      </span>
-                    </div>
-                    <span className="text-xs text-slate-500 block italic px-1">
-                      {language === 'ru'
-                        ? '* Если по регламенту застройщика сбор вносится покупателем напрямую, эта сумма полностью вычитается из сервисного сбора DomExit.'
-                        : '* If charged by the developer directly, this amount is deducted from the DomExit service fee.'}
-                    </span>
-                  </div>
-                )}
-
-                <div className="p-3.5 bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-xl flex justify-between items-center font-bold text-xs mt-3">
-                  <span>{language === 'ru' ? 'Итого первый взнос на сделке:' : 'Total Initial Closing Payment:'}</span>
-                  <span className="text-base font-black text-emerald-700 font-mono">
-                    {formatRubles(totalFirstPaymentDeal)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Actions based on lot status */}
-              <div id="lot-action-panel" className="space-y-3 pt-2">
+              {/* Actions based on lot status — placed immediately below primary price/savings so CTA is visible above fold */}
+              <div id="lot-action-panel" className="space-y-3 pt-1">
                 {/* Staged Drop Quick Application Card */}
                 {lot.dropConfig && lot.dropConfig.mode === 'staged_drop' && (
                   <LotDropApplicationCard
@@ -1291,7 +1347,9 @@ export const LotDetailsPage: React.FC = () => {
                     user={user}
                     onOpenAuth={(onAuthenticated) =>
                       openAuthModal(
-                        'Авторизуйтесь для подачи заявки в закрытый тактовый дроп',
+                        language === 'ru'
+                          ? 'Авторизуйтесь для подачи заявки в закрытый тактовый дроп'
+                          : 'Sign in to apply for the staged drop',
                         onAuthenticated
                       )
                     }
@@ -1303,10 +1361,12 @@ export const LotDetailsPage: React.FC = () => {
                     <div className="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 space-y-1">
                       <div className="flex items-center space-x-2 font-bold text-xs">
                         <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
-                        <span>Это ваш объект (вы продавец)</span>
+                        <span>{language === 'ru' ? 'Это ваш объект (вы продавец)' : 'This is your listing (seller)'}</span>
                       </div>
                       <p className="text-xs text-indigo-700">
-                        Подача заявки на собственный лот недоступна.
+                        {language === 'ru'
+                          ? 'Подача заявки на собственный лот недоступна.'
+                          : 'You cannot apply to purchase your own listing.'}
                       </p>
                     </div>
                   ) : (
@@ -1349,12 +1409,24 @@ export const LotDetailsPage: React.FC = () => {
                     <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-1.5">
                       <div className="font-bold flex items-center space-x-1.5">
                         <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-                        <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН</span>
+                        <span>
+                          {isQueuePaused && lot.status !== 'in_deal'
+                            ? language === 'ru'
+                              ? 'ПРИЁМ ЗАЯВОК ВРЕМЕННО ПРИОСТАНОВЛЕН'
+                              : 'APPLICATIONS TEMPORARILY PAUSED'
+                            : language === 'ru'
+                            ? 'ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН'
+                            : 'IN ACTIVE DEAL — APPLICATIONS PAUSED'}
+                        </span>
                       </div>
                       <p className="text-xs text-amber-800">
                         {isQueuePaused && lot.status !== 'in_deal'
-                          ? 'Приём новых заявок по данному объекту временно приостановлен куратором.'
-                          : `Приоритетный покупатель выбран и оформляет сделку с куратором (Этап ${lot.currentStage || 4}/5).`}
+                          ? language === 'ru'
+                            ? 'Приём новых заявок по данному объекту временно приостановлен куратором.'
+                            : 'New applications for this unit are temporarily paused by the curator.'
+                          : language === 'ru'
+                          ? `Приоритетный покупатель выбран и оформляет сделку с куратором (Этап ${lot.currentStage || 4}/5).`
+                          : `A priority buyer has been selected and is finalizing the deal with the curator (Stage ${lot.currentStage || 4}/5).`}
                       </p>
                     </div>
                     <button
@@ -1362,7 +1434,7 @@ export const LotDetailsPage: React.FC = () => {
                       disabled
                       className="w-full py-3.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed"
                     >
-                      Приём заявок приостановлен
+                      {language === 'ru' ? 'Приём заявок приостановлен' : 'Applications Paused'}
                     </button>
                   </div>
                 )}
@@ -1372,10 +1444,12 @@ export const LotDetailsPage: React.FC = () => {
                     <div className="p-3 bg-slate-100 border border-slate-200 rounded-xl text-xs text-slate-800">
                       <p className="font-bold flex items-center space-x-1.5">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>ОБЪЕКТ В АКТИВНОЙ СДЕЛКЕ — ПРИЁМ ЗАЯВОК ПРИОСТАНОВЛЕН</span>
+                        <span>{language === 'ru' ? '🏆 СДЕЛКА ЗАКРЫТА' : '🏆 DEAL CLOSED'}</span>
                       </p>
                       <p className="text-xs text-slate-600 mt-1">
-                        Сделка по объекту завершена, права требования зарегистрированы в Росреестре.
+                        {language === 'ru'
+                          ? 'Сделка по объекту завершена, права требования зарегистрированы в Росреестре.'
+                          : 'The deal is completed and assignment rights are registered.'}
                       </p>
                     </div>
                     <button
@@ -1383,8 +1457,85 @@ export const LotDetailsPage: React.FC = () => {
                       disabled
                       className="w-full py-3.5 rounded-2xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed"
                     >
-                      Приём заявок приостановлен
+                      {language === 'ru' ? 'Сделка завершена' : 'Deal Completed'}
                     </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Collapsible Detailed Financial Breakdown */}
+              <div className="pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setFinancialDetailsOpen((v) => !v)}
+                  className="w-full min-h-[40px] flex items-center justify-between text-xs font-bold text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
+                >
+                  <span>
+                    {language === 'ru'
+                      ? 'Детали расчёта по ДДУ и сбору'
+                      : 'DDU & Fee Breakdown Details'}
+                  </span>
+                  {financialDetailsOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+                {financialDetailsOpen && (
+                  <div className="space-y-2 pt-3 text-xs">
+                    <div className="flex justify-between text-slate-600">
+                      <span>{language === 'ru' ? 'Полная стоимость квартиры по ДДУ:' : 'Total DDU Contract Price:'}</span>
+                      <span className="font-semibold text-slate-900">{formatRubles(lot.dduContractPrice)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>{language === 'ru' ? 'Остаток долга застройщику:' : 'Remaining Debt to Developer:'}</span>
+                      <span className="font-semibold text-slate-900">{formatRubles(lot.remainingInstallmentDebt)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>{language === 'ru' ? 'Срок ввода объекта:' : 'Delivery Date:'}</span>
+                      <span className="font-semibold text-slate-900">{lot.deliveryDate}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>{language === 'ru' ? 'Сервисный сбор платформы (2.5%):' : 'Platform Service Fee (2.5%):'}</span>
+                      <span className="font-semibold text-slate-900">{formatRubles(lot.serviceCommissionRub)}</span>
+                    </div>
+                    <span className="text-xs text-slate-400 block italic">
+                      {language === 'ru'
+                        ? '* Сервисный сбор оплачивается строго после регистрации уступки в Росреестре.'
+                        : '* Service fee is payable strictly upon assignment registration.'}
+                    </span>
+
+                    {/* Developer consent fee display */}
+                    {isConsentPaidByBuyer ? (
+                      <div className="space-y-0.5 pt-1">
+                        <div className="flex justify-between text-slate-600">
+                          <span>{language === 'ru' ? 'Согласие застройщика на уступку:' : 'Developer Assignment Consent:'}</span>
+                          <span className="font-semibold text-slate-900">{formatRubles(lot.developerConsentFeeRub || 0)}</span>
+                        </div>
+                        <span className="text-xs text-slate-400 block italic">
+                          {language === 'ru'
+                            ? '* Оплачивается покупателем по установленному регламенту застройщика.'
+                            : '* Paid by buyer directly per developer rules.'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="space-y-0.5 pt-1">
+                        <div className="flex justify-between text-emerald-800 font-bold bg-emerald-50/70 px-2.5 py-1.5 rounded-lg border border-emerald-200/60">
+                          <span>{language === 'ru' ? 'Согласие застройщика на уступку:' : 'Developer Consent Fee:'}</span>
+                          <span className="text-emerald-700 font-extrabold">
+                            {language === 'ru' ? 'Включено в сбор (0 ₽ доплат)' : 'Included (0 ₽ extra)'}
+                          </span>
+                        </div>
+                        <span className="text-xs text-slate-500 block italic px-1">
+                          {language === 'ru'
+                            ? '* Если по регламенту застройщика сбор вносится покупателем напрямую, эта сумма полностью вычитается из сервисного сбора DomExit.'
+                            : '* If charged by the developer directly, this amount is deducted from the DomExit service fee.'}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="p-3.5 bg-emerald-50 border border-emerald-300 text-emerald-950 rounded-xl flex justify-between items-center font-bold text-xs mt-3">
+                      <span>{language === 'ru' ? 'Итого первый взнос на сделке:' : 'Total Initial Closing Payment:'}</span>
+                      <span className="text-base font-black text-emerald-700 font-mono">
+                        {formatRubles(totalFirstPaymentDeal)}
+                      </span>
+                    </div>
                   </div>
                 )}
               </div>

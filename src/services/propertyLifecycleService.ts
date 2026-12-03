@@ -355,66 +355,27 @@ export class PropertyLifecycleService {
       },
     };
 
-    // 2. Atomic Persistence via strict POST (BUG-500, BUG-514) with Rollback Guard
+    // 2. Atomic Persistence via single POST /api/data/seller-intake
     let savedLot: Lot = lot;
+    let syncedDeal: DealTrack = deal;
+    let syncedRequest: SellerExitRequest = request;
     try {
-      savedLot = await DatabaseGateway.create<Lot>(
-        'lots',
-        lot,
-        payload.idempotencyKey ? { idempotencyKey: `${payload.idempotencyKey}-lot` } : undefined
+      const intakeRes = await apiClient.data.submitSellerIntake(
+        { lot, deal, sellerRequest: request },
+        payload.idempotencyKey ? { idempotencyKey: payload.idempotencyKey } : undefined
       );
-    } catch (lotErr: any) {
-      console.error('[PropertyLifecycleService] Failed to save lot:', lotErr);
-      throw new Error(`Ошибка создания лота: ${lotErr.message || 'Сбой базы данных'}`);
+      if (intakeRes?.lot) savedLot = intakeRes.lot;
+      if (intakeRes?.deal) syncedDeal = intakeRes.deal;
+      if (intakeRes?.sellerRequest) syncedRequest = intakeRes.sellerRequest;
+    } catch (intakeErr: any) {
+      console.error('[PropertyLifecycleService] Failed to submit seller intake:', intakeErr);
+      throw new Error(`Ошибка создания заявки продавца: ${intakeErr?.message || 'Сбой базы данных'}`);
     }
 
     const persistedLotId = savedLot.id || lot.id;
     const persistedLotCode = savedLot.lotCode || lot.lotCode;
-    const syncedDeal: DealTrack = {
-      ...deal,
-      id: `DEAL-${persistedLotCode}`,
-      dealId: `DEAL-${persistedLotCode}`,
-      lotId: persistedLotId,
-      lotCode: persistedLotCode,
-    };
-    const syncedRequest: SellerExitRequest = {
-      ...request,
-      id: `sreq-${persistedLotCode}`,
-      lotId: persistedLotId,
-      lotCode: persistedLotCode,
-      dealId: syncedDeal.dealId,
-    };
-
-    try {
-      await DatabaseGateway.create<DealTrack>(
-        'deals',
-        syncedDeal,
-        payload.idempotencyKey ? { idempotencyKey: `${payload.idempotencyKey}-deal` } : undefined
-      );
-    } catch (dealErr: any) {
-      console.error('[PropertyLifecycleService] Failed to save deal, rolling back lot:', dealErr);
-      try {
-        await DatabaseGateway.remove('lots', persistedLotId);
-      } catch {}
-      throw new Error(`Ошибка создания сделки: ${dealErr.message || 'Сбой базы данных'}`);
-    }
-
-    try {
-      await DatabaseGateway.create<SellerExitRequest>(
-        'seller_requests',
-        syncedRequest,
-        payload.idempotencyKey ? { idempotencyKey: `${payload.idempotencyKey}-sreq` } : undefined
-      );
-    } catch (reqErr: any) {
-      console.error('[PropertyLifecycleService] Failed to save seller_requests, rolling back deal and lot:', reqErr);
-      try {
-        await DatabaseGateway.remove('deals', syncedDeal.dealId);
-      } catch {}
-      try {
-        await DatabaseGateway.remove('lots', persistedLotId);
-      } catch {}
-      throw new Error(`Ошибка регистрации заявки продавца: ${reqErr?.message || 'Сбой базы данных'}`);
-    }
+    const persistedDealId = syncedDeal.dealId || syncedDeal.id || deal.dealId;
+    void swrCache;
 
     if (payload.referredByPartnerCode) {
       try {
@@ -425,22 +386,22 @@ export class PropertyLifecycleService {
       try {
         await PartnerRequestsRepository.completeByClient(
           payload.preliminaryReferralId,
-          lotId,
-          lotCode,
-          dealId
+          persistedLotId,
+          persistedLotCode,
+          persistedDealId
         );
       } catch {}
     }
 
     try {
       await AuditLogsRepository.addLog({
-        lotCode,
-        dealId,
+        lotCode: persistedLotCode,
+        dealId: persistedDealId,
         operatorId: payload.uid,
         operatorName: `${payload.sellerName} (${payload.clientCode || 'DEX-CLIENT'})`,
         operatorRole: 'client',
         actionType: 'seller_request_submitted',
-        title: `Подана заявка продавца #${lotCode} (${lot.complexName})`,
+        title: `Подана заявка продавца #${persistedLotCode} (${lot.complexName})`,
         description: `Регион: ${region.shortLabelRu}, ${lot.district}. Возврат: ${payload.paidAmountRub.toLocaleString('ru-RU')} ₽. Документов: ${(payload.documentIds || []).length}.`,
       });
     } catch {}

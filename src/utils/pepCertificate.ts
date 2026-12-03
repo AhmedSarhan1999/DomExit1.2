@@ -35,6 +35,28 @@ export async function downloadPepCertificate(sig: {
   pdfKey?: string;
   objectKey?: string;
 }): Promise<void> {
+  if (sig.id) {
+    try {
+      const serverHtml = await apiClient.pep.downloadCertificate(sig.id);
+      if (typeof serverHtml === 'string' && serverHtml.trim().length > 0) {
+        const blob = new Blob([serverHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = `PEP_Certificate_${String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(sig.id).replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        showDownloadToast('Сертификат ПЭП (63-ФЗ) скачан', 'success');
+        return;
+      }
+    } catch {
+      // Fallback cleanly to presigned key or local HTML certificate below
+    }
+  }
+
   const remoteKey = sig.certificateFileKey || sig.pdfKey || sig.objectKey;
   if (remoteKey) {
     try {

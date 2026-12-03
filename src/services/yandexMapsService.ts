@@ -26,14 +26,47 @@ export function loadYandexMapsScript(): Promise<any> {
   }
 
   scriptLoadPromise = new Promise((resolve, reject) => {
+    const TIMEOUT_MS = 12000;
+    let settled = false;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    const timeoutId = setTimeout(() => {
+      fail(new Error('Yandex Maps v3 loading timed out after 12000ms'));
+    }, TIMEOUT_MS);
+
+    const cleanup = () => {
+      clearTimeout(timeoutId);
+      if (pollTimer !== null) {
+        clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    const succeed = (ymaps: any) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(ymaps);
+    };
+
+    const fail = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      scriptLoadPromise = null;
+      reject(err instanceof Error ? err : new Error(String(err)));
+    };
+
     // Check if script tag already exists
     const existing = document.querySelector('script[src*="api-maps.yandex.ru/v3"]');
     if (existing) {
       const pollReady = () => {
+        if (settled) return;
         if (window.ymaps3 && window.ymaps3.ready) {
-          window.ymaps3.ready.then(() => resolve(window.ymaps3)).catch(reject);
+          Promise.resolve(window.ymaps3.ready)
+            .then(() => succeed(window.ymaps3))
+            .catch(fail);
         } else {
-          setTimeout(pollReady, 80);
+          pollTimer = setTimeout(pollReady, 80);
         }
       };
       pollReady();
@@ -41,7 +74,7 @@ export function loadYandexMapsScript(): Promise<any> {
     }
 
     if (!MAPS_API_KEY) {
-      reject(new Error('VITE_YANDEX_MAPS_API_KEY is not defined in environment variables'));
+      fail(new Error('VITE_YANDEX_MAPS_API_KEY is not defined in environment variables'));
       return;
     }
 
@@ -50,18 +83,18 @@ export function loadYandexMapsScript(): Promise<any> {
     script.async = true;
 
     script.onload = () => {
+      if (settled) return;
       if (window.ymaps3 && window.ymaps3.ready) {
-        window.ymaps3.ready
-          .then(() => resolve(window.ymaps3))
-          .catch((err: any) => reject(err));
+        Promise.resolve(window.ymaps3.ready)
+          .then(() => succeed(window.ymaps3))
+          .catch(fail);
       } else {
-        reject(new Error('Yandex Maps v3 loaded but window.ymaps3.ready was not found'));
+        fail(new Error('Yandex Maps v3 loaded but window.ymaps3.ready was not found'));
       }
     };
 
     script.onerror = (err) => {
-      scriptLoadPromise = null;
-      reject(new Error(`Failed to load Yandex Maps v3 script: ${err}`));
+      fail(new Error(`Failed to load Yandex Maps v3 script: ${err}`));
     };
 
     document.head.appendChild(script);

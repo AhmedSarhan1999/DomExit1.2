@@ -311,6 +311,35 @@ export const apiClient = {
   delete: <T = any>(endpoint: string, options?: RequestOptions) =>
     request<T>(endpoint, { method: 'DELETE', ...options }),
 
+  // Data & Intake helpers
+  data: {
+    submitSellerIntake: (
+      payload: { lot: any; deal: any; sellerRequest: any },
+      options?: { idempotencyKey?: string }
+    ) =>
+      request<{ ok?: boolean; success?: boolean; lot: any; deal: any; sellerRequest: any }>(
+        '/api/data/seller-intake',
+        {
+          method: 'POST',
+          idempotencyKey: options?.idempotencyKey,
+          body: JSON.stringify(payload),
+        }
+      ),
+
+    unpublishLot: (lotId: string) =>
+      request<{ ok?: boolean; success?: boolean; lot?: any }>(
+        `/api/data/lots/${encodeURIComponent(lotId)}/unpublish`,
+        {
+          method: 'POST',
+        }
+      ),
+
+    getPublicMarketRates: () =>
+      request<any>('/api/data/public_market_rates', {
+        method: 'GET',
+      }),
+  },
+
   // Authentication & Recovery helpers
   auth: {
     forgotPassword: (email: string) =>
@@ -411,13 +440,17 @@ export const apiClient = {
       ),
 
     testNotification: () =>
-      request<{ success: boolean; sent: boolean; message?: string; error?: string; description?: string }>(
-        '/api/telegram/test',
-        {
-          method: 'POST',
-          timeoutMs: 14000,
-        }
-      ),
+      request<{
+        success: boolean;
+        sent: boolean;
+        emailFallbackSent?: boolean;
+        message?: string;
+        error?: string;
+        description?: string;
+      }>('/api/telegram/test', {
+        method: 'POST',
+        timeoutMs: 16000,
+      }),
   },
 
   // Owner Governance & Admin helpers
@@ -527,6 +560,13 @@ export const apiClient = {
         signatures: any[];
       }>(`/api/pep/my-signatures${qs}`, { method: 'GET' });
     },
+
+    downloadCertificate: (sigId: string) =>
+      request<string>(`/api/pep/certificate/${encodeURIComponent(sigId)}?download=1`, {
+        method: 'GET',
+        headers: { Accept: 'text/html,application/xhtml+xml,application/json' },
+        skipCache: true,
+      }),
   },
 
   // Hybrid Queue & Buy-Box Matching System (Phase 6)

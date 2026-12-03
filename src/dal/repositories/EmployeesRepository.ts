@@ -6,6 +6,77 @@ const COLLECTION = 'employees';
 
 export const PROD_SYSTEM_EMPLOYEES: Employee[] = [];
 
+export type CuratorUserOrIds =
+  | string
+  | null
+  | undefined
+  | Array<string | null | undefined>
+  | {
+      id?: string;
+      assignedEmployeeId?: string;
+      employeeAliases?: string[];
+    };
+
+export function getExpandedCuratorIds(userOrIds: CuratorUserOrIds): Set<string> {
+  const rawIds: string[] = [];
+  if (Array.isArray(userOrIds)) {
+    for (const v of userOrIds) {
+      if (v) rawIds.push(String(v).trim());
+    }
+  } else if (userOrIds && typeof userOrIds === 'object') {
+    if (userOrIds.id) rawIds.push(String(userOrIds.id).trim());
+    if (userOrIds.assignedEmployeeId) rawIds.push(String(userOrIds.assignedEmployeeId).trim());
+    if (Array.isArray(userOrIds.employeeAliases)) {
+      for (const alias of userOrIds.employeeAliases) {
+        if (alias) rawIds.push(String(alias).trim());
+      }
+    }
+  } else if (userOrIds) {
+    rawIds.push(String(userOrIds).trim());
+  }
+
+  const expanded = new Set<string>();
+  for (const id of rawIds) {
+    if (!id) continue;
+    expanded.add(id);
+    const lower = id.toLowerCase();
+    expanded.add(lower);
+    if (lower === 'usr-staff-002') {
+      expanded.add('emp-1');
+      expanded.add('emp-2');
+    } else if (lower === 'emp-1' || lower === 'emp-2') {
+      expanded.add('usr-staff-002');
+    }
+  }
+  return expanded;
+}
+
+export function matchesCuratorId(
+  record:
+    | {
+        assignedEmployeeId?: string;
+        assignedCuratorId?: string;
+        curatorEmployeeId?: string;
+        curatorId?: string;
+      }
+    | null
+    | undefined,
+  userOrIds: CuratorUserOrIds
+): boolean {
+  if (!record) return false;
+  const ids = getExpandedCuratorIds(userOrIds);
+  if (ids.size === 0) return false;
+  const candidates = [
+    record.assignedEmployeeId,
+    record.assignedCuratorId,
+    record.curatorEmployeeId,
+    record.curatorId,
+  ]
+    .map((x) => String(x || '').trim())
+    .filter(Boolean);
+  return candidates.some((c) => ids.has(c) || ids.has(c.toLowerCase()));
+}
+
 export class EmployeesRepository {
   static async getAll(): Promise<Employee[]> {
     const raw = await DatabaseGateway.getAll<Employee>(COLLECTION, PROD_SYSTEM_EMPLOYEES);
@@ -45,8 +116,16 @@ export class EmployeesRepository {
     options?: { allowEmployeesFallback?: boolean }
   ): Promise<Employee | null> {
     if (!employeeId) return null;
+    const ids = getExpandedCuratorIds(employeeId);
     const curators = await this.getAssignableCurators(options);
-    const curatorMatch = curators.find((e) => e.id === employeeId);
+    const curatorMatch = curators.find((e) => {
+      const eId = String(e.id || '').trim();
+      const empId = String((e as any).assignedEmployeeId || '').trim();
+      return (
+        (eId && (ids.has(eId) || ids.has(eId.toLowerCase()))) ||
+        (empId && (ids.has(empId) || ids.has(empId.toLowerCase())))
+      );
+    });
     if (curatorMatch) return curatorMatch;
 
     if (!options?.allowEmployeesFallback) {
@@ -55,7 +134,16 @@ export class EmployeesRepository {
 
     try {
       const all = await this.getAll();
-      return all.find((e) => e.id === employeeId) || null;
+      return (
+        all.find((e) => {
+          const eId = String(e.id || '').trim();
+          const empId = String((e as any).assignedEmployeeId || '').trim();
+          return (
+            (eId && (ids.has(eId) || ids.has(eId.toLowerCase()))) ||
+            (empId && (ids.has(empId) || ids.has(empId.toLowerCase())))
+          );
+        }) || null
+      );
     } catch {
       return null;
     }

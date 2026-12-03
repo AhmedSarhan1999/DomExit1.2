@@ -9,7 +9,9 @@ export interface OpenSignedDocumentOptions {
   mode?: 'view' | 'download';
 }
 
+const PRESIGN_CACHE_TTL_MS = 120_000;
 const inFlightPresignMap = new Map<string, Promise<string>>();
+const presignUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
 export function fetchPresignedDocumentUrl(options: {
   objectKey: string;
@@ -19,7 +21,13 @@ export function fetchPresignedDocumentUrl(options: {
 }): Promise<string> {
   const mode = options.mode === 'download' ? 'download' : 'view';
   const disposition = mode === 'download' ? 'attachment' : 'inline';
-  const cacheKey = `${disposition}:${options.objectKey}:${options.lotCode || ''}:${options.fileName || ''}`;
+  const ttlKey = `${disposition}:${options.objectKey}|${options.lotCode || ''}`;
+  const cached = presignUrlCache.get(ttlKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return Promise.resolve(cached.url);
+  }
+
+  const cacheKey = `${ttlKey}:${options.fileName || ''}`;
 
   const existing = inFlightPresignMap.get(cacheKey);
   if (existing) return existing;
@@ -37,6 +45,10 @@ export function fetchPresignedDocumentUrl(options: {
       if (!res?.downloadUrl) {
         throw new Error('Не удалось получить защищённую ссылку S3');
       }
+      presignUrlCache.set(ttlKey, {
+        url: res.downloadUrl,
+        expiresAt: Date.now() + PRESIGN_CACHE_TTL_MS,
+      });
       return res.downloadUrl;
     })
     .finally(() => {
@@ -103,7 +115,14 @@ export async function openSignedDocument(options: OpenSignedDocumentOptions): Pr
     if (preOpenedTab && !preOpenedTab.closed) {
       preOpenedTab.location.replace(targetUrl);
     } else {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        showDownloadToast(
+          'Браузер заблокировал всплывающее окно. Разрешите pop-up или скачайте документ.',
+          'error'
+        );
+        return false;
+      }
     }
     return true;
   } catch (err: any) {

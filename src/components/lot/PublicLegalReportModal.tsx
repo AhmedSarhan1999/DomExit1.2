@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Lot, Employee, LegalAuditAxisStatus } from '../../types';
 import { resolveLotLegalAxes, HONEST_STATUS_CONFIG } from '../../data/legalAuditAxes';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 interface PublicLegalReportModalProps {
   isOpen: boolean;
@@ -27,6 +28,8 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
   lot,
   curator,
 }) => {
+  const { language } = useLanguage();
+  const isRu = language === 'ru';
   if (!isOpen) return null;
 
   const protocolNumber = `ПРТ-214-${lot.lotCode.replace(/[^0-9A-Za-z]/g, '') || '784102'}`;
@@ -35,19 +38,24 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
   const parsedVerDate = rawVerificationDate ? new Date(rawVerificationDate) : null;
   const verificationDate =
     parsedVerDate && !Number.isNaN(parsedVerDate.getTime())
-      ? parsedVerDate.toLocaleDateString('ru-RU', {
+      ? parsedVerDate.toLocaleDateString(isRu ? 'ru-RU' : 'en-US', {
           day: 'numeric',
           month: 'long',
           year: 'numeric',
         })
-      : new Date().toLocaleDateString('ru-RU', {
+      : new Date().toLocaleDateString(isRu ? 'ru-RU' : 'en-US', {
           day: 'numeric',
           month: 'long',
           year: 'numeric',
         });
   const curatorName =
-    lot.legalReviewedByName || curator?.name || lot.curator?.name || 'Юридический департамент DomExit';
-  const curatorRole = curator?.role || 'Ведущий юрист по сделкам переуступки';
+    lot.legalReviewedByName ||
+    curator?.name ||
+    lot.curator?.name ||
+    (isRu ? 'Юридический департамент DomExit' : 'DomExit Legal Department');
+  const curatorRole =
+    curator?.role ||
+    (isRu ? 'Ведущий юрист по сделкам переуступки' : 'Lead Assignment Counsel');
 
   const axes = resolveLotLegalAxes(lot);
   const completedAxesCount = axes.filter((a) => a.evaluated || a.status !== 'unverified').length;
@@ -63,7 +71,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
         {status === 'condition_found' && <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
         {status === 'unverified' && <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />}
         {status === 'critical_risk' && <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />}
-        <span>{cfg.labelRu}</span>
+        <span>{isRu ? cfg.labelRu : cfg.labelEn || cfg.labelRu}</span>
       </span>
     );
   };
@@ -76,7 +84,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть"
+            aria-label={isRu ? 'Закрыть' : 'Close'}
             className="absolute top-5 right-5 p-2 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -88,29 +96,29 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
             </span>
             <div>
               <span className="text-xs uppercase font-bold tracking-widest text-emerald-400 block">
-                Стандарт юридической проверки DomExit
+                {isRu ? 'Стандарт юридической проверки DomExit' : 'DomExit Legal Verification Standard'}
               </span>
               <h2 className="text-lg sm:text-xl font-black text-white">
-                Публичное юридическое заключение
+                {isRu ? 'Публичное юридическое заключение' : 'Public Legal Report'}
               </h2>
             </div>
           </div>
 
           <div className="mt-4 pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div>
-              <span className="text-slate-400 block text-xs">Протокол аудита:</span>
+              <span className="text-slate-400 block text-xs">{isRu ? 'Протокол аудита:' : 'Audit Protocol:'}</span>
               <span className="font-mono font-bold text-emerald-300">{protocolNumber}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-xs">Дата валидации:</span>
+              <span className="text-slate-400 block text-xs">{isRu ? 'Дата валидации:' : 'Validation Date:'}</span>
               <span className="font-medium text-slate-200">{verificationDate}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-xs">Объект:</span>
+              <span className="text-slate-400 block text-xs">{isRu ? 'Объект:' : 'Property:'}</span>
               <span className="font-medium text-slate-200 truncate block">{lot.complexName}</span>
             </div>
             <div>
-              <span className="text-slate-400 block text-xs">Код лота:</span>
+              <span className="text-slate-400 block text-xs">{isRu ? 'Код лота:' : 'Lot Code:'}</span>
               <span className="font-mono font-bold text-slate-200">#{lot.lotCode}</span>
             </div>
           </div>
@@ -123,30 +131,42 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
             <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start space-x-2.5">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <span className="text-xs font-bold text-emerald-950 block">ДДУ в Росреестре</span>
-                <span className="text-xs text-emerald-700">Запись ЕГРН подтверждена, обременения отсутствуют</span>
+                <span className="text-xs font-bold text-emerald-950 block">
+                  {isRu ? 'ДДУ в Росреестре' : 'DDU in Rosreestr'}
+                </span>
+                <span className="text-xs text-emerald-700">
+                  {isRu ? 'Запись ЕГРН подтверждена, обременения отсутствуют' : 'EGRN record verified, no encumbrances'}
+                </span>
               </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start space-x-2.5">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <span className="text-xs font-bold text-emerald-950 block">Банкротные риски</span>
-                <span className="text-xs text-emerald-700">ЕФРСБ, картотека судов и ФССП проверены</span>
+                <span className="text-xs font-bold text-emerald-950 block">
+                  {isRu ? 'Банкротные риски' : 'Bankruptcy Screening'}
+                </span>
+                <span className="text-xs text-emerald-700">
+                  {isRu ? 'ЕФРСБ, картотека судов и ФССП проверены' : 'EFRSB, court & bailiff registries checked'}
+                </span>
               </div>
             </div>
 
             <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start space-x-2.5">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>
-                <span className="text-xs font-bold text-emerald-950 block">Эскроу-счет подтвержден</span>
+                <span className="text-xs font-bold text-emerald-950 block">
+                  {isRu ? 'Эскроу-счет подтвержден' : 'Escrow Account Verified'}
+                </span>
                 <span className="text-xs text-emerald-700">
                   {lot.escrowBank
-                    ? lot.escrowBank.includes('ПАО')
+                    ? lot.escrowBank.includes('ПАО') || !isRu
                       ? lot.escrowBank
                       : `ПАО ${lot.escrowBank}`
-                    : 'Банк эскроу'}{' '}
-                  (эскроу-агент)
+                    : isRu
+                    ? 'Банк эскроу'
+                    : 'Escrow Bank'}{' '}
+                  ({isRu ? 'эскроу-агент' : 'escrow agent'})
                 </span>
               </div>
             </div>
@@ -160,7 +180,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
               </div>
               <div>
                 <span className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                  Куратор правовой экспертизы
+                  {isRu ? 'Куратор правовой экспертизы' : 'Legal Audit Curator'}
                 </span>
                 <span className="text-sm font-bold text-slate-900 block">{curatorName}</span>
                 <span className="text-xs text-slate-600">{curatorRole}</span>
@@ -170,7 +190,14 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
               <span className="inline-flex items-center space-x-1 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold border border-emerald-200">
                 <Award className="w-3.5 h-3.5 text-emerald-700" />
                 <span>
-                  {completedAxesCount === axes.length ? 'Проверка завершена' : 'Аудит'} • {completedAxesCount} из {axes.length} разделов
+                  {completedAxesCount === axes.length
+                    ? isRu
+                      ? 'Проверка завершена'
+                      : 'Audit Completed'
+                    : isRu
+                    ? 'Аудит'
+                    : 'Audit'}{' '}
+                  • {completedAxesCount} {isRu ? 'из' : 'of'} {axes.length} {isRu ? 'разделов' : 'axes'}
                 </span>
               </span>
             </div>
@@ -181,10 +208,14 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center space-x-2">
                 <FileText className="w-4 h-4 text-emerald-600" />
-                <span>Правовой аудит цессии ({axes.length} разделов)</span>
+                <span>
+                  {isRu
+                    ? `Правовой аудит цессии (${axes.length} разделов)`
+                    : `Cession Legal Audit (${axes.length} Axes)`}
+                </span>
               </h3>
               <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                {completedAxesCount} из {axes.length} разделов
+                {completedAxesCount} {isRu ? 'из' : 'of'} {axes.length} {isRu ? 'разделов' : 'axes'}
               </span>
             </div>
 
@@ -196,7 +227,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-900 leading-tight">
-                      {axis.title}
+                      {isRu ? axis.title : (axis as any).titleEn || axis.title}
                     </span>
                     <div className="shrink-0">{renderStatusBadge(axis.status)}</div>
                   </div>
@@ -211,7 +242,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex items-center space-x-1 text-xs font-semibold text-slate-500 hover:text-emerald-700 transition-colors"
                       >
-                        <span>Государственный реестр проверки</span>
+                        <span>{isRu ? 'Государственный реестр проверки' : 'Official Verification Registry'}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
@@ -226,11 +257,12 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
             <Lock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div className="text-xs text-amber-950 space-y-1">
               <span className="font-bold block">
-                Защита персональных данных участников сделки
+                {isRu ? 'Защита персональных данных участников сделки' : 'Participant Personal Data Protection (152-FZ)'}
               </span>
               <p className="text-xs text-amber-900/90 leading-relaxed">
-                Оригиналы сканов паспортов, ДДУ, платежных поручений и согласий хранятся в защищенном контуре и не публикуются в открытом доступе.
-                Полный проверенный пакет документов передается покупателю и банку-эскроу агенту на этапе подписания договора уступки.
+                {isRu
+                  ? 'Оригиналы сканов паспортов, ДДУ, платежных поручений и согласий хранятся в защищенном контуре и не публикуются в открытом доступе. Полный проверенный пакет документов передается покупателю и банку-эскроу агенту на этапе подписания договора уступки.'
+                  : 'Original scans of passports, DDU contracts, payment orders, and consents are stored in a secure perimeter and are not publicly accessible. The full verified package is shared with the buyer and escrow bank at assignment signing.'}
               </p>
             </div>
           </div>
@@ -243,7 +275,7 @@ export const PublicLegalReportModal: React.FC<PublicLegalReportModalProps> = ({
             onClick={onClose}
             className="w-full sm:w-auto px-8 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
           >
-            Закрыть
+            {isRu ? 'Закрыть' : 'Close'}
           </button>
         </div>
       </div>

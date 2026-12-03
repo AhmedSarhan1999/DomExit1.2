@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Lot } from '../../types';
 import { MarketSettingsRepository } from '../../dal/repositories/MarketSettingsRepository';
 import { DatabaseGateway } from '../../dal/DatabaseGateway';
@@ -25,18 +25,25 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
 
   const [cbrRate, setCbrRate] = useState<number>(21);
   const [interestRate, setInterestRate] = useState<number>(21);
+  const [customRateInput, setCustomRateInput] = useState<string>('21');
   const [ratePreset, setRatePreset] = useState<'base' | 'family' | 'it' | 'custom'>('base');
   const [pdnPercent, setPdnPercent] = useState<40 | 50 | 60>(50);
   const [extraDownpayment, setExtraDownpayment] = useState<number>(0);
   const [termYears, setTermYears] = useState<number>(20);
+  const userEditedRef = useRef<{ rate: boolean; pdn: boolean }>({ rate: false, pdn: false });
 
   const loadRatesAndBankTerms = async () => {
     const settings = await MarketSettingsRepository.getSettings();
     const keyRate = settings?.cbrKeyRatePercent || 21;
     setCbrRate(keyRate);
-    setInterestRate(keyRate);
-    setPdnPercent(50);
-    setRatePreset('base');
+    if (!userEditedRef.current.rate) {
+      setInterestRate(keyRate);
+      setCustomRateInput(String(keyRate));
+      setRatePreset('base');
+    }
+    if (!userEditedRef.current.pdn) {
+      setPdnPercent(50);
+    }
   };
 
   useEffect(() => {
@@ -93,15 +100,23 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
   }, [remainingDebt, cashPaid, serviceComm, extraDownpayment, maxExtraCash, termYears, interestRate, pdnPercent]);
 
   const handleSelectPreset = (preset: 'base' | 'family' | 'it', rateVal: number) => {
+    userEditedRef.current.rate = true;
     setRatePreset(preset);
     setInterestRate(rateVal);
+    setCustomRateInput(String(rateVal));
   };
 
   const handleCustomRateChange = (raw: string) => {
-    const parsed = parseFloat(String(raw ?? '').replace(',', '.'));
+    userEditedRef.current.rate = true;
+    setCustomRateInput(raw);
     setRatePreset('custom');
-    if (Number.isNaN(parsed)) {
+    const normalized = String(raw ?? '').replace(',', '.').trim();
+    if (normalized === '') {
       setInterestRate(0);
+      return;
+    }
+    const parsed = parseFloat(normalized);
+    if (Number.isNaN(parsed)) {
       return;
     }
     setInterestRate(Math.min(45, Math.max(0.1, parsed)));
@@ -123,7 +138,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
         </div>
         <div className="inline-flex items-center space-x-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-700">
           <Landmark className="w-3.5 h-3.5 text-emerald-600" />
-          <span>{`Ориентир ЦБ: ${cbrRate}%`}</span>
+          <span>{language === 'ru' ? `Ориентир ЦБ: ${cbrRate}%` : `CBR Key Rate: ${cbrRate}%`}</span>
         </div>
       </div>
 
@@ -152,7 +167,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                     : 'Fixed Seller Cash Return'}
                 </div>
                 <div className="text-base font-black text-slate-900 mt-0.5">
-                  {formatRubles(lot.cashPaidBySeller)}
+                  {formatRubles(cashPaid)}
                 </div>
               </div>
 
@@ -168,7 +183,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
               </div>
             </div>
 
-            {maxExtraCash > 0 && (
+            {maxExtraCash > 0 ? (
               <div className="pt-2">
                 <div className="flex justify-between text-xs font-semibold text-slate-500 mb-1.5">
                   <span>
@@ -177,22 +192,36 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                       : 'Increase downpayment to reduce loan:'}
                   </span>
                   <span className="text-slate-900 font-bold">
-                    {formatRubles(lot.cashPaidBySeller + extraDownpayment)}
+                    {formatRubles(cashPaid + extraDownpayment)}
                   </span>
                 </div>
                 <input
                   type="range"
                   min={0}
                   max={maxExtraCash}
-                  step={100000}
-                  value={extraDownpayment}
+                  step={1}
+                  value={Math.min(extraDownpayment, maxExtraCash)}
                   onChange={(e) => setExtraDownpayment(Number(e.target.value))}
                   className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
                 />
                 <div className="flex justify-between text-xs font-semibold text-slate-400 mt-1">
-                  <span>0 ₽ (Только кэш продавцу)</span>
-                  <span>Макс: {formatRubles(maxExtraCash)} (Без ипотеки)</span>
+                  <span>{language === 'ru' ? '0 ₽ (Только кэш продавцу)' : '0 ₽ (Seller cash only)'}</span>
+                  <button
+                    type="button"
+                    onClick={() => setExtraDownpayment(maxExtraCash)}
+                    className="hover:text-emerald-700 cursor-pointer"
+                  >
+                    {language === 'ru'
+                      ? `Макс: ${formatRubles(maxExtraCash)} (Без ипотеки)`
+                      : `Max: ${formatRubles(maxExtraCash)} (No mortgage)`}
+                  </button>
                 </div>
+              </div>
+            ) : (
+              <div className="pt-2 text-xs font-semibold text-emerald-700">
+                {language === 'ru'
+                  ? 'Остаток долга застройщику = 0 ₽ — ипотечный кредит не требуется.'
+                  : 'Remaining developer debt is 0 ₽ — no mortgage loan required.'}
               </div>
             )}
           </div>
@@ -205,7 +234,9 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                   ? '2. Программа и годовая ставка (%)'
                   : '2. Program & Annual Rate (%)'}
               </span>
-              <span className="text-xs font-black text-slate-900">{interestRate}% годовых</span>
+              <span className="text-xs font-black text-slate-900">
+                {interestRate}% {language === 'ru' ? 'годовых' : 'p.a.'}
+              </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -233,7 +264,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                     : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                 }`}
               >
-                <div className="text-xs opacity-80">IT-ипотека</div>
+                <div className="text-xs opacity-80">{language === 'ru' ? 'IT-ипотека' : 'IT Mortgage'}</div>
                 <div className="text-sm font-black mt-0.5">6.0%</div>
               </button>
 
@@ -264,11 +295,9 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                 </label>
                 <div className="flex items-center">
                   <input
-                    type="number"
-                    step="0.1"
-                    min="0.1"
-                    max="45"
-                    value={interestRate}
+                    type="text"
+                    inputMode="decimal"
+                    value={customRateInput}
                     onChange={(e) => handleCustomRateChange(e.target.value)}
                     className="w-full text-sm font-black text-slate-900 bg-transparent focus:outline-none"
                   />
@@ -309,7 +338,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                       termYears === yr ? 'text-emerald-700 font-black underline' : ''
                     }`}
                   >
-                    {yr} л.
+                    {yr} {language === 'ru' ? 'л.' : 'y'}
                   </button>
                 ))}
               </div>
@@ -321,21 +350,26 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                 <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">
                   {language === 'ru' ? '4. Норматив ПДН банка' : '4. Bank DTI (ПДН) Limit'}
                 </span>
-                <span className="text-xs font-black text-emerald-700">{pdnPercent}% от дохода</span>
+                <span className="text-xs font-black text-emerald-700">
+                  {pdnPercent}% {language === 'ru' ? 'от дохода' : 'of income'}
+                </span>
               </div>
               <div className="grid grid-cols-3 gap-2 pt-0.5">
                 {([40, 50, 60] as const).map((val) => (
                   <button
                     key={val}
                     type="button"
-                    onClick={() => setPdnPercent(val)}
+                    onClick={() => {
+                      userEditedRef.current.pdn = true;
+                      setPdnPercent(val);
+                    }}
                     className={`py-2 rounded-xl text-xs font-black border transition-all ${
                       pdnPercent === val
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
                         : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    ПДН {val}%
+                    {language === 'ru' ? `ПДН ${val}%` : `DTI ${val}%`}
                   </button>
                 ))}
               </div>
@@ -374,7 +408,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                     : 'Fixed Seller Cash Return:'}
                 </span>
                 <span className="font-black text-slate-900">
-                  {formatRubles(lot.cashPaidBySeller)}
+                  {formatRubles(cashPaid)}
                 </span>
               </div>
 
@@ -392,11 +426,11 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
               <div className="flex items-center justify-between py-1.5 border-b border-slate-200/80">
                 <span className="text-slate-600 font-medium">
                   {language === 'ru'
-                    ? 'Комиссия оператора (после Росреестра):'
-                    : 'Platform Fee (post-Rosreestr):'}
+                    ? 'Сервисный сбор платформы (после Росреестра):'
+                    : 'Platform Service Fee (post-Rosreestr):'}
                 </span>
                 <span className="font-bold text-slate-700">
-                  {formatRubles(lot.serviceCommissionRub)} (2.5%)
+                  {formatRubles(serviceComm)} (2.5%)
                 </span>
               </div>
 
@@ -426,7 +460,9 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                       : `Bank Requirement (at ${pdnPercent}% DTI)`}
                   </span>
                 </div>
-                <span className="text-xs font-bold text-slate-400">2-НДФЛ / СФР</span>
+                <span className="text-xs font-bold text-slate-400">
+                  {language === 'ru' ? '2-НДФЛ / СФР' : '2-NDFL / Income'}
+                </span>
               </div>
               <div className="text-xs text-slate-600">
                 {language === 'ru'

@@ -1,5 +1,6 @@
 import { DistrictYieldConfig, MarketSettings } from '../../types';
 import { DatabaseGateway } from '../DatabaseGateway';
+import { apiClient, ApiError } from '../../services/apiClient';
 import { AuditLogsRepository } from './AuditLogsRepository';
 
 export const DEFAULT_MARKET_SETTINGS: MarketSettings = {
@@ -233,16 +234,45 @@ export const DEFAULT_DISTRICT_YIELD_CONFIGS: Record<string, DistrictYieldConfig>
 export class MarketSettingsRepository {
   private static cachedSettings: MarketSettings | null = null;
 
-  static async getSettings(): Promise<MarketSettings> {
+  static async getSettings(options?: { authenticated?: boolean }): Promise<MarketSettings> {
     if (this.cachedSettings) return this.cachedSettings;
-    const all = await DatabaseGateway.getAll<MarketSettings>(COLLECTION, [DEFAULT_MARKET_SETTINGS]);
-    const preferred =
-      (all || []).find((s: any) => s?.id === DOC_ID) ||
-      (all || []).find((s: any) => s?.id === 'main') ||
-      (all || [])[0] ||
-      DEFAULT_MARKET_SETTINGS;
-    this.cachedSettings = normalizeMarketSettingsClient(preferred);
-    return this.cachedSettings;
+
+    const loadPublicRates = async (): Promise<MarketSettings> => {
+      try {
+        const publicRes = await apiClient.data.getPublicMarketRates();
+        const raw = publicRes?.item || publicRes?.settings || publicRes?.items?.[0] || publicRes;
+        if (raw && typeof raw === 'object') {
+          this.cachedSettings = normalizeMarketSettingsClient(raw);
+          return this.cachedSettings;
+        }
+      } catch {
+        // Fallback to default below
+      }
+      this.cachedSettings = normalizeMarketSettingsClient(DEFAULT_MARKET_SETTINGS);
+      return this.cachedSettings;
+    };
+
+    if (options?.authenticated === false) {
+      return loadPublicRates();
+    }
+
+    try {
+      const all = await DatabaseGateway.getAll<MarketSettings>(COLLECTION, [DEFAULT_MARKET_SETTINGS]);
+      const preferred =
+        (all || []).find((s: any) => s?.id === DOC_ID) ||
+        (all || []).find((s: any) => s?.id === 'main') ||
+        (all || [])[0];
+      if (preferred) {
+        this.cachedSettings = normalizeMarketSettingsClient(preferred);
+        return this.cachedSettings;
+      }
+      return loadPublicRates();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        return loadPublicRates();
+      }
+      return loadPublicRates();
+    }
   }
 
   static async getDistrictYieldConfig(districtNameRu: string, city?: string): Promise<DistrictYieldConfig> {

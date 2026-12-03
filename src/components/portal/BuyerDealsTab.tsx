@@ -21,7 +21,8 @@ import { formatRubles } from '../../utils/formatters';
 import { downloadPepCertificate } from '../../utils/pepCertificate';
 import { apiClient } from '../../services/apiClient';
 import { openSignedDocument } from '../../utils/openSignedDocument';
-import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
+import { EmployeesRepository, matchesCuratorId } from '../../dal/repositories/EmployeesRepository';
+import { useLanguage } from '../../i18n/LanguageContext';
 import { usePublicChannelsStore } from '../../stores/usePublicChannelsStore';
 import { PepSignatureModal } from '../legal/PepSignatureModal';
 import { CLOSING_STEPS_6, normalizeClosingStepNum } from '../../utils/closingWorkflow';
@@ -134,6 +135,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
   onOpenCuratorChat,
   onOpenBuyerVault,
 }) => {
+  const { language } = useLanguage();
   const { channels } = usePublicChannelsStore();
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [queueWithdrawConfirmId, setQueueWithdrawConfirmId] = useState<string | null>(null);
@@ -350,8 +352,9 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
               const proofDocs = Array.isArray(app.proofDocuments) ? app.proofDocuments : [];
 
               const curatorData = matchedLot?.curator;
-              const liveCurator = matchedLot?.assignedEmployeeId
-                ? curatorsMap[matchedLot.assignedEmployeeId]
+              const liveCurator = matchedLot
+                ? curatorsMap[matchedLot.assignedEmployeeId || ''] ||
+                  Object.values(curatorsMap).find((c) => matchesCuratorId(matchedLot as any, c))
                 : undefined;
               const curatorName =
                 liveCurator?.name ||
@@ -921,12 +924,22 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
             <button
               type="button"
               onClick={() => setShowArchive((v) => !v)}
-              className="flex items-center space-x-2 text-sm font-black text-slate-800 hover:text-indigo-700 cursor-pointer"
+              className="min-h-[44px] flex items-center space-x-2 text-sm font-black text-slate-800 hover:text-indigo-700 cursor-pointer"
             >
               <Archive className="w-4 h-4 text-slate-500" />
-              <span>Архив заявок ({archivedApplications.length})</span>
+              <span>
+                {language === 'ru'
+                  ? `Архив заявок (${archivedApplications.length})`
+                  : `Applications Archive (${archivedApplications.length})`}
+              </span>
               <span className="text-xs font-semibold text-slate-400">
-                {showArchive ? '▲ Свернуть' : '▼ Показать'}
+                {showArchive
+                  ? language === 'ru'
+                    ? '▲ Свернуть'
+                    : '▲ Collapse'
+                  : language === 'ru'
+                  ? '▼ Показать'
+                  : '▼ Show'}
               </span>
             </button>
           </div>

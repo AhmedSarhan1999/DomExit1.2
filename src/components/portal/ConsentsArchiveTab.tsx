@@ -4,12 +4,15 @@ import { ShieldCheck, CheckCircle2, ExternalLink, Copy } from 'lucide-react';
 import { ProofOfConsentRecord } from '../../types';
 import { CANONICAL_POLICY_NAMES } from '../../dal/repositories/LegalPoliciesRepository';
 import { COMPANY_PROFILE } from '../../config/companyProfile';
+import { useLanguage } from '../../i18n/LanguageContext';
 
 export interface ConsentsArchiveTabProps {
   userConsents: ProofOfConsentRecord[];
 }
 
 export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userConsents }) => {
+  const { language } = useLanguage();
+  const isRu = language === 'ru';
   const [copiedConsentSha, setCopiedConsentSha] = useState<string | null>(null);
 
   const handleCopySha = (sha: string) => {
@@ -31,20 +34,22 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
             </div>
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                Федеральный закон № 152-ФЗ • Статья 9
+                {isRu ? 'Федеральный закон № 152-ФЗ • Статья 9' : 'Federal Law No. 152-FZ • Article 9'}
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900">
-                Реестр выданных согласий и доказательств (Proof of Consent)
+                {isRu
+                  ? 'Реестр выданных согласий и доказательств (Proof of Consent)'
+                  : 'Registry of Granted Consents & Proofs (Proof of Consent)'}
               </h2>
             </div>
           </div>
 
           <Link
             to="/legal/archive"
-            className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors inline-flex items-center space-x-1.5 shrink-0 self-start sm:self-auto"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-colors inline-flex items-center space-x-1.5 shrink-0 self-start sm:self-auto"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Публичный архив редакций</span>
+            <span>{isRu ? 'Публичный архив редакций' : 'Public Policy Archive'}</span>
           </Link>
         </div>
 

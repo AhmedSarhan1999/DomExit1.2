@@ -226,15 +226,26 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
       if (res.sent) {
         setTestResult({
           ok: true,
-          text: res.message || 'Тестовое уведомление отправлено',
+          text:
+            res.message ||
+            (language === 'ru' ? 'Тестовое уведомление отправлено' : 'Test notification sent'),
         });
       } else {
+        const emailNote = res.emailFallbackSent
+          ? language === 'ru'
+            ? ' Резервное письмо отправлено на ваш Email.'
+            : ' A fallback notification was sent to your Email.'
+          : '';
         setTestResult({
           ok: false,
-          text:
+          text: `${
             res.error ||
             res.description ||
-            'Не удалось доставить за 12 сек — проверьте доступность Telegram',
+            res.message ||
+            (language === 'ru'
+              ? 'Не удалось доставить за 10 сек — проверьте доступность Telegram'
+              : 'Delivery failed within 10s — check Telegram availability')
+          }${emailNote}`,
         });
       }
     } catch (err: any) {
@@ -243,8 +254,13 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
       setTestResult({
         ok: false,
         text: isTimeout
-          ? 'Не удалось доставить за 12 сек — проверьте доступность Telegram'
-          : rawMsg || 'Не удалось доставить тестовое уведомление',
+          ? language === 'ru'
+            ? 'Не удалось доставить за 10 сек — проверьте доступность Telegram'
+            : 'Delivery timed out (10s) — check Telegram availability'
+          : rawMsg ||
+            (language === 'ru'
+              ? 'Не удалось доставить тестовое уведомление'
+              : 'Failed to deliver test notification'),
       });
     } finally {
       setTestSending(false);
@@ -480,16 +496,22 @@ export const TelegramConnectCard: React.FC<TelegramConnectCardProps> = ({
             </div>
           </div>
 
-          {/* Live Test Notification Ping (12s server timeout) */}
+          {/* Live Test Notification Ping (10s server timeout) */}
           <div className="space-y-2">
             <button
               type="button"
               onClick={handleSendTest}
               disabled={testSending}
-              className="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-sky-700 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-sky-700 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
             >
               <Zap className="w-3.5 h-3.5 text-sky-600" />
-              {testSending ? 'Отправка тестового пинга...' : 'Отправить тестовый пинг в Telegram'}
+              {testSending
+                ? language === 'ru'
+                  ? 'Отправка тестового пинга...'
+                  : 'Sending test ping...'
+                : language === 'ru'
+                ? 'Отправить тестовый пинг в Telegram'
+                : 'Send Test Telegram Ping'}
             </button>
             {testResult && (
               <p

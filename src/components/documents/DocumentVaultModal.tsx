@@ -20,7 +20,6 @@ import { SELLER_MANDATORY_DOC_SLOTS, StorageService, isPaymentProofCategory } fr
 import { useLanguage } from '../../i18n/LanguageContext';
 import { showDownloadToast } from '../../utils/downloadManager';
 import { showErrorToast } from '../../utils/globalToast';
-import { openSignedDocument } from '../../utils/openSignedDocument';
 import { useModalHistory } from '../../hooks/useModalHistory';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
@@ -31,6 +30,7 @@ interface DocumentVaultModalProps {
   entityId: string;
   secondaryEntityType?: DocumentMetadata['entityType'];
   secondaryEntityId?: string;
+  vaultScope?: 'primary' | 'secondary';
   entityTitle?: string;
   uploadedByUid: string;
   clientCode: string;
@@ -55,6 +55,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
   entityId,
   secondaryEntityType,
   secondaryEntityId,
+  vaultScope: initialVaultScope = 'primary',
   entityTitle,
   uploadedByUid,
   clientCode,
@@ -78,6 +79,13 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
   // Preview state
   const [previewDoc, setPreviewDoc] = useState<DocumentMetadata | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const previewPaneRef = React.useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (previewDoc && previewUrl) {
+      previewPaneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [previewDoc?.id, previewUrl]);
   const [previewTextContent, setPreviewTextContent] = useState<string | null>(null);
   const [previewLoadingId, setPreviewLoadingId] = useState<string | null>(null);
 
@@ -122,13 +130,13 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setVaultScope('primary');
+      setVaultScope(initialVaultScope === 'secondary' && secondaryEntityId ? 'secondary' : 'primary');
       loadVaultDocuments();
       setPreviewDoc(null);
       setPreviewUrl(null);
       setPreviewTextContent(null);
     }
-  }, [isOpen, entityType, entityId, secondaryEntityType, secondaryEntityId]);
+  }, [isOpen, entityType, entityId, secondaryEntityType, secondaryEntityId, initialVaultScope]);
 
   if (!isOpen) return null;
 
@@ -785,7 +793,7 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
 
           {/* Instant Inline Document Preview Pane */}
           {previewDoc && previewUrl && (
-            <div className="p-5 rounded-3xl bg-slate-900 text-white space-y-4 border border-slate-700">
+            <div ref={previewPaneRef} className="p-5 rounded-3xl bg-slate-900 text-white space-y-4 border border-slate-700">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                 <div>
                   <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
@@ -799,15 +807,15 @@ export const DocumentVaultModal: React.FC<DocumentVaultModalProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      openSignedDocument({
-                        objectKey: previewDoc.objectKey,
-                        fileName: previewDoc.name,
-                        lotCode: previewDoc.entityId || entityId,
-                        fallbackUrl: previewUrl,
-                        mode: 'view',
-                      })
-                    }
+                    onClick={() => {
+                      const opened = window.open(previewUrl, '_blank', 'noopener,noreferrer');
+                      if (!opened) {
+                        showDownloadToast(
+                          'Браузер заблокировал всплывающее окно. Разрешите pop-up или нажмите «Скачать оригинал».',
+                          'error'
+                        );
+                      }
+                    }}
                     className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center space-x-1 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />

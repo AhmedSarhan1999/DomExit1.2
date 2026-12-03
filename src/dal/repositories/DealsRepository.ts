@@ -5,7 +5,7 @@ import { apiClient, PaginatedResult } from '../../services/apiClient';
 import { LotsRepository } from './LotsRepository';
 import { CandidatesRepository } from './CandidatesRepository';
 import { AuditLogsRepository } from './AuditLogsRepository';
-import { calculateDealFinancials } from '../../utils/dealFinancials';
+import { matchesCuratorId } from './EmployeesRepository';
 
 const COLLECTION = 'deals';
 
@@ -113,7 +113,7 @@ export class DealsRepository {
     const assignedLotCodes = new Set(assignedLots.map((l) => l.lotCode.toUpperCase()));
     return deals.filter(
       (d) =>
-        d.assignedEmployeeId === employeeId ||
+        matchesCuratorId(d as any, employeeId) ||
         assignedLotCodes.has(d.lotCode.toUpperCase())
     );
   }
@@ -324,85 +324,16 @@ export class DealsRepository {
     bankOfficerName: string,
     platformFeeConfirmed = true
   ): Promise<DealTrack | null> {
-    try {
-      const res = await apiClient.matching.finalizeDeal(
-        dealId,
-        bankOfficerName,
-        Boolean(platformFeeConfirmed)
-      );
-      if (res?.ok && res.deal) {
-        LotsRepository.invalidateLotCache(res.deal.lotCode);
-        return res.deal as DealTrack;
-      }
-    } catch (err) {
-      console.warn('[DealsRepository] Atomic finalizeDeal failed, falling back to local sequence:', err);
+    const res = await apiClient.matching.finalizeDeal(
+      dealId,
+      bankOfficerName,
+      Boolean(platformFeeConfirmed)
+    );
+    if (res?.ok && res.deal) {
+      LotsRepository.invalidateLotCache(res.deal.lotCode);
+      return res.deal as DealTrack;
     }
-
-    const deal = await this.getById(dealId);
-    if (!deal) return null;
-
-    const lot = await LotsRepository.getByCode(deal.lotCode);
-    const financials = calculateDealFinancials(deal, lot);
-    const nowIso = new Date().toISOString();
-
-    // Call server-side atomic finalization endpoint
-    try {
-      await apiClient.matching.finalizeDeal(dealId, bankOfficerName, Boolean(platformFeeConfirmed));
-    } catch (apiErr) {
-      console.warn('[DealsRepository] finalizeDeal API call warning:', apiErr);
-    }
-
-    deal.settlementAmountRub = financials.settlementAmountRub;
-    deal.commissionBaseRub = financials.commissionBaseRub;
-    deal.sellerReturnRub = financials.settlementAmountRub;
-    (deal as any).platformFeeConfirmed = Boolean(platformFeeConfirmed);
-    deal.escrowWorkflow = deal.escrowWorkflow || {
-      step: 'deal_finalized',
-      bankName: '',
-      escrowAccountNumber: '',
-      depositedAmountRub: financials.totalEscrowDepositRub,
-      signingProofPhotos: [],
-      signingProofVideos: [],
-    };
-    deal.escrowWorkflow.step = 'deal_finalized';
-    deal.escrowWorkflow.platformFeeConfirmed = Boolean(platformFeeConfirmed);
-    deal.escrowWorkflow.fundsReleasedAt = nowIso;
-    deal.escrowWorkflow.platformFeeRub = financials.platformFeeRub;
-    deal.escrowWorkflow.depositedAmountRub = financials.totalEscrowDepositRub;
-    deal.stage = 'completed';
-    deal.status = 'closed';
-    deal.closedAt = nowIso;
-    deal.daysLeft = 0;
-    if (deal.partnerRefCode) {
-      deal.partnerPayoutStatus = 'paid';
-    }
-
-    if (lot) {
-      lot.status = 'closed';
-      lot.isPublished = false;
-      lot.isApproved = false;
-      lot.currentStage = 5;
-      lot.closedAt = nowIso;
-      if (lot.dropConfig) {
-        lot.dropConfig.waveStatus = 'closed';
-        lot.dropConfig.closesAt = nowIso;
-      }
-      await LotsRepository.update(lot);
-    }
-
-    await this.update(deal);
-
-    await AuditLogsRepository.addLog({
-      lotCode: deal.lotCode,
-      dealId: deal.dealId,
-      operatorName: bankOfficerName,
-      operatorRole: 'curator',
-      actionType: 'escrow_released',
-      title: `Аккредитив раскрыт: ${deal.sellerReturnRub.toLocaleString('ru-RU')} ₽ выплачено продавцу`,
-      description: `Сделка успешно завершена. Комиссия DomExit (2.5% = ${deal.escrowWorkflow.platformFeeRub?.toLocaleString('ru-RU')} ₽) перечислена.`,
-    });
-
-    return deal;
+    throw new Error('Не удалось завершить сделку на сервере.');
   }
 
   static async cancelDealAndRelist(
