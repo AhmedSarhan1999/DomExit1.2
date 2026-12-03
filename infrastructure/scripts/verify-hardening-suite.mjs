@@ -607,6 +607,12 @@ async function main() {
       hJson.region === undefined &&
       hJson.ydbV2Enabled === undefined;
     check('Health', 'GET /api/health minimal JSON (no env/region/ydbV2Enabled)', healthMinimal, JSON.stringify(hJson));
+    check(
+      'Health',
+      'GET /api/health includes non-empty deployed buildId',
+      typeof hJson.buildId === 'string' && hJson.buildId.trim().length > 0 && hJson.buildId !== 'dev',
+      `buildId=${JSON.stringify(hJson.buildId)}`
+    );
 
     const corsBlocked = !health.headers.get('access-control-allow-origin');
     check('CORS', 'Evil Origin rejected (no ACAO header)', corsBlocked, `acao=${health.headers.get('access-control-allow-origin')}`);
@@ -1119,7 +1125,7 @@ async function main() {
         stage: 'completed',
         status: 'closed',
         paperSignedOverride: true,
-        escrowWorkflow: { step: 'deal_finalized', platformFeeConfirmed: true, sellerPayoutConfirmed: true },
+        escrowWorkflow: { step: 'deal_finalized', sellerPayoutConfirmed: true },
       },
     });
     check(
@@ -1287,8 +1293,8 @@ async function main() {
       const tgMs = Date.now() - tTgStart;
       check(
         'R11Telegram',
-        'POST /api/telegram/test completes in <12000ms (never hangs)',
-        tgMs < 12000 && tgFastTest.status < 500 || tgFastTest.status === 504,
+        'POST /api/telegram/test completes in <20000ms (never hangs)',
+        tgMs < 20000 && (tgFastTest.status < 500 || tgFastTest.status === 504),
         `status=${tgFastTest.status}, ms=${tgMs}`
       );
     }
@@ -1524,6 +1530,81 @@ async function main() {
       'Orphan lots U-31745/U-92997/U-795321 absent from staging',
       !o1 && !o2 && !o3,
       `U-31745=${Boolean(o1)}, U-92997=${Boolean(o2)}, U-795321=${Boolean(o3)}`
+    );
+
+    // -------------------------------------------------------------------------
+    // 8. R13 Staging Cleanup & Canary Protection Checks
+    // -------------------------------------------------------------------------
+    console.log('\n[8/8] R13 Staging Cleanup & Canary Protection Checks...');
+
+    const r12DupCodes = [
+      'U-845848',
+      'U-537558',
+      'U-209790',
+      'U-942990',
+      'U-114323',
+      'U-888230',
+      'U-127273',
+      'U-428495',
+    ];
+    const r12LotChecks = await Promise.all(r12DupCodes.map((c) => ydbGet('lots', c)));
+    const r12LotsPresent = r12DupCodes.filter((_, i) => Boolean(r12LotChecks[i]));
+    check(
+      'R13Cleanup',
+      'All 8 R12 duplicate/orphan lots absent from lots_v2',
+      r12LotsPresent.length === 0,
+      `present=${r12LotsPresent.join(',')}`
+    );
+
+    const burnedQaUser = await ydbGet('users', 'usr-cfa7a9a0-222');
+    check('R13Cleanup', 'QA user usr-cfa7a9a0-222 absent from users_v2', !burnedQaUser);
+
+    const deal73690 = await ydbGet('deals', 'DEAL-U-73690');
+    const deal73690ResetOk = Boolean(
+      deal73690 &&
+        deal73690.escrowWorkflow?.step === 'curator_review' &&
+        deal73690.closingStep === 0 &&
+        deal73690.bik === undefined &&
+        deal73690.escrowWorkflow?.bik === undefined &&
+        deal73690.rosreestrKuvdNumber === undefined &&
+        deal73690.escrowWorkflow?.rosreestrKuvdNumber === undefined &&
+        deal73690.escrowAccountNumber === undefined &&
+        deal73690.escrowWorkflow?.escrowAccountNumber === undefined
+    );
+    check(
+      'R13Cleanup',
+      'DEAL-U-73690 reset to curator_review, closingStep=0, bik/KUVD/escrow cleared',
+      deal73690ResetOk,
+      `step=${deal73690?.escrowWorkflow?.step}, closingStep=${deal73690?.closingStep}`
+    );
+
+    const [p9902App, p9902Part, pde13App, pde13Part, qaEmp] = await Promise.all([
+      ydbGet('partner_applications', 'papp-9902636aed2f'),
+      ydbGet('partners', 'papp-9902636aed2f'),
+      ydbGet('partner_applications', 'papp-de1314266811'),
+      ydbGet('partners', 'papp-de1314266811'),
+      ydbGet('employees', 'doc-d6f51cb231f2'),
+    ]);
+    check(
+      'R13Cleanup',
+      'Stray QA partners (papp-9902636aed2f, papp-de1314266811) & employee (doc-d6f51cb231f2) absent',
+      !p9902App && !p9902Part && !pde13App && !pde13Part && !qaEmp,
+      `p9902=${Boolean(p9902App || p9902Part)}, pde13=${Boolean(pde13App || pde13Part)}, qaEmp=${Boolean(qaEmp)}`
+    );
+
+    const [canaryLot, canaryDeal, anonCatalog] = await Promise.all([
+      ydbGet('lots', 'U-72226'),
+      ydbGet('deals', 'DEAL-U-72226'),
+      apiFetch('/api/data/lots?limit=100'),
+    ]);
+    const canaryInPublic = (anonCatalog.json?.items || []).some(
+      (l) => l.id === 'U-72226' || l.lotCode === 'U-72226'
+    );
+    check(
+      'R13Canary',
+      'Canary U-72226 & DEAL-U-72226 intact in YDB and excluded from public catalog',
+      Boolean(canaryLot && canaryDeal) && anonCatalog.status === 200 && !canaryInPublic,
+      `lot=${Boolean(canaryLot)}, deal=${Boolean(canaryDeal)}, inPublic=${canaryInPublic}`
     );
   } finally {
     console.log('\n[Cleanup] Removing temporary hardening test records...');

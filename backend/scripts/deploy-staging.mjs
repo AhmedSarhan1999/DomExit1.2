@@ -129,8 +129,22 @@ console.log('Public API Gateway URL:', publicBaseUrl);
 // 5. Deploy Cloud Function Version with Injected Environment
 console.log('\n[4/5] Deploying Cloud Function Version with Staging Environment...');
 
+let gitSha = 'unknown';
+try {
+  gitSha = execSync('git rev-parse --short HEAD', { cwd: ROOT_DIR, encoding: 'utf-8' }).trim() || 'unknown';
+} catch {
+  gitSha = 'unknown';
+}
+const deployTs = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+const releaseVersion = process.env.RELEASE_VERSION || `r13-${gitSha}`;
+const buildId = process.env.BUILD_ID || `staging-${gitSha}-${deployTs}`;
+console.log(`Build ID:        ${buildId}`);
+console.log(`Release Version: ${releaseVersion}`);
+
 const envMap = {
   APP_ENV: 'staging',
+  BUILD_ID: buildId,
+  RELEASE_VERSION: releaseVersion,
   YDB_DOCAPI_ENDPOINT: manifest.staging.ydbDocApiEndpoint,
   YDB_REGION: manifest.region || 'ru-central1',
   YC_ACCESS_KEY_ID: envVars.YC_ACCESS_KEY_ID,
@@ -236,11 +250,15 @@ console.log('\n[5/5] Updating infrastructure/cloud-manifest.json...');
 manifest.staging.apiFunctionId = functionId;
 manifest.staging.apiGatewayId = apigwId;
 manifest.staging.apiGatewayUrl = publicBaseUrl;
+manifest.staging.lastBuildId = buildId;
+manifest.staging.lastDeployedAt = new Date().toISOString();
 
 fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf-8');
 console.log('✓ Manifest updated with Staging endpoints.');
 
 console.log('\n=== Staging Deployment Finished Successfully! ===');
+console.log('Build ID:', buildId);
+console.log('Release Version:', releaseVersion);
 console.log('Staging URL:', publicBaseUrl);
 console.log('Health Check URL:', `${publicBaseUrl}/api/health`);
 console.log('Yandex ID Redirect URI:', `${publicBaseUrl}/api/auth/yandex/callback`);
