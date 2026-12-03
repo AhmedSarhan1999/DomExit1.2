@@ -110,7 +110,7 @@
     "lockboxSecretName": "domexit-staging-secrets",
     "lockboxVersionId": "e6qdlv3rmh1sqdrq3845",
     "accessLogsBucket": "domexit-access-logs-staging",
-    "lastBuildId": "staging-da06e75-20261203T181314Z",
-    "lastDeployedAt": "2026-12-03T18:13:42.121Z"
+    "lastBuildId": "staging-f51b1c8-20261203T201540Z",
+    "lastDeployedAt": "2026-12-03T20:16:09.247Z"
   }
 }

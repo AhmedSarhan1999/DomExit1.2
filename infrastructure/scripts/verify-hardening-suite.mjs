@@ -1280,8 +1280,11 @@ async function main() {
     const certCd = String(certRes.headers.get('content-disposition') || '');
     check(
       'R11PepCert',
-      'GET /api/pep/certificate/:id -> 200 text/html attachment',
-      certRes.status === 200 && certCt.includes('text/html') && certCd.includes('attachment'),
+      'GET /api/pep/certificate/:id -> 200 application/pdf attachment',
+      certRes.status === 200 &&
+        certCt.includes('application/pdf') &&
+        certCd.includes('attachment') &&
+        certRes.text.startsWith('%PDF-'),
       `status=${certRes.status}, ct=${certCt}, cd=${certCd}`
     );
 
@@ -1639,6 +1642,26 @@ async function main() {
       `status=${badAccRes.status}, code=${badAccRes.json?.code}`
     );
 
+    const htmlKuvdRes = await apiFetch(`/api/data/deals/${tempDealId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: {
+        escrowWorkflow: {
+          step: 'curator_review',
+          bankName: 'ПАО Сбербанк',
+          bankBik: '044525225',
+          escrowAccountNumber: '40817810099910004312',
+          rosreestrKuvdNumber: '<b>КУВД-001/2026-777888</b>',
+        },
+      },
+    });
+    check(
+      'R14BankGuard',
+      'KUVD with HTML tags rejected with 400 BAD_REQUEST (R16 P2-6)',
+      htmlKuvdRes.status === 400 && htmlKuvdRes.json?.code === 'BAD_REQUEST',
+      `status=${htmlKuvdRes.status}, code=${htmlKuvdRes.json?.code}`
+    );
+
     const sanitizeKuvdRes = await apiFetch(`/api/data/deals/${tempDealId}`, {
       method: 'PUT',
       token: ownerToken,
@@ -1648,14 +1671,14 @@ async function main() {
           bankName: '<b>ПАО Сбербанк</b>',
           bankBik: '044525225',
           escrowAccountNumber: '40817810099910004312',
-          rosreestrKuvdNumber: '<b>КУВД-001/2026-777888</b>',
+          rosreestrKuvdNumber: 'КУВД-001/2026-777888',
         },
       },
     });
     const savedEw = sanitizeKuvdRes.json?.item?.escrowWorkflow || {};
     check(
       'R14BankGuard',
-      'Valid 9-digit BIK + 20-digit account accepted & KUVD HTML tags stripped',
+      'Valid 9-digit BIK + 20-digit account + valid KUVD accepted & bankName HTML stripped',
       sanitizeKuvdRes.status === 200 &&
         savedEw.rosreestrKuvdNumber === 'КУВД-001/2026-777888' &&
         savedEw.bankName === 'ПАО Сбербанк',
@@ -1724,6 +1747,98 @@ async function main() {
       'Owner Buy-Box (bb:usr-owner-001) restored to clean default values',
       ownerBbClean,
       `cities=${JSON.stringify(ownerBbDoc?.cities)}, notesRu=${ownerBbDoc?.notesRu}`
+    );
+
+    // -------------------------------------------------------------------------
+    // 10. R16 Consolidated Hardening & R15 Staging Cleanup Checks
+    // -------------------------------------------------------------------------
+    console.log('\n[10/10] R16 Consolidated Hardening & R15 Staging Cleanup Checks...');
+
+    const [auditLogRes, auditRes] = await Promise.all([
+      apiFetch('/api/admin/audit-log', { token: ownerToken }),
+      apiFetch('/api/admin/audit', { token: ownerToken }),
+    ]);
+    check(
+      'R16Routing',
+      'GET /api/admin/audit-log & /api/admin/audit return explicit 404 (P2-13)',
+      auditLogRes.status === 404 && auditRes.status === 404,
+      `auditLog=${auditLogRes.status}, audit=${auditRes.status}`
+    );
+
+    const badTgRes = await apiFetch('/api/auth/profile', {
+      method: 'PATCH',
+      token: clientAToken,
+      body: { telegram: '@<b>bad</b>' },
+    });
+    check(
+      'R16Profile',
+      'PATCH /api/auth/profile rejects HTML telegram with 400 (P2-4)',
+      badTgRes.status === 400,
+      `status=${badTgRes.status}`
+    );
+
+    const goodTgRes = await apiFetch('/api/auth/profile', {
+      method: 'PATCH',
+      token: clientAToken,
+      body: { telegram: '@valid_r16_user' },
+    });
+    const profUser = goodTgRes.json?.user || {};
+    check(
+      'R16Profile',
+      'PATCH /api/auth/profile strips emailVerificationTokenHash & ExpiresAt (P2-3)',
+      goodTgRes.status === 200 &&
+        profUser.emailVerificationTokenHash === undefined &&
+        profUser.emailVerificationExpiresAt === undefined,
+      `status=${goodTgRes.status}, hasHash=${profUser.emailVerificationTokenHash !== undefined}`
+    );
+
+    const [zeroBudgetRes, absurdBudgetRes] = await Promise.all([
+      apiFetch(`/api/matching/lots/${matchLotCode}/apply`, {
+        method: 'POST',
+        token: clientAToken,
+        body: {
+          paymentMethod: 'cash_100',
+          confirmedCashBudget: 0,
+          priceAcceptance: 'full_price',
+        },
+      }),
+      apiFetch(`/api/matching/lots/${matchLotCode}/apply`, {
+        method: 'POST',
+        token: clientAToken,
+        body: {
+          paymentMethod: 'cash_100',
+          confirmedCashBudget: 9999999999999999,
+          priceAcceptance: 'full_price',
+        },
+      }),
+    ]);
+    check(
+      'R16Budget',
+      'POST /api/matching/apply rejects <=0 and absurd budgets with 400 (P2-1)',
+      zeroBudgetRes.status === 400 && absurdBudgetRes.status === 400,
+      `zero=${zeroBudgetRes.status}, absurd=${absurdBudgetRes.status}`
+    );
+
+    const r15LotIds = ['U-702853', 'U-691376', 'U-642268'];
+    const r15DealIds = ['DEAL-4FAE8132B789', 'DEAL-404A06E1B1A1'];
+    const r15PartnerIds = ['papp-46912e500cb4', 'papp-36ef5811ee2c'];
+    const [r15Lots, r15Deals, r15PartnersA, r15PartnersB, r16CanaryLot, r16CanaryDeal] = await Promise.all([
+      Promise.all(r15LotIds.map((id) => ydbGet('lots', id))),
+      Promise.all(r15DealIds.map((id) => ydbGet('deals', id))),
+      Promise.all(r15PartnerIds.map((id) => ydbGet('partners', id))),
+      Promise.all(r15PartnerIds.map((id) => ydbGet('partner_applications', id))),
+      ydbGet('lots', 'U-72226'),
+      ydbGet('deals', 'DEAL-U-72226'),
+    ]);
+    check(
+      'R16Cleanup',
+      'R15 lots, deals & stray partner apps absent; canary U-72226 intact',
+      r15Lots.every((x) => !x) &&
+        r15Deals.every((x) => !x) &&
+        r15PartnersA.every((x) => !x) &&
+        r15PartnersB.every((x) => !x) &&
+        Boolean(r16CanaryLot && r16CanaryDeal),
+      `lotsLeft=${r15LotIds.filter((_, i) => r15Lots[i]).length}, dealsLeft=${r15DealIds.filter((_, i) => r15Deals[i]).length}, pappLeft=${r15PartnerIds.filter((_, i) => r15PartnersA[i] || r15PartnersB[i]).length}`
     );
   } finally {
     console.log('\n[Cleanup] Removing temporary hardening test records...');
