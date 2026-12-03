@@ -96,6 +96,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
   const [isChangingPass, setIsChangingPass] = useState<boolean>(false);
+  const [switchingRole, setSwitchingRole] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const profileDialogRef = React.useRef<HTMLDivElement>(null);
@@ -157,7 +158,6 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onCl
     partner: 'Accredited Partner',
     admin: 'Administrator',
   };
-  const [switchingRole, setSwitchingRole] = useState(false);
 
   const isVerifiedProfile = Boolean(
     (currentUser as any).emailVerified === true ||
