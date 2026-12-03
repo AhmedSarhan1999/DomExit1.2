@@ -668,23 +668,26 @@ async function main() {
         token: realOwnerToken,
         body: {},
       });
-      const tgClean504Diag =
-        tgTest.status === 504 &&
-        tgTest.json?.sent === false &&
-        typeof tgTest.json?.error === 'string' &&
-        tgTest.json.error.includes('26 сек');
-      if (tgClean504Diag) {
-        console.log('    (note: ru-central1 outbound api.telegram.org unreachable; clean 504 diagnostic verified)');
+      const tgCleanFallback200 =
+        tgTest.status === 200 &&
+        tgTest.json?.ok === true &&
+        tgTest.json?.delivered === false &&
+        typeof tgTest.json?.emailFallbackSent === 'boolean';
+      if (tgCleanFallback200) {
+        console.log(
+          `    (note: ru-central1 outbound api.telegram.org unreachable; clean 200 fallback verified, emailFallbackSent=${tgTest.json?.emailFallbackSent})`
+        );
       }
       const tgOk =
-        (tgTest.status === 200 && tgTest.json?.sent === true) ||
-        tgTest.status === 429 ||
-        tgClean504Diag;
+        (tgTest.status === 200 &&
+          tgTest.json?.ok === true &&
+          (tgTest.json?.sent === true || tgTest.json?.delivered === false)) ||
+        tgTest.status === 429;
       check(
         'Telegram',
-        'POST /api/telegram/test -> 200 sent:true or clean 504 network diagnostic',
+        'POST /api/telegram/test -> 200 OK (delivered or clean 5s email fallback, never 504)',
         tgOk,
-        `status=${tgTest.status}, sent=${tgTest.json?.sent}, err=${tgTest.json?.error || ''}`
+        `status=${tgTest.status}, ok=${tgTest.json?.ok}, delivered=${tgTest.json?.delivered}, emailFallbackSent=${tgTest.json?.emailFallbackSent}`
       );
     } else {
       check('Telegram', 'POST /api/telegram/test (usr-owner-001 found)', false, 'usr-owner-001 missing');
@@ -1292,9 +1295,9 @@ async function main() {
       });
       const tgMs = Date.now() - tTgStart;
       check(
-        'R11Telegram',
-        'POST /api/telegram/test completes in <20000ms (never hangs)',
-        tgMs < 20000 && (tgFastTest.status < 500 || tgFastTest.status === 504),
+        'R14Telegram',
+        'POST /api/telegram/test completes in <12000ms with 200/429 (never 504)',
+        tgMs < 12000 && (tgFastTest.status === 200 || tgFastTest.status === 429),
         `status=${tgFastTest.status}, ms=${tgMs}`
       );
     }
@@ -1605,6 +1608,122 @@ async function main() {
       'Canary U-72226 & DEAL-U-72226 intact in YDB and excluded from public catalog',
       Boolean(canaryLot && canaryDeal) && anonCatalog.status === 200 && !canaryInPublic,
       `lot=${Boolean(canaryLot)}, deal=${Boolean(canaryDeal)}, inPublic=${canaryInPublic}`
+    );
+
+    // -------------------------------------------------------------------------
+    // 9. R14 Consolidated Hardening & R13 Staging Cleanup Checks
+    // -------------------------------------------------------------------------
+    console.log('\n[9/9] R14 Consolidated Hardening & R13 Staging Cleanup Checks...');
+
+    const badBikRes = await apiFetch(`/api/data/deals/${tempDealId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: { escrowWorkflow: { step: 'curator_review', bankBik: '12345' } },
+    });
+    check(
+      'R14BankGuard',
+      'PUT /api/data/deals/:id invalid BIK (5 digits) -> 400 BAD_REQUEST',
+      badBikRes.status === 400 && badBikRes.json?.code === 'BAD_REQUEST',
+      `status=${badBikRes.status}, code=${badBikRes.json?.code}`
+    );
+
+    const badAccRes = await apiFetch(`/api/data/deals/${tempDealId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: { escrowWorkflow: { step: 'curator_review', escrowAccountNumber: '4081781009' } },
+    });
+    check(
+      'R14BankGuard',
+      'PUT /api/data/deals/:id invalid Bank Account (10 digits) -> 400 BAD_REQUEST',
+      badAccRes.status === 400 && badAccRes.json?.code === 'BAD_REQUEST',
+      `status=${badAccRes.status}, code=${badAccRes.json?.code}`
+    );
+
+    const sanitizeKuvdRes = await apiFetch(`/api/data/deals/${tempDealId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: {
+        escrowWorkflow: {
+          step: 'curator_review',
+          bankName: '<b>ПАО Сбербанк</b>',
+          bankBik: '044525225',
+          escrowAccountNumber: '40817810099910004312',
+          rosreestrKuvdNumber: '<b>КУВД-001/2026-777888</b>',
+        },
+      },
+    });
+    const savedEw = sanitizeKuvdRes.json?.item?.escrowWorkflow || {};
+    check(
+      'R14BankGuard',
+      'Valid 9-digit BIK + 20-digit account accepted & KUVD HTML tags stripped',
+      sanitizeKuvdRes.status === 200 &&
+        savedEw.rosreestrKuvdNumber === 'КУВД-001/2026-777888' &&
+        savedEw.bankName === 'ПАО Сбербанк',
+      `status=${sanitizeKuvdRes.status}, kuvd=${savedEw.rosreestrKuvdNumber}, bank=${savedEw.bankName}`
+    );
+
+    const legacyDeal90783Res = await apiFetch('/api/data/deals/DEAL-U-90783', { token: ownerToken });
+    check(
+      'R14ClosingSync',
+      'GET /api/data/deals/DEAL-U-90783 exposes sellerConsentSigned:true',
+      legacyDeal90783Res.status === 200 && legacyDeal90783Res.json?.item?.sellerConsentSigned === true,
+      `status=${legacyDeal90783Res.status}, sellerConsentSigned=${legacyDeal90783Res.json?.item?.sellerConsentSigned}`
+    );
+
+    const r13LotIds = [
+      'U-858138',
+      'U-727095',
+      'U-889599',
+      'U-433993',
+      'U-565155',
+      'U-290163',
+      'U-424445',
+      'U-818356',
+      'U-706309',
+      'U-567544',
+      'U-312087',
+    ];
+    const r13DealIds = [
+      'DEAL-40B31F2F1DF0',
+      'DEAL-9DFA860BFC06',
+      'DEAL-04447E6628AA',
+      'DEAL-029CD6CF247C',
+    ];
+    const [r13LotDocs, r13DealDocs, ownerBbDoc] = await Promise.all([
+      Promise.all(r13LotIds.map((id) => ydbGet('lots', id))),
+      Promise.all(r13DealIds.map((id) => ydbGet('deals', id))),
+      ydbGet('buy_boxes', 'bb:usr-owner-001'),
+    ]);
+    const r13LotsLeft = r13LotIds.filter((_, i) => Boolean(r13LotDocs[i]));
+    const r13DealsLeft = r13DealIds.filter((_, i) => Boolean(r13DealDocs[i]));
+    check(
+      'R14Cleanup',
+      'All 11 R13 test lots (4 named + 7 WS3) absent from lots_v2',
+      r13LotsLeft.length === 0,
+      `remaining=${r13LotsLeft.join(',')}`
+    );
+    check(
+      'R14Cleanup',
+      'All 4 R13 test deals absent from deals_v2',
+      r13DealsLeft.length === 0,
+      `remaining=${r13DealsLeft.join(',')}`
+    );
+    const ownerBbClean = Boolean(
+      ownerBbDoc &&
+        Array.isArray(ownerBbDoc.cities) &&
+        ownerBbDoc.cities.length === 0 &&
+        Array.isArray(ownerBbDoc.rooms) &&
+        ownerBbDoc.rooms.length === 0 &&
+        ownerBbDoc.minDiscountPercent === 0 &&
+        ownerBbDoc.maxBudgetRub === 50000000 &&
+        ownerBbDoc.targetCity === undefined &&
+        ownerBbDoc.notesRu === undefined
+    );
+    check(
+      'R14Cleanup',
+      'Owner Buy-Box (bb:usr-owner-001) restored to clean default values',
+      ownerBbClean,
+      `cities=${JSON.stringify(ownerBbDoc?.cities)}, notesRu=${ownerBbDoc?.notesRu}`
     );
   } finally {
     console.log('\n[Cleanup] Removing temporary hardening test records...');
