@@ -275,8 +275,12 @@ export class MarketSettingsRepository {
     }
   }
 
-  static async getDistrictYieldConfig(districtNameRu: string, city?: string): Promise<DistrictYieldConfig> {
-    const settings = await this.getSettings();
+  static async getDistrictYieldConfig(
+    districtNameRu: string,
+    city?: string,
+    options?: { authenticated?: boolean }
+  ): Promise<DistrictYieldConfig> {
+    const settings = await this.getSettings(options);
     const map = settings.districtYieldConfigs || DEFAULT_DISTRICT_YIELD_CONFIGS;
     const trimmed = (districtNameRu || '').trim();
     if (city && map[`${city}:${trimmed}`]) return map[`${city}:${trimmed}`];

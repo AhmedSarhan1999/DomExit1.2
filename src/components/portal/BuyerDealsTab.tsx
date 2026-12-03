@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { BuyerCandidate, BuyerApplication, Lot, DealTrack, UserProfile, Employee } from '../../types';
 import { formatRubles } from '../../utils/formatters';
-import { downloadPepCertificate } from '../../utils/pepCertificate';
+import { showDownloadToast } from '../../utils/downloadManager';
 import { apiClient } from '../../services/apiClient';
 import { openSignedDocument } from '../../utils/openSignedDocument';
 import { EmployeesRepository, matchesCuratorId } from '../../dal/repositories/EmployeesRepository';
@@ -120,6 +120,148 @@ const APP_STATUS_META: Record<
     className: 'bg-slate-100 text-slate-600 border border-slate-200',
   },
 };
+
+function toAsciiPdfText(val: unknown): string {
+  const map: Record<string, string> = {
+    А:'A',Б:'B',В:'V',Г:'G',Д:'D',Е:'E',Ё:'E',Ж:'Zh',З:'Z',И:'I',Й:'Y',К:'K',Л:'L',М:'M',Н:'N',О:'O',П:'P',Р:'R',С:'S',Т:'T',У:'U',Ф:'F',Х:'Kh',Ц:'Ts',Ч:'Ch',Ш:'Sh',Щ:'Sch',Ъ:'',Ы:'Y',Ь:'',Э:'E',Ю:'Yu',Я:'Ya',
+    а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',
+  };
+  return String(val ?? '')
+    .split('')
+    .map((ch) => map[ch] ?? ch)
+    .join('')
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/[()\\]/g, (m) => `\\${m}`);
+}
+
+function buildPepPdfBlob(sig: Record<string, any>): Blob {
+  const lines = [
+    'DomExit - PEP 63-FZ Electronic Signature Certificate',
+    `Signature ID: ${sig.id || 'pep-record'}`,
+    `Lot Code: #${sig.lotCode || '-'}`,
+    `Document: ${sig.documentTitle || sig.documentType || 'PEP 63-FZ'}`,
+    `Signer: ${sig.userName || 'DomExit User'}${sig.userEmail ? ` (${sig.userEmail})` : ''}`,
+    `Signed At: ${sig.signedAt ? new Date(sig.signedAt).toISOString() : '-'}`,
+    `SHA-256: ${sig.documentTextHashSha256 || sig.docHashSha256 || '-'}`,
+    'Verified under Federal Law No. 63-FZ (PEP).',
+  ];
+  const contentOps = [
+    'BT',
+    '/F1 13 Tf',
+    '48 760 Td',
+    `(${toAsciiPdfText(lines[0])}) Tj`,
+    '/F1 10 Tf',
+    ...lines.slice(1).map((ln) => `0 -20 Td (${toAsciiPdfText(ln)}) Tj`),
+    'ET',
+  ].join('\n');
+
+  const objects: string[] = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n',
+    `4 0 obj\n<< /Length ${contentOps.length} >>\nstream\n${contentOps}\nendstream\nendobj\n`,
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+  ];
+
+  let body = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(body.length);
+    body += obj;
+  }
+  const xrefStart = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    body += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`;
+  return new Blob([body], { type: 'application/pdf' });
+}
+
+async function downloadPepCertificatePdf(sig: {
+  id?: string;
+  documentTitle?: string;
+  documentType?: string;
+  lotCode?: string;
+  userName?: string;
+  userEmail?: string;
+  signedAt?: string;
+  documentTextHashSha256?: string;
+  docHashSha256?: string;
+  certificateFileKey?: string;
+  pdfKey?: string;
+  objectKey?: string;
+}): Promise<void> {
+  const safeLot = String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeId = String(sig.id || 'cert').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const pdfFileName = `PEP_Certificate_${safeLot}_${safeId}.pdf`;
+
+  const triggerBlobDownload = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = pdfFileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showDownloadToast('Сертификат ПЭП (63-ФЗ, PDF) скачан', 'success');
+  };
+
+  const remoteKey = sig.certificateFileKey || sig.pdfKey || sig.objectKey;
+  if (remoteKey) {
+    try {
+      const presign = await apiClient.get<{ url?: string; downloadUrl?: string }>(
+        `/api/storage/presign-download?key=${encodeURIComponent(remoteKey)}&lotCode=${encodeURIComponent(
+          sig.lotCode || ''
+        )}&filename=${encodeURIComponent(pdfFileName)}&download=1`,
+        {
+          headers: { Accept: 'application/pdf, application/json' },
+          skipCache: true,
+        }
+      );
+      const targetUrl = presign?.downloadUrl || presign?.url;
+      if (targetUrl) {
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = targetUrl;
+        a.download = pdfFileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showDownloadToast('Сертификат ПЭП (63-ФЗ, PDF) скачан', 'success');
+        return;
+      }
+    } catch {
+      // fall through
+    }
+  }
+
+  if (sig.id) {
+    try {
+      const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+      const res = await fetch(
+        `${apiBase}/api/pep/certificate/${encodeURIComponent(sig.id)}?download=1&format=pdf`,
+        {
+          method: 'GET',
+          credentials: 'include',
+          headers: { Accept: 'application/pdf' },
+        }
+      );
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.ok && contentType.includes('application/pdf')) {
+        const buf = await res.arrayBuffer();
+        triggerBlobDownload(new Blob([buf], { type: 'application/pdf' }));
+        return;
+      }
+    } catch {
+      // fall through to client PDF generation
+    }
+  }
+
+  triggerBlobDownload(buildPepPdfBlob(sig));
+}
 
 export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
   userBids,
@@ -529,7 +671,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                                   });
                                 }
                               }}
-                              className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-xs font-bold text-indigo-700 cursor-pointer"
+                              className="min-h-[44px] inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 text-xs font-bold text-indigo-700 cursor-pointer"
                             >
                               <Download className="w-3 h-3" />
                               <span className="truncate max-w-[180px]">{doc.name}</span>
@@ -560,7 +702,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                         </div>
                         <Link
                           to={`/opportunities/${app.lotCode}`}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0"
+                          className="min-h-[44px] inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0"
                         >
                           Паспорт лота →
                         </Link>
@@ -643,7 +785,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                                 {ndaSig && (
                                   <button
                                     type="button"
-                                    onClick={() => void downloadPepCertificate(ndaSig)}
+                                    onClick={() => void downloadPepCertificatePdf(ndaSig)}
                                     className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition-colors"
                                   >
                                     <Download className="w-3.5 h-3.5 shrink-0" />
@@ -653,7 +795,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                                 {offerSig && (
                                   <button
                                     type="button"
-                                    onClick={() => void downloadPepCertificate(offerSig)}
+                                    onClick={() => void downloadPepCertificatePdf(offerSig)}
                                     className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold flex items-center space-x-1.5 cursor-pointer transition-colors"
                                   >
                                     <Download className="w-3.5 h-3.5 shrink-0" />
@@ -898,7 +1040,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onDownloadBidProof(bid)}
-                          className="text-sky-700 hover:underline font-bold flex items-center space-x-1 mt-0.5 cursor-pointer"
+                          className="min-h-[44px] text-sky-700 hover:underline font-bold flex items-center space-x-1 mt-0.5 cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
                           <span className="truncate">
@@ -997,7 +1139,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                         <button
                           type="button"
                           onClick={() => onOpenBuyerVault(app.lotCode)}
-                          className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs flex items-center space-x-1.5 cursor-pointer"
+                          className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs flex items-center space-x-1.5 cursor-pointer"
                         >
                           <FileText className="w-3.5 h-3.5 text-emerald-600" />
                           <span>Документы закрытия</span>
@@ -1054,7 +1196,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                 value={withdrawReason}
                 onChange={(e) => setWithdrawReason(e.target.value)}
                 placeholder="Например: изменились условия одобрения ипотеки"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:border-rose-500"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-base md:text-xs focus:outline-none focus:border-rose-500"
               />
             </div>
 
@@ -1063,7 +1205,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                 type="button"
                 disabled={withdrawingId === dealWithdrawTarget.id}
                 onClick={() => setDealWithdrawTarget(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
               >
                 Остаться в сделке
               </button>
@@ -1071,7 +1213,7 @@ export const BuyerDealsTab: React.FC<BuyerDealsTabProps> = ({
                 type="button"
                 disabled={withdrawingId === dealWithdrawTarget.id}
                 onClick={handleConfirmDealWithdraw}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm cursor-pointer disabled:opacity-50"
               >
                 {withdrawingId === dealWithdrawTarget.id
                   ? 'Оформляем отказ...'

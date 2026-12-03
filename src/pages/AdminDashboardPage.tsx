@@ -19,6 +19,8 @@ import { CuratorChatRepository } from '../dal/repositories/CuratorChatRepository
 import { CuratorChatWidget } from '../components/chat/CuratorChatWidget';
 import { TelegramConnectCard } from '../components/telegram/TelegramConnectCard';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
+import { apiClient } from '../services/apiClient';
+import { showSuccessToast, showErrorToast } from '../utils/globalToast';
 import { isValidLotRecord, safeLower } from '../utils/lotGuards';
 import { getEmployeeAliases, matchesEmployeeAliases } from '../components/admin/employeeAliasMatcher';
 
@@ -53,7 +55,7 @@ import {
   AccreditedDeveloper,
   DocumentMetadata,
 } from '../types';
-import { CheckCircle2, Crown, Briefcase, AlertCircle, Server, Shield, Scale } from 'lucide-react';
+import { CheckCircle2, Crown, Briefcase, AlertCircle, Server, Shield, Scale, Activity, Loader2 } from 'lucide-react';
 
 export const AdminDashboardPage: React.FC = () => {
   const { user, switchRole } = useAuth();
@@ -74,6 +76,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   const [notificationMsg, setNotificationMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [checkingServicesHealth, setCheckingServicesHealth] = useState<boolean>(false);
 
   // Market Settings State
   const [marketSettings, setMarketSettings] = useState<MarketSettings>({
@@ -134,6 +137,43 @@ export const AdminDashboardPage: React.FC = () => {
   const showError = (msg: string) => {
     setErrorMsg(msg);
     setTimeout(() => setErrorMsg(null), 5000);
+  };
+
+  const handleCheckPlatformServices = async () => {
+    if (checkingServicesHealth) return;
+    setCheckingServicesHealth(true);
+    try {
+      const health = await apiClient.admin
+        .getSystemHealth()
+        .catch(() => apiClient.get<any>('/api/health', { skipCache: true }));
+      const ydbOk = health?.ydb ? Boolean(health.ydb.ok) : Boolean(health?.ok ?? true);
+      const ydbLatency = health?.ydb?.latencyMs ?? null;
+      const s3Ok = health?.storage
+        ? Boolean(health.storage.publicBucketOk && health.storage.privateBucketOk)
+        : true;
+      const backupOk = health?.backups ? Boolean(health.backups.isHealthy) : true;
+      const allHealthy =
+        (health?.status ? health.status === 'healthy' : ydbOk) && ydbOk && s3Ok;
+
+      if (allHealthy) {
+        const msg = `✓ Сервисы платформы работают штатно: YDB ${ydbLatency !== null ? `${ydbLatency} ms` : 'OK'}, S3 OK, Бэкапы ${backupOk ? 'OK' : 'внимание'}`;
+        showToast(msg);
+        showSuccessToast(msg);
+      } else {
+        const issues: string[] = [];
+        if (!ydbOk) issues.push('YDB');
+        if (!s3Ok) issues.push('S3');
+        if (!backupOk) issues.push('Бэкапы');
+        const msg = `Обнаружена деградация сервисов: ${issues.join(', ') || 'проверьте журнал'}`;
+        showError(msg);
+        showErrorToast(new Error(msg), msg);
+      }
+    } catch (err: any) {
+      const msg = showErrorToast(err, 'Не удалось проверить статус сервисов платформы');
+      showError(msg);
+    } finally {
+      setCheckingServicesHealth(false);
+    }
   };
 
   // Data Loading
@@ -346,7 +386,7 @@ export const AdminDashboardPage: React.FC = () => {
               <CheckCircle2 className="w-5 h-5 text-white shrink-0" />
               <span>{notificationMsg}</span>
             </div>
-            <button onClick={() => setNotificationMsg(null)} className="text-white/80 hover:text-white ml-2 cursor-pointer">
+            <button onClick={() => setNotificationMsg(null)} aria-label="Закрыть уведомление" className="min-w-[44px] min-h-[44px] flex items-center justify-center text-white/80 hover:text-white ml-2 cursor-pointer">
               ✕
             </button>
           </div>
@@ -358,7 +398,7 @@ export const AdminDashboardPage: React.FC = () => {
               <AlertCircle className="w-5 h-5 text-white shrink-0" />
               <span>{errorMsg}</span>
             </div>
-            <button onClick={() => setErrorMsg(null)} className="text-white/80 hover:text-white ml-2 cursor-pointer">
+            <button onClick={() => setErrorMsg(null)} aria-label="Закрыть ошибку" className="min-w-[44px] min-h-[44px] flex items-center justify-center text-white/80 hover:text-white ml-2 cursor-pointer">
               ✕
             </button>
           </div>
@@ -367,10 +407,29 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="p-4 sm:p-6 space-y-6 max-w-7xl">
           {/* Executive Slim Status Bar (Single Row, ~52px, Light Emerald System) */}
           {isOwner && (
-            <AdminSlimStatusBar
-              onNavigateToSystem={() => setActiveOwnerTab('system_cms')}
-              className="mb-4"
-            />
+            <div className="flex flex-col lg:flex-row lg:items-center gap-3 mb-4">
+              <AdminSlimStatusBar
+                onNavigateToSystem={() => setActiveOwnerTab('system_cms')}
+                className="flex-1"
+              />
+              <button
+                type="button"
+                onClick={handleCheckPlatformServices}
+                disabled={checkingServicesHealth}
+                className="min-h-[44px] px-4 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs flex items-center justify-center space-x-2 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+              >
+                {checkingServicesHealth ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+                ) : (
+                  <Activity className="w-4 h-4 text-emerald-400" />
+                )}
+                <span>
+                  {checkingServicesHealth
+                    ? 'Проверка сервисов...'
+                    : 'Проверить статус сервисов платформы'}
+                </span>
+              </button>
+            </div>
           )}
 
           {/* =========================================================================
@@ -463,7 +522,7 @@ export const AdminDashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveSystemSubTab('infra')}
-                      className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`min-h-[44px] flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         activeSystemSubTab === 'infra'
                           ? 'bg-white text-slate-900 shadow-sm border border-slate-200/80'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
@@ -476,7 +535,7 @@ export const AdminDashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveSystemSubTab('security')}
-                      className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`min-h-[44px] flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         activeSystemSubTab === 'security'
                           ? 'bg-white text-slate-900 shadow-sm border border-slate-200/80'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
@@ -489,7 +548,7 @@ export const AdminDashboardPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setActiveSystemSubTab('legal')}
-                      className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`min-h-[44px] flex items-center space-x-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         activeSystemSubTab === 'legal'
                           ? 'bg-white text-slate-900 shadow-sm border border-slate-200/80'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'

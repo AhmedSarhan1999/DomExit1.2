@@ -176,7 +176,9 @@ export const LotDetailsPage: React.FC = () => {
           // Run secondary enrichments non-blocking in the background; never call /api/data/employees on public pages (BUG-206)
           Promise.allSettled([
             LotsRepository.getAll({ status: 'available' }),
-            MarketSettingsRepository.getDistrictYieldConfig(data.district),
+            MarketSettingsRepository.getDistrictYieldConfig(data.district, data.city, {
+              authenticated: Boolean(user),
+            }),
             DevelopersRepository.resolvePropertyFinancing(data),
             user ? apiClient.get<{ items: Employee[] }>('/api/data/curators') : Promise.resolve({ items: [] }),
           ]).then((results) => {
@@ -315,13 +317,13 @@ export const LotDetailsPage: React.FC = () => {
                 setLoading(true);
                 window.location.reload();
               }}
-              className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition-colors cursor-pointer"
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-bold transition-colors cursor-pointer"
             >
               {language === 'ru' ? 'Повторить попытку' : 'Try again'}
             </button>
             <Link
               to="/opportunities"
-              className="w-full sm:w-auto inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors"
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>{language === 'ru' ? 'Вернуться в каталог' : 'Back to Catalog'}</span>
@@ -646,7 +648,7 @@ export const LotDetailsPage: React.FC = () => {
                 type="button"
                 onClick={() => toggleFavorite(lot.lotCode)}
                 title="В избранном"
-                className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border font-semibold transition-all cursor-pointer ${
+                className={`min-h-[44px] inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border font-semibold transition-all cursor-pointer ${
                   favorited
                     ? 'bg-rose-50 border-rose-200 text-rose-700'
                     : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
@@ -735,7 +737,7 @@ export const LotDetailsPage: React.FC = () => {
                       key={idx}
                       type="button"
                       onClick={() => setActiveImageIndex(idx)}
-                      className={`rounded-xl overflow-hidden border-2 p-1 text-center transition-all cursor-pointer ${
+                      className={`min-h-[44px] rounded-xl overflow-hidden border-2 p-1 text-center transition-all cursor-pointer ${
                         activeImageIndex === idx
                           ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/20'
                           : 'border-slate-200 hover:border-slate-300'
@@ -1141,7 +1143,7 @@ export const LotDetailsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsReportModalOpen(true)}
-                  className="flex-1 py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-colors cursor-pointer"
+                  className="flex-1 min-h-[44px] py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-2 transition-colors cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
                   <span>{language === 'ru' ? 'Публичное юридическое заключение' : 'Public Legal Report'}</span>
@@ -1149,7 +1151,7 @@ export const LotDetailsPage: React.FC = () => {
 
                 <Link
                   to={`/verify/${lot.lotCode}`}
-                  className="py-3 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-xs flex items-center justify-center space-x-2 transition-colors"
+                  className="min-h-[44px] py-3 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold text-xs flex items-center justify-center space-x-2 transition-colors"
                 >
                   <Award className="w-4 h-4 text-emerald-700" />
                   <span>{language === 'ru' ? 'Сертификат юридической проверки (в реестре)' : 'Legal Verification Certificate'}</span>
@@ -1241,7 +1243,7 @@ export const LotDetailsPage: React.FC = () => {
 
                 <Link
                   to={`${similarDistrictUrl}&view=map`}
-                  className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors self-start sm:self-auto"
+                  className="min-h-[44px] inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors self-start sm:self-auto"
                 >
                   <Compass className="w-3.5 h-3.5 text-emerald-600" />
                   <span>{language === 'ru' ? 'Открыть район на большой карте' : 'View District on Map'}</span>
@@ -1322,7 +1324,7 @@ export const LotDetailsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleOpenBooking}
-                      className="w-full py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 cursor-pointer"
+                      className="w-full min-h-[44px] py-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 cursor-pointer"
                     >
                       <span>{language === 'ru' ? 'Подать заявку на покупку (Кэш / Ипотека)' : 'Apply to Purchase (Cash / Mortgage)'}</span>
                       <ArrowRight className="w-4 h-4 stroke-[3]" />
@@ -1343,7 +1345,7 @@ export const LotDetailsPage: React.FC = () => {
                         }
                         setIsNdaModalOpen(true);
                       }}
-                      className="w-full py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-950 font-bold text-xs border border-indigo-200 transition-all flex items-center justify-center space-x-2 cursor-pointer"
+                      className="w-full min-h-[44px] py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-950 font-bold text-xs border border-indigo-200 transition-all flex items-center justify-center space-x-2 cursor-pointer"
                     >
                       <ShieldCheck className="w-4 h-4 text-indigo-600" />
                       <span>{language === 'ru' ? 'Подписать NDA и запросить просмотр (ПЭП 63-ФЗ)' : 'Sign NDA & Request Viewing (63-FZ)'}</span>
@@ -1468,7 +1470,7 @@ export const LotDetailsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setFinancialDetailsOpen((v) => !v)}
-                  className="w-full min-h-[40px] flex items-center justify-between text-xs font-bold text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] flex items-center justify-between text-xs font-bold text-slate-700 hover:text-slate-950 transition-colors cursor-pointer"
                 >
                   <span>
                     {language === 'ru'
@@ -1593,7 +1595,7 @@ export const LotDetailsPage: React.FC = () => {
                     href={telegramHref}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-xs text-center flex items-center justify-center space-x-1.5"
+                    className="flex-1 min-h-[44px] py-2 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-xs text-center flex items-center justify-center space-x-1.5"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Telegram</span>
@@ -1602,7 +1604,7 @@ export const LotDetailsPage: React.FC = () => {
                   {phoneHref && (
                     <a
                       href={phoneHref}
-                      className="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors flex items-center justify-center space-x-1"
+                      className="min-h-[44px] py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors flex items-center justify-center space-x-1"
                       title={cleanPhone}
                     >
                       <Phone className="w-3.5 h-3.5 text-slate-600" />
@@ -1615,7 +1617,7 @@ export const LotDetailsPage: React.FC = () => {
                       href={maxHref}
                       target="_blank"
                       rel="noreferrer"
-                      className="py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-black transition-colors flex items-center justify-center space-x-1.5 shadow-2xs"
+                      className="min-h-[44px] py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-black transition-colors flex items-center justify-center space-x-1.5 shadow-2xs"
                       title="Профиль MAX (Messenger / App)"
                     >
                       <span className="w-4 h-4 rounded-md bg-indigo-600 text-white text-xs font-black flex items-center justify-center leading-none">
@@ -1630,7 +1632,7 @@ export const LotDetailsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsCuratorChatOpen(true)}
-                className="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center space-x-2 cursor-pointer mt-1"
+                className="w-full min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center space-x-2 cursor-pointer mt-1"
               >
                 <MessageSquare className="w-4 h-4 text-emerald-400" />
                 <span>{language === 'ru' ? 'Чат с куратором онлайн' : 'Live Chat with Curator'}</span>
@@ -1665,7 +1667,7 @@ export const LotDetailsPage: React.FC = () => {
           </div>
           <Link
             to={similarDistrictUrl}
-            className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center space-x-2 self-start sm:self-auto shadow-xs transition-colors"
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center space-x-2 self-start sm:self-auto shadow-xs transition-colors"
           >
             <span>{language === 'ru' ? 'Смотреть похожие лоты в этом районе' : 'View Similar Lots in District'}</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -1729,7 +1731,7 @@ export const LotDetailsPage: React.FC = () => {
 
                     <Link
                       to={`/opportunities/${sim.lotCode}`}
-                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
+                      className="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center space-x-1 shadow-xs transition-colors"
                     >
                       <span>{language === 'ru' ? 'Подробнее о лоте' : 'View Lot Details'}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -1788,14 +1790,14 @@ export const LotDetailsPage: React.FC = () => {
           <div className="flex items-center space-x-3 pt-1">
             <Link
               to="/portal?tab=buyer"
-              className="text-xs font-extrabold text-emerald-700 hover:underline"
+              className="min-h-[44px] inline-flex items-center text-xs font-extrabold text-emerald-700 hover:underline"
             >
               Перейти в кабинет →
             </Link>
             <button
               type="button"
               onClick={() => setBookingSuccessToast(false)}
-              className="text-xs text-slate-500 font-bold hover:underline"
+              className="min-h-[44px] px-2 text-xs text-slate-500 font-bold hover:underline cursor-pointer"
             >
               Закрыть
             </button>
@@ -1829,7 +1831,7 @@ export const LotDetailsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setNdaSignedToast(false)}
-              className="text-xs text-slate-500 font-bold hover:underline"
+              className="min-h-[44px] px-2 text-xs text-slate-500 font-bold hover:underline cursor-pointer"
             >
               Закрыть
             </button>

@@ -68,12 +68,16 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   const [uploadingDoc, setUploadingDoc] = useState<boolean>(false);
   const [withdrawing, setWithdrawing] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cashInputRef = useRef<HTMLInputElement>(null);
+  const proofUploadBtnRef = useRef<HTMLButtonElement>(null);
+  const errorBannerRef = useRef<HTMLDivElement>(null);
   const submitLockRef = useRef<boolean>(false);
 
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [isFormExpanded, setIsFormExpanded] = useState<boolean>(false);
   const [appliedApp, setAppliedApp] = useState<any | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ cash?: string; proof?: string }>({});
   const [userTier, setUserTier] = useState<BuyBoxTier>('silver');
   const [hasGoldProofApproved, setHasGoldProofApproved] = useState<boolean>(false);
   const [hasSignedNda, setHasSignedNda] = useState<boolean>(false);
@@ -308,6 +312,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         });
       }
       setProofDocuments((prev) => [...prev, ...uploadedList].slice(0, 3));
+      setFieldErrors((prev) => ({ ...prev, proof: undefined }));
     } catch (err: any) {
       setErrorMessage(err?.message || 'Ошибка при загрузке документа в защищенное хранилище S3');
     } finally {
@@ -361,30 +366,45 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
       return;
     }
 
+    setFieldErrors({});
+    setErrorMessage(null);
+
     if (!confirmedCashRub || confirmedCashRub <= 0) {
-      setErrorMessage(
-        isRu
-          ? 'Укажите сумму подтверждённых средств (₽).'
-          : 'Enter the confirmed available budget (₽).'
-      );
+      const cashMsg = isRu
+        ? 'Укажите сумму подтверждённых средств (₽).'
+        : 'Enter the confirmed available budget (₽).';
+      setFieldErrors({ cash: cashMsg });
+      setErrorMessage(cashMsg);
+      requestAnimationFrame(() => {
+        cashInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        cashInputRef.current?.focus();
+      });
       return;
     }
 
     if (paymentMethod === 'cash_100' && proofDocuments.length === 0) {
-      setErrorMessage(
-        isRu
-          ? 'Для 100% наличных / СБР обязательно прикрепите выписку со счёта или подтверждение средств.'
-          : 'For 100% cash / SBR, you must attach a bank statement or proof of funds.'
-      );
+      const proofMsg = isRu
+        ? 'Для 100% наличных / СБР обязательно прикрепите выписку со счёта или подтверждение средств.'
+        : 'For 100% cash / SBR, you must attach a bank statement or proof of funds.';
+      setFieldErrors({ proof: proofMsg });
+      setErrorMessage(proofMsg);
+      requestAnimationFrame(() => {
+        proofUploadBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        proofUploadBtnRef.current?.focus();
+      });
       return;
     }
 
     if (paymentMethod !== 'cash_100' && !hasSignedNda && proofDocuments.length === 0) {
-      setErrorMessage(
-        isRu
-          ? 'Для подачи заявки прикрепите подтверждающий документ (одобрение ипотеки / выписку) или подпишите NDA (ПЭП 63-ФЗ).'
-          : 'Please attach a proof document (mortgage approval / statement) or sign the NDA (63-FZ) before applying.'
-      );
+      const proofMsg = isRu
+        ? 'Для подачи заявки прикрепите подтверждающий документ (одобрение ипотеки / выписку) или подпишите NDA (ПЭП 63-ФЗ).'
+        : 'Please attach a proof document (mortgage approval / statement) or sign the NDA (63-FZ) before applying.';
+      setFieldErrors({ proof: proofMsg });
+      setErrorMessage(proofMsg);
+      requestAnimationFrame(() => {
+        proofUploadBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        proofUploadBtnRef.current?.focus();
+      });
       return;
     }
 
@@ -685,7 +705,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                   key={i}
                   type="button"
                   onClick={() => handleOpenOwnProof(doc)}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-xs font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-xs font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
                 >
                   <FileText className="w-3 h-3" />
                   <span className="truncate max-w-[160px]">{doc.name}</span>
@@ -696,7 +716,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Link
               to="/portal?tab=buyer"
-              className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold"
+              className="min-h-[44px] inline-flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold"
             >
               <span>Кабинет покупателя</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -705,7 +725,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               type="button"
               disabled={withdrawing}
               onClick={handleWithdrawQueue}
-              className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50"
             >
               {withdrawing ? 'Отзыв...' : 'Отозвать заявку (без штрафа)'}
             </button>
@@ -743,7 +763,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                   key={i}
                   type="button"
                   onClick={() => handleOpenOwnProof(doc)}
-                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <FileText className="w-3 h-3 text-indigo-600" />
                   <span className="truncate max-w-[160px]">{doc.name}</span>
@@ -754,7 +774,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <Link
               to="/portal?tab=buyer"
-              className="inline-flex items-center space-x-1 text-xs font-black text-indigo-700 hover:underline"
+              className="min-h-[44px] inline-flex items-center space-x-1 text-xs font-black text-indigo-700 hover:underline"
             >
               <span>Управлять заявкой в кабинете</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -764,7 +784,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 type="button"
                 disabled={withdrawing}
                 onClick={handleWithdrawQueue}
-                className="ml-auto px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                className="ml-auto min-h-[44px] px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
               >
                 {withdrawing ? '...' : 'Отозвать (без штрафа)'}
               </button>
@@ -869,7 +889,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 onOpenAuth(() => setIsFormExpanded(true));
               }
             }}
-            className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer"
+            className="w-full min-h-[44px] py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer"
           >
             <Sparkles className="w-4 h-4" />
             <span>{isRu ? 'Подать заявку в тактовый дроп' : 'Apply to Staged Drop'}</span>
@@ -878,10 +898,15 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         </div>
       ) : (
         /* Enhanced Application Form */
-        <form onSubmit={handleApply} className="space-y-3.5 pt-1">
+        <form noValidate onSubmit={handleApply} className="space-y-3.5 pt-1">
           {errorMessage && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start space-x-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div
+              ref={errorBannerRef}
+              role="alert"
+              aria-live="assertive"
+              className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-xs font-semibold text-rose-800 flex items-start space-x-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
               <span>{errorMessage}</span>
             </div>
           )}
@@ -904,8 +929,13 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setPaymentMethod(opt.value)}
-                  className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                  onClick={() => {
+                    setPaymentMethod(opt.value);
+                    if (fieldErrors.proof) {
+                      setFieldErrors((prev) => ({ ...prev, proof: undefined }));
+                    }
+                  }}
+                  className={`min-h-[44px] p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                     paymentMethod === opt.value
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -924,14 +954,32 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               2. Подтверждённый бюджет / наличные (₽):
             </label>
             <input
+              ref={cashInputRef}
               type="number"
               min={100000}
               step={50000}
+              aria-invalid={Boolean(fieldErrors.cash)}
+              aria-describedby={fieldErrors.cash ? 'drop-cash-error' : undefined}
               value={confirmedCashRub || ''}
-              onChange={(e) => setConfirmedCashRub(Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-hidden"
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setConfirmedCashRub(val);
+                if (fieldErrors.cash && val > 0) {
+                  setFieldErrors((prev) => ({ ...prev, cash: undefined }));
+                }
+              }}
+              className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-base md:text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-hidden ${
+                fieldErrors.cash
+                  ? 'bg-rose-50/50 border-rose-400 focus:border-rose-500'
+                  : 'bg-slate-50 border-slate-200 focus:border-emerald-500'
+              }`}
               placeholder="Сумма доступных средств"
             />
+            {fieldErrors.cash && (
+              <p id="drop-cash-error" role="alert" className="text-xs font-semibold text-rose-600 mt-1">
+                {fieldErrors.cash}
+              </p>
+            )}
             {confirmedCashRub > 0 && (
               <span className="text-xs text-slate-500 font-semibold block">
                 {formatRubles(confirmedCashRub)}
@@ -948,7 +996,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               <button
                 type="button"
                 onClick={() => setPriceAcceptance('full_price')}
-                className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`min-h-[44px] p-2 rounded-xl border text-left transition-all cursor-pointer ${
                   priceAcceptance === 'full_price'
                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -961,7 +1009,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               <button
                 type="button"
                 onClick={() => setPriceAcceptance('above_asking')}
-                className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`min-h-[44px] p-2 rounded-xl border text-left transition-all cursor-pointer ${
                   priceAcceptance === 'above_asking'
                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -977,7 +1025,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               <button
                 type="button"
                 onClick={() => setPriceAcceptance('discount_requested')}
-                className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                className={`min-h-[44px] p-2 rounded-xl border text-left transition-all cursor-pointer ${
                   priceAcceptance === 'discount_requested'
                     ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
                     : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
@@ -990,23 +1038,23 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           </div>
 
           {/* 4. SLA Readiness */}
-          <div className="space-y-1.5 pt-0.5 text-xs">
-            <label className="flex items-center space-x-2 cursor-pointer text-slate-700">
+          <div className="space-y-1 pt-0.5 text-xs">
+            <label className="min-h-[44px] py-1.5 flex items-center space-x-2.5 cursor-pointer text-slate-700">
               <input
                 type="checkbox"
                 checked={readiness24h}
                 onChange={(e) => setReadiness24h(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600 border-slate-300 bg-white focus:ring-emerald-500"
+                className="w-5 h-5 shrink-0 rounded text-emerald-600 border-slate-300 bg-white focus:ring-emerald-500"
               />
               <span>Готовность выйти на подписание/просмотр за 24ч (+10 баллов)</span>
             </label>
 
-            <label className="flex items-center space-x-2 cursor-pointer text-slate-700">
+            <label className="min-h-[44px] py-1.5 flex items-center space-x-2.5 cursor-pointer text-slate-700">
               <input
                 type="checkbox"
                 checked={deposit48h}
                 onChange={(e) => setDeposit48h(e.target.checked)}
-                className="w-4 h-4 rounded text-emerald-600 border-slate-300 bg-white focus:ring-emerald-500"
+                className="w-5 h-5 shrink-0 rounded text-emerald-600 border-slate-300 bg-white focus:ring-emerald-500"
               />
               <span>Готовность внести задаток/обеспечение за 48ч (+10 баллов)</span>
             </label>
@@ -1023,14 +1071,17 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               onChange={(e) => setBuyerComment(e.target.value)}
               maxLength={1000}
               placeholder="Банк одобренной ипотеки, источник средств, пожелания по просмотру..."
-              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-hidden resize-none"
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-base md:text-xs text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-hidden resize-none"
             />
           </div>
 
           {/* 6. Private Proof Documents Uploader */}
           <div
+            aria-invalid={Boolean(fieldErrors.proof)}
             className={`space-y-2 p-3 rounded-2xl border ${
-              paymentMethod === 'cash_100' && proofDocuments.length === 0
+              fieldErrors.proof
+                ? 'bg-rose-50/70 border-rose-400 ring-2 ring-rose-300/60'
+                : paymentMethod === 'cash_100' && proofDocuments.length === 0
                 ? 'bg-amber-50/70 border-amber-300'
                 : 'bg-slate-50 border-slate-200'
             }`}
@@ -1049,11 +1100,16 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               </span>
               <span className="text-xs text-slate-400">PDF/JPG/PNG/WebP ≤ 15 {isRu ? 'МБ' : 'MB'}</span>
             </div>
-            {paymentMethod === 'cash_100' && proofDocuments.length === 0 && (
+            {paymentMethod === 'cash_100' && proofDocuments.length === 0 && !fieldErrors.proof && (
               <p className="text-xs text-amber-800 font-semibold">
                 {isRu
                   ? 'Для оплаты 100% наличными / СБР приложите выписку со счёта или справку о наличии средств.'
                   : 'For 100% cash / SBR, attach a bank statement or proof of funds.'}
+              </p>
+            )}
+            {fieldErrors.proof && (
+              <p id="drop-proof-error" role="alert" className="text-xs font-bold text-rose-700">
+                {fieldErrors.proof}
               </p>
             )}
 
@@ -1062,6 +1118,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
               multiple
+              aria-invalid={Boolean(fieldErrors.proof)}
               onChange={handleUploadProofFiles}
               className="hidden"
             />
@@ -1085,8 +1142,9 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                       onClick={() =>
                         setProofDocuments((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer p-0.5"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-rose-600 cursor-pointer p-0.5"
                       title="Удалить файл"
+                      aria-label="Удалить файл"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -1097,10 +1155,17 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
             {proofDocuments.length < 3 && (
               <button
+                ref={proofUploadBtnRef}
                 type="button"
                 disabled={uploadingDoc}
+                aria-invalid={Boolean(fieldErrors.proof)}
+                aria-describedby={fieldErrors.proof ? 'drop-proof-error' : undefined}
                 onClick={() => (user ? fileInputRef.current?.click() : onOpenAuth())}
-                className="w-full py-2 px-3 rounded-xl border border-dashed border-indigo-300 bg-white hover:bg-indigo-50/60 text-indigo-700 font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                className={`w-full min-h-[44px] py-2 px-3 rounded-xl border border-dashed bg-white font-bold text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer disabled:opacity-50 ${
+                  fieldErrors.proof
+                    ? 'border-rose-500 text-rose-700 hover:bg-rose-50'
+                    : 'border-indigo-300 text-indigo-700 hover:bg-indigo-50/60'
+                }`}
               >
                 {uploadingDoc ? (
                   <>
@@ -1126,14 +1191,14 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               type="button"
               disabled={submitting}
               onClick={() => setIsFormExpanded(false)}
-              className="px-4 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] px-4 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
             >
               Свернуть
             </button>
             <button
               type="submit"
               disabled={submitting || uploadingDoc}
-              className="flex-1 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+              className="flex-1 min-h-[44px] py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-xs transition-all flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
             >
               {submitting ? (
                 <span>{isRu ? 'Отправка заявки...' : 'Submitting application...'}</span>
