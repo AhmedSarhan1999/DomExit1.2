@@ -391,7 +391,7 @@ async function main() {
     contractTemplateRequirement: 'developer_template',
     assignedEmployeeId: 'usr-staff-002',
     assignedCuratorId: 'usr-staff-002',
-    curatorEmployeeId: 'emp-2',
+    curatorEmployeeId: 'usr-staff-002',
     assignedEmployeeName: 'Куратор DomExit',
     imageUrl: photoUrl,
     photoUrl,

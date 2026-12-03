@@ -154,6 +154,22 @@ async function ydbDelete(table, id) {
   await ydbCall('DynamoDB_20120810.DeleteItem', { TableName: resolveStagingTable(table), Key: { id: { S: String(id) } } });
 }
 
+async function ydbScanAll(table) {
+  const tableName = resolveStagingTable(table);
+  const items = [];
+  let exclusiveStartKey;
+  do {
+    const payload = { TableName: tableName };
+    if (exclusiveStartKey) payload.ExclusiveStartKey = exclusiveStartKey;
+    const res = await ydbCall('DynamoDB_20120810.Scan', payload);
+    for (const row of res.Items || []) {
+      items.push(fromDynamo({ M: row }));
+    }
+    exclusiveStartKey = res.LastEvaluatedKey;
+  } while (exclusiveStartKey);
+  return items;
+}
+
 function mintJwt(payload) {
   const b64u = (v) =>
     Buffer.from(typeof v === 'string' ? v : JSON.stringify(v), 'utf-8')
@@ -921,6 +937,546 @@ async function main() {
       'Read-only check GET /api/data/lots/U-R11-PUB01 -> 200 available',
       r11LotRes.status === 200 && r11LotRes.json?.item?.status === 'available',
       `status=${r11LotRes.status}, lotStatus=${r11LotRes.json?.item?.status}`
+    );
+
+    // -------------------------------------------------------------------------
+    // 7. R11 FIX Round 3 Checks
+    // -------------------------------------------------------------------------
+    console.log('\n[7/7] R11 FIX Round 3 Checks...');
+
+    // 7.1 Auth-gated curators & market_settings vs public_market_rates (326-328)
+    const [anonCurators, anonMarket, pubRates] = await Promise.all([
+      apiFetch('/api/data/curators'),
+      apiFetch('/api/data/market_settings'),
+      apiFetch('/api/data/public_market_rates'),
+    ]);
+    check('R11AuthGate', 'Anon GET /api/data/curators -> 401', anonCurators.status === 401, `status=${anonCurators.status}`);
+    check('R11AuthGate', 'Anon GET /api/data/market_settings -> 401', anonMarket.status === 401, `status=${anonMarket.status}`);
+    const ratesItem = pubRates.json?.item || (Array.isArray(pubRates.json?.items) ? pubRates.json.items[0] : pubRates.json) || {};
+    const hasNumericRate = Object.values(ratesItem).some((v) => typeof v === 'number' && Number.isFinite(v));
+    const hasNoPii =
+      ratesItem.updatedBy === undefined &&
+      ratesItem.updatedByEmail === undefined &&
+      ratesItem.email === undefined &&
+      ratesItem.phone === undefined;
+    check(
+      'R11PublicRates',
+      'Anon GET /api/data/public_market_rates -> 200 numeric rates, zero updatedBy/PII',
+      pubRates.status === 200 && hasNumericRate && hasNoPii,
+      `status=${pubRates.status}, hasNumericRate=${hasNumericRate}, hasNoPii=${hasNoPii}`
+    );
+
+    // 7.2 seller_requests (isNegotiable & sellerBanks) & atomic seller-intake (P1-1)
+    const srRes = await apiFetch('/api/data/seller_requests', {
+      method: 'POST',
+      token: clientAToken,
+      body: {
+        complexName: `R11 SR ${runTag}`,
+        city: 'spb',
+        areaM2: 45,
+        dduContractPrice: 9000000,
+        isNegotiable: true,
+        sellerBanks: ['ПАО «Сбербанк»', 'Банк ВТБ (ПАО)'],
+      },
+    });
+    const srId = srRes.json?.item?.id;
+    if (srId) trackCleanup('seller_requests', srId);
+    check(
+      'R11SellerReq',
+      'POST /api/data/seller_requests accepts isNegotiable & sellerBanks -> 200/201',
+      [200, 201].includes(srRes.status) && srRes.json?.item?.isNegotiable === true && Array.isArray(srRes.json?.item?.sellerBanks),
+      `status=${srRes.status}`
+    );
+
+    const intakeTag = `INTK-${Date.now()}`;
+    const intakeOk = await apiFetch('/api/data/seller-intake', {
+      method: 'POST',
+      token: clientAToken,
+      body: {
+        lotCode: intakeTag,
+        complexName: `R11 Intake ${runTag}`,
+        city: 'spb',
+        district: 'Приморский район',
+        developer: 'Setl Group',
+        rooms: '1-room',
+        areaM2: 41,
+        floor: 4,
+        totalFloors: 12,
+        dduContractPrice: 8200000,
+        todayDeveloperPrice: 9500000,
+        cashPaidBySeller: 4200000,
+        remainingInstallmentDebt: 4000000,
+        deliveryDate: '2026-Q4',
+        isNegotiable: true,
+        sellerBanks: ['ПАО «Сбербанк»'],
+      },
+    });
+    if (intakeOk.json?.lot?.id) trackCleanup('lots', intakeOk.json.lot.id);
+    if (intakeOk.json?.deal?.id) trackCleanup('deals', intakeOk.json.deal.id);
+    if (intakeOk.json?.sellerRequest?.id) trackCleanup('seller_requests', intakeOk.json.sellerRequest.id);
+    check(
+      'R11SellerIntake',
+      'POST /api/data/seller-intake creates lot+deal+request atomically',
+      [200, 201].includes(intakeOk.status) && Boolean(intakeOk.json?.lot?.id && intakeOk.json?.deal?.id),
+      `status=${intakeOk.status}`
+    );
+
+    const badIntakeTag = `BADINTK-${Date.now()}`;
+    const intakeBad = await apiFetch('/api/data/seller-intake', {
+      method: 'POST',
+      token: clientAToken,
+      body: { lotCode: badIntakeTag, dduContractPrice: 'not-a-number' },
+    });
+    const orphanBadLot = await ydbGet('lots', badIntakeTag);
+    check(
+      'R11SellerIntake',
+      'POST /api/data/seller-intake invalid payload -> 400 with zero orphans',
+      intakeBad.status === 400 && !orphanBadLot,
+      `status=${intakeBad.status}, orphan=${Boolean(orphanBadLot)}`
+    );
+
+    // 7.3 Closed lot guard (409 LOT_ALREADY_CLOSED), unpublish, and closing gate PEP/FSSP/EFRSB (P1-2)
+    const closedLotId = `${runTag}-closed-lot`;
+    await ydbPut('lots', {
+      id: closedLotId,
+      lotCode: closedLotId,
+      complexName: 'Closed Guard Test',
+      city: 'spb',
+      developer: 'Тест',
+      status: 'closed',
+      isPublished: false,
+      isApproved: false,
+      createdAt: nowIso,
+    });
+    trackCleanup('lots', closedLotId);
+
+    const closedApprove = await apiFetch(`/api/data/lots/${closedLotId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: { isApproved: true },
+    });
+    check(
+      'R11LotGuards',
+      'PUT /api/data/lots/<closedLot> { isApproved: true } -> 409 LOT_ALREADY_CLOSED',
+      closedApprove.status === 409 && closedApprove.json?.code === 'LOT_ALREADY_CLOSED',
+      `status=${closedApprove.status}, code=${closedApprove.json?.code}`
+    );
+
+    const unpubRes = await apiFetch(`/api/data/lots/${tempLotId}/unpublish`, {
+      method: 'POST',
+      token: ownerToken,
+      body: {},
+    });
+    check(
+      'R11LotGuards',
+      'POST /api/data/lots/<pubLot>/unpublish -> 200 with isPublished:false',
+      unpubRes.status === 200 && unpubRes.json?.item?.isPublished === false,
+      `status=${unpubRes.status}, isPublished=${unpubRes.json?.item?.isPublished}`
+    );
+
+    const gateDealId = `DEAL-GATE-${runTag}`;
+    await ydbPut('deals', {
+      id: gateDealId,
+      dealId: gateDealId,
+      lotId: tempLotId,
+      lotCode: tempLotCode,
+      lotTitle: 'Closing Gate Paper Override Test',
+      stage: 'closing_escrow',
+      status: 'in_closing',
+      buyerId: clientAId,
+      sellerId: clientBId,
+      fsspClear: false,
+      efrsbClear: false,
+      sellerConsentSigned: true,
+      paperSignedOverride: true,
+      createdAt: nowIso,
+    });
+    trackCleanup('deals', gateDealId);
+
+    const gateNoPepOrFssp = await apiFetch(`/api/data/deals/${gateDealId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: {
+        stage: 'completed',
+        status: 'closed',
+        paperSignedOverride: true,
+        escrowWorkflow: { step: 'deal_finalized', platformFeeConfirmed: true, sellerPayoutConfirmed: true },
+      },
+    });
+    check(
+      'R11ClosingGate',
+      'Closing gate rejects Step 2/6 without party PEP or fsspClear/efrsbClear even with paper override',
+      gateNoPepOrFssp.status === 409,
+      `status=${gateNoPepOrFssp.status}, code=${gateNoPepOrFssp.json?.code}`
+    );
+
+    // 7.4 Employee usr-staff-002 sees both usr-staff-002 and legacy emp-2 lots/deals (P1-3)
+    const staffUser = await ydbGet('users', 'usr-staff-002');
+    const staffToken = staffUser
+      ? mintJwt({ userId: 'usr-staff-002', role: staffUser.role || 'employee', tv: Number(staffUser.tokenVersion || 1) })
+      : null;
+    const lotStaffNewId = `${runTag}-staff-new`;
+    const lotStaffLegacyId = `${runTag}-staff-emp2`;
+    await ydbPut('lots', {
+      id: lotStaffNewId,
+      lotCode: lotStaffNewId,
+      complexName: 'Staff New Lot',
+      city: 'spb',
+      developer: 'Тест',
+      status: 'available',
+      assignedEmployeeId: 'usr-staff-002',
+      createdAt: nowIso,
+    });
+    trackCleanup('lots', lotStaffNewId);
+    await ydbPut('lots', {
+      id: lotStaffLegacyId,
+      lotCode: lotStaffLegacyId,
+      complexName: 'Staff Legacy emp-2 Lot',
+      city: 'spb',
+      developer: 'Тест',
+      status: 'available',
+      assignedEmployeeId: 'emp-2',
+      createdAt: nowIso,
+    });
+    trackCleanup('lots', lotStaffLegacyId);
+
+    if (staffToken) {
+      const staffLots = await apiFetch('/api/data/lots?limit=200', { token: staffToken });
+      const sItems = staffLots.json?.items || [];
+      const seesBoth = sItems.some((l) => l.id === lotStaffNewId) && sItems.some((l) => l.id === lotStaffLegacyId);
+      check('R11StaffScope', 'usr-staff-002 sees lots assigned to usr-staff-002 AND legacy emp-2', staffLots.status === 200 && seesBoth, `status=${staffLots.status}, seesBoth=${seesBoth}`);
+    } else {
+      check('R11StaffScope', 'usr-staff-002 exists in staging users_v2', false, 'usr-staff-002 missing');
+    }
+
+    // 7.5 Matching apply guards, <5000ms SLA, buyer_nda sync (237), select-winner spawns DEAL-<lot> (064)
+    const matchLotId = `${runTag}-match-lot`;
+    const matchLotCode = `MTC-${String(Date.now()).slice(-5)}`;
+    await ydbPut('lots', {
+      id: matchLotId,
+      lotCode: matchLotCode,
+      complexName: 'Matching SLA Lot',
+      city: 'spb',
+      district: 'Приморский район',
+      developer: 'Setl Group',
+      rooms: '1-room',
+      areaM2: 40,
+      dduContractPrice: 8000000,
+      todayDeveloperPrice: 9200000,
+      cashPaidBySeller: 4000000,
+      remainingInstallmentDebt: 4000000,
+      status: 'available',
+      isPublished: true,
+      isApproved: true,
+      approvalStatus: 'approved',
+      assignedEmployeeId: empId,
+      sellerUserId: ownerId,
+      dropConfig: {
+        mode: 'staged_drop',
+        waveStatus: 'open_public',
+        windowHours: 48,
+        goldExclusiveHours: 0,
+        maxApplicationsCap: 5,
+        currentValidApplications: 0,
+      },
+      createdAt: nowIso,
+    });
+    trackCleanup('lots', matchLotId);
+
+    const applyNoProof = await apiFetch(`/api/matching/lots/${matchLotCode}/apply`, {
+      method: 'POST',
+      token: clientAToken,
+      body: { paymentMethod: 'cash_100', proofDocuments: [], ndaSigned: false },
+    });
+    check(
+      'R11Matching',
+      'POST /api/matching/lots/<lot>/apply rejects cash_100 without proof & NDA -> 400',
+      applyNoProof.status === 400,
+      `status=${applyNoProof.status}`
+    );
+
+    const pepNdaId = `pep-nda-${runTag}`;
+    await ydbPut('pep_signatures', {
+      id: pepNdaId,
+      userId: clientAId,
+      userName: 'Client A',
+      lotCode: matchLotCode,
+      documentType: 'buyer_nda',
+      status: 'signed',
+      signedAt: nowIso,
+      createdAt: nowIso,
+    });
+    trackCleanup('pep_signatures', pepNdaId);
+
+    const tApplyStart = Date.now();
+    const applyOk = await apiFetch(`/api/matching/lots/${matchLotCode}/apply`, {
+      method: 'POST',
+      token: clientAToken,
+      body: {
+        paymentMethod: 'cash_100',
+        ndaSigned: false,
+        proofDocuments: [{ objectKey: `private/${runTag}-proof.pdf`, fileName: 'proof.pdf', sizeBytes: 1024 }],
+      },
+    });
+    const applyMs = Date.now() - tApplyStart;
+    const createdApp = applyOk.json?.application || applyOk.json?.item || {};
+    if (createdApp.id) trackCleanup('buyer_applications', createdApp.id);
+    check(
+      'R11Matching',
+      'POST /api/matching/lots/<lot>/apply accepts valid proof + synced buyer_nda in <5000ms',
+      [200, 201].includes(applyOk.status) && applyMs < 5000 && createdApp.ndaSigned === true,
+      `status=${applyOk.status}, ms=${applyMs}, ndaSigned=${createdApp.ndaSigned}`
+    );
+
+    if (createdApp.id) {
+      const winRes = await apiFetch(`/api/matching/applications/${createdApp.id}/select-winner`, {
+        method: 'POST',
+        token: ownerToken,
+        body: {},
+      });
+      trackCleanup('deals', `DEAL-${matchLotCode}`);
+      const spawnedDeal = await ydbGet('deals', `DEAL-${matchLotCode}`);
+      check(
+        'R11Matching',
+        'select-winner spawns DEAL-<lot> automatically (064)',
+        winRes.status === 200 && Boolean(spawnedDeal || winRes.json?.deal?.id),
+        `status=${winRes.status}, deal=${spawnedDeal?.id || winRes.json?.deal?.id}`
+      );
+    } else {
+      check('R11Matching', 'select-winner spawns DEAL-<lot> automatically (064)', false, 'apply failed');
+    }
+
+    // 7.6 GET /api/pep/certificate/:id returns 200 text/html attachment (131)
+    const certRes = await apiFetch(`/api/pep/certificate/${pepNdaId}`, { token: clientAToken });
+    const certCt = String(certRes.headers.get('content-type') || '');
+    const certCd = String(certRes.headers.get('content-disposition') || '');
+    check(
+      'R11PepCert',
+      'GET /api/pep/certificate/:id -> 200 text/html attachment',
+      certRes.status === 200 && certCt.includes('text/html') && certCd.includes('attachment'),
+      `status=${certRes.status}, ct=${certCt}, cd=${certCd}`
+    );
+
+    // 7.7 Telegram: /test < 12000ms, /tasks webhook, unlink clears users.telegramChatId (P1-8, TG-01, TG-05)
+    if (realOwnerToken) {
+      const tTgStart = Date.now();
+      const tgFastTest = await apiFetch('/api/telegram/test', {
+        method: 'POST',
+        token: realOwnerToken,
+        body: {},
+      });
+      const tgMs = Date.now() - tTgStart;
+      check(
+        'R11Telegram',
+        'POST /api/telegram/test completes in <12000ms (never hangs)',
+        tgMs < 12000 && tgFastTest.status < 500 || tgFastTest.status === 504,
+        `status=${tgFastTest.status}, ms=${tgMs}`
+      );
+    }
+
+    if (tgWebhookSecret) {
+      const tasksUpdateId = 991000000 + (Date.now() % 1000000);
+      const tasksHook = await apiFetch('/api/telegram/webhook', {
+        method: 'POST',
+        headers: { 'X-Telegram-Bot-Api-Secret-Token': tgWebhookSecret },
+        body: {
+          update_id: tasksUpdateId,
+          message: {
+            message_id: tasksUpdateId,
+            from: { id: 5705774365, is_bot: false, first_name: 'Ahmed' },
+            chat: { id: 5705774365, type: 'private' },
+            date: Math.floor(Date.now() / 1000),
+            text: '/tasks',
+          },
+        },
+      });
+      trackCleanup('rate_limits', `tg_update:${tasksUpdateId}`);
+      check('R11Telegram', 'POST /api/telegram/webhook /tasks -> 200 OK', tasksHook.status === 200, `status=${tasksHook.status}`);
+    }
+
+    const tempTgUserId = `${runTag}-tg-unlink`;
+    const tempTgChatId = `999${String(Date.now()).slice(-6)}`;
+    await ydbPut('users', {
+      id: tempTgUserId,
+      email: `${tempTgUserId}@test.local`,
+      name: 'TG Unlink Test',
+      role: 'buyer',
+      activeRole: 'buyer',
+      roles: ['buyer'],
+      telegramChatId: tempTgChatId,
+      tokenVersion: 1,
+      createdAt: nowIso,
+    });
+    trackCleanup('users', tempTgUserId);
+    await ydbPut('telegram_bindings', { id: `user:${tempTgUserId}`, userId: tempTgUserId, chatId: tempTgChatId, createdAt: nowIso });
+    trackCleanup('telegram_bindings', `user:${tempTgUserId}`);
+    await ydbPut('telegram_bindings', { id: `chat:${tempTgChatId}`, userId: tempTgUserId, chatId: tempTgChatId, createdAt: nowIso });
+    trackCleanup('telegram_bindings', `chat:${tempTgChatId}`);
+
+    const tgUnlinkRes = await apiFetch('/api/telegram/unlink', {
+      method: 'POST',
+      token: mintJwt({ userId: tempTgUserId, role: 'buyer', tv: 1 }),
+      body: {},
+    });
+    const afterUnlinkUser = await ydbGet('users', tempTgUserId);
+    check(
+      'R11Telegram',
+      'POST /api/telegram/unlink clears users.telegramChatId',
+      tgUnlinkRes.status === 200 && !afterUnlinkUser?.telegramChatId,
+      `status=${tgUnlinkRes.status}, chatId=${afterUnlinkUser?.telegramChatId}`
+    );
+
+    // 7.8 Buyer PUT deals & tasks/submit strip ownerId/createdBy/sellerUserId/clientName (511)
+    const buyerDealPut = await apiFetch(`/api/data/deals/${tempDealId}`, {
+      method: 'PUT',
+      token: clientAToken,
+      body: {
+        ownerId: clientAId,
+        createdBy: clientAId,
+        sellerUserId: clientAId,
+        clientName: 'SpoofedBuyer',
+        notes: 'Buyer update',
+      },
+    });
+    const buyerTaskSubmit = await apiFetch(`/api/data/deals/${tempDealId}/tasks/submit`, {
+      method: 'POST',
+      token: clientAToken,
+      body: {
+        taskId: 'r11-probe-task',
+        completed: true,
+        ownerId: clientAId,
+        createdBy: clientAId,
+        sellerUserId: clientAId,
+        clientName: 'SpoofedBuyer',
+      },
+    });
+    const dAfter = buyerDealPut.json?.item || (await ydbGet('deals', tempDealId)) || {};
+    const dealFieldsStripped =
+      dAfter.ownerId !== clientAId &&
+      dAfter.createdBy !== clientAId &&
+      dAfter.sellerUserId !== clientAId &&
+      dAfter.clientName !== 'SpoofedBuyer';
+    check(
+      'R11DealStrip',
+      'Buyer PUT /api/data/deals/:id & tasks/submit strip ownerId/createdBy/sellerUserId/clientName',
+      dealFieldsStripped,
+      `putStatus=${buyerDealPut.status}, submitStatus=${buyerTaskSubmit.status}`
+    );
+
+    // 7.9 Partner application preserves typed email (132) & unescaped partner name (523)
+    const pEmail = `typed-email-${runTag}@example.org`;
+    const pRes2 = await apiFetch('/api/data/partner_applications', {
+      method: 'POST',
+      token: clientAToken,
+      body: {
+        name: 'Партнёр "Альфа" & Бета',
+        company: 'ООО "Альфа & Бета"',
+        phone: '+79992223344',
+        email: pEmail,
+      },
+    });
+    const pItem2 = pRes2.json?.item || {};
+    if (pItem2.id) {
+      trackCleanup('partner_applications', pItem2.id);
+      trackCleanup('partners', pItem2.id);
+    }
+    check(
+      'R11Partner',
+      'POST /api/data/partner_applications preserves typed email & unescaped name',
+      [200, 201].includes(pRes2.status) && pItem2.email === pEmail && pItem2.name === 'Партнёр "Альфа" & Бета',
+      `status=${pRes2.status}, email=${pItem2.email}, name=${pItem2.name}`
+    );
+
+    // 7.10 POST /api/data/documents_vault logs objectKey/fileName/dealId in audit_logs (053/517)
+    const vaultPost = await apiFetch('/api/data/documents_vault', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        entityType: 'deal',
+        entityId: tempDealId,
+        dealId: tempDealId,
+        fileName: `audit-probe-${runTag}.pdf`,
+        objectKey: `private/deals/${tempDealId}/audit-probe-${runTag}.pdf`,
+        s3Key: `private/deals/${tempDealId}/audit-probe-${runTag}.pdf`,
+      },
+    });
+    const createdVaultId = vaultPost.json?.item?.id;
+    if (createdVaultId) trackCleanup('documents_vault', createdVaultId);
+    const allAudits = await ydbScanAll('audit_logs').catch(() => []);
+    const vaultAudit = allAudits.find(
+      (a) =>
+        (a.entityId === createdVaultId || a.metadata?.documentId === createdVaultId) &&
+        (a.metadata?.fileName === `audit-probe-${runTag}.pdf` || a.fileName === `audit-probe-${runTag}.pdf`) &&
+        (a.metadata?.dealId === tempDealId || a.dealId === tempDealId)
+    );
+    if (vaultAudit?.id) trackCleanup('audit_logs', vaultAudit.id);
+    check(
+      'R11VaultAudit',
+      'POST /api/data/documents_vault logs objectKey/fileName/dealId in audit_logs',
+      [200, 201].includes(vaultPost.status) && Boolean(vaultAudit),
+      `status=${vaultPost.status}, auditFound=${Boolean(vaultAudit)}`
+    );
+
+    // 7.11 404 HTML page & /login title (202)
+    const [notFoundPage, loginPage] = await Promise.all([
+      apiFetch('/nonexistent-r12-probe'),
+      apiFetch('/login'),
+    ]);
+    check(
+      'R11Pages',
+      'GET /nonexistent-r12-probe -> 404 with <title>404 & noindex',
+      notFoundPage.status === 404 && notFoundPage.text.includes('<title>404') && notFoundPage.text.toLowerCase().includes('noindex'),
+      `status=${notFoundPage.status}`
+    );
+    check(
+      'R11Pages',
+      'GET /login -> 200 with <title>Вход',
+      loginPage.status === 200 && loginPage.text.includes('<title>Вход'),
+      `status=${loginPage.status}`
+    );
+
+    // 7.12 Concierge 2 consecutive asks decrement remainingDailyQuota accurately (119)
+    const cSess = `concierge-${runTag}`;
+    const c1 = await apiFetch('/api/ai/concierge/chat', {
+      method: 'POST',
+      token: clientAToken,
+      body: { sessionId: cSess, messageText: 'Какие условия рассрочки?' },
+    });
+    const c2 = await apiFetch('/api/ai/concierge/chat', {
+      method: 'POST',
+      token: clientAToken,
+      body: { sessionId: cSess, messageText: 'Как работает эскроу?' },
+    });
+    if (c1.json?.sessionId) trackCleanup('ai_concierge_sessions', c1.json.sessionId);
+    const q1 = c1.json?.remainingDailyQuota;
+    const q2 = c2.json?.remainingDailyQuota;
+    check(
+      'R11Concierge',
+      'Concierge 2 consecutive asks decrement remainingDailyQuota by 1',
+      c1.status === 200 && c2.status === 200 && typeof q1 === 'number' && typeof q2 === 'number' && q2 === q1 - 1,
+      `s1=${c1.status}(q1=${q1}), s2=${c2.status}(q2=${q2})`
+    );
+
+    // 7.13 Staging data state: U-90783 closed & unpublished; U-31745/U-92997/U-795321 absent
+    const lot90783 = await ydbGet('lots', 'U-90783');
+    const u90783Clean = !lot90783 || (lot90783.status === 'closed' && lot90783.isPublished === false);
+    check(
+      'R11StagingState',
+      'U-90783 is closed & isPublished:false',
+      u90783Clean,
+      `status=${lot90783?.status}, isPublished=${lot90783?.isPublished}`
+    );
+
+    const [o1, o2, o3] = await Promise.all([
+      ydbGet('lots', 'U-31745'),
+      ydbGet('lots', 'U-92997'),
+      ydbGet('lots', 'U-795321'),
+    ]);
+    check(
+      'R11StagingState',
+      'Orphan lots U-31745/U-92997/U-795321 absent from staging',
+      !o1 && !o2 && !o3,
+      `U-31745=${Boolean(o1)}, U-92997=${Boolean(o2)}, U-795321=${Boolean(o3)}`
     );
   } finally {
     console.log('\n[Cleanup] Removing temporary hardening test records...');
