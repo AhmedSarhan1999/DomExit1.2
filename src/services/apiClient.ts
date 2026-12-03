@@ -561,12 +561,39 @@ export const apiClient = {
       }>(`/api/pep/my-signatures${qs}`, { method: 'GET' });
     },
 
-    downloadCertificate: (sigId: string) =>
-      request<string>(`/api/pep/certificate/${encodeURIComponent(sigId)}?download=1`, {
+    downloadCertificate: async (sigId: string): Promise<Blob> => {
+      const url = `${API_BASE}/api/pep/certificate/${encodeURIComponent(sigId)}?download=1`;
+      const res = await fetch(url, {
         method: 'GET',
-        headers: { Accept: 'text/html,application/xhtml+xml,application/json' },
-        skipCache: true,
-      }),
+        credentials: 'include',
+        headers: { Accept: 'application/pdf' },
+      });
+
+      if (!res.ok) {
+        let data: any = null;
+        try {
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          data = ct.includes('application/json') ? await res.json() : await res.text();
+        } catch {
+          data = null;
+        }
+        const errMsg =
+          (typeof data === 'object' && (data?.message || data?.error)) ||
+          (res.status === 401
+            ? 'Требуется авторизация для скачивания сертификата ПЭП.'
+            : `HTTP ${res.status}: Не удалось скачать сертификат ПЭП`);
+        throw new ApiError(res.status, errMsg, data);
+      }
+
+      const blob = await res.blob();
+      const contentType = (res.headers.get('content-type') || blob.type || '').toLowerCase();
+      const headerText = await blob.slice(0, 5).text().catch(() => '');
+      if (!contentType.includes('application/pdf') && !headerText.startsWith('%PDF-')) {
+        throw new ApiError(502, 'Сервер вернул некорректный формат сертификата (ожидался PDF)');
+      }
+
+      return new Blob([blob], { type: 'application/pdf' });
+    },
   },
 
   // Hybrid Queue & Buy-Box Matching System (Phase 6)

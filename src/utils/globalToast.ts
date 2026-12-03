@@ -81,19 +81,20 @@ export function extractApiErrorMessage(err: any, fallbackRu = 'Произошл�
       ? Number(retryAfterSecRaw)
       : undefined;
 
-  // For 429, prioritize explicit countdown message
+  // For 429, prioritize explicit countdown message without double periods (e.g. "сек..")
   if (status === 429) {
-    const serverMsg = String(data?.message || data?.error || '').trim();
+    const serverMsg = String(data?.message || data?.error || '').trim().replace(/\.+$/, '');
     if (retryAfterSec !== undefined) {
       const waitText = formatWaitTimeRu(retryAfterSec);
-      if (serverMsg && (serverMsg.includes('Повторите') || serverMsg.includes('через'))) {
-        return serverMsg;
+      const rawServerMsg = String(data?.message || data?.error || '').trim();
+      if (rawServerMsg && (rawServerMsg.includes('Повторите') || rawServerMsg.includes('через'))) {
+        return rawServerMsg.replace(/\.\.$/, '.');
       }
       return serverMsg
-        ? `${serverMsg} Повторите через ${waitText}.`
-        : `Превышен лимит запросов. Повторите через ${waitText}.`;
+        ? `${serverMsg}. Повторите через ${waitText}`
+        : `Превышен лимит запросов. Повторите через ${waitText}`;
     }
-    if (serverMsg) return serverMsg;
+    if (serverMsg) return `${serverMsg}.`;
     return humanizeStatusCodeRu(429);
   }
 
@@ -160,12 +161,13 @@ export function showErrorToast(err: any, fallbackRu?: string): string {
   const status = typeof err?.status === 'number' ? err.status : undefined;
   const code = err?.code || err?.data?.code || err?.data?.errorCode;
   const requestId = err?.requestId || err?.data?.requestId;
+  const suppressTransportMeta = status === 429;
   dispatchToast({
     type: 'error',
     message,
-    code: typeof code === 'string' ? code : undefined,
-    requestId: typeof requestId === 'string' ? requestId : undefined,
-    status,
+    code: !suppressTransportMeta && typeof code === 'string' ? code : undefined,
+    requestId: !suppressTransportMeta && typeof requestId === 'string' ? requestId : undefined,
+    status: suppressTransportMeta ? undefined : status,
     durationMs: 8500,
   });
   return message;

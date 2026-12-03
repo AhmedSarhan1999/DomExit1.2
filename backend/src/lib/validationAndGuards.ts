@@ -350,6 +350,55 @@ export interface ValidationResult {
   incidentType?: string;
 }
 
+export const TELEGRAM_HANDLE_REGEX = /^@?[A-Za-z0-9_]{5,32}$/;
+
+/**
+ * Validates and normalizes a Telegram handle (`^@?[A-Za-z0-9_]{5,32}$`),
+ * rejecting HTML tags and invalid characters.
+ */
+export function validateTelegramHandle(val: unknown): {
+  valid: boolean;
+  normalizedHandle?: string;
+  username?: string;
+  error?: string;
+} {
+  if (val === undefined || val === null) return { valid: true };
+  if (typeof val !== 'string') {
+    return {
+      valid: false,
+      error: 'Некорректный формат Telegram: ожидается строка вида @username (5–32 латинских символа, цифры или _)',
+    };
+  }
+  const raw = val.trim();
+  if (raw === '') {
+    return { valid: true, normalizedHandle: '', username: '' };
+  }
+  if (/[<>]/.test(raw)) {
+    return {
+      valid: false,
+      error: 'Некорректный Telegram-аккаунт: HTML-теги запрещены (допустимы @username, 5–32 латинских символа, цифры и _)',
+    };
+  }
+  const stripped = raw
+    .replace(/^https?:\/\/t\.me\//i, '')
+    .replace(/^t\.me\//i, '')
+    .trim();
+  if (!TELEGRAM_HANDLE_REGEX.test(stripped)) {
+    return {
+      valid: false,
+      error: 'Некорректный Telegram-аккаунт: допустимы только латинские буквы, цифры и «_» длиной от 5 до 32 символов (например, @username)',
+    };
+  }
+  const cleanUsername = stripped.replace(/^@/, '');
+  return {
+    valid: true,
+    normalizedHandle: `@${cleanUsername}`,
+    username: cleanUsername,
+  };
+}
+
+export const KUVD_REGEX = /^(?:КУВД|KUVD)-[0-9]{2,6}(?:\/[0-9]{4})?-[0-9]{3,12}(?:-[0-9]{1,4})?$/i;
+
 const BIK_FIELDS = ['bik', 'bankBik', 'escrowBankBik', 'sellerBik', 'sellerBankBik'] as const;
 const BANK_ACCOUNT_FIELDS = [
   'escrowAccountNumber',
@@ -446,13 +495,23 @@ export function validateAndSanitizeClosingBankDetails(payload: Record<string, an
         };
       }
       if (val === '') continue;
-      const clean = stripHtmlTagsPlain(val, 120);
-      if (!clean) {
+      const trimmedRaw = val.trim();
+      if (trimmedRaw === '') continue;
+      if (/[<>]/.test(trimmedRaw)) {
         return {
           valid: false,
           statusCode: 400,
           code: 'BAD_REQUEST',
-          error: 'Некорректный номер КУВД: значение пустое после очистки HTML-тегов',
+          error: 'Некорректный номер КУВД: HTML-теги запрещены (ожидается формат КУВД-001/2026-123456)',
+        };
+      }
+      const clean = stripHtmlTagsPlain(trimmedRaw, 120);
+      if (!clean || !KUVD_REGEX.test(clean)) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный номер КУВД: укажите номер в формате КУВД-001/2026-123456',
         };
       }
       obj[field] = clean;
@@ -881,10 +940,30 @@ export async function validateCollectionPayload(params: {
       }
     }
 
-    if (sanitized.availableLiquidity !== undefined) {
-      const liq = Number(sanitized.availableLiquidity);
-      if (liq < 0 || liq > 500000000) {
-        return { valid: false, statusCode: 400, error: 'Доступная сумма ликвидности должна быть от 0 до 500 000 000 ₽' };
+    const lotRefPrice = Number(lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || lot.price || 0);
+    const maxAllowedBudgetRub =
+      lotRefPrice > 0 ? Math.min(1_000_000_000, Math.round(lotRefPrice * 10)) : 500_000_000;
+
+    for (const budgetField of ['availableLiquidity', 'availableLiquidityRub', 'confirmedCashRub', 'offeredPriceRub'] as const) {
+      if (sanitized[budgetField] !== undefined) {
+        const rawVal = sanitized[budgetField];
+        if (rawVal === null || typeof rawVal === 'boolean' || (typeof rawVal === 'string' && rawVal.trim() === '')) {
+          return {
+            valid: false,
+            statusCode: 400,
+            code: 'BAD_REQUEST',
+            error: `Поле ${budgetField} должно быть положительным числом до ${maxAllowedBudgetRub.toLocaleString('ru-RU')} ₽`,
+          };
+        }
+        const numVal = Number(rawVal);
+        if (!Number.isFinite(numVal) || numVal <= 0 || numVal > maxAllowedBudgetRub) {
+          return {
+            valid: false,
+            statusCode: 400,
+            code: 'BAD_REQUEST',
+            error: `Сумма (${budgetField}) должна быть больше 0 и не превышать ${maxAllowedBudgetRub.toLocaleString('ru-RU')} ₽`,
+          };
+        }
       }
     }
 
@@ -1018,6 +1097,33 @@ export async function validateCollectionPayload(params: {
     }
     if (sanitized.developerName) sanitized.developerName = sanitizeText(sanitized.developerName, 160);
     if (sanitized.name) sanitized.name = sanitizeText(sanitized.name, 160);
+  }
+
+  if (collection === 'employees' || collection === 'users') {
+    if (sanitized.telegram !== undefined) {
+      const tgRes = validateTelegramHandle(sanitized.telegram);
+      if (!tgRes.valid) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'INVALID_TELEGRAM',
+          error: tgRes.error,
+        };
+      }
+      sanitized.telegram = tgRes.normalizedHandle;
+    }
+    if (sanitized.telegramUsername !== undefined) {
+      const tgUserRes = validateTelegramHandle(sanitized.telegramUsername);
+      if (!tgUserRes.valid) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'INVALID_TELEGRAM',
+          error: tgUserRes.error,
+        };
+      }
+      sanitized.telegramUsername = tgUserRes.username;
+    }
   }
 
   if (collection === 'employees' || (collection === 'users' && (sanitized.role === 'employee' || sanitized.role === 'admin'))) {

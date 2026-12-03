@@ -1105,26 +1105,6 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       });
     }
 
-    // Quota: 5 applications / day per buyer
-    const quotaRes = await consumeQuota({
-      scope: 'buyer_app_day',
-      actorKey: authUser.id,
-      limit: 5,
-      windowSec: 86400,
-      event,
-    });
-    if (!quotaRes.allowed) {
-      return json(
-        event,
-        429,
-        {
-          error: 'Превышен суточный лимит подачи заявок (максимум 5 в день).',
-          retryAfter: quotaRes.retryAfterSec,
-        },
-        { extraHeaders: { 'Retry-After': String(quotaRes.retryAfterSec) } }
-      );
-    }
-
     const dropConfig: LotDropConfig | undefined = lot.dropConfig;
     const now = new Date();
 
@@ -1231,6 +1211,9 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       offeredPriceRub?: number;
       paymentMethod?: string;
       confirmedCashRub?: number;
+      availableLiquidityRub?: number;
+      availableLiquidity?: number;
+      budget?: number;
       buyerComment?: string;
       proofDocuments?: Array<{
         name?: string;
@@ -1265,12 +1248,37 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       });
     }
 
-    if (body.offeredPriceRub !== undefined) {
-      const offered = Number(body.offeredPriceRub);
-      if (!Number.isFinite(offered) || offered <= 0) {
+    const lotAskingPriceRub = Number(
+      lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || (lot as any).price || 0
+    );
+    const maxAllowedBudgetRub =
+      lotAskingPriceRub > 0 ? Math.min(1_000_000_000, Math.round(lotAskingPriceRub * 10)) : 500_000_000;
+
+    for (const [budgetField, rawVal] of [
+      ['confirmedCashRub', body.confirmedCashRub],
+      ['offeredPriceRub', body.offeredPriceRub],
+      ['availableLiquidityRub', body.availableLiquidityRub],
+      ['availableLiquidity', body.availableLiquidity],
+      ['budget', body.budget],
+    ] as const) {
+      if (rawVal === undefined) continue;
+      if (rawVal === null || typeof rawVal === 'boolean' || (typeof rawVal === 'string' && String(rawVal).trim() === '')) {
         return json(event, 400, {
-          code: 'INVALID_APPLICATION_PAYLOAD',
-          error: 'Указанная цена предложения должна быть положительным числом.',
+          code: 'BAD_REQUEST',
+          error: `Укажите корректный бюджет (${budgetField}): положительное число не более ${maxAllowedBudgetRub.toLocaleString('ru-RU')} ₽.`,
+        });
+      }
+      const numVal = Number(rawVal);
+      if (!Number.isFinite(numVal) || numVal <= 0) {
+        return json(event, 400, {
+          code: 'BAD_REQUEST',
+          error: `Указанная сумма (${budgetField}) должна быть положительным числом больше 0 ₽.`,
+        });
+      }
+      if (numVal > maxAllowedBudgetRub) {
+        return json(event, 400, {
+          code: 'BAD_REQUEST',
+          error: `Указанная сумма (${budgetField}) превышает максимально допустимый лимит (${maxAllowedBudgetRub.toLocaleString('ru-RU')} ₽).`,
         });
       }
     }
@@ -1280,9 +1288,6 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         ? 'cash_100'
         : (body.paymentMethod as BuyBoxPaymentMethod);
 
-    const lotAskingPriceRub = Number(
-      lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || (lot as any).price || 0
-    );
     const resolvedConfirmedCash =
       typeof body.confirmedCashRub === 'number' && Number.isFinite(body.confirmedCashRub) && body.confirmedCashRub > 0
         ? Math.round(body.confirmedCashRub)
@@ -1351,6 +1356,34 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       effectiveBuyBoxForScore,
       lot
     );
+
+    // Daily quota: count only accepted, non-withdrawn applications in the last 24h (max 5/day) (P2-2)
+    const nowMs = now.getTime();
+    const withdrawnStatuses = new Set(['withdrawn', 'withdrawn_from_queue', 'withdrawn_from_deal']);
+    const acceptedLast24h = myApps.filter((a) => {
+      const createdMs = new Date(a.createdAt || 0).getTime();
+      if (!Number.isFinite(createdMs) || nowMs - createdMs >= 86400 * 1000) return false;
+      const st = String(a.status || '').toLowerCase();
+      const qs = String(a.queueStatus || '').toLowerCase();
+      if (withdrawnStatuses.has(st) || withdrawnStatuses.has(qs)) return false;
+      return true;
+    });
+    if (acceptedLast24h.length >= 5) {
+      const oldestMs = Math.min(
+        ...acceptedLast24h.map((a) => new Date(a.createdAt || nowMs).getTime()).filter(Number.isFinite)
+      );
+      const retryAfterSec = Math.max(60, Math.ceil((oldestMs + 86400 * 1000 - nowMs) / 1000));
+      return json(
+        event,
+        429,
+        {
+          code: 'DAILY_APPLICATION_LIMIT_EXCEEDED',
+          error: 'Превышен суточный лимит подачи заявок (максимум 5 в день).',
+          retryAfter: retryAfterSec,
+        },
+        { extraHeaders: { 'Retry-After': String(retryAfterSec) } }
+      );
+    }
 
     const freshUserRecord = await ydb.getItem<UserProfile>('users', authUser.id).catch(() => null);
     const resolvedTelegram =

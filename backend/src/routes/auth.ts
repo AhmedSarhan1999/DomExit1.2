@@ -36,9 +36,35 @@ import { logger } from '../lib/logger.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
 import { memoryCache, appCache } from '../lib/memoryCache.js';
 import { writeServerAuditLog } from '../lib/auditLogger.js';
+import { validateTelegramHandle } from '../lib/validationAndGuards.js';
 
 const CLIENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CANONICAL_POLICY_VERSION = '2026.1';
+
+/**
+ * Strips sensitive authentication & verification secrets from a user record
+ * before returning it to any client.
+ */
+export function sanitizeUserForClient(user: Record<string, any>): UserProfile {
+  const hasPassword = Boolean(
+    user.hasPassword || (user.passwordHash && String(user.passwordHash).length > 0)
+  );
+  const cleanUser: Record<string, any> = {
+    ...user,
+    hasPassword,
+    emailVerified: Boolean(user.emailVerified),
+    favorites: Array.isArray(user.favorites) ? user.favorites : [],
+    agreedPolicyVersion: user.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
+    acceptedLegalVersion: user.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
+  };
+  delete cleanUser.passwordHash;
+  delete cleanUser.emailVerificationTokenHash;
+  delete cleanUser.emailVerificationExpiresAt;
+  delete cleanUser.passwordResetTokenHash;
+  delete cleanUser.otpHash;
+  delete cleanUser.otpSalt;
+  return cleanUser as UserProfile;
+}
 
 async function generateUniqueClientCode(ydb: ReturnType<typeof getYdbClient>): Promise<string> {
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -394,18 +420,12 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       cfg.JWT_SIGNING_SECRET
     );
 
-    const cleanUser: UserProfile = {
+    const cleanUser = sanitizeUserForClient({
       ...userToSave,
       hasPassword: true,
-      emailVerified: Boolean(userToSave.emailVerified),
       authProviders: userToSave.authProviders || ['password'],
       tokenVersion,
-      agreedPolicyVersion: userToSave.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
-      acceptedLegalVersion: userToSave.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
-    };
-    delete cleanUser.passwordHash;
-    delete (cleanUser as any).emailVerificationTokenHash;
-    delete (cleanUser as any).emailVerificationExpiresAt;
+    });
 
     return json(
       event,
@@ -509,19 +529,14 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       cfg.JWT_SIGNING_SECRET
     );
 
-    const cleanUser: UserProfile = {
+    const cleanUser = sanitizeUserForClient({
       ...user,
       hasPassword: true,
-      emailVerified: Boolean(user.emailVerified),
-      favorites: Array.isArray(user.favorites) ? user.favorites : [],
       authProviders: user.authProviders || ['password'],
       tokenVersion,
       agreedPolicyVersion: CANONICAL_POLICY_VERSION,
       acceptedLegalVersion: CANONICAL_POLICY_VERSION,
-    };
-    delete cleanUser.passwordHash;
-    delete (cleanUser as any).emailVerificationTokenHash;
-    delete (cleanUser as any).emailVerificationExpiresAt;
+    });
 
     return json(
       event,
@@ -634,15 +649,14 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       cfg.JWT_SIGNING_SECRET
     );
 
-    const cleanUser: UserProfile = {
+    const cleanUser = sanitizeUserForClient({
       ...dbUser,
       hasPassword: true,
       authProviders: dbUser.authProviders,
       tokenVersion: nextTokenVersion,
       agreedPolicyVersion: CANONICAL_POLICY_VERSION,
       acceptedLegalVersion: CANONICAL_POLICY_VERSION,
-    };
-    delete cleanUser.passwordHash;
+    });
 
     return json(
       event,
@@ -772,15 +786,14 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       cfg.JWT_SIGNING_SECRET
     );
 
-    const cleanUser: UserProfile = {
+    const cleanUser = sanitizeUserForClient({
       ...dbUser,
       hasPassword: true,
       authProviders: dbUser.authProviders,
       tokenVersion: nextTokenVersion,
       agreedPolicyVersion: CANONICAL_POLICY_VERSION,
       acceptedLegalVersion: CANONICAL_POLICY_VERSION,
-    };
-    delete cleanUser.passwordHash;
+    });
 
     return json(
       event,
@@ -1175,20 +1188,13 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       }
     }
 
-    const cleanMe: UserProfile = {
+    const cleanMe = sanitizeUserForClient({
       ...user,
-      favorites: Array.isArray(user.favorites) ? user.favorites : [],
-      emailVerified: Boolean(user.emailVerified),
       acceptedLegalVersion: CANONICAL_POLICY_VERSION,
       agreedPolicyVersion: CANONICAL_POLICY_VERSION,
       acceptedLegalAt: user.acceptedLegalAt,
-    };
-    if ((user as any).employeeAliases) {
-      (cleanMe as any).employeeAliases = (user as any).employeeAliases;
-    }
-    delete (cleanMe as any).passwordHash;
-    delete (cleanMe as any).emailVerificationTokenHash;
-    delete (cleanMe as any).emailVerificationExpiresAt;
+      ...((user as any).employeeAliases ? { employeeAliases: (user as any).employeeAliases } : {}),
+    });
 
     return json(event, 200, { user: cleanMe });
   }
@@ -1313,17 +1319,25 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       }
     }
 
-    // Auto-sanitize and harmonize Telegram account (@username and username)
+    // Strict regex validation & harmonization for Telegram account (@username and username)
     if (body.telegram !== undefined || body.telegramUsername !== undefined) {
-      const rawTg = String(body.telegram ?? body.telegramUsername ?? '').trim();
-      const cleanTg = rawTg
-        .replace(/^https?:\/\/t\.me\//i, '')
-        .replace(/^t\.me\//i, '')
-        .replace(/^@+/, '')
-        .trim();
-      if (cleanTg) {
-        updates.telegram = `@${cleanTg}`;
-        updates.telegramUsername = cleanTg;
+      const candidateTg = body.telegram !== undefined ? body.telegram : body.telegramUsername;
+      if (body.telegram !== undefined) {
+        const tgRes = validateTelegramHandle(body.telegram);
+        if (!tgRes.valid) {
+          return json(event, 400, { code: 'INVALID_TELEGRAM', error: tgRes.error });
+        }
+      }
+      if (body.telegramUsername !== undefined) {
+        const tgUserRes = validateTelegramHandle(body.telegramUsername);
+        if (!tgUserRes.valid) {
+          return json(event, 400, { code: 'INVALID_TELEGRAM', error: tgUserRes.error });
+        }
+      }
+      const tgFinal = validateTelegramHandle(candidateTg);
+      if (tgFinal.username) {
+        updates.telegram = tgFinal.normalizedHandle;
+        updates.telegramUsername = tgFinal.username;
       } else {
         updates.telegram = '';
         updates.telegramUsername = '';
@@ -1393,8 +1407,7 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       }
     }
 
-    const cleanUser: UserProfile = { ...updatedUser };
-    delete cleanUser.passwordHash;
+    const cleanUser = sanitizeUserForClient(updatedUser);
 
     return json(event, 200, { success: true, user: cleanUser });
   }

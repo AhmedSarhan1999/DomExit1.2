@@ -325,6 +325,19 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
       const subPath = path.substring('/api/auth'.length) || '/';
       response = await handleAuth(event, subPath);
     }
+    // 2b. Explicitly reject legacy/missing /api/admin/audit-log & /api/admin/audit with 404 (P2-13)
+    else if (
+      path === '/api/admin/audit-log' ||
+      path.startsWith('/api/admin/audit-log/') ||
+      path === '/api/admin/audit' ||
+      path.startsWith('/api/admin/audit/')
+    ) {
+      response = json(event, 404, {
+        error: 'Not Found',
+        code: 'LEGACY_PATH_REMOVED',
+        message: 'Используйте актуальный маршрут /api/data/audit_logs',
+      });
+    }
     // 3. Admin Routes (/api/admin/*)
     else if (path.startsWith('/api/admin')) {
       const subPath = path.substring('/api/admin'.length) || '/';

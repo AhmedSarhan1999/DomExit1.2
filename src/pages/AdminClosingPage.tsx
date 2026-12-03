@@ -44,6 +44,9 @@ import {
   Upload,
 } from 'lucide-react';
 
+const SBR_ACCOUNT_REGEX = /^\d{20}$/;
+const KUVD_REGEX = /^(?:КУВД|KUVD)-[0-9]{2,6}(?:\/[0-9]{4})?-[0-9]{3,12}(?:-[0-9]{1,4})?$/i;
+
 export const AdminClosingPage: React.FC = () => {
   const { dealId } = useParams<{ dealId: string }>();
   const navigate = useNavigate();
@@ -223,6 +226,11 @@ export const AdminClosingPage: React.FC = () => {
         deal.stage === 'completed' ||
         currentStep === 'deal_finalized')
   );
+
+  const trimmedSbrAccount = sbrAccountInput.trim();
+  const isSbrAccountValid = SBR_ACCOUNT_REGEX.test(trimmedSbrAccount);
+  const trimmedKuvd = kuvdInput.trim();
+  const isKuvdValid = !/[<>]/.test(trimmedKuvd) && KUVD_REGEX.test(trimmedKuvd);
 
   // Step A: Curator Review complete -> Handover to Bank
   const handleHandoverToBank = async () => {
@@ -498,6 +506,14 @@ export const AdminClosingPage: React.FC = () => {
       setClosingErrorMsg(
         'Переход на Шаг 2 заблокирован: требуются реальные подписи ПЭП (NDA, Оферта, Согласие продавца) и чистые проверки ФССП/ЕФРСБ.'
       );
+      return;
+    }
+    if (nextStep === 'rosreestr_filing' && !isSbrAccountValid) {
+      setClosingErrorMsg('Номер счёта СБР / аккредитива должен состоять ровно из 20 цифр.');
+      return;
+    }
+    if (nextStep === 'egrn_and_payout' && !isKuvdValid) {
+      setClosingErrorMsg('Укажите корректный номер КУВД в формате КУВД-001/2026-123456 (без HTML-тегов).');
       return;
     }
     setAdvancingStep(true);
@@ -1012,13 +1028,24 @@ export const AdminClosingPage: React.FC = () => {
                               placeholder="Банк (напр. ПАО Сбербанк)"
                               className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold"
                             />
-                            <input
-                              type="text"
-                              value={sbrAccountInput}
-                              onChange={(e) => setSbrAccountInput(e.target.value)}
-                              placeholder="Номер счёта СБР / Аккредитива *"
-                              className="px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
-                            />
+                            <div className="space-y-1">
+                              <input
+                                type="text"
+                                value={sbrAccountInput}
+                                onChange={(e) => setSbrAccountInput(e.target.value)}
+                                placeholder="Номер счёта СБР / Аккредитива (20 цифр) *"
+                                className={`w-full px-3 py-2 rounded-xl border bg-white font-mono font-bold ${
+                                  trimmedSbrAccount.length > 0 && !isSbrAccountValid
+                                    ? 'border-rose-400 text-rose-900'
+                                    : 'border-slate-300'
+                                }`}
+                              />
+                              {trimmedSbrAccount.length > 0 && !isSbrAccountValid && (
+                                <p className="text-xs font-semibold text-rose-600">
+                                  Номер счёта СБР / аккредитива должен состоять ровно из 20 цифр.
+                                </p>
+                              )}
+                            </div>
                           </div>
                           <div className="flex flex-wrap items-center gap-3">
                             <label className="px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 font-bold cursor-pointer flex items-center space-x-2">
@@ -1060,7 +1087,7 @@ export const AdminClosingPage: React.FC = () => {
                             disabled={
                               advancingStep ||
                               !bankInput.trim() ||
-                              !sbrAccountInput.trim() ||
+                              !isSbrAccountValid ||
                               !ew?.sbrReceiptDocKey ||
                               !notaryConfirmed
                             }
@@ -1077,13 +1104,24 @@ export const AdminClosingPage: React.FC = () => {
                           <div className="font-black text-slate-900">
                             Шаг 4 (75%): Подписание (УКЭП) и подача в Росреестр
                           </div>
-                          <input
-                            type="text"
-                            value={kuvdInput}
-                            onChange={(e) => setKuvdInput(e.target.value)}
-                            placeholder="Номер заявления Росреестра (КУВД), напр. КУВД-001/2026-123456 *"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-mono font-bold"
-                          />
+                          <div className="space-y-1">
+                            <input
+                              type="text"
+                              value={kuvdInput}
+                              onChange={(e) => setKuvdInput(e.target.value)}
+                              placeholder="Номер заявления Росреестра (КУВД), напр. КУВД-001/2026-123456 *"
+                              className={`w-full px-3 py-2 rounded-xl border bg-white font-mono font-bold ${
+                                trimmedKuvd.length > 0 && !isKuvdValid
+                                  ? 'border-rose-400 text-rose-900'
+                                  : 'border-slate-300'
+                              }`}
+                            />
+                            {trimmedKuvd.length > 0 && !isKuvdValid && (
+                              <p className="text-xs font-semibold text-rose-600">
+                                Укажите корректный номер КУВД в формате КУВД-001/2026-123456 (без HTML-тегов).
+                              </p>
+                            )}
+                          </div>
                           <p className="text-xs text-slate-500">
                             Загрузите фото или видео фиксации подписания ниже (сохраняются только S3-ключи, без Base64): {proofPhotos.length} фото, {proofVideos.length} видео.
                           </p>
@@ -1091,7 +1129,7 @@ export const AdminClosingPage: React.FC = () => {
                             type="button"
                             disabled={
                               advancingStep ||
-                              !kuvdInput.trim() ||
+                              !isKuvdValid ||
                               (proofPhotos.length === 0 && proofVideos.length === 0)
                             }
                             onClick={() => handleAdvanceToStep('egrn_and_payout')}

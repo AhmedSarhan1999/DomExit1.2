@@ -907,13 +907,15 @@ export const ClientPortalPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={async () => {
-                          await downloadPepCertificate(sig);
-                          setActionNotice(
-                            language === 'ru'
-                              ? `Сертификат ПЭП по #${sig.lotCode} скачан`
-                              : `PEP Certificate for #${sig.lotCode} downloaded`
-                          );
-                          setTimeout(() => setActionNotice(null), 2500);
+                          const ok = await downloadPepCertificate(sig);
+                          if (ok) {
+                            setActionNotice(
+                              language === 'ru'
+                                ? `Сертификат ПЭП по #${sig.lotCode} скачан`
+                                : `PEP Certificate for #${sig.lotCode} downloaded`
+                            );
+                            setTimeout(() => setActionNotice(null), 2500);
+                          }
                         }}
                         className="w-full min-h-[44px] inline-flex items-center justify-center space-x-2 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs cursor-pointer"
                       >
@@ -972,13 +974,15 @@ export const ClientPortalPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={async () => {
-                                await downloadPepCertificate(sig);
-                                setActionNotice(
-                                  language === 'ru'
-                                    ? `Сертификат ПЭП по #${sig.lotCode} скачан`
-                                    : `PEP Certificate for #${sig.lotCode} downloaded`
-                                );
-                                setTimeout(() => setActionNotice(null), 2500);
+                                const ok = await downloadPepCertificate(sig);
+                                if (ok) {
+                                  setActionNotice(
+                                    language === 'ru'
+                                      ? `Сертификат ПЭП по #${sig.lotCode} скачан`
+                                      : `PEP Certificate for #${sig.lotCode} downloaded`
+                                  );
+                                  setTimeout(() => setActionNotice(null), 2500);
+                                }
                               }}
                               className="min-h-[44px] inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs cursor-pointer"
                             >

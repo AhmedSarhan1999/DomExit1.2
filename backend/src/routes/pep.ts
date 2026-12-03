@@ -345,6 +345,22 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
     const canonicalLotCode = String(lot.lotCode || rawLotCode).trim().toUpperCase();
     const canonicalDocType = normalizePepDocumentType(documentType);
 
+    // Prevent duplicate OTP dispatch if the user has already signed this document for the lot (P2-5)
+    const existingSigned = await findExistingSignedPepSignature(
+      ydb,
+      authUser.id,
+      canonicalLotCode,
+      canonicalDocType
+    );
+    if (existingSigned) {
+      return json(event, 409, {
+        ok: false,
+        code: 'DOCUMENT_ALREADY_SIGNED',
+        error: 'Этот документ уже подписан вашей простой электронной подписью по данному лоту.',
+        existingSignatureId: existingSigned.id,
+      });
+    }
+
     // Rate Limit: 5 OTP requests / hour per user (BUG-040)
     const quota = await consumeQuota({
       scope: 'pep_otp_request',
@@ -928,8 +944,9 @@ const RU_TO_LATIN: Record<string, string> = {
 };
 
 function transliterateRuToAscii(input: string): string {
+  const plain = String(input || '').replace(/<[^>]*>/g, ' ');
   let out = '';
-  for (const ch of String(input || '')) {
+  for (const ch of plain) {
     if (RU_TO_LATIN[ch] !== undefined) {
       out += RU_TO_LATIN[ch];
     } else {
@@ -1089,7 +1106,9 @@ function buildPepCertificatePdfBuffer(sig: any, certId: string): Buffer {
       statusCode: 200,
       headers: {
         'Content-Type': 'application/pdf',
+        'Content-Length': String(pdfBuffer.length),
         'Content-Disposition': `${isInline ? 'inline' : 'attachment'}; filename="${fileName}"`,
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, no-store',
         ...corsHeaders,
       },

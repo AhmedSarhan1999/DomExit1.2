@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
 import { StorageService } from '../../dal/StorageService';
-import { showErrorToast, showSuccessToast } from '../../utils/globalToast';
+import { showErrorToast, showSuccessToast, extractApiErrorMessage } from '../../utils/globalToast';
 import {
   Lot,
   PriceAcceptance,
@@ -57,9 +57,16 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   const defaultCash = Number(
     lot.cashPaidBySeller || (lot as any).priceRub || lot.dduContractPrice || 0
   );
+  const lotRefPrice = Number(
+    lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || (lot as any).price || 0
+  );
+  const maxAllowedBudgetRub =
+    lotRefPrice > 0 ? Math.min(1_000_000_000, Math.round(lotRefPrice * 10)) : 500_000_000;
 
   const [paymentMethod, setPaymentMethod] = useState<BuyBoxPaymentMethod>('cash_100');
-  const [confirmedCashRub, setConfirmedCashRub] = useState<number>(defaultCash);
+  const [confirmedCashInput, setConfirmedCashInput] = useState<string>(
+    defaultCash > 0 ? String(defaultCash) : ''
+  );
   const [priceAcceptance, setPriceAcceptance] = useState<PriceAcceptance>('full_price');
   const [readiness24h, setReadiness24h] = useState<boolean>(true);
   const [deposit48h, setDeposit48h] = useState<boolean>(true);
@@ -164,9 +171,9 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           setPaymentMethod(bbRes.buyBox.paymentMethod);
         }
         if (defaultCash > 0) {
-          setConfirmedCashRub(defaultCash);
+          setConfirmedCashInput(String(defaultCash));
         } else if (bbRes?.buyBox?.availableLiquidityRub) {
-          setConfirmedCashRub(Number(bbRes.buyBox.availableLiquidityRub));
+          setConfirmedCashInput(String(Number(bbRes.buyBox.availableLiquidityRub)));
         }
 
         let finalTier: BuyBoxTier = resolvedTier || 'silver';
@@ -369,10 +376,16 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
     setFieldErrors({});
     setErrorMessage(null);
 
-    if (!confirmedCashRub || confirmedCashRub <= 0) {
+    const parsedCash =
+      confirmedCashInput.trim() === '' ? NaN : Number(confirmedCashInput.replace(/\s+/g, ''));
+    if (!Number.isFinite(parsedCash) || parsedCash <= 0 || parsedCash > maxAllowedBudgetRub) {
       const cashMsg = isRu
-        ? 'Укажите сумму подтверждённых средств (₽).'
-        : 'Enter the confirmed available budget (₽).';
+        ? !Number.isFinite(parsedCash) || parsedCash <= 0
+          ? 'Укажите корректную сумму подтверждённых средств больше 0 ₽.'
+          : `Указанная сумма превышает максимально допустимый лимит (${formatRubles(maxAllowedBudgetRub)}).`
+        : !Number.isFinite(parsedCash) || parsedCash <= 0
+        ? 'Enter a confirmed available budget greater than 0 ₽.'
+        : `Budget exceeds maximum allowed limit (${formatRubles(maxAllowedBudgetRub)}).`;
       setFieldErrors({ cash: cashMsg });
       setErrorMessage(cashMsg);
       requestAnimationFrame(() => {
@@ -422,7 +435,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         lot.lotCode,
         {
           paymentMethod,
-          confirmedCashRub: Math.round(Number(confirmedCashRub)),
+          confirmedCashRub: Math.round(parsedCash),
           priceAcceptance,
           readiness24h,
           deposit48h,
@@ -490,6 +503,19 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
             ? 'Превышено время ожидания ответа от сервера. Нажмите «Отправить заявку» ещё раз для безопасного повтора.'
             : 'Request timed out. Click "Submit Application" again to safely retry.'
         );
+        return;
+      }
+
+      if (err?.status === 429) {
+        const cleanLimitMsg = extractApiErrorMessage(
+          err,
+          isRu ? 'Превышен суточный лимит подачи заявок (максимум 5 в день).' : 'Daily application limit exceeded.'
+        )
+          .replace(/^HTTP\s+\d+\s*[•·:-]?\s*(?:ID:\s*\S+\s*)?/i, '')
+          .replace(/сек\.\.+/g, 'сек.')
+          .trim();
+        showErrorToast(cleanLimitMsg);
+        setErrorMessage(cleanLimitMsg);
         return;
       }
 
@@ -960,11 +986,12 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               step={50000}
               aria-invalid={Boolean(fieldErrors.cash)}
               aria-describedby={fieldErrors.cash ? 'drop-cash-error' : undefined}
-              value={confirmedCashRub || ''}
+              value={confirmedCashInput}
               onChange={(e) => {
-                const val = Number(e.target.value);
-                setConfirmedCashRub(val);
-                if (fieldErrors.cash && val > 0) {
+                const rawVal = e.target.value;
+                setConfirmedCashInput(rawVal);
+                const numVal = rawVal.trim() === '' ? NaN : Number(rawVal.replace(/\s+/g, ''));
+                if (fieldErrors.cash && Number.isFinite(numVal) && numVal > 0 && numVal <= maxAllowedBudgetRub) {
                   setFieldErrors((prev) => ({ ...prev, cash: undefined }));
                 }
               }}
@@ -980,9 +1007,9 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 {fieldErrors.cash}
               </p>
             )}
-            {confirmedCashRub > 0 && (
+            {Number(confirmedCashInput) > 0 && Number.isFinite(Number(confirmedCashInput)) && (
               <span className="text-xs text-slate-500 font-semibold block">
-                {formatRubles(confirmedCashRub)}
+                {formatRubles(Number(confirmedCashInput))}
               </span>
             )}
           </div>

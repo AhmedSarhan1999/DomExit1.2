@@ -54,6 +54,7 @@ import { validateLotMutation, validateDealMutation } from '../lib/stateMachine.j
 import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closingGates.js';
 import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/companyTemplateInterpolator.js';
 import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
+import { sanitizeUserForClient } from './auth.js';
 
 const CANONICAL_POLICY_VERSION = '2026.1';
 
@@ -2073,12 +2074,12 @@ export async function handleData(
       if (id) {
         const item = await ydb.getItem(collection, id);
         if (!item) return json(event, 404, { error: 'Запись не найдена' });
-        if (collection === 'users') delete item.passwordHash;
+        if (collection === 'users') return json(event, 200, { item: sanitizeUserForClient(item) });
         return json(event, 200, { item });
       }
 
       const roleFilter = event.queryStringParameters?.role?.trim();
-      const all =
+      let all =
         collection === 'users' && ydb.isV2TablesEnabled() && roleFilter
           ? await ydb.queryAllByIndex({
               tableName: 'users',
@@ -2089,7 +2090,7 @@ export async function handleData(
             })
           : await ydb.scanAll(collection);
       if (collection === 'users') {
-        for (const u of all) delete u.passwordHash;
+        all = (all || []).map((u: any) => sanitizeUserForClient(u));
       }
 
       if (collection === 'legal_documents' || collection === 'legal_revisions') {
@@ -4127,10 +4128,7 @@ export async function handleData(
         });
       }
 
-      const safeItem = { ...itemToSave };
-      if (collection === 'users') {
-        delete safeItem.passwordHash;
-      }
+      const safeItem = collection === 'users' ? sanitizeUserForClient(itemToSave) : { ...itemToSave };
       return sendPostOrUpdateJson(200, { success: true, item: safeItem });
     }
 
