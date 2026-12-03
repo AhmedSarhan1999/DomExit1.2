@@ -75,6 +75,7 @@ const SYSTEM_READONLY_KEYS = new Set<string>([
   'antiBankruptcyIndex',
   'lotCode',
   'lotId',
+  'userId',
 ]);
 
 const LOT_STAFF_MUTABLE_FIELDS = new Set<string>([
@@ -259,6 +260,7 @@ const DEAL_STAFF_MUTABLE_FIELDS = new Set<string>([
   'discountRub',
   'fsspClear',
   'efrsbClear',
+  'paperSignedOverride',
   'matchingCandidatesCount',
   'clientName',
   'curatorName',

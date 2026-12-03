@@ -117,7 +117,7 @@ export async function getEmployeeAssignedScope(
       if (!staffIds.includes('emp-1')) staffIds.push('emp-1');
       if (!staffIds.includes('emp-2')) staffIds.push('emp-2');
     }
-    const [lotLists, directDealLists] = await Promise.all([
+    const [lotLists, directDealLists, scannedLots, scannedDeals] = await Promise.all([
       Promise.all(
         staffIds.map((sid) =>
           ydb.queryAllByIndex!<any>({
@@ -138,9 +138,20 @@ export async function getEmployeeAssignedScope(
           }).catch(() => [])
         )
       ),
+      // Legacy lots/deals may only have assignedEmployeeId (no assignedCuratorId GSI); merge scan so aliases like emp-2 match
+      ydb.scanAll<any>('lots', 500).catch(() => []),
+      ydb.scanAll<any>('deals', 500).catch(() => []),
     ]);
-    rawLots = lotLists.flat();
-    rawDeals = directDealLists.flat();
+    const lotById = new Map<string, any>();
+    for (const l of [...lotLists.flat(), ...(scannedLots || [])]) {
+      if (l?.id && !lotById.has(l.id)) lotById.set(l.id, l);
+    }
+    const dealById = new Map<string, any>();
+    for (const d of [...directDealLists.flat(), ...(scannedDeals || [])]) {
+      if (d?.id && !dealById.has(d.id)) dealById.set(d.id, d);
+    }
+    rawLots = Array.from(lotById.values());
+    rawDeals = Array.from(dealById.values());
   } else {
     [rawLots, rawDeals] = await Promise.all([
       ydb.scanAll<any>('lots', 500),

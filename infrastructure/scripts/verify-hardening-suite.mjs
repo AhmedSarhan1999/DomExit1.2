@@ -115,6 +115,25 @@ const V2_STAGING_TABLE_MAP = {
   deals: 'deals_v2',
   documents_vault: 'documents_vault_v2',
   journal_articles: 'journal_articles_v2',
+  buyer_applications: 'buyer_applications_v2',
+  audit_logs: 'audit_logs_v2',
+  deal_messages: 'deal_messages_v2',
+  curator_messages: 'curator_messages_v2',
+  buy_boxes: 'buy_boxes_v2',
+  seller_requests: 'seller_requests_v2',
+  tier_verification_requests: 'tier_verification_requests_v2',
+  pep_signatures: 'pep_signatures_v2',
+  agent_research_tasks: 'agent_research_tasks_v2',
+  market_benchmarks: 'market_benchmarks_v2',
+  ai_ocr_jobs: 'ai_ocr_jobs_v2',
+  ai_legal_analyses: 'ai_legal_analyses_v2',
+  ai_buyer_verifications: 'ai_buyer_verifications_v2',
+  eiszh_projects: 'eiszh_projects_v2',
+  avm_valuations: 'avm_valuations_v2',
+  ai_packaging_results: 'ai_packaging_results_v2',
+  legislative_radar_items: 'legislative_radar_items_v2',
+  ai_concierge_sessions: 'ai_concierge_sessions_v2',
+  kyc_checks: 'kyc_checks_v2',
 };
 
 function resolveStagingTable(table) {
@@ -1436,26 +1455,54 @@ async function main() {
     );
 
     // 7.12 Concierge 2 consecutive asks decrement remainingDailyQuota accurately (119)
-    const cSess = `concierge-${runTag}`;
-    const c1 = await apiFetch('/api/ai/concierge/chat', {
-      method: 'POST',
-      token: clientAToken,
-      body: { sessionId: cSess, messageText: 'Какие условия рассрочки?' },
-    });
-    const c2 = await apiFetch('/api/ai/concierge/chat', {
-      method: 'POST',
-      token: clientAToken,
-      body: { sessionId: cSess, messageText: 'Как работает эскроу?' },
-    });
-    if (c1.json?.sessionId) trackCleanup('ai_concierge_sessions', c1.json.sessionId);
-    const q1 = c1.json?.remainingDailyQuota;
-    const q2 = c2.json?.remainingDailyQuota;
-    check(
-      'R11Concierge',
-      'Concierge 2 consecutive asks decrement remainingDailyQuota by 1',
-      c1.status === 200 && c2.status === 200 && typeof q1 === 'number' && typeof q2 === 'number' && q2 === q1 - 1,
-      `s1=${c1.status}(q1=${q1}), s2=${c2.status}(q2=${q2})`
-    );
+    const aiCfgRes = await apiFetch('/api/ai/config', { token: ownerToken });
+    const prevAiConfig = aiCfgRes.json?.config || aiCfgRes.json || {};
+    const prevMasterLab = Boolean(prevAiConfig.masterLabEnabled);
+    const prevFeatures = prevAiConfig.features && typeof prevAiConfig.features === 'object' ? prevAiConfig.features : {};
+    const needsConciergeEnable = !prevMasterLab || prevFeatures.aiConciergeRag !== 'public';
+    if (needsConciergeEnable) {
+      await apiFetch('/api/ai/config', {
+        method: 'PUT',
+        token: ownerToken,
+        body: {
+          masterLabEnabled: true,
+          features: { ...prevFeatures, aiConciergeRag: 'public' },
+        },
+      });
+    }
+    try {
+      const cSess = `concierge-${runTag}`;
+      const c1 = await apiFetch('/api/ai/concierge/chat', {
+        method: 'POST',
+        token: clientAToken,
+        body: { sessionId: cSess, messageText: 'Какие условия рассрочки?' },
+      });
+      const c2 = await apiFetch('/api/ai/concierge/chat', {
+        method: 'POST',
+        token: clientAToken,
+        body: { sessionId: cSess, messageText: 'Как работает эскроу?' },
+      });
+      if (c1.json?.sessionId) trackCleanup('ai_concierge_sessions', c1.json.sessionId);
+      const q1 = c1.json?.remainingDailyQuota;
+      const q2 = c2.json?.remainingDailyQuota;
+      check(
+        'R11Concierge',
+        'Concierge 2 consecutive asks decrement remainingDailyQuota by 1',
+        c1.status === 200 && c2.status === 200 && typeof q1 === 'number' && typeof q2 === 'number' && q2 === q1 - 1,
+        `s1=${c1.status}(q1=${q1}), s2=${c2.status}(q2=${q2})`
+      );
+    } finally {
+      if (needsConciergeEnable) {
+        await apiFetch('/api/ai/config', {
+          method: 'PUT',
+          token: ownerToken,
+          body: {
+            masterLabEnabled: prevMasterLab,
+            features: prevFeatures,
+          },
+        }).catch(() => {});
+      }
+    }
 
     // 7.13 Staging data state: U-90783 closed & unpublished; U-31745/U-92997/U-795321 absent
     const lot90783 = await ydbGet('lots', 'U-90783');

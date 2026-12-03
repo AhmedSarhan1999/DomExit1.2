@@ -784,9 +784,38 @@ export async function handleData(
     if (!body || typeof body !== 'object') {
       return json(event, 400, { error: 'Некорректное тело запроса', code: 'INVALID_BODY' });
     }
-    const rawLot = body.lot;
-    const rawDeal = body.deal;
-    const rawSellerReq = body.sellerRequest;
+    const isNestedPayload =
+      body.lot && typeof body.lot === 'object' && !Array.isArray(body.lot) &&
+      body.deal && typeof body.deal === 'object' && !Array.isArray(body.deal) &&
+      body.sellerRequest && typeof body.sellerRequest === 'object' && !Array.isArray(body.sellerRequest);
+
+    let rawLot: Record<string, any> | undefined;
+    let rawDeal: Record<string, any> | undefined;
+    let rawSellerReq: Record<string, any> | undefined;
+
+    if (isNestedPayload) {
+      rawLot = body.lot;
+      rawDeal = body.deal;
+      rawSellerReq = body.sellerRequest;
+    } else if (!body.lot && !body.deal && !body.sellerRequest) {
+      // Support flat seller-intake payload by projecting into lot, deal, and sellerRequest
+      const { remainingInstallmentDebt, ...restFlat } = body;
+      rawLot = { ...body };
+      rawDeal = {
+        ...(body.complexName !== undefined ? { complexName: body.complexName } : {}),
+        ...(body.city !== undefined ? { city: body.city } : {}),
+        ...(body.district !== undefined ? { district: body.district } : {}),
+        ...(body.developer !== undefined ? { developer: body.developer } : {}),
+        ...(body.dduContractPrice !== undefined ? { dduContractPrice: body.dduContractPrice } : {}),
+        ...(body.route !== undefined ? { route: body.route } : {}),
+        ...(body.dealTrack !== undefined ? { dealTrack: body.dealTrack } : {}),
+      };
+      rawSellerReq = {
+        ...restFlat,
+        ...(remainingInstallmentDebt !== undefined ? { remainingDebtRub: remainingInstallmentDebt } : {}),
+      };
+    }
+
     if (
       !rawLot || typeof rawLot !== 'object' || Array.isArray(rawLot) ||
       !rawDeal || typeof rawDeal !== 'object' || Array.isArray(rawDeal) ||
@@ -1080,7 +1109,7 @@ export async function handleData(
       lotCode: updatedLot.lotCode || targetLotId,
     });
 
-    return json(event, 200, { ok: true, lot: updatedLot });
+    return json(event, 200, { ok: true, item: updatedLot, lot: updatedLot });
   }
 
   // Parse path: /data/:collection or /data/:collection/:id

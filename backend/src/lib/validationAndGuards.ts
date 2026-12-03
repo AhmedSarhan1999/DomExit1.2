@@ -667,9 +667,6 @@ export async function validateCollectionPayload(params: {
         sanitized.paidBySellerRub,
         sanitized.paidAmount,
       ].filter((v) => v !== undefined && v !== null);
-      if (!isStaff && paidCandidates.length === 0) {
-        return { valid: false, statusCode: 400, error: 'Укажите фактически внесенную сумму (больше 0 ₽)' };
-      }
       for (const candidateVal of paidCandidates) {
         const paidAmount = Number(candidateVal);
         if (isNaN(paidAmount) || paidAmount <= 0) {
