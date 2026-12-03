@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ShieldAlert, UserCheck } from 'lucide-react';
 import { Employee, Lot } from '../../types';
 import { EmployeesRepository } from '../../dal/repositories/EmployeesRepository';
-import { LotsRepository } from '../../dal/repositories/LotsRepository';
+import { apiClient } from '../../services/apiClient';
+import { clientCache } from '../../services/clientCache';
 import { formatCuratorOptionLabel } from '../../utils/curatorContacts';
 import { showErrorToast } from '../../utils/globalToast';
 
@@ -57,24 +58,34 @@ export const Stage0CuratorBanner: React.FC<Stage0CuratorBannerProps> = ({
     setAssigning(true);
     setErr(null);
     try {
-      const updated = await LotsRepository.assignToEmployee(
-        lot.lotCode,
-        target.id,
-        target.name,
-        operatorName,
+      const res = await apiClient.put<{ success?: boolean; item?: Lot }>(
+        `/api/data/lots/${encodeURIComponent(lot.id || lot.lotCode)}`,
         {
-          name: target.name,
-          role: target.role,
-          phone: target.phone,
-          telegram: target.telegram,
-          photoUrl: target.photoUrl,
-          whatsapp: target.whatsapp,
-          bio: target.bio,
+          assignedEmployeeId: target.id,
+          assignedCuratorId: target.id,
+          assignedEmployeeName: target.name,
+          assignedCuratorName: target.name,
+          curator: {
+            id: target.id,
+            name: target.name,
+            role: target.role,
+            phone: target.phone,
+            telegram: target.telegram,
+            photoUrl: target.photoUrl,
+            whatsapp: target.whatsapp,
+            bio: target.bio,
+          },
         }
       );
-      if (updated) {
-        onAssigned(updated);
-      }
+      clientCache.invalidatePrefix('/api/data/lots');
+      onAssigned(
+        res?.item || {
+          ...lot,
+          assignedEmployeeId: target.id,
+          assignedCuratorId: target.id,
+          assignedEmployeeName: target.name,
+        }
+      );
     } catch (e: any) {
       const msg = showErrorToast(e, 'Не удалось назначить куратора');
       setErr(msg);

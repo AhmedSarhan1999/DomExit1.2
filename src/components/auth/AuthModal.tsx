@@ -23,6 +23,8 @@ import { formatRussianPhoneInput, isValidRussianPhone } from '../../utils/valida
 import { useModalHistory } from '../../hooks/useModalHistory';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
+const CANONICAL_POLICY_VERSION = '2026.1';
+
 export const AuthModal: React.FC = () => {
   const navigate = useNavigate();
   const { 
@@ -360,8 +362,9 @@ export const AuthModal: React.FC = () => {
               },
               pdProcessing: consents.pdProcessing,
               termsAgreed: consents.termsAgreed,
-              agreedPolicyVersion: '2026.1',
-              acceptedLegalVersion: '2026.1',
+              policyVersion: CANONICAL_POLICY_VERSION,
+              agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+              acceptedLegalVersion: CANONICAL_POLICY_VERSION,
             }
           );
           registered = res?.user;
@@ -372,6 +375,12 @@ export const AuthModal: React.FC = () => {
           setRegisterLoading(false);
         }
         if (registered) {
+          if (typeof window !== 'undefined') {
+            localStorage.setItem(
+              `last_agreed_version_${registered.id || registered.clientCode || 'guest'}`,
+              CANONICAL_POLICY_VERSION
+            );
+          }
           try {
             await LegalRepository.logUserConsent({
               user_id: registered.id || registered.clientCode,

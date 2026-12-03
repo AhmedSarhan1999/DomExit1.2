@@ -22,7 +22,18 @@ export const ConsentGateModal: React.FC = () => {
   const contentRef = React.useRef<HTMLDivElement>(null);
   const dialogRef = React.useRef<HTMLDivElement>(null);
 
-  const isGateVisible = Boolean(user && !((typeof window !== 'undefined' ? localStorage.getItem(`last_agreed_version_${user?.id || user?.clientCode || 'guest'}`) : null) === CURRENT_POLICY_VERSION && Boolean(user?.id)) && user?.acceptedLegalVersion !== CURRENT_POLICY_VERSION && user?.agreedPolicyVersion !== CURRENT_POLICY_VERSION && isOpen && unconsentedPolicies.length > 0);
+  // Synchronous guard scoped per user (checks server acceptedLegalVersion / agreedPolicyVersion + local cache)
+  const userKey = user?.id || user?.clientCode || 'guest';
+  const userAgreedKey = `last_agreed_version_${userKey}`;
+  const localAgreedVersion = typeof window !== 'undefined' ? localStorage.getItem(userAgreedKey) : null;
+  const isAlreadyAgreed =
+    (localAgreedVersion === CURRENT_POLICY_VERSION && Boolean(user?.id)) ||
+    user?.acceptedLegalVersion === CURRENT_POLICY_VERSION ||
+    user?.agreedPolicyVersion === CURRENT_POLICY_VERSION;
+
+  const isGateVisible = Boolean(
+    user && !isAlreadyAgreed && isOpen && unconsentedPolicies.length > 0
+  );
   useFocusTrap({
     isOpen: isGateVisible,
     containerRef: dialogRef,
@@ -42,15 +53,6 @@ export const ConsentGateModal: React.FC = () => {
       setIsScrolledToBottom(true);
     }
   };
-
-  // Synchronous guard scoped per user (checks server acceptedLegalVersion / agreedPolicyVersion + local cache)
-  const userKey = user?.id || user?.clientCode || 'guest';
-  const userAgreedKey = `last_agreed_version_${userKey}`;
-  const localAgreedVersion = typeof window !== 'undefined' ? localStorage.getItem(userAgreedKey) : null;
-  const isAlreadyAgreed =
-    (localAgreedVersion === CURRENT_POLICY_VERSION && Boolean(user?.id)) ||
-    user?.acceptedLegalVersion === CURRENT_POLICY_VERSION ||
-    user?.agreedPolicyVersion === CURRENT_POLICY_VERSION;
 
   useEffect(() => {
     if (isAlreadyAgreed || !user) {
@@ -131,7 +133,7 @@ export const ConsentGateModal: React.FC = () => {
             email: user.email,
             phone: user.phone,
             policyVersion: CURRENT_POLICY_VERSION,
-            formSource: 'consent_gate_modal_v2.1',
+            formSource: 'consent_gate_modal_2026.1',
             consents: {
               pdProcessing: true,
               termsAgreed: true,
@@ -147,7 +149,7 @@ export const ConsentGateModal: React.FC = () => {
               clientCode: user.clientCode,
               userFullName: user.name || user.email || 'Пользователь DomExit',
               policyType: pol.policyType,
-              policyVersion: pol.versionNumber,
+              policyVersion: CURRENT_POLICY_VERSION,
               policySha256: pol.sha256Hash,
               consentMethod: 'reconsent_modal',
             });

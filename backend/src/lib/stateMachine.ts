@@ -138,6 +138,9 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'pending_curator_assignment',
     'pending_legal_audit',
     'legal_audit',
+    'approved_for_packaging',
+    'packaging',
+    'approved_assigned',
     'available',
     'rejected',
     'withdrawn',
@@ -149,15 +152,23 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'legal_audit',
     'approved_for_packaging',
     'packaging',
+    'pending_owner_approval',
+    'approved_assigned',
     'available',
     'rejected',
     'withdrawn',
     'blocked',
   ]),
   pending_curator_assignment: new Set([
+    'intake_moderation',
     'pending_curator_assignment',
     'pending_legal_audit',
     'legal_audit',
+    'approved_for_packaging',
+    'packaging',
+    'pending_owner_approval',
+    'approved_assigned',
+    'available',
     'rejected',
     'withdrawn',
     'blocked',
@@ -211,6 +222,7 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
   pending_owner_approval: new Set([
     'pending_owner_approval',
     'approved_for_packaging',
+    'packaging',
     'approved_assigned',
     'available',
     'active',
@@ -439,28 +451,46 @@ export function validateLotMutation(params: {
     }
 
     const prevStatus = String(existingRecord.status || 'intake_moderation').trim();
-    if (nextStatus && prevStatus !== nextStatus) {
-      if (EARLY_NON_FINAL_LOT_STATUSES.has(prevStatus) && FINAL_LOT_STATUSES.has(nextStatus)) {
+    let effectiveNextStatus = nextStatus;
+    const hasIncomingCurator = Boolean(
+      rawPayload.assignedEmployeeId ||
+        rawPayload.assignedCuratorId ||
+        rawPayload.curatorEmployeeId ||
+        rawPayload.curatorId
+    );
+    if (
+      (prevStatus === 'intake_moderation' || prevStatus === 'pending_curator_assignment') &&
+      effectiveNextStatus === 'draft' &&
+      hasIncomingCurator
+    ) {
+      mergedItem.status = prevStatus;
+      effectiveNextStatus = prevStatus;
+    }
+
+    if (effectiveNextStatus && prevStatus !== effectiveNextStatus) {
+      if (EARLY_NON_FINAL_LOT_STATUSES.has(prevStatus) && FINAL_LOT_STATUSES.has(effectiveNextStatus)) {
         return {
           ok: false,
           statusCode: 409,
           code: 'INVALID_LOT_TRANSITION',
-          error: `Недопустимый переход статуса лота из «${prevStatus}» в «${nextStatus}» без прохождения аудита и сделки`,
+          error: `Недопустимый переход статуса лота из «${prevStatus}» в «${effectiveNextStatus}» без прохождения аудита и сделки`,
         };
       }
       const allowed = ALLOWED_LOT_TRANSITIONS[prevStatus];
-      if (allowed && !allowed.has(nextStatus)) {
+      if (allowed && !allowed.has(effectiveNextStatus)) {
         return {
           ok: false,
           statusCode: 409,
           code: 'INVALID_LOT_TRANSITION',
-          error: `Переход статуса лота из «${prevStatus}» в «${nextStatus}» запрещён`,
+          error: `Переход статуса лота из «${prevStatus}» в «${effectiveNextStatus}» запрещён`,
         };
       }
-      if (nextStatus === 'available' && PUBLISH_GATED_PREV_STATUSES.has(prevStatus)) {
+      if (effectiveNextStatus === 'available' && PUBLISH_GATED_PREV_STATUSES.has(prevStatus)) {
         const hasPackagingApproval =
           existingRecord.approvalStatus === 'approved_for_packaging' ||
-          mergedItem.approvalStatus === 'approved_for_packaging';
+          existingRecord.approvalStatus === 'approved' ||
+          mergedItem.approvalStatus === 'approved_for_packaging' ||
+          mergedItem.approvalStatus === 'approved';
         if (!hasPackagingApproval) {
           return {
             ok: false,

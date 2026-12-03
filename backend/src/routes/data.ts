@@ -29,6 +29,7 @@ import {
   validateWhitelistedCreate,
   saveRecordRevisionNonBlocking,
   acquireIdempotencyLock,
+  extractIncomingCuratorAssignment,
 } from '../lib/writeGuards.js';
 import {
   isEmployeeAssignedToRecord,
@@ -49,6 +50,8 @@ import { validateLotMutation, validateDealMutation } from '../lib/stateMachine.j
 import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closingGates.js';
 import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/companyTemplateInterpolator.js';
 import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
+
+const CANONICAL_POLICY_VERSION = '2026.1';
 
 const OWNER_ONLY_WRITE_COLLECTIONS = new Set([
   'partners',
@@ -573,17 +576,41 @@ const PUBLIC_COLLECTIONS = new Set([
 
 async function normalizeCuratorAssignmentOnRecord(
   ydb: ReturnType<typeof getYdbClient>,
-  record: Record<string, any>
-): Promise<void> {
-  const rawEmp = String(record.curatorEmployeeId || record.assignedEmployeeId || record.assignedCuratorId || '').trim();
-  if (!rawEmp) return;
+  record: Record<string, any>,
+  explicitCuratorId?: string
+): Promise<{ valid: boolean; checkedId?: string; matchedUser?: any; matchedEmp?: any }> {
+  const rawEmp = String(
+    explicitCuratorId ??
+      record.curatorEmployeeId ??
+      record.assignedEmployeeId ??
+      record.assignedCuratorId ??
+      record.curatorId ??
+      ''
+  ).trim();
+  if (!rawEmp) return { valid: true };
 
   try {
     const [allUsers, allEmployees] = await Promise.all([
       ydb.scanAll<any>('users', 300).catch(() => []),
       ydb.scanAll<any>('employees', 200).catch(() => []),
     ]);
-    const staffUsers = (allUsers || []).filter((u: any) => u && (u.role === 'owner' || u.role === 'employee'));
+    const staffUsers = (allUsers || []).filter((u: any) => {
+      if (!u) return false;
+      const r = String(u.role || '').toLowerCase();
+      const ar = String(u.activeRole || '').toLowerCase();
+      const rolesArr: string[] = Array.isArray(u.roles) ? u.roles.map((x: string) => String(x).toLowerCase()) : [];
+      return (
+        r === 'owner' ||
+        r === 'employee' ||
+        r === 'admin' ||
+        ar === 'owner' ||
+        ar === 'employee' ||
+        ar === 'admin' ||
+        rolesArr.includes('owner') ||
+        rolesArr.includes('employee') ||
+        rolesArr.includes('admin')
+      );
+    });
     const matchedEmp = (allEmployees || []).find(
       (e: any) => e && (e.id === rawEmp || e.userId === rawEmp)
     );
@@ -592,10 +619,14 @@ async function normalizeCuratorAssignmentOnRecord(
         u.id === rawEmp ||
         u.assignedEmployeeId === rawEmp ||
         (matchedEmp?.userId && u.id === matchedEmp.userId) ||
-        (matchedEmp?.email && u.email && String(u.email).toLowerCase() === String(matchedEmp.email).toLowerCase()) ||
-        (rawEmp === 'emp-1' && u.id === 'usr-staff-002') ||
-        (rawEmp === 'emp-2' && u.id === 'usr-staff-002')
+        (matchedEmp?.email &&
+          u.email &&
+          String(u.email).toLowerCase() === String(matchedEmp.email).toLowerCase())
     );
+
+    if (!matchedEmp && !matchedUser) {
+      return { valid: false, checkedId: rawEmp };
+    }
 
     if (matchedUser) {
       record.assignedEmployeeId = matchedUser.id;
@@ -607,9 +638,15 @@ async function normalizeCuratorAssignmentOnRecord(
       } else if (matchedUser.assignedEmployeeId) {
         record.curatorEmployeeId = matchedUser.assignedEmployeeId;
       }
+    } else if (matchedEmp) {
+      record.assignedEmployeeId = matchedEmp.id;
+      record.assignedCuratorId = matchedEmp.id;
+      record.curatorEmployeeId = matchedEmp.id;
     }
+
+    return { valid: true, checkedId: rawEmp, matchedUser, matchedEmp };
   } catch {
-    // Non-fatal fallback
+    return { valid: false, checkedId: rawEmp };
   }
 }
 
@@ -2075,6 +2112,83 @@ export async function handleData(
 
       const all = await ydb.scanAll(collection);
       let visibleItems = all;
+
+      if (collection === 'employees') {
+        const allUsers = ydb.isV2TablesEnabled()
+          ? await Promise.all([
+              ydb
+                .queryAllByIndex<any>({
+                  tableName: 'users',
+                  indexName: 'role-createdAt-index',
+                  hashKey: 'role',
+                  hashValue: 'owner',
+                  scanIndexForward: false,
+                })
+                .catch(() => []),
+              ydb
+                .queryAllByIndex<any>({
+                  tableName: 'users',
+                  indexName: 'role-createdAt-index',
+                  hashKey: 'role',
+                  hashValue: 'employee',
+                  scanIndexForward: false,
+                })
+                .catch(() => []),
+            ]).then(([owners, emps]) => [...owners, ...emps])
+          : await ydb.scanAll<any>('users', 300).catch(() => []);
+
+        const userById = new Map<string, any>();
+        const userByAssignedEmpId = new Map<string, any>();
+        const userByEmail = new Map<string, any>();
+        for (const u of allUsers || []) {
+          if (!u) continue;
+          if (u.id) userById.set(String(u.id), u);
+          if (u.assignedEmployeeId) userByAssignedEmpId.set(String(u.assignedEmployeeId), u);
+          const uEmail = String(u.email || '').trim().toLowerCase();
+          if (uEmail) userByEmail.set(uEmail, u);
+        }
+
+        const scoreEmployee = (emp: any): number => {
+          let score = 0;
+          if (emp?.id && userByAssignedEmpId.has(String(emp.id))) score += 100;
+          if (emp?.userId && userById.has(String(emp.userId))) score += 50;
+          if (emp?.id && userById.has(String(emp.id))) score += 25;
+          const eEmail = String(emp?.email || '').trim().toLowerCase();
+          if (eEmail && userByEmail.has(eEmail)) score += 15;
+          if (emp?.status === 'active') score += 10;
+          if (emp?.phone || emp?.telegram || emp?.photoUrl) score += 5;
+          return score;
+        };
+
+        const dedupByEmail = new Map<string, any>();
+        const noEmailById = new Map<string, any>();
+        for (const emp of visibleItems || []) {
+          if (!emp) continue;
+          const eEmail = String(emp.email || '').trim().toLowerCase();
+          if (!eEmail) {
+            const key = String(emp.id || Math.random());
+            if (!noEmailById.has(key)) noEmailById.set(key, emp);
+            continue;
+          }
+          const existing = dedupByEmail.get(eEmail);
+          if (!existing) {
+            dedupByEmail.set(eEmail, emp);
+            continue;
+          }
+          const nextScore = scoreEmployee(emp);
+          const prevScore = scoreEmployee(existing);
+          if (nextScore > prevScore) {
+            dedupByEmail.set(eEmail, emp);
+          } else if (nextScore === prevScore) {
+            const nextTs = String(emp.updatedAt || emp.createdAt || '');
+            const prevTs = String(existing.updatedAt || existing.createdAt || '');
+            if (nextTs > prevTs) {
+              dedupByEmail.set(eEmail, emp);
+            }
+          }
+        }
+        visibleItems = [...dedupByEmail.values(), ...noEmailById.values()];
+      }
 
       if (!isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         const cleanEmail = (authUser.email || '').trim().toLowerCase();
@@ -3662,6 +3776,20 @@ export async function handleData(
       }
 
       existingRecord = await ydb.getItem<any>(collection, docId).catch(() => null);
+      if (!existingRecord && collection === 'lots' && ydb.isV2TablesEnabled()) {
+        const upperCode = docId.trim().toUpperCase();
+        const [exactRes, upperRes] = await Promise.all([
+          ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: docId.trim(), limit: 2 }).catch(() => []),
+          upperCode !== docId.trim()
+            ? ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: upperCode, limit: 2 }).catch(() => [])
+            : Promise.resolve([]),
+        ]);
+        const matchedLot = exactRes[0] || upperRes[0] || null;
+        if (matchedLot) {
+          existingRecord = matchedLot;
+          docId = matchedLot.id || docId;
+        }
+      }
       if (!existingRecord && isOwner && (collection === 'partners' || collection === 'partner_applications')) {
         const siblingCol = collection === 'partners' ? 'partner_applications' : 'partners';
         existingRecord = await ydb.getItem<any>(siblingCol, docId).catch(() => null);
@@ -4352,6 +4480,9 @@ export async function handleData(
         if ('uid' in itemToSave) itemToSave.uid = authUser.id;
         itemToSave.userEmail = authUser.email || '';
         if (authUser.clientCode) itemToSave.clientCode = authUser.clientCode;
+        itemToSave.policyVersion = CANONICAL_POLICY_VERSION;
+        if ('agreedPolicyVersion' in itemToSave) itemToSave.agreedPolicyVersion = CANONICAL_POLICY_VERSION;
+        if ('acceptedLegalVersion' in itemToSave) itemToSave.acceptedLegalVersion = CANONICAL_POLICY_VERSION;
       }
 
       // Auto-match preliminary requests on seller_requests submission
@@ -4674,7 +4805,7 @@ export async function handleData(
         try {
           const dbUser = await ydb.getItem<UserProfile>('users', authUser.id);
           if (dbUser) {
-            const legalVer = String(itemToSave.policyVersion || '2026.1').trim();
+            const legalVer = CANONICAL_POLICY_VERSION;
             dbUser.agreedPolicyVersion = legalVer;
             dbUser.acceptedLegalVersion = legalVer;
             dbUser.acceptedLegalAt = itemToSave.timestamp || new Date().toISOString();
@@ -4858,7 +4989,29 @@ export async function handleData(
           });
         }
 
-        await normalizeCuratorAssignmentOnRecord(ydb, itemToSave);
+        const incomingCurator = extractIncomingCuratorAssignment(payloadToSave);
+        if (incomingCurator.hasCuratorField) {
+          if (
+            incomingCurator.invalidType ||
+            (incomingCurator.curatorIds.length === 0 && incomingCurator.hasOnlyCuratorFields)
+          ) {
+            return json(event, 400, {
+              error: 'Указан некорректный идентификатор куратора',
+              code: 'INVALID_CURATOR',
+            });
+          }
+          for (const cid of incomingCurator.curatorIds) {
+            const curatorCheck = await normalizeCuratorAssignmentOnRecord(ydb, itemToSave, cid);
+            if (!curatorCheck.valid) {
+              return json(event, 400, {
+                error: `Куратор «${cid}» не найден в списке пользователей или сотрудников`,
+                code: 'INVALID_CURATOR',
+              });
+            }
+          }
+        } else {
+          await normalizeCuratorAssignmentOnRecord(ydb, itemToSave);
+        }
 
         if (itemToSave.complexName) itemToSave.complexName = stripHtmlTagsPlain(String(itemToSave.complexName), 160);
         if (itemToSave.developer) itemToSave.developer = stripHtmlTagsPlain(String(itemToSave.developer), 160);

@@ -516,8 +516,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       favorites: Array.isArray(user.favorites) ? user.favorites : [],
       authProviders: user.authProviders || ['password'],
       tokenVersion,
-      agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
-      acceptedLegalVersion: user.acceptedLegalVersion || user.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
+      agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: CANONICAL_POLICY_VERSION,
     };
     delete cleanUser.passwordHash;
     delete (cleanUser as any).emailVerificationTokenHash;
@@ -639,6 +639,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       hasPassword: true,
       authProviders: dbUser.authProviders,
       tokenVersion: nextTokenVersion,
+      agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: CANONICAL_POLICY_VERSION,
     };
     delete cleanUser.passwordHash;
 
@@ -775,6 +777,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       hasPassword: true,
       authProviders: dbUser.authProviders,
       tokenVersion: nextTokenVersion,
+      agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: CANONICAL_POLICY_VERSION,
     };
     delete cleanUser.passwordHash;
 
@@ -1175,8 +1179,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       ...user,
       favorites: Array.isArray(user.favorites) ? user.favorites : [],
       emailVerified: Boolean(user.emailVerified),
-      acceptedLegalVersion: user.acceptedLegalVersion || user.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
-      agreedPolicyVersion: user.agreedPolicyVersion || user.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: CANONICAL_POLICY_VERSION,
+      agreedPolicyVersion: CANONICAL_POLICY_VERSION,
       acceptedLegalAt: user.acceptedLegalAt,
     };
     if ((user as any).employeeAliases) {
@@ -1344,8 +1348,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       isInvestorApproved: existing.isInvestorApproved,
       registeredAt: existing.registeredAt,
       authProvider: existing.authProvider,
-      agreedPolicyVersion: existing.agreedPolicyVersion || CANONICAL_POLICY_VERSION,
-      acceptedLegalVersion: existing.acceptedLegalVersion || CANONICAL_POLICY_VERSION,
+      agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+      acceptedLegalVersion: CANONICAL_POLICY_VERSION,
     };
 
     await ydb.putItem('users', updatedUser);
@@ -1564,8 +1568,8 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       if (user.passwordHash) providers.add('password');
       user.authProviders = Array.from(providers) as Array<'password' | 'yandex' | 'phone'>;
       user.tokenVersion = user.tokenVersion ?? 1;
-      if (!user.agreedPolicyVersion) user.agreedPolicyVersion = CANONICAL_POLICY_VERSION;
-      if (!user.acceptedLegalVersion) user.acceptedLegalVersion = CANONICAL_POLICY_VERSION;
+      user.agreedPolicyVersion = CANONICAL_POLICY_VERSION;
+      user.acceptedLegalVersion = CANONICAL_POLICY_VERSION;
       if (!user.acceptedLegalAt) user.acceptedLegalAt = new Date().toISOString();
       // Do NOT erase passwordHash!
       await ydb.putItem('users', user);

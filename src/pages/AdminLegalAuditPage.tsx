@@ -511,7 +511,9 @@ export const AdminLegalAuditPage: React.FC = () => {
     showToast('✓ Чек-лист рисков вторичного рынка обновлён.');
   };
 
-  const hasAssignedCurator = Boolean(lot?.assignedEmployeeId || lot?.assignedCuratorId);
+  const hasAssignedCurator = Boolean(
+    lot?.assignedEmployeeId || lot?.assignedCuratorId || (lot as any)?.curatorId
+  );
 
   const handleApproveLegal = async () => {
     if (!lot) return;
@@ -667,8 +669,16 @@ export const AdminLegalAuditPage: React.FC = () => {
                 lot={lot}
                 operatorName={curatorName}
                 onAssigned={(updated) => {
-                  setLot(updated);
-                  showToast(`✓ Куратор ${updated.assignedEmployeeName || ''} закреплён. Лот переведён на Этап 1.`);
+                  const normalized = normalizeLoadedLot(updated);
+                  setLot(normalized);
+                  setAccessibleLots((prev) =>
+                    prev.map((item) =>
+                      item.lotCode.toUpperCase() === normalized.lotCode.toUpperCase()
+                        ? normalized
+                        : item
+                    )
+                  );
+                  showToast(`✓ Куратор ${normalized.assignedEmployeeName || ''} закреплён. Лот переведён на Этап 1.`);
                 }}
               />
 

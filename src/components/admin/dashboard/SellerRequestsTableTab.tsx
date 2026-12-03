@@ -37,6 +37,34 @@ import { LotsRepository } from '../../../dal/repositories/LotsRepository';
 import { SellerRequestsRepository } from '../../../dal/repositories/SellerRequestsRepository';
 import { PartnersRepository } from '../../../dal/repositories/PartnersRepository';
 import { DevelopersRepository } from '../../../dal/repositories/DevelopersRepository';
+import { apiClient } from '../../../services/apiClient';
+import { clientCache } from '../../../services/clientCache';
+
+const SELLER_REQUEST_IMMUTABLE_KEYS = new Set<string>([
+  'sellerUserId',
+  'createdBy',
+  'ownerId',
+  'sellerId',
+  'userId',
+  'uid',
+  'id',
+  'createdAt',
+  'updatedAt',
+  'timestamp',
+  'lotId',
+  'lotCode',
+  'dealId',
+]);
+
+function stripSellerRequestImmutableFields(payload: Record<string, any>): Record<string, any> {
+  const clean: Record<string, any> = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (!SELLER_REQUEST_IMMUTABLE_KEYS.has(k) && v !== undefined) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
 
 export interface SellerRequestsTableTabProps {
   lots: Lot[];
@@ -92,21 +120,82 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
   };
 
   const handleApproveAndAssignLot = async (lot: Lot, specificEmpId?: string) => {
-    const empId = specificEmpId || selectedEmployees[lot.id] || lot.assignedEmployeeId || (lot as any).assignedCuratorId;
+    const srMatch = findSellerRequestForLot(lot.lotCode);
+    const empId =
+      specificEmpId ||
+      selectedEmployees[lot.id] ||
+      lot.assignedEmployeeId ||
+      (lot as any).assignedCuratorId ||
+      srMatch?.assignedEmployeeId ||
+      (srMatch as any)?.assignedCuratorId;
     if (!empId) {
       showError('Выберите штатного куратора для закрепления объекта перед одобрением.');
       return;
     }
-    const emp = employees.find((e) => e.id === empId);
+    const emp = employees.find(
+      (e) =>
+        e.id === empId ||
+        (e as any).userId === empId ||
+        (e as any).assignedEmployeeId === empId
+    );
     if (!emp) {
       showError('Выбранный куратор не найден в актуальном штате. Обновите список.');
       return;
     }
 
-    await SellerRequestsRepository.approveAndAssign(lot.lotCode, emp.id, emp.name, operatorName, emp);
-    showToast(`Заявка #${lot.lotCode} одобрена и закреплена за куратором: ${emp.name}`);
-    setModalLot(null);
-    await loadAllData();
+    try {
+      const realLot = validLots.find(
+        (l) => l.id === lot.id || safeLower(l.lotCode) === safeLower(lot.lotCode)
+      );
+
+      if (realLot) {
+        const lotPayload: Record<string, any> = {
+          assignedEmployeeId: emp.id,
+          assignedCuratorId: emp.id,
+          assignedEmployeeName: emp.name,
+          assignedCuratorName: emp.name,
+          curator: {
+            id: emp.id,
+            name: emp.name,
+            role: emp.role,
+            phone: emp.phone,
+            telegram: emp.telegram,
+            photoUrl: emp.photoUrl,
+            whatsapp: emp.whatsapp,
+            bio: emp.bio,
+          },
+        };
+        if (
+          !realLot.approvalStatus ||
+          realLot.approvalStatus === 'pending_owner_approval' ||
+          realLot.approvalStatus === 'pending_curator_assignment'
+        ) {
+          lotPayload.approvalStatus = 'pending_legal_audit';
+        }
+        await apiClient.put(`/api/data/lots/${encodeURIComponent(realLot.id)}`, lotPayload);
+      }
+
+      if (srMatch) {
+        const srPayload = stripSellerRequestImmutableFields({
+          status: 'approved',
+          assignedEmployeeId: emp.id,
+          assignedEmployeeName: emp.name,
+          assignedCuratorId: emp.id,
+          assignedCuratorName: emp.name,
+        });
+        await apiClient.put(`/api/data/seller_requests/${encodeURIComponent(srMatch.id)}`, srPayload);
+      }
+
+      clientCache.invalidatePrefix('/api/data/lots');
+      clientCache.invalidatePrefix('/api/data/seller_requests');
+      clientCache.invalidatePrefix('/api/data/deals');
+
+      showToast(`Заявка #${lot.lotCode} одобрена и закреплена за куратором: ${emp.name}`);
+      setModalLot(null);
+      await loadAllData();
+    } catch (err: any) {
+      showError(err?.data?.error || err?.message || 'Ошибка при одобрении заявки и назначении куратора');
+    }
   };
 
   const handleUnpublishLot = async (lot: Lot) => {
@@ -1397,7 +1486,6 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
                             type="button"
                             onClick={() => {
                               handleApproveAndAssignLot(modalLot, selectedEmployees[modalLot.id]);
-                              setModalLot(null);
                             }}
                             className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md cursor-pointer"
                           >

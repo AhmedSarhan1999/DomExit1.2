@@ -480,23 +480,25 @@ const SELLER_REQ_CLIENT_MUTABLE_FIELDS = new Set<string>([
   'photos',
   'sellerUploadedPhotos',
   'documentIds',
-  'isNegotiable',
-  'is_negotiable',
-  'sellerBanks',
-  'seller_banks',
 ]);
 
 const SELLER_REQ_KNOWN_READONLY_FIELDS = new Set<string>([
   ...SYSTEM_READONLY_KEYS,
   'uid',
   'userId',
+  'sellerUserId',
+  'ownerId',
+  'createdBy',
   'sellerId',
   'clientCode',
   'lotId',
   'lotCode',
   'dealId',
+  'partnerId',
+  'partnerRefCode',
   'sellerName',
   'sellerPhone',
+  'sellerEmail',
   'sellerInn',
   'city',
   'metroName',
@@ -514,7 +516,92 @@ const SELLER_REQ_KNOWN_READONLY_FIELDS = new Set<string>([
   'dropConfig',
   'cadastralNumber',
   'investmentDescription',
+  'email',
+  'phone',
+  'urgency',
+  'targetPrice',
+  'title',
+  'address',
+  'metro',
+  'metroAccessType',
+  'area',
+  'price',
+  'draftCode',
+  'draftLotCode',
+  'sellerReturnRub',
+  'remainingMortgageDebt',
+  'approvalStatus',
+  'approvedAt',
+  'approvedBy',
+  'assignedAt',
+  'curatorId',
+  'curatorEmployeeId',
+  'isApproved',
+  'isPublished',
 ]);
+
+export const CURATOR_ID_FIELDS = [
+  'assignedEmployeeId',
+  'assignedCuratorId',
+  'curatorEmployeeId',
+  'curatorId',
+] as const;
+
+export function extractIncomingCuratorAssignment(
+  payload: Record<string, any> | null | undefined
+): {
+  hasCuratorField: boolean;
+  invalidType: boolean;
+  curatorIds: string[];
+  hasOnlyCuratorFields: boolean;
+} {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return {
+      hasCuratorField: false,
+      invalidType: false,
+      curatorIds: [],
+      hasOnlyCuratorFields: false,
+    };
+  }
+
+  let hasCuratorField = false;
+  let invalidType = false;
+  const ids = new Set<string>();
+
+  for (const field of CURATOR_ID_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(payload, field)) continue;
+    const val = payload[field];
+    if (val === undefined || val === null) continue;
+    hasCuratorField = true;
+    if (typeof val !== 'string') {
+      invalidType = true;
+      continue;
+    }
+    const trimmed = val.trim();
+    if (trimmed) {
+      ids.add(trimmed);
+    }
+  }
+
+  const keys = Object.keys(payload);
+  const hasOnlyCuratorFields =
+    keys.length > 0 &&
+    keys.every(
+      (k) =>
+        (CURATOR_ID_FIELDS as readonly string[]).includes(k) ||
+        k === 'id' ||
+        k === 'assignedEmployeeName' ||
+        k === 'assignedCuratorName' ||
+        k === 'curator'
+    );
+
+  return {
+    hasCuratorField,
+    invalidType,
+    curatorIds: Array.from(ids),
+    hasOnlyCuratorFields,
+  };
+}
 
 const USER_OWNER_MUTABLE_FIELDS = new Set<string>([
   'name',
@@ -712,6 +799,13 @@ export function prepareWhitelistedUpdate(params: {
   const forbiddenMutations = keys.filter((k) => {
     if (mutableSet!.has(k) || SYSTEM_READONLY_KEYS.has(k)) return false;
     if (payload[k] === undefined) return false;
+    if (
+      collection === 'seller_requests' &&
+      knownReadonlySet.has(k) &&
+      (isStaff || ['sellerUserId', 'createdBy', 'ownerId', 'sellerId', 'userId', 'uid'].includes(k))
+    ) {
+      return false;
+    }
     const prevVal = existing ? existing[k] : undefined;
     return JSON.stringify(payload[k]) !== JSON.stringify(prevVal);
   });
