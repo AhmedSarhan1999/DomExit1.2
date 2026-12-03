@@ -357,7 +357,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                     step="250000"
                     value={maxCash}
                     onChange={(e) => setMaxCash(Number(e.target.value))}
-                    className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                    className="w-full min-h-[44px] accent-emerald-600 cursor-pointer bg-transparent"
                   />
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
@@ -406,7 +406,7 @@ export const AdvancedFilterDrawer: React.FC<AdvancedFilterDrawerProps> = ({
                     step="5000"
                     value={maxMonthly}
                     onChange={(e) => setMaxMonthly(Number(e.target.value))}
-                    className="w-full accent-emerald-600 cursor-pointer h-2 bg-slate-200 rounded-lg"
+                    className="w-full min-h-[44px] accent-emerald-600 cursor-pointer bg-transparent"
                   />
                 </div>
               </div>

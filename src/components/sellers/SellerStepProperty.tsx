@@ -252,7 +252,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
               onPaidAmountStrChange(contractPriceStr);
             }
           }}
-          className="w-full px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-base md:text-sm font-black text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner cursor-pointer"
+          className="w-full min-h-[44px] px-4 py-3 rounded-xl border border-slate-300 bg-slate-50 text-base md:text-sm font-black text-slate-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all shadow-inner cursor-pointer"
         >
           <option value="ddu_cession">
             {isRu

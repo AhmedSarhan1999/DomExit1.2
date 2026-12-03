@@ -43,6 +43,7 @@ interface AuthContextType {
   ) => void;
   upgradeToPartner: (details?: Partial<PartnerEntry>) => Promise<void>;
   refreshUserProfile: () => Promise<void>;
+  completeExternalAuth: (registeredUser: UserProfile) => void;
   updateUserProfile: (
     data: Partial<Pick<UserProfile, 'name' | 'phone' | 'telegram' | 'photoURL' | 'inn'>>
   ) => Promise<UserProfile>;
@@ -122,14 +123,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     async function checkSession() {
       try {
-        const res = await apiClient.get<{ user?: UserProfile }>('/api/auth/me');
+        let res: { user?: UserProfile } | null = null;
+        try {
+          res = await apiClient.get<{ user?: UserProfile }>('/api/auth/me', { skipCache: true });
+        } catch (err: any) {
+          const status = err?.status;
+          if (status !== 401 && status !== 403) {
+            await new Promise((r) => setTimeout(r, 500));
+            res = await apiClient.get<{ user?: UserProfile }>('/api/auth/me', { skipCache: true });
+          } else {
+            throw err;
+          }
+        }
         if (isMounted) {
           if (res?.user) {
             setUser((prev) => {
-              if (prev && prev.id !== res.user?.id) {
+              if (prev && prev.id !== res?.user?.id) {
                 purgeUserClientStorage();
               }
-              return res.user || null;
+              return res?.user || null;
             });
           } else {
             setUser(null);
@@ -420,13 +432,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshUserProfile = async (): Promise<void> => {
     try {
-      const res = await apiClient.get<{ user?: UserProfile }>('/api/auth/me');
+      const res = await apiClient.get<{ user?: UserProfile }>('/api/auth/me', { skipCache: true });
       if (res?.user) {
         setUser(res.user);
       }
     } catch {
       // Non-fatal
     }
+  };
+
+  const completeExternalAuth = (registeredUser: UserProfile): void => {
+    if (user && user.id !== registeredUser.id) {
+      purgeUserClientStorage();
+    } else {
+      swrCache.clear();
+      clientCache.clear();
+    }
+    setUser(registeredUser);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('domexit:dal_updated', {
+          detail: { collectionName: 'users', id: registeredUser.id },
+        })
+      );
+    }
+    const cb = successCallback;
+    closeAuthModal();
+    cb?.();
   };
 
   const upgradeToPartner = async (details?: Partial<PartnerEntry>): Promise<void> => {
@@ -495,6 +527,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         switchRole,
         upgradeToPartner,
         refreshUserProfile,
+        completeExternalAuth,
         updateUserProfile,
         updateUserPassword,
         setPassword,

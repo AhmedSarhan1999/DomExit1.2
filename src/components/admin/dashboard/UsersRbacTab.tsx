@@ -43,6 +43,28 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
   showError,
 }) => {
   const { language } = useLanguage();
+
+  const isActualOwner = (emp: Employee): boolean => {
+    if ((emp as any).isOwner === true) return true;
+    const roleLower = String(emp.role || '').trim().toLowerCase();
+    if (roleLower === 'owner' || roleLower === 'владелец' || roleLower === 'владелец платформы') {
+      return true;
+    }
+    const empEmail = String(emp.email || '').trim().toLowerCase();
+    const matchedUser = usersList.find(
+      (u) =>
+        u.id === emp.id ||
+        u.assignedEmployeeId === emp.id ||
+        (empEmail && String(u.email || '').trim().toLowerCase() === empEmail)
+    );
+    if (!matchedUser) return false;
+    return Boolean(
+      matchedUser.role === 'owner' ||
+        matchedUser.role === 'admin' ||
+        matchedUser.activeRole === 'owner' ||
+        (Array.isArray(matchedUser.roles) && matchedUser.roles.includes('owner'))
+    );
+  };
   const isEn = language === 'en';
   const [staffTab, setStaffTab] = useState<'users' | 'employees' | 'tier_verification'>('users');
   const [pendingTierCount, setPendingTierCount] = useState<number>(0);
@@ -571,7 +593,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                     <td className="py-3 px-3 font-bold text-slate-900">
                       <div className="flex items-center space-x-2">
                         <span>{emp.name}</span>
-                        {((emp as any).isOwner || emp.id.startsWith('usr-')) && (
+                        {isActualOwner(emp) && (
                           <span className="px-2 py-0.5 rounded-full text-xs font-black bg-amber-100 text-amber-900 border border-amber-300">
                             👑 Владелец
                           </span>
@@ -601,7 +623,7 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
                       </span>
                     </td>
                     <td className="py-3 px-3 text-right">
-                      {(emp as any).isOwner || emp.id.startsWith('usr-') ? (
+                      {isActualOwner(emp) ? (
                         <span className="text-xs text-slate-400 font-semibold">Профиль владельца</span>
                       ) : (
                         <div className="flex items-center justify-end space-x-1.5">

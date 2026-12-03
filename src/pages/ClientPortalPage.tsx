@@ -16,7 +16,7 @@ import { LegalPoliciesRepository } from '../dal/repositories/LegalPoliciesReposi
 import { StorageService } from '../dal/StorageService';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { FileManager } from '../utils/fileManager';
-import { pluralizeRu, pluralizeEn } from '../utils/formatters';
+import { pluralizeRu, pluralizeEn, formatMskDateTime } from '../utils/formatters';
 import { PortalTabSkeleton } from '../components/shared/Skeletons';
 
 // Modals
@@ -81,6 +81,12 @@ export const ClientPortalPage: React.FC = () => {
     if (authLoading) return;
 
     if (!isAuthenticated || !user) {
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/portal')) {
+        sessionStorage.setItem(
+          'domexit_return_url',
+          window.location.pathname + window.location.search
+        );
+      }
       navigate('/', { replace: true });
       openAuthModal(
         language === 'ru'
@@ -422,12 +428,13 @@ export const ClientPortalPage: React.FC = () => {
   };
 
   useEffect(() => {
+    if (authLoading || !user) return;
     loadData();
     const unsub = DatabaseGateway.subscribe(() => {
       loadData();
     });
     return () => unsub();
-  }, [user, user?.favorites]);
+  }, [authLoading, user, user?.favorites]);
 
   useEffect(() => {
     if (!selectedSellerLotCode) return;
@@ -872,7 +879,7 @@ export const ClientPortalPage: React.FC = () => {
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                        <span>{new Date(sig.signedAt).toLocaleString(language === 'ru' ? 'ru-RU' : 'en-US')}</span>
+                        <span>{formatMskDateTime(sig.signedAt, language === 'ru' ? 'ru-RU' : 'en-US', { appendLabel: true })}</span>
                         <span className="font-medium text-emerald-800">{channelRu}</span>
                       </div>
 
@@ -947,7 +954,7 @@ export const ClientPortalPage: React.FC = () => {
                       return (
                         <tr key={sig.id} className="hover:bg-slate-50">
                           <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
-                            {new Date(sig.signedAt).toLocaleString(language === 'ru' ? 'ru-RU' : 'en-US')}
+                            {formatMskDateTime(sig.signedAt, language === 'ru' ? 'ru-RU' : 'en-US', { includeSeconds: true })}
                           </td>
                           <td className="py-2.5 px-3 font-sans font-bold text-slate-900">
                             {sig.documentTitle ||

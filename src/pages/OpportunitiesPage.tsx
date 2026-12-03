@@ -618,7 +618,7 @@ export const OpportunitiesPage: React.FC = () => {
             <select
               value={selectedCity}
               onChange={(e) => handleCityChange(e.target.value)}
-              className="w-full min-h-[44px] pl-9 pr-3 py-3 rounded-2xl border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[44px] pl-9 pr-3 py-3 rounded-2xl border border-slate-300 bg-white text-base md:text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500"
             >
               <option value="all">
                 {language === 'ru' ? 'Все регионы РФ (7)' : 'All Regions (7)'}
@@ -637,7 +637,7 @@ export const OpportunitiesPage: React.FC = () => {
               value={selectedDistrict}
               onChange={(e) => handleDistrictChange(e.target.value)}
               disabled={selectedCity === 'all'}
-              className="w-full min-h-[44px] px-3.5 py-3 rounded-2xl border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
+              className="w-full min-h-[44px] px-3.5 py-3 rounded-2xl border border-slate-300 bg-white text-base md:text-xs font-bold text-slate-800 shadow-xs focus:outline-none focus:border-emerald-500 disabled:bg-slate-100 disabled:text-slate-400"
             >
               <option value="all">
                 {selectedCity === 'all'

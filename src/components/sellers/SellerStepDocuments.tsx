@@ -358,7 +358,7 @@ export const SellerStepDocuments: React.FC<SellerStepDocumentsProps> = ({
               <button
                 type="button"
                 onClick={() => onRemovePhoto(index)}
-                className="absolute top-1 right-1 bg-black/60 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-rose-600 text-xs cursor-pointer"
+                className="absolute top-1 right-1 min-w-[44px] min-h-[44px] flex items-center justify-center bg-black/60 text-white rounded-full p-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity hover:bg-rose-600 text-xs cursor-pointer"
                 title={isRu ? 'Удалить' : 'Remove'}
               >
                 ✕

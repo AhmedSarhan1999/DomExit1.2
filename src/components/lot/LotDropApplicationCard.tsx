@@ -33,6 +33,7 @@ export interface LotDropApplicationCardProps {
   lot: Lot;
   user: any;
   onOpenAuth: (onAuthenticated?: () => void) => void;
+  onApplied?: () => void;
 }
 
 const PAYMENT_OPTIONS: Array<{ value: BuyBoxPaymentMethod; label: string; hint: string }> = [
@@ -49,6 +50,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
   lot,
   user,
   onOpenAuth,
+  onApplied,
 }) => {
   const { language } = useLanguage();
   const isRu = language === 'ru';
@@ -206,6 +208,9 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               lot.status === 'available';
             setAppliedApp(matchedApp);
             setHasExistingApp(!isVoluntaryWithdrawn);
+            if (!isVoluntaryWithdrawn) {
+              onApplied?.();
+            }
           }
         }
       } catch (err) {
@@ -449,6 +454,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
         idempotencyKeyRef.current = null;
         setAppliedApp(res.application);
         setHasExistingApp(true);
+        onApplied?.();
         setActiveSlotsCount((c) => c + 1);
         if (typeof res.currentValidApplications === 'number') {
           setLocalCurrentCount(res.currentValidApplications);
@@ -486,6 +492,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               idempotencyKeyRef.current = null;
               setAppliedApp(foundApp);
               setHasExistingApp(true);
+              onApplied?.();
               setActiveSlotsCount(checkRes.activeCount || 1);
               showSuccessToast(
                 isRu

@@ -215,7 +215,7 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
           autoComplete={autoComplete}
           className={
             className ||
-            'w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500'
+            'w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500'
           }
         />
 

@@ -5,6 +5,7 @@ import { ProofOfConsentRecord } from '../../types';
 import { CANONICAL_POLICY_NAMES } from '../../dal/repositories/LegalPoliciesRepository';
 import { COMPANY_PROFILE } from '../../config/companyProfile';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { formatMskDateTime } from '../../utils/formatters';
 
 export interface ConsentsArchiveTabProps {
   userConsents: ProofOfConsentRecord[];
@@ -110,7 +111,7 @@ export const ConsentsArchiveTab: React.FC<ConsentsArchiveTabProps> = ({ userCons
                     Время фиксации (МСК):
                   </span>
                   <span className="font-semibold text-slate-800">
-                    {new Date(consent.consentedAt).toLocaleString('ru-RU')}
+                    {formatMskDateTime(consent.consentedAt, isRu ? 'ru-RU' : 'en-US', { includeSeconds: true })}
                   </span>
                 </div>
                 <div>

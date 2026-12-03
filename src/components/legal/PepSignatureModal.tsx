@@ -17,6 +17,7 @@ import {
 import { apiClient, ApiError } from '../../services/apiClient';
 import { TelegramConnectCard } from '../telegram/TelegramConnectCard';
 import { downloadPepCertificate, formatPepChannelRu } from '../../utils/pepCertificate';
+import { formatMskDateTime } from '../../utils/formatters';
 import { showErrorToast, showSuccessToast } from '../../utils/globalToast';
 import { useModalHistory } from '../../hooks/useModalHistory';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -416,7 +417,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
               </div>
               <div className="flex flex-col sm:flex-row sm:justify-between gap-1 border-b border-slate-100 pb-1.5">
                 <span className="text-slate-500">Дата и время (МСК):</span>
-                <span className="font-bold">{new Date(signedCertificate.signedAt).toLocaleString('ru-RU')}</span>
+                <span className="font-bold">{formatMskDateTime(signedCertificate.signedAt, 'ru-RU', { includeSeconds: true })}</span>
               </div>
               <div className="space-y-1 border-b border-slate-100 pb-2">
                 <span className="text-slate-500 block">SHA-256 хеш текста:</span>

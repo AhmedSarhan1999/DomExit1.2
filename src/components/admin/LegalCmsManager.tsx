@@ -44,6 +44,7 @@ import {
   substituteLegalVariables,
 } from '../../dal/repositories/LegalRepository';
 import { computeSha256 } from '../../utils/crypto';
+import { formatMskDateTime } from '../../utils/formatters';
 
 function parseCode(code: string): number {
   const parts = code.split('.').map(Number);
@@ -1197,7 +1198,7 @@ export const LegalCmsManager: React.FC = () => {
                       return (
                         <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                           <td className="py-3 px-4 whitespace-nowrap text-xs font-mono text-slate-600">
-                            {new Date(log.created_at).toLocaleString('ru-RU')}
+                            {formatMskDateTime(log.created_at, 'ru-RU', { includeSeconds: true })}
                           </td>
 
                           <td className="py-3 px-4">

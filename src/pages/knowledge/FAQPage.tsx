@@ -117,8 +117,8 @@ export const FAQPage: React.FC = () => {
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         {/* Navigation Breadcrumb */}
-        <div className="flex items-center space-x-2 text-xs text-slate-500">
-          <Link to="/" className="hover:text-emerald-600">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+          <Link to="/" className="min-h-[44px] inline-flex items-center hover:text-emerald-600">
             Главная
           </Link>
           <span>/</span>
@@ -141,7 +141,7 @@ export const FAQPage: React.FC = () => {
           <div className="pt-2 flex flex-wrap gap-4 text-xs font-bold">
             <Link
               to="/knowledge"
-              className="inline-flex items-center space-x-1.5 text-emerald-700 hover:text-emerald-800"
+              className="min-h-[44px] inline-flex items-center space-x-1.5 text-emerald-700 hover:text-emerald-800"
             >
               <BookOpen className="w-4 h-4 text-emerald-600" />
               <span>Перейти к развернутым аналитическим статьям &rarr;</span>
@@ -160,12 +160,13 @@ export const FAQPage: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Поиск по вопросам, законам (214-ФЗ, 140-ФЗ, эскроу)..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
+                className="w-full min-h-[44px] pl-10 pr-20 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base md:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition-all"
               />
               {searchQuery && (
                 <button
+                  type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600"
+                  className="min-h-[44px] px-2.5 absolute right-1 top-1/2 -translate-y-1/2 text-xs text-slate-500 hover:text-slate-700 cursor-pointer"
                 >
                   Очистить
                 </button>
@@ -175,15 +176,17 @@ export const FAQPage: React.FC = () => {
             {/* Expand / Collapse Controls */}
             <div className="flex items-center space-x-2 text-xs font-bold text-slate-500">
               <button
+                type="button"
                 onClick={expandAll}
-                className="hover:text-emerald-700 transition-colors px-2.5 py-1.5 rounded-lg hover:bg-slate-100"
+                className="min-h-[44px] hover:text-emerald-700 transition-colors px-3 py-2 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
                 Развернуть все
               </button>
               <span>•</span>
               <button
+                type="button"
                 onClick={collapseAll}
-                className="hover:text-slate-700 transition-colors px-2.5 py-1.5 rounded-lg hover:bg-slate-100"
+                className="min-h-[44px] hover:text-slate-700 transition-colors px-3 py-2 rounded-lg hover:bg-slate-100 cursor-pointer"
               >
                 Свернуть все
               </button>
@@ -195,8 +198,9 @@ export const FAQPage: React.FC = () => {
             {categories.map((cat) => (
               <button
                 key={cat.id}
+                type="button"
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                   selectedCategory === cat.id
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
@@ -222,11 +226,12 @@ export const FAQPage: React.FC = () => {
               По вашему запросу «{searchQuery}» совпадений не обнаружено.
             </p>
             <button
+              type="button"
               onClick={() => {
                 setSearchQuery('');
                 setSelectedCategory('all');
               }}
-              className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-slate-800 transition-colors"
+              className="min-h-[44px] px-4 py-2.5 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
             >
               Сбросить фильтры
             </button>
@@ -241,8 +246,9 @@ export const FAQPage: React.FC = () => {
                   className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden transition-all"
                 >
                   <button
+                    type="button"
                     onClick={() => toggleItem(item.id)}
-                    className="w-full text-left p-5 sm:p-6 flex items-start justify-between gap-4 hover:bg-slate-50/50 transition-colors"
+                    className="w-full min-h-[44px] text-left p-5 sm:p-6 flex items-start justify-between gap-4 hover:bg-slate-50/50 transition-colors cursor-pointer"
                   >
                     <div className="space-y-1.5">
                       <span className="inline-block px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-xs font-bold">
@@ -291,7 +297,7 @@ export const FAQPage: React.FC = () => {
                         {item.relatedArticleSlug && (
                           <Link
                             to={`/knowledge/${item.relatedArticleSlug}`}
-                            className="inline-flex items-center space-x-1 font-bold text-emerald-700 hover:text-emerald-800"
+                            className="min-h-[44px] inline-flex items-center space-x-1 font-bold text-emerald-700 hover:text-emerald-800"
                           >
                             <span>{language === 'ru' ? 'Подробный правовой разбор' : 'Full Legal Analysis'}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -320,7 +326,7 @@ export const FAQPage: React.FC = () => {
           </div>
           <Link
             to="/sellers"
-            className="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition-all shadow-md shrink-0 flex items-center space-x-2"
+            className="min-h-[44px] px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-sm transition-all shadow-md shrink-0 inline-flex items-center space-x-2"
           >
             <span>{language === 'ru' ? 'Отправить договор на аудит' : 'Submit Contract for Audit'}</span>
             <ArrowRight className="w-4 h-4" />

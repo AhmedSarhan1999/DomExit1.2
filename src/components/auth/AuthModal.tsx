@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   X, 
   ShieldCheck, 
@@ -27,6 +27,7 @@ const CANONICAL_POLICY_VERSION = '2026.1';
 
 export const AuthModal: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { 
     isAuthModalOpen, 
     authModalMode,
@@ -34,6 +35,7 @@ export const AuthModal: React.FC = () => {
     loginWithYandex,
     loginWithEmail, 
     refreshUserProfile,
+    completeExternalAuth,
     authIntentText,
     loading,
     authError
@@ -321,6 +323,21 @@ export const AuthModal: React.FC = () => {
       return;
     }
 
+    const navigateAfterClientAuth = () => {
+      const rawReturnUrl =
+        sessionStorage.getItem('domexit_return_url') ||
+        (typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('redirect')
+          : null);
+      sessionStorage.removeItem('domexit_return_url');
+      if (rawReturnUrl) {
+        navigate(sanitizeReturnUrl(rawReturnUrl, '/'));
+      } else if (location.pathname === '/login' || location.pathname === '/register') {
+        navigate('/portal');
+      }
+      // Otherwise stay on the current route (e.g., /opportunities/:lotCode)
+    };
+
     try {
       if (mode === 'signin') {
         const loggedUser = await loginWithEmail(cleanEmail, password);
@@ -334,13 +351,7 @@ export const AuthModal: React.FC = () => {
           if (isStaffOrOwner) {
             navigate('/admin/dashboard');
           } else {
-            const rawReturnUrl =
-              sessionStorage.getItem('domexit_return_url') ||
-              (typeof window !== 'undefined'
-                ? new URLSearchParams(window.location.search).get('redirect')
-                : null);
-            sessionStorage.removeItem('domexit_return_url');
-            navigate(sanitizeReturnUrl(rawReturnUrl, '/'));
+            navigateAfterClientAuth();
           }
         }
       } else {
@@ -398,22 +409,9 @@ export const AuthModal: React.FC = () => {
           } catch (logErr) {
             console.warn('[AuthModal] Consent log sync notice:', logErr);
           }
-          await refreshUserProfile();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('domexit:dal_updated', {
-                detail: { collectionName: 'users', id: registered.id },
-              })
-            );
-          }
-          closeAuthModal();
-          const rawReturnUrl =
-            sessionStorage.getItem('domexit_return_url') ||
-            (typeof window !== 'undefined'
-              ? new URLSearchParams(window.location.search).get('redirect')
-              : null);
-          sessionStorage.removeItem('domexit_return_url');
-          navigate(sanitizeReturnUrl(rawReturnUrl, '/'));
+          completeExternalAuth(registered);
+          void refreshUserProfile();
+          navigateAfterClientAuth();
         }
       }
     } catch (err: any) {
@@ -506,7 +504,7 @@ export const AuthModal: React.FC = () => {
                     setLocalError(null);
                     setForgotSuccess(null);
                   }}
-                  className="inline-flex items-center space-x-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+                  className="min-h-[44px] inline-flex items-center space-x-1.5 text-xs font-bold text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>{language === 'ru' ? 'Назад ко входу' : 'Back to Sign In'}</span>
@@ -552,7 +550,7 @@ export const AuthModal: React.FC = () => {
                         placeholder="name@example.com"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                        className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
                       />
                     </div>
                   </div>
@@ -560,7 +558,7 @@ export const AuthModal: React.FC = () => {
                   <button
                     type="submit"
                     disabled={forgotLoading}
-                    className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
+                    className="w-full min-h-[44px] py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
                   >
                     {forgotLoading ? (
                       <span>{language === 'ru' ? 'Отправка...' : 'Sending...'}</span>
@@ -600,7 +598,7 @@ export const AuthModal: React.FC = () => {
                         placeholder="123456"
                         value={forgotCode}
                         onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, ''))}
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm font-mono tracking-widest text-center font-black focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                        className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm font-mono tracking-widest text-center font-black focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
                       />
                     </div>
                   </div>
@@ -617,7 +615,7 @@ export const AuthModal: React.FC = () => {
                         placeholder="••••••••"
                         value={forgotNewPassword}
                         onChange={(e) => setForgotNewPassword(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                        className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
                       />
                     </div>
                   </div>
@@ -634,7 +632,7 @@ export const AuthModal: React.FC = () => {
                         placeholder="••••••••"
                         value={forgotConfirmPassword}
                         onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
+                        className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-base md:text-sm focus:outline-none focus:border-emerald-500 bg-slate-50 focus:bg-white"
                       />
                     </div>
                   </div>
@@ -642,7 +640,7 @@ export const AuthModal: React.FC = () => {
                   <button
                     type="submit"
                     disabled={forgotLoading || forgotCode.length !== 6}
-                    className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
+                    className="w-full min-h-[44px] py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-md shadow-emerald-600/20 transition-all flex items-center justify-center space-x-2 disabled:opacity-60 cursor-pointer"
                   >
                     {forgotLoading ? (
                       <span>{language === 'ru' ? 'Сохранение...' : 'Saving...'}</span>
@@ -658,7 +656,7 @@ export const AuthModal: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setForgotStep(1)}
-                      className="text-xs font-semibold text-emerald-600 hover:underline cursor-pointer"
+                      className="min-h-[44px] px-3 inline-flex items-center text-xs font-semibold text-emerald-600 hover:underline cursor-pointer"
                     >
                       {language === 'ru' ? 'Запросить код повторно' : 'Request code again'}
                     </button>
@@ -746,7 +744,7 @@ export const AuthModal: React.FC = () => {
                         if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
                       }}
                       onBlur={() => handleFieldBlur('name')}
-                      className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
+                      className={`w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
                         fieldErrors.name ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
                       }`}
                     />
@@ -777,7 +775,7 @@ export const AuthModal: React.FC = () => {
                         if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
                       }}
                       onBlur={() => handleFieldBlur('phone')}
-                      className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white font-mono ${
+                      className={`w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white font-mono ${
                         fieldErrors.phone ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
                       }`}
                     />
@@ -810,7 +808,7 @@ export const AuthModal: React.FC = () => {
                     if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
                   }}
                   onBlur={() => handleFieldBlur('email')}
-                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
+                  className={`w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
                     fieldErrors.email ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
                   }`}
                 />
@@ -858,7 +856,7 @@ export const AuthModal: React.FC = () => {
                     if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
                   }}
                   onBlur={() => handleFieldBlur('password')}
-                  className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
+                  className={`w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border text-base md:text-sm focus:outline-none bg-slate-50 focus:bg-white ${
                     fieldErrors.password ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-emerald-500'
                   }`}
                 />

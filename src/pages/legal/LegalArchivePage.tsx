@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -73,7 +73,36 @@ export const LegalArchivePage: React.FC = () => {
     }
   };
 
-  const filteredRevisions = revisions.filter((rev) => {
+  const effectiveRevisions = useMemo<LegalRevision[]>(() => {
+    const publishedSlugs = new Set(
+      revisions
+        .filter((r) => r.status === 'published')
+        .map((r) => String(r.document_slug || '').toLowerCase())
+    );
+    const synthesized: LegalRevision[] = documents
+      .filter((doc) => !publishedSlugs.has(String(doc.slug || '').toLowerCase()))
+      .map((doc) => ({
+        id: doc.active_revision_id || doc.id || `current-${doc.slug}`,
+        document_id: doc.id,
+        document_slug: doc.slug,
+        document_title: doc.title,
+        version_number: doc.active_version || '1.0',
+        status: 'published' as const,
+        change_note: doc.legal_basis || 'Действующая утвержденная редакция документа',
+        is_material_change: false,
+        raw_content: '',
+        rendered_snapshot: '',
+        company_variables_snapshot: {},
+        sha256_hash: doc.active_sha256 || '',
+        effective_from: doc.updated_at || new Date().toISOString(),
+        effective_to: null,
+        created_by: 'system',
+        created_at: doc.updated_at || new Date().toISOString(),
+      }));
+    return [...revisions, ...synthesized];
+  }, [revisions, documents]);
+
+  const filteredRevisions = effectiveRevisions.filter((rev) => {
     if (selectedDocSlug !== 'all' && rev.document_slug.toLowerCase() !== selectedDocSlug.toLowerCase()) {
       return false;
     }
@@ -93,13 +122,13 @@ export const LegalArchivePage: React.FC = () => {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         
         {/* Navigation Breadcrumb */}
-        <div className="flex items-center space-x-2 text-xs text-slate-500">
-          <Link to="/" className="hover:text-emerald-600 flex items-center space-x-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+          <Link to="/" className="min-h-[44px] inline-flex items-center space-x-1 hover:text-emerald-600">
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>На главную</span>
           </Link>
           <span>/</span>
-          <Link to="/legal" className="hover:text-emerald-600">
+          <Link to="/legal" className="min-h-[44px] inline-flex items-center hover:text-emerald-600">
             Правовой центр
           </Link>
           <span>/</span>
@@ -146,23 +175,23 @@ export const LegalArchivePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedDocSlug('all')}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   selectedDocSlug === 'all'
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                 }`}
               >
-                Все документы ({revisions.length})
+                Все документы ({effectiveRevisions.length})
               </button>
 
               {documents.map((doc) => {
-                const count = revisions.filter((r) => r.document_slug === doc.slug).length;
+                const count = effectiveRevisions.filter((r) => r.document_slug === doc.slug).length;
                 return (
                   <button
                     key={doc.id}
                     type="button"
                     onClick={() => setSelectedDocSlug(doc.slug)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                       selectedDocSlug === doc.slug
                         ? 'bg-emerald-600 text-white font-bold shadow-xs'
                         : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -177,13 +206,13 @@ export const LegalArchivePage: React.FC = () => {
 
             {/* Quick search input */}
             <div className="relative md:w-64 shrink-0">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Поиск по хешу или тексту..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
+                className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-base md:text-xs bg-slate-50 focus:bg-white focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
@@ -264,11 +293,11 @@ export const LegalArchivePage: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex items-center space-x-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleCopyHash(rev.sha256_hash)}
-                        className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
+                        className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center space-x-1.5 transition-colors cursor-pointer"
                         title="Скопировать контрольную сумму SHA-256"
                       >
                         {copiedHash === rev.sha256_hash ? (
@@ -287,7 +316,7 @@ export const LegalArchivePage: React.FC = () => {
                       {isCurrent ? (
                         <Link
                           to={`/legal/${rev.document_slug}`}
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors flex items-center space-x-1"
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-colors flex items-center space-x-1"
                         >
                           <span>Действующий текст</span>
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -295,7 +324,7 @@ export const LegalArchivePage: React.FC = () => {
                       ) : (
                         <Link
                           to={`/legal/archive/${rev.document_slug}/${rev.version_number}`}
-                          className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors flex items-center space-x-1"
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition-colors flex items-center space-x-1"
                         >
                           <span>Архивный слепок</span>
                           <ExternalLink className="w-3.5 h-3.5" />

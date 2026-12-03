@@ -12,7 +12,7 @@ import { apiClient } from '../services/apiClient';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 import { resolveLotGeoDetails } from '../data/russianGeography';
 import { resolveLotLegalAxes, HONEST_STATUS_CONFIG } from '../data/legalAuditAxes';
-import { formatRubles, formatPercent, roundRateClean, stripComplexPrefix } from '../utils/formatters';
+import { formatRubles, formatPercent, roundRateClean, stripComplexPrefix, formatMskLongDateTime } from '../utils/formatters';
 import { isValidLotRecord, safeLower, finiteNum } from '../utils/lotGuards';
 import { BookingModal } from '../components/booking/BookingModal';
 import { SmartMortgageCalculator } from '../components/lot/SmartMortgageCalculator';
@@ -101,6 +101,39 @@ export const LotDetailsPage: React.FC = () => {
   const [ndaSignedToast, setNdaSignedToast] = useState(false);
   const [copiedToast, setCopiedToast] = useState(false);
   const [isDevAccredited, setIsDevAccredited] = useState<boolean>(true);
+  const [hasAppliedToLot, setHasAppliedToLot] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const currentLotCode = String(lot?.lotCode || '').trim().toUpperCase();
+    if (!user || !currentLotCode) {
+      setHasAppliedToLot(false);
+      return;
+    }
+    if (lot?.buyerUserId === user.id) {
+      setHasAppliedToLot(true);
+      return;
+    }
+    apiClient.matching
+      .getMyApplications()
+      .then((res) => {
+        if (cancelled) return;
+        const active = Array.isArray(res?.activeApplications) ? res.activeApplications : [];
+        const matched = active.some(
+          (a: any) =>
+            String(a.lotCode || '').trim().toUpperCase() === currentLotCode &&
+            a.queueStatus !== 'withdrawn_from_queue' &&
+            a.queueStatus !== 'withdrawn'
+        );
+        setHasAppliedToLot(matched);
+      })
+      .catch(() => {
+        if (!cancelled) setHasAppliedToLot(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, lot?.lotCode, lot?.buyerUserId]);
 
   useSeoMeta({
     title: lot
@@ -388,15 +421,8 @@ export const LotDetailsPage: React.FC = () => {
   // Telemetry Metrics (Task 3)
   const publishedDateFormatted = (() => {
     const raw = lot.publishedAt || '2026-10-28T14:30:00.000Z';
-    const d = new Date(raw);
-    if (Number.isNaN(d.getTime())) return '28 октября 2026, 14:30';
-    return d.toLocaleString('ru-RU', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const formatted = formatMskLongDateTime(raw, 'ru-RU');
+    return formatted === '—' ? '28 октября 2026, 14:30' : formatted;
   })();
   const codeStr = String(lot.lotCode || lot.id || 'LOT');
   const viewsCount =
@@ -485,10 +511,18 @@ export const LotDetailsPage: React.FC = () => {
         (lot as any).sellerId === user.id ||
         (user.email && safeLower((lot as any).sellerEmail) === safeLower(user.email)))
   );
+  const canSignPep = Boolean(user && !isOwnLot && (hasAppliedToLot || lot.buyerUserId === user.id));
+  const isDropQuotaFull = Boolean(
+    lot.dropConfig?.mode === 'staged_drop' &&
+      (['capped_closed', 'expired_closed', 'closed'].includes(
+        String(lot.dropConfig.waveStatus || '').toLowerCase()
+      ) ||
+        (lot.dropConfig.currentValidApplications || 0) >= (lot.dropConfig.maxApplicationsCap || 5))
+  );
   const mobilePrimaryPrice = finiteNum(lot.cashPaidBySeller, 0) || finiteNum(lot.dduContractPrice, 0);
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24 md:pb-20">
+    <div className="min-h-screen bg-slate-50 pb-36 md:pb-20">
       
       {/* 1. Top Breadcrumbs & Header Bar */}
       <section className="bg-white border-b border-slate-200 py-6">
@@ -1295,6 +1329,7 @@ export const LotDetailsPage: React.FC = () => {
                   <LotDropApplicationCard
                     lot={lot}
                     user={user}
+                    onApplied={() => setHasAppliedToLot(true)}
                     onOpenAuth={(onAuthenticated) =>
                       openAuthModal(
                         language === 'ru'
@@ -1330,26 +1365,19 @@ export const LotDetailsPage: React.FC = () => {
                       <ArrowRight className="w-4 h-4 stroke-[3]" />
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (!user) {
-                          openAuthModal(
-                            language === 'ru'
-                              ? 'Авторизуйтесь для подписания NDA и запроса просмотра объекта'
-                              : 'Sign in to sign NDA and request viewing',
-                            () => setIsNdaModalOpen(true)
-                          );
-                          return;
-                        }
-                        setIsNdaModalOpen(true);
-                      }}
-                      className="w-full min-h-[44px] py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-950 font-bold text-xs border border-indigo-200 transition-all flex items-center justify-center space-x-2 cursor-pointer"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-indigo-600" />
-                      <span>{language === 'ru' ? 'Подписать NDA и запросить просмотр (ПЭП 63-ФЗ)' : 'Sign NDA & Request Viewing (63-FZ)'}</span>
-                    </button>
+                    {canSignPep && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setIsNdaModalOpen(true);
+                        }}
+                        className="w-full min-h-[44px] py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-950 font-bold text-xs border border-indigo-200 transition-all flex items-center justify-center space-x-2 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                        <span>{language === 'ru' ? 'Подписать NDA и запросить просмотр (ПЭП 63-ФЗ)' : 'Sign NDA & Request Viewing (63-FZ)'}</span>
+                      </button>
+                    )}
                   </>
                   )
                 )}
@@ -1751,6 +1779,7 @@ export const LotDetailsPage: React.FC = () => {
         onClose={() => setIsBookingModalOpen(false)}
         onSuccess={() => {
           setIsBookingModalOpen(false);
+          setHasAppliedToLot(true);
           setBookingSuccessToast(true);
         }}
       />
@@ -1841,47 +1870,38 @@ export const LotDetailsPage: React.FC = () => {
 
       {/* Mobile Sticky Bottom CTA Bar (<md) */}
       <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 p-3 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block leading-none">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div>
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 block leading-tight whitespace-normal">
               {lot.cashPaidBySeller
                 ? language === 'ru' ? 'Наличными продавцу' : 'Cash to seller'
                 : language === 'ru' ? 'Цена по ДДУ' : 'DDU price'}
             </span>
-            <span className="text-base font-black text-slate-950 font-mono whitespace-nowrap">
+            <span className="text-base font-black text-slate-950 font-mono whitespace-nowrap block mt-0.5">
               {formatRubles(mobilePrimaryPrice)}
             </span>
           </div>
 
-          {isOwnLot || lotStatus !== 'available' ? (
+          {isOwnLot || lotStatus !== 'available' || isDropQuotaFull ? (
             <button
               type="button"
               onClick={() => setIsCuratorChatOpen(true)}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
+              className="ml-auto min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
             >
               <MessageSquare className="w-4 h-4 text-emerald-400" />
               <span>{language === 'ru' ? 'Чат с куратором' : 'Curator Chat'}</span>
             </button>
           ) : lot.dropConfig?.mode === 'staged_drop' ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!user) {
-                    openAuthModal(
-                      language === 'ru'
-                        ? 'Авторизуйтесь для подписания NDA (ПЭП 63-ФЗ)'
-                        : 'Sign in to sign NDA (63-FZ)',
-                      () => setIsNdaModalOpen(true)
-                    );
-                    return;
-                  }
-                  setIsNdaModalOpen(true);
-                }}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0 cursor-pointer"
-              >
-                {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
-              </button>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {canSignPep && (
+                <button
+                  type="button"
+                  onClick={() => setIsNdaModalOpen(true)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0 cursor-pointer"
+                >
+                  {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1895,14 +1915,25 @@ export const LotDetailsPage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={handleOpenBooking}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
-            >
-              <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {canSignPep && (
+                <button
+                  type="button"
+                  onClick={() => setIsNdaModalOpen(true)}
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0 cursor-pointer"
+                >
+                  {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleOpenBooking}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
+              >
+                <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
           )}
         </div>
       </div>

@@ -134,3 +134,50 @@ export function normalizeDeveloperName(name: string | undefined | null): string 
 
   return s;
 }
+
+/**
+ * Formats an ISO timestamp or Date explicitly in Moscow Time (UTC+3 / Europe/Moscow).
+ */
+export function formatMskDateTime(
+  iso?: string | Date | null,
+  locale: string = 'ru-RU',
+  options?: { includeSeconds?: boolean; appendLabel?: boolean }
+): string {
+  if (!iso) return '—';
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const formatted = new Intl.DateTimeFormat(locale, {
+    timeZone: 'Europe/Moscow',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(options?.includeSeconds ? { second: '2-digit' } : {}),
+  }).format(d);
+  if (options?.appendLabel) {
+    return `${formatted} ${locale.startsWith('ru') ? 'МСК' : 'MSK'}`;
+  }
+  return formatted;
+}
+
+/**
+ * Formats an ISO timestamp or Date in long readable form explicitly in Moscow Time (Europe/Moscow).
+ */
+export function formatMskLongDateTime(
+  iso?: string | Date | null,
+  locale: string = 'ru-RU'
+): string {
+  if (!iso) return '—';
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: 'Europe/Moscow',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
+
