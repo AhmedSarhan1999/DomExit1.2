@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Clock,
@@ -497,9 +497,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 ? 'bg-amber-100 text-amber-900 border-amber-300'
                 : dropConfig.waveStatus === 'silver_wave'
                 ? 'bg-slate-100 text-slate-800 border-slate-300'
-                : (dropConfig.waveStatus as string) === 'open' ||
-                  (dropConfig.waveStatus as string) === 'active' ||
-                  !dropConfig.waveStatus
+                : !['closed','expired_closed','capped_closed','draft'].includes(String(dropConfig.waveStatus || ''))
                 ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                 : 'bg-rose-100 text-rose-800 border-rose-300'
             }`}
@@ -538,9 +536,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
                 ? isRu
                   ? '🛑 КВОТА ИСЧЕРПАНА'
                   : '🛑 QUOTA FULL'
-                : (dropConfig.waveStatus as string) === 'open' ||
-                  (dropConfig.waveStatus as string) === 'active' ||
-                  !dropConfig.waveStatus
+                : !['closed','expired_closed','capped_closed','draft'].includes(String(dropConfig.waveStatus || ''))
                 ? isRu
                   ? '🔥 ОТКРЫТЫЙ РАУНД'
                   : '🔥 OPEN ROUND'

@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Lot } from '../../types';
 import { MarketSettingsRepository } from '../../dal/repositories/MarketSettingsRepository';
 import { DatabaseGateway } from '../../dal/DatabaseGateway';
+import { useAuth } from '../../context/AuthContext';
 import { formatRubles } from '../../utils/formatters';
 import { finiteNum } from '../../utils/lotGuards';
 import { useLanguage } from '../../i18n/LanguageContext';
@@ -22,6 +23,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
   lot,
 }) => {
   const { language } = useLanguage();
+  const { user: calcUser } = useAuth();
 
   const [cbrRate, setCbrRate] = useState<number>(21);
   const [interestRate, setInterestRate] = useState<number>(21);
@@ -33,7 +35,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
   const userEditedRef = useRef<{ rate: boolean; pdn: boolean }>({ rate: false, pdn: false });
 
   const loadRatesAndBankTerms = async () => {
-    const settings = await MarketSettingsRepository.getSettings();
+    const settings = await MarketSettingsRepository.getSettings({ authenticated: Boolean(calcUser) });
     const keyRate = settings?.cbrKeyRatePercent || 21;
     setCbrRate(keyRate);
     if (!userEditedRef.current.rate) {
@@ -54,7 +56,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
       }
     });
     return () => unsub();
-  }, [lot.lotCode]);
+  }, [lot.lotCode, calcUser?.id]);
 
   // Reset extraDownpayment when switching between lots
   useEffect(() => {

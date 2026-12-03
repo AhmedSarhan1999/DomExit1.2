@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useAuth } from '../context/AuthContext';
@@ -1286,58 +1286,6 @@ export const LotDetailsPage: React.FC = () => {
           {/* Right Column (4 cols): Sticky Financial Card, District Link & Curator */}
           <div className="lg:col-start-9 lg:col-span-4 lg:row-start-1 lg:row-span-2 space-y-6 lg:sticky lg:top-24 lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto lg:pr-1">
             
-            {/* 1. Unified Financial Summary Card */}
-            <div className="bg-white rounded-3xl border-2 border-emerald-500 shadow-xl p-6 sm:p-7 space-y-5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h2 className="text-base font-black text-slate-950 uppercase tracking-wider">
-                  {language === 'ru' ? 'Финансовая сводка' : 'Financial Summary'}
-                </h2>
-                <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                  {language === 'ru' ? '0% наценки' : '0% markup'}
-                </span>
-              </div>
-
-              <div>
-                <span className="text-xs font-semibold text-slate-500 block">
-                  {language === 'ru'
-                    ? 'Наличными продавцу сейчас (100% возврат):'
-                    : 'Cash to Seller Now (100% Return):'}
-                </span>
-                <div className="text-3xl font-black text-slate-950 tracking-tight mt-0.5">
-                  {formatRubles(lot.cashPaidBySeller)}
-                </div>
-                <span className="text-xs text-emerald-700 font-bold block mt-1">
-                  {language === 'ru'
-                    ? 'Ровно сумма, внесенная владельцем — без скрытых надбавок'
-                    : 'Exact seller paid-in capital — zero hidden markups'}
-                </span>
-                {Boolean(lot.is_negotiable || lot.isNegotiable) && (
-                  <div className="flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-bold mt-2">
-                    <span>{language === 'ru' ? '🤝 Возможен торг с продавцом' : '🤝 Open to Seller Negotiation'}</span>
-                  </div>
-                )}
-              </div>
-
-              {savingsRub > 0 && savingsPercent > 0 && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-emerald-800 font-bold uppercase tracking-wider text-xs">
-                      {language === 'ru' ? 'ВАША ВЫГОДА ОТ ЗАСТРОЙЩИКА:' : 'DISCOUNT VS DEVELOPER:'}
-                    </span>
-                    <span className="text-emerald-700 font-black">
-                      -{formatPercent(savingsPercent)}
-                    </span>
-                  </div>
-                  <div className="text-2xl font-black text-emerald-700 tracking-tight">
-                    +{formatRubles(savingsRub)}
-                  </div>
-                  <div className="text-xs text-emerald-800/80 pt-1 border-t border-emerald-200/80 flex justify-between">
-                    <span>{language === 'ru' ? 'Цена у застройщика сегодня:' : 'Developer list price today:'}</span>
-                    <span className="font-bold">{formatRubles(lot.todayDeveloperPrice)}</span>
-                  </div>
-                </div>
-              )}
-
               {/* Actions based on lot status — placed immediately below primary price/savings so CTA is visible above fold */}
               <div id="lot-action-panel" className="space-y-3 pt-1">
                 {/* Staged Drop Quick Application Card */}
@@ -1462,6 +1410,58 @@ export const LotDetailsPage: React.FC = () => {
                   </div>
                 )}
               </div>
+
+            {/* 1. Unified Financial Summary Card */}
+            <div className="bg-white rounded-3xl border-2 border-emerald-500 shadow-xl p-6 sm:p-7 space-y-5">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h2 className="text-base font-black text-slate-950 uppercase tracking-wider">
+                  {language === 'ru' ? 'Финансовая сводка' : 'Financial Summary'}
+                </h2>
+                <span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  {language === 'ru' ? '0% наценки' : '0% markup'}
+                </span>
+              </div>
+
+              <div>
+                <span className="text-xs font-semibold text-slate-500 block">
+                  {language === 'ru'
+                    ? 'Наличными продавцу сейчас (100% возврат):'
+                    : 'Cash to Seller Now (100% Return):'}
+                </span>
+                <div className="text-3xl font-black text-slate-950 tracking-tight mt-0.5">
+                  {formatRubles(lot.cashPaidBySeller)}
+                </div>
+                <span className="text-xs text-emerald-700 font-bold block mt-1">
+                  {language === 'ru'
+                    ? 'Ровно сумма, внесенная владельцем — без скрытых надбавок'
+                    : 'Exact seller paid-in capital — zero hidden markups'}
+                </span>
+                {Boolean(lot.is_negotiable || lot.isNegotiable) && (
+                  <div className="flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-bold mt-2">
+                    <span>{language === 'ru' ? '🤝 Возможен торг с продавцом' : '🤝 Open to Seller Negotiation'}</span>
+                  </div>
+                )}
+              </div>
+
+              {savingsRub > 0 && savingsPercent > 0 && (
+                <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-emerald-800 font-bold uppercase tracking-wider text-xs">
+                      {language === 'ru' ? 'ВАША ВЫГОДА ОТ ЗАСТРОЙЩИКА:' : 'DISCOUNT VS DEVELOPER:'}
+                    </span>
+                    <span className="text-emerald-700 font-black">
+                      -{formatPercent(savingsPercent)}
+                    </span>
+                  </div>
+                  <div className="text-2xl font-black text-emerald-700 tracking-tight">
+                    +{formatRubles(savingsRub)}
+                  </div>
+                  <div className="text-xs text-emerald-800/80 pt-1 border-t border-emerald-200/80 flex justify-between">
+                    <span>{language === 'ru' ? 'Цена у застройщика сегодня:' : 'Developer list price today:'}</span>
+                    <span className="font-bold">{formatRubles(lot.todayDeveloperPrice)}</span>
+                  </div>
+                </div>
+              )}
 
               {/* Collapsible Detailed Financial Breakdown */}
               <div className="pt-2 border-t border-slate-100">
