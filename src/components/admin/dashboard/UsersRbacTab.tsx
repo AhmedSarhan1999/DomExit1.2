@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Briefcase, UserPlus, Edit, X, Loader2, Search, Award } from 'lucide-react';
 import { UserProfile, Employee, Lot } from '../../../types';
+import { DatabaseGateway } from '../../../dal/DatabaseGateway';
 import { EmployeesRepository } from '../../../dal/repositories/EmployeesRepository';
 import { UsersRepository } from '../../../dal/repositories/UsersRepository';
 import { AuditLogsRepository } from '../../../dal/repositories/AuditLogsRepository';
@@ -251,13 +252,14 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
 
     try {
       setIsSubmittingEmp(true);
+      const cleanTg = newEmpTg.trim() === '@' ? '' : newEmpTg.trim();
       const createdEmp = await withAsyncTimeout(
         EmployeesRepository.add({
           email: cleanEmail,
           name: cleanName,
           role: newEmpRole,
           phone: newEmpPhone.trim(),
-          telegram: newEmpTg.trim(),
+          telegram: cleanTg,
           permissions: newEmpPerms,
           status: 'active',
           activeLotsCount: 0,
@@ -275,28 +277,41 @@ export const UsersRbacTab: React.FC<UsersRbacTabProps> = ({
         mappedRole = 'owner';
       }
 
-      await withAsyncTimeout(
-        UsersRepository.add({
-          email: cleanEmail,
-          name: cleanName,
-          phone: newEmpPhone.trim(),
-          telegram: newEmpTg.trim(),
-          assignedEmployeeId: createdEmp.id,
-          role: mappedRole === 'owner' ? 'admin' : mappedRole,
-          roles:
-            mappedRole === 'owner'
-              ? ['owner', 'employee', 'partner', 'seller', 'buyer']
-              : [mappedRole],
-          activeRole: mappedRole,
-          isPartnerApproved: true,
-        }),
-        15000
-      );
+      const userPayload: Partial<UserProfile> = {
+        id: `usr-${Date.now()}`,
+        clientCode: `DEX-${Math.floor(100000 + Math.random() * 900000)}`,
+        email: cleanEmail,
+        name: cleanName,
+        phone: newEmpPhone.trim(),
+        ...(cleanTg ? { telegramUsername: cleanTg } : {}),
+        assignedEmployeeId: createdEmp.id,
+        role: mappedRole === 'owner' ? 'admin' : mappedRole,
+        roles:
+          mappedRole === 'owner'
+            ? ['owner', 'employee', 'partner', 'seller', 'buyer']
+            : [mappedRole],
+        activeRole: mappedRole,
+        isPartnerApproved: true,
+        partnerRefCode: `PARTNER-${Math.floor(1000 + Math.random() * 9000)}`,
+        favorites: [],
+        registeredAt: new Date().toISOString(),
+      };
+
+      try {
+        await withAsyncTimeout(
+          DatabaseGateway.create<Partial<UserProfile>>('users', userPayload),
+          15000
+        );
+      } catch (userErr) {
+        await EmployeesRepository.delete(createdEmp.id).catch(() => {});
+        throw userErr;
+      }
 
       setShowAddEmpModal(false);
       setNewEmpEmail('');
       setNewEmpName('');
       setNewEmpPhone('+7 (');
+      setNewEmpTg('@');
       showToast(`Сотрудник ${cleanName} (${cleanEmail}) успешно добавлен в штат.`);
       await loadAllData();
     } catch (err: any) {

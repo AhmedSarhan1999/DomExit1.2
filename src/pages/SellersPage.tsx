@@ -192,13 +192,40 @@ export const SellersPage: React.FC = () => {
 
   const focusSellerField = (field: string) => {
     if (typeof document === 'undefined') return;
-    const el = document.querySelector<HTMLElement>(`[data-seller-field="${field}"]`);
+    const selectorMap: Record<string, string> = {
+      developerName: '[data-seller-field="developerName"], #seller-developer-select',
+      totalFloors: '[data-seller-field="totalFloors"], #seller-total-floors',
+      documents: '[data-doc-slot-card="ddu_contract"], [data-doc-slot="ddu_contract"]',
+    };
+    const selector = selectorMap[field] || `[data-seller-field="${field}"]`;
+    const el = document.querySelector<HTMLElement>(selector);
     if (el) {
+      if (el.tabIndex < 0 && !['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'A'].includes(el.tagName)) {
+        el.tabIndex = -1;
+      }
+      el.focus({ preventScroll: true });
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(() => {
-        if (typeof el.focus === 'function') el.focus();
-      }, 150);
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => el.focus({ preventScroll: true }));
+      }
     }
+  };
+
+  const markAllStep1Touched = () => {
+    setTouched((prev) => ({
+      ...prev,
+      developerName: true,
+      developerInn: true,
+      complexName: true,
+      dduCode: true,
+      areaM2: true,
+      floor: true,
+      totalFloors: true,
+      contractPrice: true,
+      paidAmount: true,
+      readyPndAndFullPrice: true,
+      agreeTerms: true,
+    }));
   };
 
   // Validation Error State
@@ -220,6 +247,26 @@ export const SellersPage: React.FC = () => {
     termsAgreed: false,
     ads: false,
   });
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || currentStep !== 3) return;
+    const cards = document.querySelectorAll<HTMLElement>('[data-doc-slot-card]');
+    cards.forEach((card) => {
+      const cat = card.getAttribute('data-doc-slot-card') || '';
+      const hasErr = Boolean(
+        slotErrors[cat] ||
+          (isPaymentProofCategory(cat) && (slotErrors['payment_proof'] || slotErrors['developer_payment_cert']))
+      );
+      const inputEl = card.querySelector<HTMLElement>('input[data-doc-slot]');
+      if (hasErr) {
+        card.setAttribute('aria-invalid', 'true');
+        if (inputEl) inputEl.setAttribute('aria-invalid', 'true');
+      } else {
+        card.removeAttribute('aria-invalid');
+        if (inputEl) inputEl.removeAttribute('aria-invalid');
+      }
+    });
+  }, [currentStep, slotErrors, step3Error, vaultDocs.length]);
 
   // Step 4 Created IDs
   const [createdDealId, setCreatedDealId] = useState<string>('');
@@ -371,7 +418,7 @@ export const SellersPage: React.FC = () => {
       const cleanDev = cleanDeveloperName(developerName);
       const devCheck = validateTextEntityName(cleanDev, 'Наименование застройщика');
       if (!devCheck.valid) {
-        markTouched('developerName');
+        markAllStep1Touched();
         setStep1Error(language === 'ru' ? devCheck.messageRu! : devCheck.messageEn!);
         focusSellerField('developerName');
         return;
@@ -392,7 +439,7 @@ export const SellersPage: React.FC = () => {
 
       const devInnCheck = validateDeveloperInn(effectiveDevInn);
       if (!devInnCheck.valid) {
-        markTouched('developerInn');
+        markAllStep1Touched();
         setStep1Error(language === 'ru' ? devInnCheck.messageRu! : devInnCheck.messageEn!);
         focusSellerField('developerInn');
         return;
@@ -400,14 +447,14 @@ export const SellersPage: React.FC = () => {
 
       const complexCheck = validateTextEntityName(complexName, 'Название жилого комплекса');
       if (!complexCheck.valid) {
-        markTouched('complexName');
+        markAllStep1Touched();
         setStep1Error(language === 'ru' ? complexCheck.messageRu! : complexCheck.messageEn!);
         focusSellerField('complexName');
         return;
       }
 
       if (usedMatkap === 'yes') {
-        markTouched('usedMatkap');
+        markAllStep1Touched();
         setStep1Error(
           language === 'ru'
             ? 'Объекты с использованием материнского капитала требуют предварительного разрешения органов опеки и не принимаются на платформу DomExit.'
@@ -426,7 +473,7 @@ export const SellersPage: React.FC = () => {
 
     const dduCheck = validateDduOrLotCode(dduCode, isSecondary);
     if (!dduCheck.valid) {
-      markTouched('dduCode');
+      markAllStep1Touched();
       setStep1Error(
         isSecondary
           ? (language === 'ru'
@@ -443,7 +490,7 @@ export const SellersPage: React.FC = () => {
     const parsedTotalFloors = Number(totalFloors);
 
     if (!Number.isFinite(parsedArea) || parsedArea < 16 || parsedArea > 500) {
-      markTouched('areaM2');
+      markAllStep1Touched();
       setStep1Error(
         language === 'ru'
           ? 'Укажите корректную площадь квартиры (от 16 до 500 м²).'
@@ -460,20 +507,22 @@ export const SellersPage: React.FC = () => {
       parsedTotalFloors < parsedFloor ||
       parsedTotalFloors > 110
     ) {
-      markTouched('floor');
-      markTouched('totalFloors');
+      markAllStep1Touched();
       setStep1Error(
         language === 'ru'
           ? 'Проверьте корректность этажа и общей этажности корпуса (этаж не может превышать этажность дома).'
           : 'Floor must be between 1 and total building floors.'
       );
-      focusSellerField('floor');
+      const focusFloorField =
+        Number.isInteger(parsedFloor) && parsedFloor >= 1 && (!Number.isInteger(parsedTotalFloors) || parsedTotalFloors < parsedFloor || parsedTotalFloors > 110)
+          ? 'totalFloors'
+          : 'floor';
+      focusSellerField(focusFloorField);
       return;
     }
 
     if (!financialValidation.valid) {
-      markTouched('contractPrice');
-      markTouched('paidAmount');
+      markAllStep1Touched();
       setStep1Error(
         language === 'ru'
           ? financialValidation.paidErrorRu || financialValidation.contractErrorRu!
@@ -484,7 +533,7 @@ export const SellersPage: React.FC = () => {
     }
 
     if (isSecondary && !readyPndAndFullPrice) {
-      markTouched('readyPndAndFullPrice');
+      markAllStep1Touched();
       setStep1Error(
         language === 'ru'
           ? 'Для вторичного жилья подтвердите готовность предоставить справки ПНД/НД и указать полную стоимость в ДКП.'
@@ -495,7 +544,7 @@ export const SellersPage: React.FC = () => {
     }
 
     if (!agreeTerms) {
-      markTouched('agreeTerms');
+      markAllStep1Touched();
       setStep1Error(
         isSecondary
           ? (language === 'ru'
@@ -520,9 +569,12 @@ export const SellersPage: React.FC = () => {
     const rightHolderCheck = validateRightHolderInn(sellerInn, false);
 
     if (!nameCheck.valid || !phoneValid || !rightHolderCheck.valid) {
-      if (!nameCheck.valid) markTouched('sellerName');
-      if (!phoneValid) markTouched('sellerPhone');
-      if (!rightHolderCheck.valid) markTouched('sellerInn');
+      setTouched((prev) => ({
+        ...prev,
+        sellerName: true,
+        sellerPhone: true,
+        sellerInn: true,
+      }));
 
       if (!nameCheck.valid) {
         setStep2Error(language === 'ru' ? nameCheck.messageRu! : nameCheck.messageEn!);
@@ -557,11 +609,19 @@ export const SellersPage: React.FC = () => {
     category: DocumentCategory,
     categoryLabelRu: string
   ) => {
+    const normalizedCategory: DocumentCategory = isPaymentProofCategory(category)
+      ? 'developer_payment_cert'
+      : category;
+
     setStep3Error(null);
     setSlotErrors((prev) => {
-      if (!prev[category]) return prev;
       const next = { ...prev };
       delete next[category];
+      delete next[normalizedCategory];
+      if (isPaymentProofCategory(category)) {
+        delete next['payment_proof'];
+        delete next['developer_payment_cert'];
+      }
       return next;
     });
     setPhotoNeedsAuth(false);
@@ -574,7 +634,7 @@ export const SellersPage: React.FC = () => {
           : 'Sign in to securely upload documents.';
       setPhotoNeedsAuth(true);
       setStep3Error(authMsg);
-      setSlotErrors((prev) => ({ ...prev, [category]: authMsg }));
+      setSlotErrors((prev) => ({ ...prev, [category]: authMsg, [normalizedCategory]: authMsg }));
       showErrorToast(authMsg);
       openAuthModal(authMsg);
       return;
@@ -589,8 +649,8 @@ export const SellersPage: React.FC = () => {
         entityType: 'lot',
         entityId: draftLotCode,
         isDraft: true,
-        category,
-        docCategory: category,
+        category: normalizedCategory,
+        docCategory: normalizedCategory,
         categoryLabelRu,
       });
       setVaultDocs((prev) => {
@@ -716,11 +776,21 @@ export const SellersPage: React.FC = () => {
     }
 
     if (vaultDocs.length === 0) {
-      setStep3Error(
+      const missingDocMsg =
         language === 'ru'
-          ? 'Загрузите хотя бы основной документ (Скан договора ДДУ / Справку об оплате) в хранилище документов перед отправкой.'
-          : 'Please upload at least your DDU scan in the Document Vault before submitting.'
+          ? 'Загрузите обязательный документ (Скан договора ДДУ / Справку об оплате) в хранилище документов перед отправкой.'
+          : 'Please upload at least your DDU scan in the Document Vault before submitting.';
+      setStep3Error(missingDocMsg);
+      setSlotErrors(
+        isSecondary
+          ? { ddu_contract: missingDocMsg, additional: missingDocMsg }
+          : {
+              ddu_contract: missingDocMsg,
+              payment_proof: missingDocMsg,
+              developer_payment_cert: missingDocMsg,
+            }
       );
+      focusSellerField('documents');
       return;
     }
 

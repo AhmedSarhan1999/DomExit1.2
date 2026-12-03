@@ -1,10 +1,11 @@
 import crypto from 'node:crypto';
+import { CopyObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { UserProfile, YcHttpEvent, YcHttpResponse } from '../types.js';
 import { json, notModified, normalizeHeaders, parseBody, getClientIp } from '../lib/http.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getAuthenticatedUser, invalidateAuthUserCache } from '../lib/cryptoAuth.js';
 import { getConfig } from '../lib/config.js';
-import { deleteS3ObjectsByPrefix } from '../lib/s3Client.js';
+import { deleteS3ObjectsByPrefix, getS3Client } from '../lib/s3Client.js';
 import { memoryCache, CACHEABLE_COLLECTIONS } from '../lib/memoryCache.js';
 import { appCache, generateETag } from '../lib/cache.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
@@ -27,8 +28,7 @@ import {
   prepareWhitelistedUpdate,
   validateWhitelistedCreate,
   saveRecordRevisionNonBlocking,
-  lookupIdempotencyResponse,
-  storeIdempotencyResponse,
+  acquireIdempotencyLock,
 } from '../lib/writeGuards.js';
 import {
   isEmployeeAssignedToRecord,
@@ -48,6 +48,352 @@ import {
 import { validateLotMutation, validateDealMutation } from '../lib/stateMachine.js';
 import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closingGates.js';
 import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/companyTemplateInterpolator.js';
+import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
+
+const OWNER_ONLY_WRITE_COLLECTIONS = new Set([
+  'partners',
+  'developers',
+  'legal_documents',
+  'legal_revisions',
+  'legal_settings',
+  'public_channels',
+  'company_profile',
+  'market_settings',
+  'platform_settings',
+]);
+
+function normalizeDocCategory(cat?: unknown): string | undefined {
+  if (typeof cat !== 'string') return undefined;
+  const trimmed = cat.trim();
+  if (!trimmed) return undefined;
+  if (trimmed === 'payment_proof') return 'developer_payment_cert';
+  return trimmed;
+}
+
+function encodeS3CopySource(bucket: string, key: string): string {
+  return `${bucket}/${key.split('/').map((part) => encodeURIComponent(part)).join('/')}`;
+}
+
+async function rekeyDraftAssetsToLot(params: {
+  ydb: ReturnType<typeof getYdbClient>;
+  cfg: ReturnType<typeof getConfig>;
+  authUser: UserProfile;
+  isStaff: boolean;
+  draftCode?: string;
+  lotCode: string;
+  lotItem: Record<string, any>;
+  sellerRequestItem: Record<string, any>;
+}): Promise<void> {
+  const { ydb, cfg, authUser, isStaff, draftCode, lotCode, lotItem, sellerRequestItem } = params;
+  const cleanDraft = String(draftCode || '').trim();
+  const cleanDraftUpper = cleanDraft.toUpperCase();
+  const s3 = getS3Client();
+
+  const candidateDocIds = new Set<string>(
+    [
+      ...(Array.isArray(lotItem.documentIds) ? lotItem.documentIds : []),
+      ...(Array.isArray(sellerRequestItem.documentIds) ? sellerRequestItem.documentIds : []),
+    ]
+      .map((x) => String(x || '').trim())
+      .filter(Boolean)
+  );
+
+  let matchedDocs: any[] = [];
+  try {
+    if (ydb.isV2TablesEnabled()) {
+      const queries: Array<Promise<any[]>> = [];
+      if (cleanDraft) {
+        queries.push(
+          ydb.queryAllByIndex<any>({
+            tableName: 'documents_vault',
+            indexName: 'lotId-uploadedAt-index',
+            hashKey: 'lotId',
+            hashValue: cleanDraft,
+            limit: 100,
+          }).catch(() => [])
+        );
+        if (cleanDraftUpper !== cleanDraft) {
+          queries.push(
+            ydb.queryAllByIndex<any>({
+              tableName: 'documents_vault',
+              indexName: 'lotId-uploadedAt-index',
+              hashKey: 'lotId',
+              hashValue: cleanDraftUpper,
+              limit: 100,
+            }).catch(() => [])
+          );
+        }
+      }
+      queries.push(
+        ydb.queryAllByIndex<any>({
+          tableName: 'documents_vault',
+          indexName: 'ownerId-uploadedAt-index',
+          hashKey: 'ownerId',
+          hashValue: authUser.id,
+          limit: 100,
+        }).catch(() => [])
+      );
+      const docChunks = await Promise.all(queries);
+      const byId = new Map<string, any>();
+      for (const d of docChunks.flat()) {
+        if (d?.id) byId.set(String(d.id), d);
+      }
+      for (const docId of candidateDocIds) {
+        if (!byId.has(docId)) {
+          const direct = await ydb.getItem<any>('documents_vault', docId).catch(() => null);
+          if (direct?.id) byId.set(String(direct.id), direct);
+        }
+      }
+      matchedDocs = Array.from(byId.values());
+    } else {
+      matchedDocs = (await ydb.scanAll<any>('documents_vault', 500).catch(() => [])) || [];
+    }
+  } catch {
+    matchedDocs = [];
+  }
+
+  const rekeyedDocIds = new Set<string>(candidateDocIds);
+  let vaultUpdated = false;
+
+  for (const doc of matchedDocs) {
+    if (!doc || !doc.id) continue;
+    const isAuthorizedDoc =
+      isStaff ||
+      doc.ownerId === authUser.id ||
+      doc.uploadedByUid === authUser.id ||
+      doc.uploadedBy === authUser.id ||
+      doc.userId === authUser.id ||
+      (authUser.clientCode && doc.clientCode === authUser.clientCode);
+    if (!isAuthorizedDoc) continue;
+
+    const docEntityUpper = String(doc.entityId || '').trim().toUpperCase();
+    const docLotIdUpper = String(doc.lotId || '').trim().toUpperCase();
+    const docLotCodeUpper = String(doc.lotCode || '').trim().toUpperCase();
+    const matchesDraft =
+      candidateDocIds.has(String(doc.id)) ||
+      (cleanDraftUpper &&
+        (docEntityUpper === cleanDraftUpper ||
+          docLotIdUpper === cleanDraftUpper ||
+          docLotCodeUpper === cleanDraftUpper));
+    if (!matchesDraft) continue;
+
+    const nextDoc: Record<string, any> = { ...doc };
+    const normCat = normalizeDocCategory(nextDoc.docCategory || nextDoc.category);
+    if (normCat) {
+      nextDoc.category = normCat;
+      nextDoc.docCategory = normCat;
+    }
+
+    const oldKey = String(nextDoc.objectKey || nextDoc.s3Key || '').trim();
+    if (oldKey) {
+      let tail = '';
+      const docDraftMatch = oldKey.match(/^documents\/drafts\/[^/]+\/(.+)$/i);
+      const genericDraftMatch = oldKey.match(/^drafts\/[^/]+\/(.+)$/i);
+      if (docDraftMatch) {
+        tail = docDraftMatch[1];
+      } else if (genericDraftMatch) {
+        tail = genericDraftMatch[1];
+      } else if (cleanDraft && oldKey.toLowerCase().startsWith(`documents/${cleanDraft.toLowerCase()}/`)) {
+        tail = oldKey.slice(`documents/${cleanDraft}/`.length);
+      }
+
+      if (tail) {
+        const newKey = `documents/${lotCode}/${tail}`;
+        const bucket = nextDoc.bucket || cfg.S3_PRIVATE_BUCKET;
+        try {
+          await s3.send(
+            new CopyObjectCommand({
+              Bucket: bucket,
+              CopySource: encodeS3CopySource(bucket, oldKey),
+              Key: newKey,
+            })
+          );
+          await s3.send(
+            new DeleteObjectCommand({
+              Bucket: bucket,
+              Key: oldKey,
+            })
+          ).catch(() => {});
+          nextDoc.objectKey = newKey;
+          if (nextDoc.s3Key !== undefined) nextDoc.s3Key = newKey;
+        } catch (copyErr: any) {
+          console.warn('[seller-intake] Non-fatal S3 document re-key error:', copyErr?.message || copyErr);
+        }
+      }
+    }
+
+    nextDoc.entityId = lotCode;
+    nextDoc.lotId = lotCode;
+    nextDoc.lotCode = lotCode;
+    nextDoc.isDraft = false;
+    nextDoc.updatedAt = new Date().toISOString();
+    await ydb.putItem('documents_vault', nextDoc).catch(() => {});
+    rekeyedDocIds.add(String(nextDoc.id));
+    vaultUpdated = true;
+  }
+
+  if (vaultUpdated) {
+    memoryCache.invalidate('documents_vault');
+    appCache.invalidatePrefix('documents_vault');
+  }
+
+  const mergedDocIds = Array.from(rekeyedDocIds);
+  if (mergedDocIds.length > 0) {
+    lotItem.documentIds = mergedDocIds;
+    sellerRequestItem.documentIds = mergedDocIds;
+  }
+
+  // Re-key photos from draft paths to photos/{lotCode}/...
+  const rawPhotoCandidates = [
+    ...(Array.isArray(lotItem.photos) ? lotItem.photos : []),
+    ...(Array.isArray(lotItem.sellerUploadedPhotos) ? lotItem.sellerUploadedPhotos : []),
+    ...(Array.isArray(lotItem.sellerSubmittedImages) ? lotItem.sellerSubmittedImages : []),
+    ...(Array.isArray(lotItem.images) ? lotItem.images : []),
+    ...(lotItem.imageUrl ? [lotItem.imageUrl] : []),
+    ...(Array.isArray(sellerRequestItem.photos) ? sellerRequestItem.photos : []),
+    ...(Array.isArray(sellerRequestItem.sellerUploadedPhotos) ? sellerRequestItem.sellerUploadedPhotos : []),
+  ]
+    .map((x) => String(x || '').trim())
+    .filter(Boolean);
+
+  const endpointPrefix = `${cfg.S3_ENDPOINT.replace(/\/+$/, '')}/${cfg.S3_PUBLIC_BUCKET}/`;
+  const rekeyedPhotos: string[] = [];
+  const seenPhotos = new Set<string>();
+
+  const pushPhoto = (url: string) => {
+    if (url && !seenPhotos.has(url)) {
+      seenPhotos.add(url);
+      rekeyedPhotos.push(url);
+    }
+  };
+
+  for (const rawPhoto of rawPhotoCandidates) {
+    let oldKey = '';
+    if (rawPhoto.startsWith(endpointPrefix)) {
+      oldKey = rawPhoto.slice(endpointPrefix.length);
+    } else if (/^(photos\/|drafts\/)/i.test(rawPhoto)) {
+      oldKey = rawPhoto;
+    }
+
+    if (oldKey) {
+      let tail = '';
+      const photoDraftMatch = oldKey.match(/^photos\/drafts\/[^/]+\/(.+)$/i);
+      const genericDraftMatch = oldKey.match(/^drafts\/[^/]+\/(.+)$/i);
+      if (photoDraftMatch) {
+        tail = photoDraftMatch[1];
+      } else if (genericDraftMatch) {
+        tail = genericDraftMatch[1];
+      } else if (cleanDraft && oldKey.toLowerCase().startsWith(`photos/${cleanDraft.toLowerCase()}/`)) {
+        tail = oldKey.slice(`photos/${cleanDraft}/`.length);
+      }
+
+      if (tail) {
+        const newKey = `photos/${lotCode}/${tail}`;
+        try {
+          await s3.send(
+            new CopyObjectCommand({
+              Bucket: cfg.S3_PUBLIC_BUCKET,
+              CopySource: encodeS3CopySource(cfg.S3_PUBLIC_BUCKET, oldKey),
+              Key: newKey,
+            })
+          );
+          await s3.send(
+            new DeleteObjectCommand({
+              Bucket: cfg.S3_PUBLIC_BUCKET,
+              Key: oldKey,
+            })
+          ).catch(() => {});
+          pushPhoto(`${endpointPrefix}${newKey}`);
+          continue;
+        } catch (copyErr: any) {
+          console.warn('[seller-intake] Non-fatal S3 photo re-key error:', copyErr?.message || copyErr);
+        }
+      }
+    }
+
+    pushPhoto(rawPhoto);
+  }
+
+  if (cleanDraft && cleanDraftUpper !== lotCode.toUpperCase()) {
+    for (const prefix of [`drafts/${cleanDraft}/`, `photos/drafts/${cleanDraft}/`]) {
+      try {
+        const listed = await s3.send(
+          new ListObjectsV2Command({
+            Bucket: cfg.S3_PUBLIC_BUCKET,
+            Prefix: prefix,
+          })
+        );
+        for (const obj of listed.Contents || []) {
+          const oldKey = obj.Key;
+          if (!oldKey || oldKey.endsWith('/')) continue;
+          const tail = oldKey.slice(prefix.length);
+          if (!tail) continue;
+          const newKey = `photos/${lotCode}/${tail}`;
+          try {
+            await s3.send(
+              new CopyObjectCommand({
+                Bucket: cfg.S3_PUBLIC_BUCKET,
+                CopySource: encodeS3CopySource(cfg.S3_PUBLIC_BUCKET, oldKey),
+                Key: newKey,
+              })
+            );
+            await s3.send(
+              new DeleteObjectCommand({
+                Bucket: cfg.S3_PUBLIC_BUCKET,
+                Key: oldKey,
+              })
+            ).catch(() => {});
+            pushPhoto(`${endpointPrefix}${newKey}`);
+          } catch {
+            // non-fatal
+          }
+        }
+      } catch {
+        // non-fatal
+      }
+    }
+  }
+
+  if (rekeyedPhotos.length > 0) {
+    lotItem.imageUrl = rekeyedPhotos[0];
+    lotItem.images = rekeyedPhotos;
+    lotItem.photos = rekeyedPhotos;
+    lotItem.sellerUploadedPhotos = rekeyedPhotos;
+    lotItem.sellerSubmittedImages = rekeyedPhotos;
+    sellerRequestItem.photos = rekeyedPhotos;
+    sellerRequestItem.sellerUploadedPhotos = rekeyedPhotos;
+  }
+
+  if (mergedDocIds.length > 0 || rekeyedPhotos.length > 0) {
+    await Promise.all([
+      ydb.putItem('lots', lotItem).catch(() => {}),
+      ydb.putItem('seller_requests', sellerRequestItem).catch(() => {}),
+    ]);
+  }
+}
+
+async function rollbackOrphanEmployeeIfUnlinked(
+  ydb: ReturnType<typeof getYdbClient>,
+  employeeId: string
+): Promise<void> {
+  const cleanId = String(employeeId || '').trim();
+  if (!cleanId) return;
+  try {
+    const emp = await ydb.getItem<any>('employees', cleanId).catch(() => null);
+    if (!emp) return;
+    const users = await ydb.scanAll<any>('users', 500).catch(() => []);
+    const hasLinkedUser = (users || []).some((u: any) => u && u.assignedEmployeeId === cleanId);
+    if (!hasLinkedUser) {
+      await ydb.deleteItem('employees', cleanId).catch(() => {});
+      memoryCache.invalidate('employees');
+      appCache.invalidatePrefix('employees');
+      memoryCache.invalidate('curators');
+      appCache.invalidatePrefix('curators');
+    }
+  } catch {
+    // Non-fatal cleanup
+  }
+}
 
 function isEmployeeOwnDraftLot(authUser: UserProfile | null, lot: Record<string, any> | null | undefined): boolean {
   if (!authUser || !lot || authUser.role !== 'employee') return false;
@@ -547,7 +893,11 @@ function applyPaginationAndFilters(
   let filtered = items;
 
   if (category) {
-    filtered = filtered.filter((item) => String(item.category || '').toLowerCase() === category);
+    const normalizedFilterCategory = category === 'payment_proof' ? 'developer_payment_cert' : category;
+    filtered = filtered.filter((item) => {
+      const itemCat = String(normalizeDocCategory(item.docCategory || item.category) || '').toLowerCase();
+      return itemCat === normalizedFilterCategory;
+    });
   }
   if (status) {
     filtered = filtered.filter((item) => String(item.status || '').toLowerCase() === status);
@@ -780,283 +1130,343 @@ export async function handleData(
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
     }
-    const body = parseBody<Record<string, any>>(event);
-    if (!body || typeof body !== 'object') {
-      return json(event, 400, { error: 'Некорректное тело запроса', code: 'INVALID_BODY' });
-    }
-    const isNestedPayload =
-      body.lot && typeof body.lot === 'object' && !Array.isArray(body.lot) &&
-      body.deal && typeof body.deal === 'object' && !Array.isArray(body.deal) &&
-      body.sellerRequest && typeof body.sellerRequest === 'object' && !Array.isArray(body.sellerRequest);
-
-    let rawLot: Record<string, any> | undefined;
-    let rawDeal: Record<string, any> | undefined;
-    let rawSellerReq: Record<string, any> | undefined;
-
-    if (isNestedPayload) {
-      rawLot = body.lot;
-      rawDeal = body.deal;
-      rawSellerReq = body.sellerRequest;
-    } else if (!body.lot && !body.deal && !body.sellerRequest) {
-      // Support flat seller-intake payload by projecting into lot, deal, and sellerRequest
-      const { remainingInstallmentDebt, ...restFlat } = body;
-      rawLot = { ...body };
-      rawDeal = {
-        ...(body.complexName !== undefined ? { complexName: body.complexName } : {}),
-        ...(body.city !== undefined ? { city: body.city } : {}),
-        ...(body.district !== undefined ? { district: body.district } : {}),
-        ...(body.developer !== undefined ? { developer: body.developer } : {}),
-        ...(body.dduContractPrice !== undefined ? { dduContractPrice: body.dduContractPrice } : {}),
-        ...(body.route !== undefined ? { route: body.route } : {}),
-        ...(body.dealTrack !== undefined ? { dealTrack: body.dealTrack } : {}),
-      };
-      rawSellerReq = {
-        ...restFlat,
-        ...(remainingInstallmentDebt !== undefined ? { remainingDebtRub: remainingInstallmentDebt } : {}),
-      };
-    }
-
-    if (
-      !rawLot || typeof rawLot !== 'object' || Array.isArray(rawLot) ||
-      !rawDeal || typeof rawDeal !== 'object' || Array.isArray(rawDeal) ||
-      !rawSellerReq || typeof rawSellerReq !== 'object' || Array.isArray(rawSellerReq)
-    ) {
-      return json(event, 400, {
-        error: 'Необходимо передать объекты lot, deal и sellerRequest',
-        code: 'INVALID_SELLER_INTAKE_PAYLOAD',
-      });
-    }
-
-    const isOwner = authUser.role === 'owner';
-    const isStaff = isOwner || authUser.role === 'employee';
-    const clientIp = getClientIp(event);
-
-    // 1. Validate ALL THREE payloads completely BEFORE consuming quota or writing anything to YDB
-    const targets: Array<{ collection: string; payload: Record<string, any> }> = [
-      { collection: 'lots', payload: rawLot },
-      { collection: 'deals', payload: rawDeal },
-      { collection: 'seller_requests', payload: rawSellerReq },
-    ];
-    for (const t of targets) {
-      const valResult = await validateCollectionPayload({
-        collection: t.collection,
-        payload: t.payload,
-        method: 'POST',
-        authUser,
-        ydb,
-      });
-      if (!valResult.valid) {
-        return json(event, valResult.statusCode || 400, {
-          error: valResult.error || `Ошибка валидации ${t.collection}`,
-          code: valResult.code || valResult.incidentType,
-        });
-      }
-      const createSchemaCheck = validateWhitelistedCreate({
-        collection: t.collection,
-        payload: t.payload,
-      });
-      if (!createSchemaCheck.ok) {
-        return json(event, createSchemaCheck.statusCode || 400, {
-          error: createSchemaCheck.error,
-          code: createSchemaCheck.code,
-        });
-      }
-    }
-
-    const nowIso = new Date().toISOString();
-    const lotId = generateServerRecordId('lots');
-    const lotCode = lotId;
-    const dealId = generateServerRecordId('deals');
-    const sellerReqId = generateServerRecordId('seller_requests');
-
-    const lotItem: Record<string, any> = {
-      ...rawLot,
-      id: lotId,
-      lotCode,
-      ownerId: authUser.id,
-      createdBy: authUser.id,
-      userId: rawLot.userId || authUser.id,
-      sellerUserId: authUser.id,
-      sellerId: authUser.id,
-      sellerRequestId: sellerReqId,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    if (!isStaff) {
-      lotItem.isApproved = false;
-      lotItem.status = 'intake_moderation';
-      delete lotItem.curatorApprovedImages;
-      delete lotItem.legalVerification;
-    } else if (!lotItem.status) {
-      lotItem.status = 'intake_moderation';
-    }
-    if (lotItem.complexName) lotItem.complexName = stripHtmlTagsPlain(String(lotItem.complexName), 160);
-    if (lotItem.developer) lotItem.developer = stripHtmlTagsPlain(String(lotItem.developer), 160);
-    if (lotItem.sellerName) lotItem.sellerName = stripHtmlTagsPlain(String(lotItem.sellerName), 160);
-    if (lotItem.buyerName) lotItem.buyerName = stripHtmlTagsPlain(String(lotItem.buyerName), 160);
-
-    if (!isValidLotRecord(lotItem)) {
-      return json(event, 400, {
-        error: 'Некорректная запись лота: отсутствует lotCode или передан ID документа',
-        code: 'INVALID_LOT_RECORD',
-      });
-    }
-    const lotStateCheck = validateLotMutation({
-      method: 'POST',
-      rawPayload: rawLot,
-      mergedItem: lotItem,
-      existingRecord: null,
-      callerRole: authUser.role,
+    const intakeIdem = await acquireIdempotencyLock({
+      event,
+      actorId: authUser.id,
+      routeKey: 'data_post_seller_intake',
+      ydb,
     });
-    if (!lotStateCheck.ok) {
-      return json(event, lotStateCheck.statusCode, {
-        error: lotStateCheck.error,
-        code: lotStateCheck.code,
-      });
+    if (intakeIdem.cached) {
+      return json(event, intakeIdem.cached.statusCode, intakeIdem.cached.body);
     }
-
-    const dealItem: Record<string, any> = {
-      ...rawDeal,
-      id: dealId,
-      dealId,
-      lotId,
-      lotCode,
-      ownerId: authUser.id,
-      createdBy: authUser.id,
-      userId: rawDeal.userId || authUser.id,
-      sellerUserId: authUser.id,
-      sellerId: authUser.id,
-      sellerRequestId: sellerReqId,
-      stage: rawDeal.stage || 'initial_audit',
-      status: rawDeal.status || 'active',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    const dealStateCheck = validateDealMutation({
-      method: 'POST',
-      rawPayload: rawDeal,
-      mergedItem: dealItem,
-      existingRecord: null,
-    });
-    if (!dealStateCheck.ok) {
-      return json(event, dealStateCheck.statusCode, {
-        error: dealStateCheck.error,
-        code: dealStateCheck.code,
-      });
-    }
-
-    const sellerRequestItem: Record<string, any> = {
-      ...rawSellerReq,
-      id: sellerReqId,
-      lotId,
-      lotCode,
-      dealId,
-      ownerId: authUser.id,
-      createdBy: authUser.id,
-      userId: authUser.id,
-      sellerUserId: authUser.id,
-      sellerId: authUser.id,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    const srPrice = Number(sellerRequestItem.contractPriceRub ?? sellerRequestItem.dduContractPrice ?? sellerRequestItem.priceRub ?? 0);
-    const srPaid = Number(sellerRequestItem.paidAmountRub ?? sellerRequestItem.cashPaidBySeller ?? sellerRequestItem.paidBySellerRub ?? 0);
-    if (Number.isFinite(srPrice) && srPrice > 0 && Number.isFinite(srPaid) && srPaid > srPrice) {
-      return json(event, 400, {
-        error: 'Внесенная сумма не может превышать цену договора',
-        code: 'INVALID_PRICE_RELATION',
-      });
-    }
-
-    // 2. Check rate-limit & quota ONLY AFTER all 3 validations pass
-    const rateCheck = checkRateLimit(event, {
-      scope: 'submit_seller_requests',
-      limit: 15,
-      windowSec: 900,
-      customMessageRu: 'Превышен лимит создания заявок. Пожалуйста, подождите 15 минут.',
-    });
-    if (!rateCheck.allowed) return rateCheck.response!;
-
-    const isStaging = cfg.APP_ENV === 'staging' || process.env.NODE_ENV === 'staging';
-    if (!isOwner && !isStaff) {
-      const actorKey = authUser.id || clientIp || 'anonymous';
-      const qDay = await consumeQuota({
-        scope: 'seller_sub_day',
-        actorKey,
-        limit: isStaging ? 100 : 3,
-        windowSec: isStaging ? 60 : 86400,
-        event,
-      });
-      if (!qDay.allowed) {
-        return json(
-          event,
-          429,
-          { error: 'Превышен лимит создания объектов (максимум 3 в сутки)', retryAfter: qDay.retryAfterSec },
-          { extraHeaders: { 'Retry-After': String(qDay.retryAfterSec) } }
-        );
+    let intakeIdemReleased = false;
+    const sendIntakeJson = async (statusCode: number, respBody: any): Promise<YcHttpResponse> => {
+      if (intakeIdem.release && !intakeIdemReleased) {
+        intakeIdemReleased = true;
+        await intakeIdem.release({ statusCode, body: respBody });
       }
-      const qTen = await consumeQuota({
-        scope: 'seller_sub_10m',
-        actorKey,
-        limit: isStaging ? 100 : 1,
-        windowSec: isStaging ? 1 : 600,
-        event,
-      });
-      if (!qTen.allowed) {
-        return json(
-          event,
-          429,
-          { error: 'Пожалуйста, подождите 10 минут перед добавлением следующего объекта', retryAfter: qTen.retryAfterSec },
-          { extraHeaders: { 'Retry-After': String(qTen.retryAfterSec) } }
-        );
-      }
-    }
+      return json(event, statusCode, respBody);
+    };
 
-    // 3. Write lots -> deals -> seller_requests with server-side rollback on failure
-    const written: Array<{ col: string; id: string }> = [];
     try {
-      await ydb.putItem('lots', lotItem);
-      written.push({ col: 'lots', id: lotId });
-      await ydb.putItem('deals', dealItem);
-      written.push({ col: 'deals', id: dealId });
-      await ydb.putItem('seller_requests', sellerRequestItem);
-      written.push({ col: 'seller_requests', id: sellerReqId });
-    } catch (writeErr: any) {
-      for (const w of written.reverse()) {
-        await ydb.deleteItem(w.col, w.id).catch(() => {});
+      const body = parseBody<Record<string, any>>(event);
+      if (!body || typeof body !== 'object') {
+        return await sendIntakeJson(400, { error: 'Некорректное тело запроса', code: 'INVALID_BODY' });
       }
-      return json(event, 500, {
-        error: writeErr?.message || 'Ошибка при сохранении заявки продавца',
-        code: 'SELLER_INTAKE_WRITE_FAILED',
+      const isNestedPayload =
+        body.lot && typeof body.lot === 'object' && !Array.isArray(body.lot) &&
+        body.deal && typeof body.deal === 'object' && !Array.isArray(body.deal) &&
+        body.sellerRequest && typeof body.sellerRequest === 'object' && !Array.isArray(body.sellerRequest);
+
+      let rawLot: Record<string, any> | undefined;
+      let rawDeal: Record<string, any> | undefined;
+      let rawSellerReq: Record<string, any> | undefined;
+
+      if (isNestedPayload) {
+        rawLot = { ...body.lot };
+        rawDeal = { ...body.deal };
+        rawSellerReq = { ...body.sellerRequest };
+      } else if (!body.lot && !body.deal && !body.sellerRequest) {
+        // Support flat seller-intake payload by projecting into lot, deal, and sellerRequest
+        const { remainingInstallmentDebt, draftCode: _dc, draftLotCode: _dlc, ...restFlat } = body;
+        rawLot = { ...body };
+        delete rawLot.draftCode;
+        delete rawLot.draftLotCode;
+        rawDeal = {
+          ...(body.complexName !== undefined ? { complexName: body.complexName } : {}),
+          ...(body.city !== undefined ? { city: body.city } : {}),
+          ...(body.district !== undefined ? { district: body.district } : {}),
+          ...(body.developer !== undefined ? { developer: body.developer } : {}),
+          ...(body.dduContractPrice !== undefined ? { dduContractPrice: body.dduContractPrice } : {}),
+          ...(body.route !== undefined ? { route: body.route } : {}),
+          ...(body.dealTrack !== undefined ? { dealTrack: body.dealTrack } : {}),
+        };
+        rawSellerReq = {
+          ...restFlat,
+          ...(remainingInstallmentDebt !== undefined ? { remainingDebtRub: remainingInstallmentDebt } : {}),
+        };
+      }
+
+      const incomingDraftCode = String(
+        body.draftCode ||
+          body.draftLotCode ||
+          rawLot?.draftCode ||
+          rawLot?.draftLotCode ||
+          rawSellerReq?.draftCode ||
+          rawSellerReq?.draftLotCode ||
+          rawLot?.lotCode ||
+          rawSellerReq?.lotCode ||
+          rawLot?.id ||
+          ''
+      ).trim();
+
+      if (rawLot) {
+        delete rawLot.draftCode;
+        delete rawLot.draftLotCode;
+      }
+      if (rawSellerReq) {
+        delete rawSellerReq.draftCode;
+        delete rawSellerReq.draftLotCode;
+      }
+
+      if (
+        !rawLot || typeof rawLot !== 'object' || Array.isArray(rawLot) ||
+        !rawDeal || typeof rawDeal !== 'object' || Array.isArray(rawDeal) ||
+        !rawSellerReq || typeof rawSellerReq !== 'object' || Array.isArray(rawSellerReq)
+      ) {
+        return await sendIntakeJson(400, {
+          error: 'Необходимо передать объекты lot, deal и sellerRequest',
+          code: 'INVALID_SELLER_INTAKE_PAYLOAD',
+        });
+      }
+
+      const isOwner = authUser.role === 'owner';
+      const isStaff = isOwner || authUser.role === 'employee';
+      const clientIp = getClientIp(event);
+
+      // 1. Validate ALL THREE payloads completely BEFORE consuming quota or writing anything to YDB
+      const targets: Array<{ collection: string; payload: Record<string, any> }> = [
+        { collection: 'lots', payload: rawLot },
+        { collection: 'deals', payload: rawDeal },
+        { collection: 'seller_requests', payload: rawSellerReq },
+      ];
+      for (const t of targets) {
+        const valResult = await validateCollectionPayload({
+          collection: t.collection,
+          payload: t.payload,
+          method: 'POST',
+          authUser,
+          ydb,
+        });
+        if (!valResult.valid) {
+          return await sendIntakeJson(valResult.statusCode || 400, {
+            error: valResult.error || `Ошибка валидации ${t.collection}`,
+            code: valResult.code || valResult.incidentType,
+          });
+        }
+        const createSchemaCheck = validateWhitelistedCreate({
+          collection: t.collection,
+          payload: t.payload,
+        });
+        if (!createSchemaCheck.ok) {
+          return await sendIntakeJson(createSchemaCheck.statusCode || 400, {
+            error: createSchemaCheck.error,
+            code: createSchemaCheck.code,
+          });
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const lotId = generateServerRecordId('lots');
+      const lotCode = lotId;
+      const dealId = generateServerRecordId('deals');
+      const sellerReqId = generateServerRecordId('seller_requests');
+
+      const lotItem: Record<string, any> = {
+        ...rawLot,
+        id: lotId,
+        lotCode,
+        ownerId: authUser.id,
+        createdBy: authUser.id,
+        userId: rawLot.userId || authUser.id,
+        sellerUserId: authUser.id,
+        sellerId: authUser.id,
+        sellerRequestId: sellerReqId,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      if (!isStaff) {
+        lotItem.isApproved = false;
+        lotItem.status = 'intake_moderation';
+        delete lotItem.curatorApprovedImages;
+        delete lotItem.legalVerification;
+      } else if (!lotItem.status) {
+        lotItem.status = 'intake_moderation';
+      }
+      if (lotItem.complexName) lotItem.complexName = stripHtmlTagsPlain(String(lotItem.complexName), 160);
+      if (lotItem.developer) lotItem.developer = stripHtmlTagsPlain(String(lotItem.developer), 160);
+      if (lotItem.sellerName) lotItem.sellerName = stripHtmlTagsPlain(String(lotItem.sellerName), 160);
+      if (lotItem.buyerName) lotItem.buyerName = stripHtmlTagsPlain(String(lotItem.buyerName), 160);
+
+      if (!isValidLotRecord(lotItem)) {
+        return await sendIntakeJson(400, {
+          error: 'Некорректная запись лота: отсутствует lotCode или передан ID документа',
+          code: 'INVALID_LOT_RECORD',
+        });
+      }
+      const lotStateCheck = validateLotMutation({
+        method: 'POST',
+        rawPayload: rawLot,
+        mergedItem: lotItem,
+        existingRecord: null,
+        callerRole: authUser.role,
       });
+      if (!lotStateCheck.ok) {
+        return await sendIntakeJson(lotStateCheck.statusCode, {
+          error: lotStateCheck.error,
+          code: lotStateCheck.code,
+        });
+      }
+
+      const dealItem: Record<string, any> = {
+        ...rawDeal,
+        id: dealId,
+        dealId,
+        lotId,
+        lotCode,
+        ownerId: authUser.id,
+        createdBy: authUser.id,
+        userId: rawDeal.userId || authUser.id,
+        sellerUserId: authUser.id,
+        sellerId: authUser.id,
+        sellerRequestId: sellerReqId,
+        stage: rawDeal.stage || 'initial_audit',
+        status: rawDeal.status || 'active',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      const dealStateCheck = validateDealMutation({
+        method: 'POST',
+        rawPayload: rawDeal,
+        mergedItem: dealItem,
+        existingRecord: null,
+      });
+      if (!dealStateCheck.ok) {
+        return await sendIntakeJson(dealStateCheck.statusCode, {
+          error: dealStateCheck.error,
+          code: dealStateCheck.code,
+        });
+      }
+
+      const sellerRequestItem: Record<string, any> = {
+        ...rawSellerReq,
+        id: sellerReqId,
+        lotId,
+        lotCode,
+        dealId,
+        ownerId: authUser.id,
+        createdBy: authUser.id,
+        userId: authUser.id,
+        sellerUserId: authUser.id,
+        sellerId: authUser.id,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      const srPrice = Number(sellerRequestItem.contractPriceRub ?? sellerRequestItem.dduContractPrice ?? sellerRequestItem.priceRub ?? 0);
+      const srPaid = Number(sellerRequestItem.paidAmountRub ?? sellerRequestItem.cashPaidBySeller ?? sellerRequestItem.paidBySellerRub ?? 0);
+      if (Number.isFinite(srPrice) && srPrice > 0 && Number.isFinite(srPaid) && srPaid > srPrice) {
+        return await sendIntakeJson(400, {
+          error: 'Внесенная сумма не может превышать цену договора',
+          code: 'INVALID_PRICE_RELATION',
+        });
+      }
+
+      // 2. Check rate-limit & quota ONLY AFTER all 3 validations pass
+      const rateCheck = checkRateLimit(event, {
+        scope: 'submit_seller_requests',
+        limit: 15,
+        windowSec: 900,
+        customMessageRu: 'Превышен лимит создания заявок. Пожалуйста, подождите 15 минут.',
+      });
+      if (!rateCheck.allowed) return rateCheck.response!;
+
+      const isStaging = cfg.APP_ENV === 'staging' || process.env.NODE_ENV === 'staging';
+      if (!isOwner && !isStaff) {
+        const actorKey = authUser.id || clientIp || 'anonymous';
+        const qDay = await consumeQuota({
+          scope: 'seller_sub_day',
+          actorKey,
+          limit: isStaging ? 100 : 3,
+          windowSec: isStaging ? 60 : 86400,
+          event,
+        });
+        if (!qDay.allowed) {
+          return json(
+            event,
+            429,
+            { error: 'Превышен лимит создания объектов (максимум 3 в сутки)', retryAfter: qDay.retryAfterSec },
+            { extraHeaders: { 'Retry-After': String(qDay.retryAfterSec) } }
+          );
+        }
+        const qTen = await consumeQuota({
+          scope: 'seller_sub_10m',
+          actorKey,
+          limit: isStaging ? 100 : 1,
+          windowSec: isStaging ? 1 : 600,
+          event,
+        });
+        if (!qTen.allowed) {
+          return json(
+            event,
+            429,
+            { error: 'Пожалуйста, подождите 10 минут перед добавлением следующего объекта', retryAfter: qTen.retryAfterSec },
+            { extraHeaders: { 'Retry-After': String(qTen.retryAfterSec) } }
+          );
+        }
+      }
+
+      // 3. Write lots -> deals -> seller_requests with server-side rollback on failure
+      const written: Array<{ col: string; id: string }> = [];
+      try {
+        await ydb.putItem('lots', lotItem);
+        written.push({ col: 'lots', id: lotId });
+        await ydb.putItem('deals', dealItem);
+        written.push({ col: 'deals', id: dealId });
+        await ydb.putItem('seller_requests', sellerRequestItem);
+        written.push({ col: 'seller_requests', id: sellerReqId });
+      } catch (writeErr: any) {
+        for (const w of written.reverse()) {
+          await ydb.deleteItem(w.col, w.id).catch(() => {});
+        }
+        return json(event, 500, {
+          error: writeErr?.message || 'Ошибка при сохранении заявки продавца',
+          code: 'SELLER_INTAKE_WRITE_FAILED',
+        });
+      }
+
+      // 4. Re-key draft S3 documents & photos to final lotCode and normalize vault records (P1-1, P1-3)
+      await rekeyDraftAssetsToLot({
+        ydb,
+        cfg,
+        authUser,
+        isStaff,
+        draftCode: incomingDraftCode,
+        lotCode,
+        lotItem,
+        sellerRequestItem,
+      });
+
+      memoryCache.invalidate('lots');
+      memoryCache.invalidate('deals');
+      memoryCache.invalidate('seller_requests');
+      appCache.invalidatePrefix('lots');
+      appCache.invalidatePrefix('lot:');
+      appCache.invalidatePrefix('deals');
+      appCache.invalidatePrefix('seller_requests');
+
+      await writeServerAuditLog({
+        actionType: 'lot_created',
+        title: `Создан объект #${lotCode}`,
+        description: `Заявка продавца #${lotCode}. ЖК: ${lotItem.complexName || sellerRequestItem.complexName || 'Не указан'}.`,
+        authUser,
+        entityType: 'lot',
+        entityId: lotId,
+        lotCode,
+        dealId,
+      });
+      void telegramNotifier.notifyNewSellerSubmission(sellerRequestItem);
+
+      return await sendIntakeJson(200, {
+        ok: true,
+        lot: lotItem,
+        deal: dealItem,
+        sellerRequest: sellerRequestItem,
+      });
+    } finally {
+      if (intakeIdem.release && !intakeIdemReleased) {
+        await intakeIdem.release();
+      }
     }
-
-    memoryCache.invalidate('lots');
-    memoryCache.invalidate('deals');
-    memoryCache.invalidate('seller_requests');
-    appCache.invalidatePrefix('lots');
-    appCache.invalidatePrefix('lot:');
-    appCache.invalidatePrefix('deals');
-    appCache.invalidatePrefix('seller_requests');
-
-    void writeServerAuditLog({
-      actionType: 'other',
-      title: `Подана заявка продавца #${lotCode}`,
-      description: `ЖК: ${sellerRequestItem.complexName || lotItem.complexName || 'Не указан'}.`,
-      authUser,
-      entityType: 'seller_request',
-      entityId: sellerReqId,
-      lotCode,
-      dealId,
-    });
-    void telegramNotifier.notifyNewSellerSubmission(sellerRequestItem);
-
-    return json(event, 200, {
-      ok: true,
-      lot: lotItem,
-      deal: dealItem,
-      sellerRequest: sellerRequestItem,
-    });
   }
 
   // Explicit staff/owner lot unpublish: POST /api/data/lots/:id/unpublish (P1-2)
@@ -2257,8 +2667,7 @@ export async function handleData(
 
           // Public or Client (Buyer / Seller) caller
           const isPublicAvailable =
-            item.status === 'available' &&
-            item.isPublished === true &&
+            isPubliclyVisibleLot(item) &&
             item.isApproved === true &&
             !isTestNoiseLot(item);
 
@@ -2497,8 +2906,7 @@ export async function handleData(
         } else {
           for (const lot of all) {
             const isPublicCatalogLot =
-              lot.status === 'available' &&
-              lot.isPublished === true &&
+              isPubliclyVisibleLot(lot) &&
               lot.isApproved === true &&
               !isTestNoiseLot(lot);
 
@@ -2791,6 +3199,29 @@ export async function handleData(
       });
     }
 
+    if (collection === 'user_consents' && !authUser) {
+      return json(event, 401, {
+        error: 'Требуется авторизация для сохранения согласия',
+        code: 'UNAUTHORIZED',
+      });
+    }
+
+    if (OWNER_ONLY_WRITE_COLLECTIONS.has(collection)) {
+      if (!authUser) {
+        return json(event, 401, { error: 'Требуется авторизация' });
+      }
+      if (authUser.role !== 'owner') {
+        return json(event, 403, {
+          error: `Модификация коллекции ${collection} доступна только владельцу платформы`,
+          code: 'OWNER_ONLY_WRITE',
+        });
+      }
+    }
+
+    if (collection === 'lots' && method === 'POST' && !authUser) {
+      return json(event, 401, { error: 'Требуется авторизация для создания лота' });
+    }
+
     if ((collection === 'partners' || collection === 'partner_applications') && isUpdate && authUser?.role !== 'owner') {
       return json(event, 403, {
         error: 'Модификация партнёров и заявок доступна только владельцу платформы',
@@ -2832,9 +3263,9 @@ export async function handleData(
     const isStaging = cfg.APP_ENV === 'staging';
     const actorKey = authUser ? authUser.id : clientIp || 'anonymous';
 
-    const idemState =
+    const idemLock =
       method === 'POST'
-        ? await lookupIdempotencyResponse({
+        ? await acquireIdempotencyLock({
             event,
             actorId: actorKey,
             routeKey: `data_post_${collection}`,
@@ -2842,23 +3273,35 @@ export async function handleData(
           })
         : { key: null, cached: null };
 
-    if (idemState.cached) {
-      return json(event, idemState.cached.statusCode, idemState.cached.body);
+    if (idemLock.cached) {
+      return json(event, idemLock.cached.statusCode, idemLock.cached.body);
     }
 
+    let idemReleased = false;
     const sendPostOrUpdateJson = async (statusCode: number, respBody: any): Promise<YcHttpResponse> => {
-      if (method === 'POST' && idemState.key) {
-        await storeIdempotencyResponse({
-          cacheKey: idemState.key,
-          statusCode,
-          body: respBody,
-          ydb,
-          actorId: actorKey,
-          routeKey: `data_post_${collection}`,
-        });
+      if (method === 'POST' && idemLock.release && !idemReleased) {
+        idemReleased = true;
+        await idemLock.release({ statusCode, body: respBody });
       }
       return json(event, statusCode, respBody);
     };
+
+    try {
+      if (collection === 'lots' && method === 'POST' && body.status !== undefined && body.status !== null && body.status !== '') {
+        const earlyStatusCheck = validateLotMutation({
+          method: 'POST',
+          rawPayload: body,
+          mergedItem: body,
+          existingRecord: null,
+          callerRole: authUser?.role,
+        });
+        if (!earlyStatusCheck.ok) {
+          return await sendPostOrUpdateJson(earlyStatusCheck.statusCode, {
+            error: earlyStatusCheck.error,
+            code: earlyStatusCheck.code,
+          });
+        }
+      }
 
     // Rate Limiting on public submission endpoints (15 submissions / 15 min per IP)
     if (
@@ -2928,6 +3371,9 @@ export async function handleData(
         });
       }
 
+      if (collection === 'users' && method === 'POST' && typeof body.assignedEmployeeId === 'string' && body.assignedEmployeeId.trim()) {
+        await rollbackOrphanEmployeeIfUnlinked(ydb, body.assignedEmployeeId);
+      }
       return json(event, valResult.statusCode || 400, {
         error: valResult.error || 'Некорректные данные запроса',
         code: valResult.code || valResult.incidentType,
@@ -2940,6 +3386,9 @@ export async function handleData(
         payload: body,
       });
       if (!createSchemaCheck.ok) {
+        if (collection === 'users' && typeof body.assignedEmployeeId === 'string' && body.assignedEmployeeId.trim()) {
+          await rollbackOrphanEmployeeIfUnlinked(ydb, body.assignedEmployeeId);
+        }
         return json(event, createSchemaCheck.statusCode || 400, {
           error: createSchemaCheck.error,
           code: createSchemaCheck.code,
@@ -3387,6 +3836,9 @@ export async function handleData(
         if (method === 'POST' && cleanUserEmail) {
           const existingUsersByEmail = await ydb.findByField<any>('users', 'email', cleanUserEmail).catch(() => []);
           if ((existingUsersByEmail || []).length > 0) {
+            if (typeof body.assignedEmployeeId === 'string' && body.assignedEmployeeId.trim()) {
+              await rollbackOrphanEmployeeIfUnlinked(ydb, body.assignedEmployeeId);
+            }
             return json(event, 409, {
               error: `Пользователь с email ${cleanUserEmail} уже существует`,
               code: 'EMAIL_ALREADY_EXISTS',
@@ -3444,7 +3896,14 @@ export async function handleData(
         await normalizeCuratorAssignmentOnRecord(ydb, itemToSave);
       }
 
-      await ydb.putItem(collection, itemToSave);
+      try {
+        await ydb.putItem(collection, itemToSave);
+      } catch (putErr: any) {
+        if (collection === 'users' && method === 'POST' && typeof body.assignedEmployeeId === 'string' && body.assignedEmployeeId.trim()) {
+          await rollbackOrphanEmployeeIfUnlinked(ydb, body.assignedEmployeeId);
+        }
+        throw putErr;
+      }
       if (collection === 'users') {
         invalidateAuthUserCache(itemToSave.id || docId);
       } else if (collection === 'employees') {
@@ -3480,8 +3939,8 @@ export async function handleData(
       );
 
       // Check non-staff submissions:
-      // a) partner_applications / partners: allow non-staff (including public visitors) to submit pending applications on POST
-      if (!isStaff && (collection === 'partner_applications' || collection === 'partners')) {
+      // a) partner_applications: allow non-staff (including public visitors) to submit pending applications on POST
+      if (!isStaff && collection === 'partner_applications') {
         for (const forbiddenField of FORBIDDEN_CLIENT_PARTNER_FIELDS) {
           delete itemToSave[forbiddenField];
         }
@@ -3805,7 +4264,7 @@ export async function handleData(
 
     // 3. Client isolated collections write
     if (CLIENT_ISOLATED_COLLECTIONS.has(collection)) {
-      if (!authUser && collection !== 'seller_requests' && collection !== 'user_consents') {
+      if (!authUser && collection !== 'seller_requests') {
         return json(event, 401, { error: 'Требуется авторизация' });
       }
       const isStaff = authUser?.role === 'owner' || authUser?.role === 'employee';
@@ -3878,20 +4337,21 @@ export async function handleData(
 
       // Stamp real client IP, User-Agent, and user identity for 152-FZ compliance (BUG-318)
       if (collection === 'user_consents') {
+        if (!authUser) {
+          return json(event, 401, { error: 'Требуется авторизация для сохранения согласия', code: 'UNAUTHORIZED' });
+        }
         const consentClientIp = getClientIp(event);
         const normHeaders = normalizeHeaders(event.headers, event.multiValueHeaders);
         const userAgent = normHeaders['user-agent'] || itemToSave.userAgent || 'Unknown Browser';
         itemToSave.ipAddress = consentClientIp;
         itemToSave.userAgent = userAgent;
         itemToSave.timestamp = new Date().toISOString();
-        if (authUser) {
-          itemToSave.userId = authUser.id;
-          itemToSave.userEmail = authUser.email || '';
-          if (authUser.clientCode) itemToSave.clientCode = authUser.clientCode;
-        } else {
-          itemToSave.userId = `guest-${crypto.randomUUID().substring(0, 8)}`;
-          delete itemToSave.userEmail;
-        }
+        itemToSave.userId = authUser.id;
+        itemToSave.ownerId = authUser.id;
+        itemToSave.createdBy = authUser.id;
+        if ('uid' in itemToSave) itemToSave.uid = authUser.id;
+        itemToSave.userEmail = authUser.email || '';
+        if (authUser.clientCode) itemToSave.clientCode = authUser.clientCode;
       }
 
       // Auto-match preliminary requests on seller_requests submission
@@ -4164,11 +4624,18 @@ export async function handleData(
         }
       }
 
-      // Deduplicate documents_vault uploads by (entityId/lotId, category, fileSha256) (BUG-038)
+      // Normalize payment proof category & deduplicate documents_vault uploads (P1-3, BUG-038)
+      if (collection === 'documents_vault') {
+        const normCat = normalizeDocCategory(itemToSave.docCategory || itemToSave.category);
+        if (normCat) {
+          itemToSave.category = normCat;
+          itemToSave.docCategory = normCat;
+        }
+      }
       if (collection === 'documents_vault' && method === 'POST') {
         const sha = String(itemToSave.fileSha256 || itemToSave.sha256Hash || '').trim();
         const entityKey = String(itemToSave.lotCode || itemToSave.lotId || itemToSave.entityId || '').trim();
-        const docCategory = String(itemToSave.category || itemToSave.docCategory || '').trim();
+        const docCategory = normalizeDocCategory(itemToSave.docCategory || itemToSave.category) || '';
         if (sha) {
           itemToSave.fileSha256 = sha;
           itemToSave.sha256Hash = itemToSave.sha256Hash || sha;
@@ -4188,7 +4655,7 @@ export async function handleData(
           const existingDup = (candidates || []).find((d: any) => {
             if (!d || d.status === 'rejected') return false;
             const dSha = String(d.fileSha256 || d.sha256Hash || '').trim();
-            const dCat = String(d.category || d.docCategory || '').trim();
+            const dCat = normalizeDocCategory(d.docCategory || d.category) || '';
             const dEnt = String(d.lotCode || d.lotId || d.entityId || '').trim().toUpperCase();
             return dSha === sha && dCat === docCategory && dEnt === entityKey.toUpperCase();
           });
@@ -4455,7 +4922,8 @@ export async function handleData(
           itemToSave.approvalStatus === 'approved_for_packaging' ||
           itemToSave.approvalStatus === 'approved' ||
           (itemToSave.currentStage !== undefined && Number(itemToSave.currentStage) >= 2) ||
-          itemToSave.isPublished === true;
+          itemToSave.isPublished === true ||
+          itemToSave.status === 'available';
 
         const hasAssignedCurator = Boolean(
           itemToSave.assignedEmployeeId ||
@@ -4529,6 +4997,7 @@ export async function handleData(
           const transitionsToVerifiedOrPublish =
             !wasAlreadyVerified ||
             (!existingLotRecord?.isPublished && itemToSave.isPublished === true) ||
+            (existingLotRecord?.status !== 'available' && itemToSave.status === 'available') ||
             (!existingLotRecord?.isVerified && itemToSave.isVerified === true);
 
           if (transitionsToVerifiedOrPublish && attemptsLegalVerificationOrStage2) {
@@ -4887,6 +5356,11 @@ export async function handleData(
     }
 
     return json(event, 404, { error: `Коллекция ${collection} не найдена` });
+    } finally {
+      if (method === 'POST' && idemLock.release && !idemReleased) {
+        await idemLock.release();
+      }
+    }
   }
 
   // --- DELETE Document ---
@@ -4923,9 +5397,14 @@ export async function handleData(
       }
     }
 
-    // Settings, audit_logs, users, employees require owner for deletion
-    if (OWNER_ONLY_COLLECTIONS.has(collection) || collection === 'employees' || collection.includes('settings')) {
-      if (!isOwner) return json(event, 403, { error: 'Удаление разрешено только владельцу' });
+    // Settings, audit_logs, users, employees, and owner-only collections require owner for deletion
+    if (
+      OWNER_ONLY_COLLECTIONS.has(collection) ||
+      OWNER_ONLY_WRITE_COLLECTIONS.has(collection) ||
+      collection === 'employees' ||
+      collection.includes('settings')
+    ) {
+      if (!isOwner) return json(event, 403, { error: 'Удаление разрешено только владельцу', code: 'OWNER_ONLY_WRITE' });
     } else if (!isStaff) {
       if (collection === 'lots' || collection === 'deals') {
         const existingToDelete = await ydb.getItem<any>(collection, id);

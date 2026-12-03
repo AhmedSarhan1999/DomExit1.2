@@ -790,6 +790,8 @@ const CREATE_EXTRA_FIELDS: Record<string, readonly string[]> = {
     'priceRub',
     'paidBySellerRub',
     'createdBy',
+    'draftCode',
+    'draftLotCode',
   ],
   deals: [
     'commissionRub',
@@ -815,6 +817,8 @@ const CREATE_EXTRA_FIELDS: Record<string, readonly string[]> = {
     'price',
     'dduContractPrice',
     'cashPaidBySeller',
+    'draftCode',
+    'draftLotCode',
   ],
   buyer_applications: [
     'offeredPrice',
@@ -998,6 +1002,7 @@ export async function storeIdempotencyResponse(params: {
         id: params.cacheKey,
         scope: `idempotency_${params.routeKey}`,
         actorKey: params.actorId,
+        state: 'completed',
         count: 1,
         expiresAt: Date.now() + 600_000,
         responseJson,
@@ -1007,4 +1012,171 @@ export async function storeIdempotencyResponse(params: {
   } catch {
     // Non-fatal fallback
   }
+}
+
+export interface IdempotencyLockResult {
+  key: string | null;
+  cached: { statusCode: number; body: any } | null;
+  release?: (result?: { statusCode: number; body: any }) => Promise<void>;
+}
+
+const inFlightIdempotencyLocks = new Map<string, Promise<{ statusCode: number; body: any } | null>>();
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function acquireIdempotencyLock(params: {
+  event: YcHttpEvent;
+  actorId: string;
+  routeKey: string;
+  ydb: any;
+}): Promise<IdempotencyLockResult> {
+  const rawKey = getIdempotencyHeader(params.event);
+  if (!rawKey) return { key: null, cached: null };
+
+  const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex').slice(0, 32);
+  const cacheKey = `idem:${params.actorId}:${params.routeKey}:${keyHash}`;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const memCached = appCache.get<{ statusCode: number; body: any }>(cacheKey);
+    if (memCached) {
+      return { key: cacheKey, cached: memCached };
+    }
+
+    const existingFlight = inFlightIdempotencyLocks.get(cacheKey);
+    if (existingFlight) {
+      const awaited = await existingFlight;
+      if (awaited) {
+        return { key: cacheKey, cached: awaited };
+      }
+      continue;
+    }
+
+    // Register local in-flight lock synchronously before any await
+    let resolveDeferred!: (val: { statusCode: number; body: any } | null) => void;
+    const deferredPromise = new Promise<{ statusCode: number; body: any } | null>((resolve) => {
+      resolveDeferred = resolve;
+    });
+    inFlightIdempotencyLocks.set(cacheKey, deferredPromise);
+
+    let localFinished = false;
+    const finishLocal = (res: { statusCode: number; body: any } | null) => {
+      if (localFinished) return;
+      localFinished = true;
+      if (inFlightIdempotencyLocks.get(cacheKey) === deferredPromise) {
+        inFlightIdempotencyLocks.delete(cacheKey);
+      }
+      resolveDeferred(res);
+    };
+
+    const lockToken = crypto.randomUUID();
+    const nowMs = Date.now();
+    let distributedLockClaimed = false;
+
+    if (typeof params.ydb?.callApi === 'function') {
+      try {
+        await params.ydb.callApi('DynamoDB_20120810.PutItem', {
+          TableName: params.ydb.resolveTableName('rate_limits'),
+          Item: {
+            id: { S: cacheKey },
+            scope: { S: `idempotency_${params.routeKey}` },
+            actorKey: { S: params.actorId },
+            state: { S: 'in_flight' },
+            lockToken: { S: lockToken },
+            count: { N: '1' },
+            expiresAt: { N: String(nowMs + 30_000) },
+            createdAt: { S: new Date(nowMs).toISOString() },
+          },
+          ConditionExpression: 'attribute_not_exists(id) OR expiresAt < :now',
+          ExpressionAttributeValues: {
+            ':now': { N: String(nowMs) },
+          },
+        });
+        distributedLockClaimed = true;
+      } catch (err: any) {
+        const msg = String(err?.message || err || '');
+        if (/ConditionalCheckFailed|condition/i.test(msg)) {
+          // Another process/request holds the distributed lock or already completed
+          let shouldRetry = false;
+          for (let poll = 0; poll < 25; poll++) {
+            try {
+              const stored = await params.ydb.getItem('rate_limits', cacheKey);
+              if (stored && Number(stored.expiresAt || 0) > Date.now() && stored.responseJson) {
+                const parsed = JSON.parse(stored.responseJson);
+                appCache.set(cacheKey, parsed, 600_000);
+                finishLocal(parsed);
+                return { key: cacheKey, cached: parsed };
+              }
+              if (!stored || Number(stored.expiresAt || 0) <= Date.now()) {
+                shouldRetry = true;
+                break;
+              }
+            } catch {
+              // ignore transient read errors while polling
+            }
+            await sleepMs(150);
+          }
+
+          finishLocal(null);
+          if (shouldRetry && attempt === 0) {
+            continue;
+          }
+          return {
+            key: cacheKey,
+            cached: {
+              statusCode: 409,
+              body: {
+                error: 'Запрос с этим Idempotency-Key уже выполняется. Повторите через секунду.',
+                code: 'IDEMPOTENCY_IN_FLIGHT',
+              },
+            },
+          };
+        }
+
+        // Non-conditional YDB error (e.g. table degraded): check once for cached response
+        try {
+          const stored = await params.ydb.getItem('rate_limits', cacheKey);
+          if (stored && Number(stored.expiresAt || 0) > Date.now() && stored.responseJson) {
+            const parsed = JSON.parse(stored.responseJson);
+            appCache.set(cacheKey, parsed, 600_000);
+            finishLocal(parsed);
+            return { key: cacheKey, cached: parsed };
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    let released = false;
+    const release = async (result?: { statusCode: number; body: any }): Promise<void> => {
+      if (released) return;
+      released = true;
+      try {
+        if (result && result.statusCode < 500) {
+          await storeIdempotencyResponse({
+            cacheKey,
+            statusCode: result.statusCode,
+            body: result.body,
+            ydb: params.ydb,
+            actorId: params.actorId,
+            routeKey: params.routeKey,
+          });
+          finishLocal(result);
+        } else {
+          if (distributedLockClaimed && typeof params.ydb?.deleteItem === 'function') {
+            await params.ydb.deleteItem('rate_limits', cacheKey).catch(() => {});
+          }
+          finishLocal(null);
+        }
+      } catch {
+        finishLocal(result && result.statusCode < 500 ? result : null);
+      }
+    };
+
+    return { key: cacheKey, cached: null, release };
+  }
+
+  return { key: cacheKey, cached: null };
 }

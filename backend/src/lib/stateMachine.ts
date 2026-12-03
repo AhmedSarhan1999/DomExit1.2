@@ -93,6 +93,43 @@ const EARLY_NON_FINAL_LOT_STATUSES = new Set<string>([
 ]);
 
 const FINAL_LOT_STATUSES = new Set<string>(['closed', 'sold', 'archived']);
+const PUBLISH_GATED_PREV_STATUSES = new Set<string>(['draft', 'intake_moderation', 'packaging']);
+const EARLY_AUDIT_AXES = new Set<string>(['title_encumbrances', 'bankruptcy_debts', 'developer_settlement']);
+const REQUIRED_RADAR_REGISTRIES = ['fssp', 'fedresurs', 'sudrf', 'nash_dom_rf'] as const;
+const PASSED_RADAR_STATUSES = new Set<string>(['clean', 'clear', 'attention', 'warning']);
+
+export function isLegalAuditFullyChecked(lot: Record<string, any> | null | undefined): boolean {
+  if (!lot || typeof lot !== 'object') return false;
+  if (lot.isVerified !== true) return false;
+
+  const axes = Array.isArray(lot.legalAuditAxes) ? lot.legalAuditAxes : [];
+  if (axes.length < 5) return false;
+  for (const ax of axes) {
+    if (!ax || ax.evaluated !== true) return false;
+    const status = String(ax.status || '').trim();
+    if (!status || status === 'unverified' || status === 'critical_risk') return false;
+    if (EARLY_AUDIT_AXES.has(String(ax.id || '').trim()) && status === 'required_at_deal') return false;
+    if (!String(ax.notes || '').trim()) return false;
+  }
+
+  const radar = Array.isArray(lot.legalRadarChecks) ? lot.legalRadarChecks : [];
+  const radarMap = new Map<string, any>();
+  for (const rc of radar) {
+    if (!rc || typeof rc !== 'object') continue;
+    const status = String(rc.status || '').trim();
+    if (status === 'critical' || status === 'risk') return false;
+    const key = String(rc.registryId || rc.registry || '').trim();
+    if (key) radarMap.set(key, rc);
+  }
+  for (const regId of REQUIRED_RADAR_REGISTRIES) {
+    const entry = radarMap.get(regId);
+    if (!entry || !PASSED_RADAR_STATUSES.has(String(entry.status || '').trim())) {
+      return false;
+    }
+  }
+
+  return true;
+}
 
 export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
   draft: new Set([
@@ -101,6 +138,7 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'pending_curator_assignment',
     'pending_legal_audit',
     'legal_audit',
+    'available',
     'rejected',
     'withdrawn',
   ]),
@@ -111,6 +149,7 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'legal_audit',
     'approved_for_packaging',
     'packaging',
+    'available',
     'rejected',
     'withdrawn',
     'blocked',
@@ -358,12 +397,23 @@ export function validateLotMutation(params: {
     }
   }
 
+  if (rawPayload.status !== undefined && rawPayload.status !== null && rawPayload.status !== '') {
+    if (typeof rawPayload.status !== 'string' || !LOT_STATUS_SET.has(rawPayload.status.trim())) {
+      return {
+        ok: false,
+        statusCode: 400,
+        code: 'INVALID_STATUS',
+        error: `Недопустимый статус лота: «${String(rawPayload.status)}»`,
+      };
+    }
+  }
+
   const nextStatus = mergedItem.status ? String(mergedItem.status).trim() : '';
   if (nextStatus && !LOT_STATUS_SET.has(nextStatus)) {
     return {
       ok: false,
       statusCode: 400,
-      code: 'INVALID_LOT_STATUS',
+      code: 'INVALID_STATUS',
       error: `Недопустимый статус лота: «${nextStatus}»`,
     };
   }
@@ -406,6 +456,48 @@ export function validateLotMutation(params: {
           code: 'INVALID_LOT_TRANSITION',
           error: `Переход статуса лота из «${prevStatus}» в «${nextStatus}» запрещён`,
         };
+      }
+      if (nextStatus === 'available' && PUBLISH_GATED_PREV_STATUSES.has(prevStatus)) {
+        const hasPackagingApproval =
+          existingRecord.approvalStatus === 'approved_for_packaging' ||
+          mergedItem.approvalStatus === 'approved_for_packaging';
+        if (!hasPackagingApproval) {
+          return {
+            ok: false,
+            statusCode: 409,
+            code: 'INVALID_LOT_TRANSITION',
+            error: 'Переход статуса лота в «available» разрешён только при approvalStatus === "approved_for_packaging"',
+          };
+        }
+        const hasAssignedCurator = Boolean(
+          String(
+            mergedItem.assignedEmployeeId ||
+              mergedItem.assignedCuratorId ||
+              mergedItem.curatorEmployeeId ||
+              mergedItem.curatorId ||
+              existingRecord.assignedEmployeeId ||
+              existingRecord.assignedCuratorId ||
+              existingRecord.curatorEmployeeId ||
+              existingRecord.curatorId ||
+              ''
+          ).trim()
+        );
+        if (!hasAssignedCurator) {
+          return {
+            ok: false,
+            statusCode: 409,
+            code: 'CURATOR_ASSIGNMENT_REQUIRED',
+            error: 'Переход статуса лота в «available» запрещён без назначенного куратора',
+          };
+        }
+        if (!isLegalAuditFullyChecked(mergedItem)) {
+          return {
+            ok: false,
+            statusCode: 409,
+            code: 'LEGAL_AUDIT_REQUIRED',
+            error: 'Переход статуса лота в «available» запрещён до полного прохождения правового аудита',
+          };
+        }
       }
     }
   }
