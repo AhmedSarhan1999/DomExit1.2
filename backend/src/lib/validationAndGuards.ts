@@ -353,9 +353,12 @@ export interface ValidationResult {
 const BIK_FIELDS = ['bik', 'bankBik', 'escrowBankBik', 'sellerBik', 'sellerBankBik'] as const;
 const BANK_ACCOUNT_FIELDS = [
   'escrowAccountNumber',
+  'escrowNumber',
   'bankAccount',
   'bankAccountNumber',
   'accountNumber',
+  'account',
+  'sbrAccount',
   'sbrAccountNumber',
   'settlementAccount',
   'sellerBankAccount',
@@ -369,7 +372,7 @@ export function validateAndSanitizeClosingBankDetails(payload: Record<string, an
   }
 
   const cloned: Record<string, any> = { ...payload };
-  const nestedKeys = ['escrowWorkflow', 'bankDetails', 'bankRequisites'] as const;
+  const nestedKeys = ['escrowWorkflow', 'sbrDetails', 'bankDetails', 'bankRequisites'] as const;
   const targets: Array<Record<string, any>> = [cloned];
 
   for (const nk of nestedKeys) {

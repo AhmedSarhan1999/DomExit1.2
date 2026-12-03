@@ -5,6 +5,7 @@
 import { UserProfile } from '../types.js';
 import { isDealTerminalClosed } from './stateMachine.js';
 import { stripHtmlTagsPlain, validateAndSanitizeClosingBankDetails } from './validationAndGuards.js';
+import { hasEmployeeModuleAccess } from './rbac.js';
 
 export interface ClosingGateFailure {
   ok: false;
@@ -270,7 +271,15 @@ export async function verifyClosingGates(params: {
     };
   }
 
-  // 1b. Reject manual client mutation of server-derived legal audit & fee fields (P1-5)
+  const canMutatePlatformFee = Boolean(
+    authUser &&
+      (authUser.role === 'owner' ||
+        authUser.role === 'admin' ||
+        (authUser.role === 'employee' && hasEmployeeModuleAccess(authUser, 'closing')))
+  );
+
+  // 1b. Reject manual client mutation of server-derived legal audit fields (P1-5)
+  // platformFeeConfirmed may be mutated by owner or employee with closing permissions.
   if (!isFinalize) {
     const forbiddenMutations: string[] = [];
     if (Boolean(nextDeal.fsspClear) !== Boolean(existingDeal.fsspClear)) {
@@ -285,7 +294,7 @@ export async function verifyClosingGates(params: {
     const nextFee =
       nextDeal.platformFeeConfirmed === true ||
       nextDeal.escrowWorkflow?.platformFeeConfirmed === true;
-    if (nextFee !== prevFee) {
+    if (nextFee !== prevFee && !canMutatePlatformFee) {
       forbiddenMutations.push('platformFeeConfirmed');
     }
     if (forbiddenMutations.length > 0) {
@@ -293,7 +302,7 @@ export async function verifyClosingGates(params: {
         ok: false,
         statusCode: 403,
         code: 'FORBIDDEN_FIELD_MUTATION',
-        error: `Ручное изменение полей юридического аудита запрещено (${forbiddenMutations.join(', ')}). Значения вычисляются сервером из подтверждённых записей аудита.`,
+        error: `Ручное изменение полей юридического аудита запрещено (${forbiddenMutations.join(', ')}).`,
       };
     }
   }
@@ -496,18 +505,35 @@ export async function verifyClosingGates(params: {
     (buyerNdaSigned ? 1 : 0) + (buyerOfferSigned ? 1 : 0) + (sellerConsentSigned ? 1 : 0);
 
   const derivedClearance = await deriveLegalAuditClearance(ydb, resolvedLot, existingDeal);
+  const explicitNextFee =
+    nextDeal.platformFeeConfirmed !== undefined
+      ? Boolean(nextDeal.platformFeeConfirmed)
+      : nextDeal.escrowWorkflow?.platformFeeConfirmed !== undefined
+      ? Boolean(nextDeal.escrowWorkflow.platformFeeConfirmed)
+      : undefined;
+  const existingFee = Boolean(
+    existingDeal.platformFeeConfirmed === true ||
+      existingDeal.escrowWorkflow?.platformFeeConfirmed === true
+  );
+  const effectivePlatformFeeConfirmed = canMutatePlatformFee
+    ? (explicitNextFee !== undefined ? explicitNextFee : existingFee || derivedClearance.platformFeeConfirmed)
+    : (existingFee || derivedClearance.platformFeeConfirmed);
+  const effectiveClearance = {
+    ...derivedClearance,
+    platformFeeConfirmed: effectivePlatformFeeConfirmed,
+  };
 
   if (nextEw.step === 'deal_cancelled' || nextDeal.closingStep === 'deal_cancelled') {
     nextDeal.fsspClear = derivedClearance.fsspClear;
     nextDeal.efrsbClear = derivedClearance.efrsbClear;
-    nextDeal.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+    nextDeal.platformFeeConfirmed = effectivePlatformFeeConfirmed;
     if (nextDeal.escrowWorkflow) {
-      nextDeal.escrowWorkflow.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+      nextDeal.escrowWorkflow.platformFeeConfirmed = effectivePlatformFeeConfirmed;
     }
     return {
       ok: true,
       pepSummary: { buyerNdaSigned, buyerOfferSigned, sellerConsentSigned, signedCount },
-      legalClearance: derivedClearance,
+      legalClearance: effectiveClearance,
     };
   }
 
@@ -623,11 +649,21 @@ export async function verifyClosingGates(params: {
   }
 
   // 4. Finalization Legal Clearance & Closing Proofs Gate (BUG-064, 065, 329)
+  const isActualClose =
+    isFinalize ||
+    nextStage === 'completed' ||
+    nextStatus === 'closed' ||
+    nextStatus === 'completed' ||
+    nextStatus === 'payout_completed' ||
+    nextStatus === 'registered_rosreestr' ||
+    nextEw.step === 'deal_finalized' ||
+    nextDeal.closingStep === 'deal_finalized';
+
   if (attemptsFinalStage) {
     if (
       !derivedClearance.fsspClear ||
       !derivedClearance.efrsbClear ||
-      !derivedClearance.platformFeeConfirmed
+      (isActualClose && !effectivePlatformFeeConfirmed)
     ) {
       return {
         ok: false,
@@ -651,12 +687,12 @@ export async function verifyClosingGates(params: {
     }
   }
 
-  // Persist strictly server-derived legal clearance & fee flags onto nextDeal
+  // Persist legal clearance & fee flags onto nextDeal
   nextDeal.fsspClear = derivedClearance.fsspClear;
   nextDeal.efrsbClear = derivedClearance.efrsbClear;
-  nextDeal.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+  nextDeal.platformFeeConfirmed = effectivePlatformFeeConfirmed;
   if (nextDeal.escrowWorkflow) {
-    nextDeal.escrowWorkflow.platformFeeConfirmed = derivedClearance.platformFeeConfirmed;
+    nextDeal.escrowWorkflow.platformFeeConfirmed = effectivePlatformFeeConfirmed;
   }
 
   return {
@@ -667,7 +703,7 @@ export async function verifyClosingGates(params: {
       sellerConsentSigned,
       signedCount,
     },
-    legalClearance: derivedClearance,
+    legalClearance: effectiveClearance,
   };
 }
 

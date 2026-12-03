@@ -5,6 +5,7 @@ import { putS3JsonObject } from './s3Client.js';
 import { normalizeHeaders } from './http.js';
 import { appCache } from './cache.js';
 import { logger } from './logger.js';
+import { hasEmployeeModuleAccess } from './rbac.js';
 
 /**
  * Collections where POST MUST ignore any client-supplied ID and generate a unique server-side ID (BUG-500).
@@ -274,6 +275,14 @@ const DEAL_STAFF_MUTABLE_FIELDS = new Set<string>([
   'escrowWorkflow',
   'platformFeeConfirmed',
   'sbrDetails',
+  'bik',
+  'bankBik',
+  'escrowAccountNumber',
+  'bankAccount',
+  'bankAccountNumber',
+  'accountNumber',
+  'bankDetails',
+  'bankRequisites',
   'kuvdNumber',
   'spousalConsent',
   'signingProofVideos',
@@ -671,6 +680,76 @@ export function generateServerRecordId(collection: string): string {
   }
 }
 
+export function isValidBik(val: unknown): boolean {
+  if (typeof val !== 'string' && typeof val !== 'number') return false;
+  return /^\d{9}$/.test(String(val).trim());
+}
+
+export function isValidBankAccount(val: unknown): boolean {
+  if (typeof val !== 'string' && typeof val !== 'number') return false;
+  return /^\d{20}$/.test(String(val).trim());
+}
+
+const DEAL_BIK_KEYS = ['bik', 'bankBik', 'escrowBankBik', 'sellerBik', 'sellerBankBik'] as const;
+const DEAL_ACCOUNT_KEYS = [
+  'escrowAccountNumber',
+  'escrowNumber',
+  'bankAccount',
+  'bankAccountNumber',
+  'accountNumber',
+  'account',
+  'sbrAccount',
+  'sbrAccountNumber',
+  'settlementAccount',
+  'sellerBankAccount',
+  'correspondentAccount',
+] as const;
+
+export function validateDealBankFields(
+  payload: Record<string, any> | null | undefined
+): { ok: true } | { ok: false; statusCode: 400; code: 'BAD_REQUEST'; error: string } {
+  if (!payload || typeof payload !== 'object') return { ok: true };
+
+  const targets: Array<Record<string, any>> = [payload];
+  for (const nk of ['escrowWorkflow', 'sbrDetails', 'bankDetails', 'bankRequisites'] as const) {
+    const sub = payload[nk];
+    if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
+      targets.push(sub);
+    }
+  }
+
+  for (const obj of targets) {
+    for (const key of DEAL_BIK_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+      const val = obj[key];
+      if (val === undefined || val === null || String(val) === '') continue;
+      if (!isValidBik(val)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный БИК банка: требуется ровно 9 цифр',
+        };
+      }
+    }
+    for (const key of DEAL_ACCOUNT_KEYS) {
+      if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+      const val = obj[key];
+      if (val === undefined || val === null || String(val) === '') continue;
+      if (!isValidBankAccount(val)) {
+        return {
+          ok: false,
+          statusCode: 400,
+          code: 'BAD_REQUEST',
+          error: 'Некорректный номер банковского счёта: требуется ровно 20 цифр',
+        };
+      }
+    }
+  }
+
+  return { ok: true };
+}
+
 export interface MergePrepResult {
   ok: boolean;
   statusCode?: number;
@@ -816,6 +895,38 @@ export function prepareWhitelistedUpdate(params: {
       code: 'FORBIDDEN_FIELD_MUTATION',
       error: `Изменение полей (${forbiddenMutations.join(', ')}) запрещено для вашей роли в коллекции ${collection}`,
     };
+  }
+
+  if (collection === 'deals') {
+    const canMutatePlatformFee =
+      isOwner ||
+      (authUser?.role === 'employee' && hasEmployeeModuleAccess(authUser, 'closing'));
+    const touchesTopLevelFee =
+      Object.prototype.hasOwnProperty.call(payload, 'platformFeeConfirmed') &&
+      payload.platformFeeConfirmed !== undefined &&
+      Boolean(payload.platformFeeConfirmed) !== Boolean(existing?.platformFeeConfirmed);
+    const touchesNestedFee =
+      payload.escrowWorkflow &&
+      typeof payload.escrowWorkflow === 'object' &&
+      Object.prototype.hasOwnProperty.call(payload.escrowWorkflow, 'platformFeeConfirmed') &&
+      payload.escrowWorkflow.platformFeeConfirmed !== undefined &&
+      Boolean(payload.escrowWorkflow.platformFeeConfirmed) !==
+        Boolean(existing?.escrowWorkflow?.platformFeeConfirmed);
+
+    if ((touchesTopLevelFee || touchesNestedFee) && !canMutatePlatformFee) {
+      return {
+        ok: false,
+        statusCode: 403,
+        code: 'FORBIDDEN_FIELD_MUTATION',
+        error:
+          'Изменение поля platformFeeConfirmed разрешено только владельцу или сотруднику с правами закрытия сделок',
+      };
+    }
+
+    const bankCheck = validateDealBankFields(payload);
+    if (!bankCheck.ok) {
+      return bankCheck;
+    }
   }
 
   // Extract only mutable fields explicitly allowed for caller role (stripping echoed read-only fields)

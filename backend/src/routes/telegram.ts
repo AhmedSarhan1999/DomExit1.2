@@ -484,14 +484,8 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
 
         return json(event, 200, {
           ok: true,
-          success: true,
-          sent: false,
           delivered: false,
-          telegramDelivered: false,
           emailFallbackSent,
-          message: msg,
-          description: msg,
-          code: isTimeout ? 'TELEGRAM_DELIVERY_TIMEOUT' : 'TELEGRAM_DELIVERY_FAILED',
         });
       }
 
@@ -515,14 +509,8 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
       const msg = err?.message || 'Ошибка при отправке уведомления в Telegram';
       return json(event, 200, {
         ok: true,
-        success: true,
-        sent: false,
         delivered: false,
-        telegramDelivered: false,
         emailFallbackSent,
-        message: msg,
-        description: msg,
-        code: 'TELEGRAM_DELIVERY_FAILED',
       });
     } finally {
       if (timeoutHandle) clearTimeout(timeoutHandle);

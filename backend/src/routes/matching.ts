@@ -1450,7 +1450,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       `Документов прикреплено: <b>${sanitizedProofDocs.length}</b> • Готовность: 24ч=${body.readiness24h ? 'Да' : 'Нет'}, Депозит 48ч=${body.deposit48h ? 'Да' : 'Нет'}` +
       (newApp.buyerComment ? `\nКомментарий: <i>${escapeHtml(newApp.buyerComment.slice(0, 220))}</i>` : '');
 
-    await notifyStaff(text).catch((err: any) =>
+    void notifyStaff(text).catch((err: any) =>
       logger.warn('Failed to notify staff about queue application', { meta: { error: err.message } })
     );
 
@@ -2895,10 +2895,22 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       }
 
       // Enforce server-side closing gates: 3 PEP signatures, legal clearances, SBR/EGRN proofs, and closed-deal lock (BUG-064, 065, 239)
+      const dealForGate = {
+        ...deal,
+        ...(body?.platformFeeConfirmed !== undefined
+          ? {
+              platformFeeConfirmed: Boolean(body.platformFeeConfirmed),
+              escrowWorkflow: {
+                ...(deal.escrowWorkflow || {}),
+                platformFeeConfirmed: Boolean(body.platformFeeConfirmed),
+              },
+            }
+          : {}),
+      };
       const gateResult = await verifyClosingGates({
         ydb,
         existingDeal: deal,
-        nextDeal: deal,
+        nextDeal: dealForGate,
         lot,
         authUser,
         isFinalize: true,

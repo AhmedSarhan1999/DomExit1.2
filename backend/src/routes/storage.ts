@@ -103,6 +103,7 @@ export async function handleStorage(
     }
 
     const lotCode = rawLotCode.trim() || 'general';
+    let effectiveLotCode = lotCode;
     const fileName = rawFileName.trim();
     const contentType = body?.contentType?.trim().toLowerCase();
     const fileSize = body?.fileSize;
@@ -137,26 +138,65 @@ export async function handleStorage(
         }
       }
 
+      let dealRecord: any = null;
+      if (!lotRecord) {
+        dealRecord = await ydb.getItem<any>('deals', lotCode).catch(() => null);
+        if (!dealRecord && !ydb.isV2TablesEnabled()) {
+          const allDeals = await ydb.scanAll<any>('deals', 300).catch(() => []);
+          dealRecord =
+            (allDeals || []).find(
+              (d: any) =>
+                String(d.id || d.dealId || '').toUpperCase() === targetUpper ||
+                String(d.lotCode || '').toUpperCase() === targetUpper
+            ) || null;
+        }
+        if (dealRecord) {
+          const dealLotKey = String(dealRecord.lotCode || dealRecord.lotId || '').trim();
+          if (dealLotKey) {
+            lotRecord = await ydb.getItem<any>('lots', dealLotKey).catch(() => null);
+            if (!lotRecord && ydb.isV2TablesEnabled()) {
+              lotRecord =
+                (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: dealLotKey.toUpperCase(), limit: 5 }))[0] ||
+                null;
+            }
+          }
+          effectiveLotCode = String(dealRecord.lotCode || lotRecord?.lotCode || lotCode).trim();
+        }
+      } else {
+        effectiveLotCode = String(lotRecord.lotCode || lotCode).trim();
+      }
+
       if (isStaff) {
         const isOwnSellerLot =
           Boolean(lotRecord) &&
           (lotRecord.sellerUserId === authUser.id ||
             lotRecord.sellerId === authUser.id ||
             lotRecord.ownerId === authUser.id);
-        if (!lotRecord || (!isEmployeeAssignedToRecord(authUser, lotRecord) && !isOwnSellerLot)) {
+        const authorizedLot =
+          Boolean(lotRecord) && (isEmployeeAssignedToRecord(authUser, lotRecord) || isOwnSellerLot);
+        const authorizedDeal =
+          Boolean(dealRecord) && isEmployeeAssignedToRecord(authUser, dealRecord);
+        if ((!lotRecord && !dealRecord) || (!authorizedLot && !authorizedDeal)) {
           return json(event, 403, {
             error: 'У вас нет прав на загрузку файлов для данного объекта',
             code: 'FORBIDDEN_LOT_UPLOAD',
           });
         }
-      } else if (lotRecord) {
+      } else if (lotRecord || dealRecord) {
         const isLotSeller =
-          lotRecord.sellerUserId === authUser.id ||
-          lotRecord.sellerId === authUser.id ||
-          lotRecord.ownerId === authUser.id;
+          Boolean(lotRecord) &&
+          (lotRecord.sellerUserId === authUser.id ||
+            lotRecord.sellerId === authUser.id ||
+            lotRecord.ownerId === authUser.id);
+        const isDealParty =
+          Boolean(dealRecord) &&
+          (dealRecord.buyerId === authUser.id ||
+            dealRecord.buyerUserId === authUser.id ||
+            dealRecord.sellerId === authUser.id ||
+            dealRecord.sellerUserId === authUser.id);
         let isVerifiedDealBuyer =
-          lotRecord.buyerUserId === authUser.id || lotRecord.buyerId === authUser.id;
-        if (!isVerifiedDealBuyer) {
+          Boolean(lotRecord) && (lotRecord.buyerUserId === authUser.id || lotRecord.buyerId === authUser.id);
+        if (!isVerifiedDealBuyer && !isDealParty) {
           const buyerDeals = ydb.isV2TablesEnabled()
             ? await ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'buyerId-createdAt-index', hashKey: 'buyerId', hashValue: authUser.id })
             : await ydb.scanAll<any>('deals', 300);
@@ -167,7 +207,7 @@ export async function handleStorage(
               (d.buyerId === authUser.id || d.buyerUserId === authUser.id)
           );
         }
-        if (!isLotSeller && !isVerifiedDealBuyer) {
+        if (!isLotSeller && !isDealParty && !isVerifiedDealBuyer) {
           return json(event, 403, {
             error: 'Загрузка документов и фото разрешена только владельцу лота или покупателю по сделке',
             code: 'FORBIDDEN_LOT_UPLOAD',
@@ -199,7 +239,7 @@ export async function handleStorage(
           ? `avatars/${authUser.id}/${uuid}-${safeName || 'avatar.webp'}`
           : body?.isDraft
           ? `photos/drafts/${authUser.id}/${uuid}-${safeName || 'photo.webp'}`
-          : `photos/${lotCode}/${uuid}-${safeName || 'photo.webp'}`;
+          : `photos/${effectiveLotCode}/${uuid}-${safeName || 'photo.webp'}`;
       const cacheControl = body?.includeCacheControl ? 'public, max-age=86400' : undefined;
       const uploadUrl = await createPresignedUploadUrl({
         bucket: cfg.S3_PUBLIC_BUCKET,
@@ -242,7 +282,7 @@ export async function handleStorage(
 
     const key = body?.isDraft
       ? `documents/drafts/${authUser.id}/${uuid}-${safeName}`
-      : `documents/${lotCode}/${uuid}-${safeName}`;
+      : `documents/${effectiveLotCode}/${uuid}-${safeName}`;
     const uploadUrl = await createPresignedUploadUrl({
       bucket: cfg.S3_PRIVATE_BUCKET,
       key,

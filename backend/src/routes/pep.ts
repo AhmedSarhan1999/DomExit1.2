@@ -779,7 +779,7 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
         requestedDocumentType: documentType,
         deliveryChannel: channelUsed,
         certificateUrl: `/api/pep/certificate/${sigId}`,
-        fileName: `PEP-Certificate-${canonicalLotCode}.html`,
+        fileName: `PEP-Certificate-${canonicalLotCode}.pdf`,
       },
     });
 
@@ -917,7 +917,154 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
     });
   }
 
-  // 5. GET /api/pep/certificate/:id — Download verifiable HTML certificate (BUG-131)
+const RU_TO_LATIN: Record<string, string> = {
+  А: 'A', Б: 'B', В: 'V', Г: 'G', Д: 'D', Е: 'E', Ё: 'Yo', Ж: 'Zh', З: 'Z', И: 'I', Й: 'Y',
+  К: 'K', Л: 'L', М: 'M', Н: 'N', О: 'O', П: 'P', Р: 'R', С: 'S', Т: 'T', У: 'U', Ф: 'F',
+  Х: 'Kh', Ц: 'Ts', Ч: 'Ch', Ш: 'Sh', Щ: 'Shch', Ъ: '', Ы: 'Y', Ь: '', Э: 'E', Ю: 'Yu', Я: 'Ya',
+  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y',
+  к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f',
+  х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya',
+  '№': 'No.', '«': '"', '»': '"', '—': '-', '–': '-', '•': '*',
+};
+
+function transliterateRuToAscii(input: string): string {
+  let out = '';
+  for (const ch of String(input || '')) {
+    if (RU_TO_LATIN[ch] !== undefined) {
+      out += RU_TO_LATIN[ch];
+    } else {
+      const code = ch.charCodeAt(0);
+      out += code >= 32 && code <= 126 ? ch : ' ';
+    }
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
+function pdfEscapeString(str: string): string {
+  return str.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+}
+
+function wrapAsciiText(text: string, maxChars: number): string[] {
+  const words = text.split(' ');
+  const lines: string[] = [];
+  let curr = '';
+  for (const w of words) {
+    if (!w) continue;
+    if (w.length > maxChars) {
+      if (curr) {
+        lines.push(curr);
+        curr = '';
+      }
+      for (let i = 0; i < w.length; i += maxChars) {
+        lines.push(w.slice(i, i + maxChars));
+      }
+      continue;
+    }
+    if (!curr) {
+      curr = w;
+    } else if (curr.length + 1 + w.length <= maxChars) {
+      curr += ` ${w}`;
+    } else {
+      lines.push(curr);
+      curr = w;
+    }
+  }
+  if (curr) lines.push(curr);
+  return lines.length > 0 ? lines : ['-'];
+}
+
+function buildPepCertificatePdfBuffer(sig: any, certId: string): Buffer {
+  const docTitle =
+    sig.documentTitle ||
+    (sig.documentType === 'nda_viewing_act'
+      ? 'Akt prosmotra i NDA (PEP 63-FZ)'
+      : sig.documentType === 'seller_exclusive_consent'
+      ? 'Soglasie prodavtsa na soprovozhdenie (PEP 63-FZ)'
+      : 'Oferta bronirovaniya 2.5% (PEP 63-FZ)');
+  const hash = String(sig.documentTextHashSha256 || sig.docHashSha256 || '-');
+  const signedDate = sig.signedAt ? new Date(sig.signedAt).toISOString() : '-';
+  const signer = `${sig.userName || 'DomExit User'}${sig.userEmail ? ` (${sig.userEmail})` : ''}`;
+  const channel = String(sig.deliveryChannel || sig.verificationMethod || 'email');
+  const lotCode = String(sig.lotCode || '-');
+  const sigId = String(sig.id || certId);
+
+  const ops: string[] = [
+    '0.06 0.09 0.16 rg',
+    '48 778 499 2 re f',
+    'BT /F2 10 Tf 0.02 0.37 0.27 rg 48 796 Td (DOMEXIT * PEP 63-FZ CERTIFICATE) Tj ET',
+    'BT /F2 18 Tf 0.06 0.09 0.16 rg 48 750 Td (Simple Electronic Signature Certificate) Tj ET',
+    'BT /F1 10 Tf 0.39 0.45 0.55 rg 48 732 Td (Federal Law No. 63-FZ "On Electronic Signature") Tj ET',
+    '0.89 0.91 0.94 RG 1 w 48 718 m 547 718 l S',
+  ];
+
+  let y = 692;
+  const addRow = (label: string, value: string, mono = false) => {
+    const cleanVal = transliterateRuToAscii(value);
+    const wrapped = wrapAsciiText(cleanVal, mono ? 54 : 58);
+    ops.push(`BT /F2 10 Tf 0.39 0.45 0.55 rg 48 ${y} Td (${pdfEscapeString(label)}) Tj ET`);
+    const font = mono ? '/F3' : '/F1';
+    for (let i = 0; i < wrapped.length; i++) {
+      ops.push(
+        `BT ${font} 10 Tf 0.06 0.09 0.16 rg 185 ${y - i * 14} Td (${pdfEscapeString(wrapped[i])}) Tj ET`
+      );
+    }
+    const rowHeight = Math.max(1, wrapped.length) * 14 + 10;
+    const lineY = y - rowHeight + 6;
+    ops.push(`0.91 0.93 0.96 RG 0.5 w 48 ${lineY} m 547 ${lineY} l S`);
+    y -= rowHeight + 6;
+  };
+
+  addRow('Signature ID:', sigId, true);
+  addRow('Document:', docTitle, false);
+  addRow('Lot Code:', `#${lotCode}`, true);
+  addRow('Signatory:', signer, false);
+  addRow('Signed At (UTC):', signedDate, true);
+  addRow('OTP Channel:', channel, false);
+  addRow('SHA-256 Hash:', hash, true);
+  if (sig.ipHash) {
+    addRow('IP Hash:', String(sig.ipHash), true);
+  }
+
+  y -= 12;
+  ops.push(`0.95 0.97 0.99 rg 48 ${y - 54} 499 66 re f`);
+  ops.push(`BT /F1 9 Tf 0.20 0.25 0.33 rg 58 ${y - 6} Td (This certificate confirms that the electronic document was signed with a Simple Electronic) Tj ET`);
+  ops.push(`BT /F1 9 Tf 0.20 0.25 0.33 rg 58 ${y - 20} Td (Signature under Articles 5, 6 and 9 of Federal Law No. 63-FZ and is legally equivalent) Tj ET`);
+  ops.push(`BT /F1 9 Tf 0.20 0.25 0.33 rg 58 ${y - 34} Td (to a handwritten signature on paper.) Tj ET`);
+
+  const contentStream = ops.join('\n');
+  const objects: string[] = [
+    '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
+    '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
+    '6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n',
+    `7 0 obj\n<< /Length ${Buffer.byteLength(contentStream, 'latin1')} >>\nstream\n${contentStream}\nendstream\nendobj\n`,
+  ];
+
+  const header = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+  const chunks: Buffer[] = [Buffer.from(header, 'latin1')];
+  const offsets: number[] = [0];
+  let byteOffset = chunks[0].length;
+
+  for (const objStr of objects) {
+    offsets.push(byteOffset);
+    const objBuf = Buffer.from(objStr, 'latin1');
+    chunks.push(objBuf);
+    byteOffset += objBuf.length;
+  }
+
+  const xrefOffset = byteOffset;
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  const trailer = `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  chunks.push(Buffer.from(xref + trailer, 'latin1'));
+  return Buffer.concat(chunks);
+}
+
+  // 5. GET /api/pep/certificate/:id — Download verifiable PDF certificate (BUG-131)
   if (subPath.startsWith('/certificate/') && method === 'GET') {
     const certId = decodeURIComponent(subPath.replace('/certificate/', '').trim());
     if (!certId) {
@@ -932,42 +1079,8 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
       return json(event, 403, { error: 'Нет доступа к сертификату ПЭП другого пользователя' });
     }
 
-    const docTitle = escapeHtml(
-      sig.documentTitle ||
-        (sig.documentType === 'nda_viewing_act'
-          ? 'Акт просмотра и NDA (ПЭП 63-ФЗ)'
-          : sig.documentType === 'seller_exclusive_consent'
-          ? 'Согласие продавца на сопровождение (ПЭП 63-ФЗ)'
-          : 'Оферта бронирования 2.5% (ПЭП 63-ФЗ)')
-    );
-    const hash = escapeHtml(sig.documentTextHashSha256 || sig.docHashSha256 || '—');
-    const signedDate = sig.signedAt ? new Date(sig.signedAt).toLocaleString('ru-RU') : '—';
-    const safeId = escapeHtml(sig.id || certId);
-    const safeLot = escapeHtml(sig.lotCode || '—');
-    const safeSigner = escapeHtml(
-      `${sig.userName || 'Пользователь DomExit'}${sig.userEmail ? ` (${sig.userEmail})` : ''}`
-    );
-
-    const html = `<!doctype html>
-<html lang="ru">
-<head><meta charset="utf-8" /><title>Сертификат ПЭП 63-ФЗ — ${safeId}</title></head>
-<body style="font-family:sans-serif;background:#f8fafc;color:#0f172a;padding:32px;">
-  <div style="max-width:720px;margin:0 auto;background:#fff;border:2px solid #10b981;border-radius:16px;padding:28px 32px;">
-    <div style="font-size:11px;font-weight:800;color:#065f46;text-transform:uppercase;">ПЭП • Федеральный закон № 63-ФЗ</div>
-    <h1 style="font-size:20px;margin:10px 0 16px;">Сертификат простой электронной подписи</h1>
-    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">ID подписи</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-weight:700;">${safeId}</td></tr>
-      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Документ</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-weight:700;">${docTitle}</td></tr>
-      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Объект / Лот</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-weight:700;">#${safeLot}</td></tr>
-      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Подписант</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-weight:700;">${safeSigner}</td></tr>
-      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">Дата (МСК)</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;">${escapeHtml(signedDate)}</td></tr>
-      <tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;color:#64748b;">SHA-256 хеш</td><td style="padding:8px;border-bottom:1px solid #e2e8f0;font-family:monospace;word-break:break-all;">${hash}</td></tr>
-    </table>
-  </div>
-</body>
-</html>`;
-
-    const fileName = `PEP_Certificate_${String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(certId).replace(/[^a-zA-Z0-9_-]/g, '_')}.html`;
+    const pdfBuffer = buildPepCertificatePdfBuffer(sig, certId);
+    const fileName = `PEP_Certificate_${String(sig.lotCode || 'doc').replace(/[^a-zA-Z0-9_-]/g, '_')}_${String(certId).replace(/[^a-zA-Z0-9_-]/g, '_')}.pdf`;
     const isInline =
       event.queryStringParameters?.inline === '1' ||
       event.queryStringParameters?.preview === '1';
@@ -975,12 +1088,13 @@ export async function handlePep(event: YcHttpEvent, subPath: string): Promise<Yc
     return {
       statusCode: 200,
       headers: {
-        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Type': 'application/pdf',
         'Content-Disposition': `${isInline ? 'inline' : 'attachment'}; filename="${fileName}"`,
         'Cache-Control': 'private, no-store',
         ...corsHeaders,
       },
-      body: html,
+      body: pdfBuffer.toString('base64'),
+      isBase64Encoded: true,
     };
   }
 

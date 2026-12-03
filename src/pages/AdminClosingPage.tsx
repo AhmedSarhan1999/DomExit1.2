@@ -365,7 +365,7 @@ export const AdminClosingPage: React.FC = () => {
             ? `Видеофиксация подписания: ${file.name}`
             : `Фотофиксация подписания: ${file.name}`,
         entityType: 'deal',
-        entityId: deal.dealId,
+        entityId: deal.lotCode,
         uploadedByUid: user?.id || 'closing-curator',
         clientCode: user?.clientCode || 'DEX-STAFF',
       });
@@ -437,7 +437,7 @@ export const AdminClosingPage: React.FC = () => {
         category: 'additional',
         categoryLabelRu: `${labelRu}: ${file.name}`,
         entityType: 'deal',
-        entityId: deal.dealId,
+        entityId: deal.lotCode,
         uploadedByUid: user?.id || 'closing-curator',
         clientCode: user?.clientCode || 'DEX-STAFF',
       });
@@ -1511,9 +1511,9 @@ export const AdminClosingPage: React.FC = () => {
           isOpen={isVaultOpen}
           onClose={() => setIsVaultOpen(false)}
           entityType="deal"
-          entityId={deal.dealId}
-          secondaryEntityType="lot"
-          secondaryEntityId={deal.lotCode}
+          entityId={deal.lotCode}
+          secondaryEntityType="deal"
+          secondaryEntityId={deal.dealId}
           entityTitle={`Сейф банковского закрытия ${deal.dealId} (#${deal.lotCode})`}
           uploadedByUid={user?.id || 'closing-curator'}
           clientCode={user?.clientCode || 'DEX-STAFF'}

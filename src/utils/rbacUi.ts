@@ -29,12 +29,15 @@ export function hasEmployeeModuleAccess(user: UserProfile | null | undefined, mo
     ...(Array.isArray(user.permissions) ? user.permissions : []),
     ...(Array.isArray(user.modules) ? user.modules : []),
   ]
-    .map((p) => String(p || '').trim())
+    .map((p) => String(p || '').trim().toLowerCase())
     .filter(Boolean);
 
   if (perms.includes('*')) return true;
   if (moduleKey === 'packaging') {
     return perms.includes('packaging') || perms.includes('catalog');
+  }
+  if (moduleKey === 'matchmaker') {
+    return perms.includes('matchmaker') || perms.includes('buyer_matching');
   }
   return perms.includes(moduleKey);
 }

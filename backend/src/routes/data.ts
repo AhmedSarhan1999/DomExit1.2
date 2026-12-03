@@ -31,6 +31,9 @@ import {
   acquireIdempotencyLock,
   extractIncomingCuratorAssignment,
   guardSelfDeletionOrOwnerLockout,
+  isValidBik,
+  isValidBankAccount,
+  validateDealBankFields,
 } from '../lib/writeGuards.js';
 import {
   isEmployeeAssignedToRecord,
@@ -575,20 +578,60 @@ const PUBLIC_COLLECTIONS = new Set([
   'platform_settings',
 ]);
 
+const LEGACY_EMP_ID_RE = /^emp-\d+$/i;
+const CANONICAL_USR_ID_RE = /^usr-[a-z0-9._-]+$/i;
+
+function stripLegacyEmpCuratorIds(record: Record<string, any>): void {
+  if (!record || typeof record !== 'object') return;
+  for (const field of ['assignedEmployeeId', 'assignedCuratorId', 'curatorEmployeeId', 'curatorId'] as const) {
+    if (typeof record[field] === 'string' && LEGACY_EMP_ID_RE.test(record[field].trim())) {
+      delete record[field];
+    }
+  }
+  if (
+    record.curator &&
+    typeof record.curator === 'object' &&
+    typeof record.curator.id === 'string' &&
+    LEGACY_EMP_ID_RE.test(record.curator.id.trim())
+  ) {
+    delete record.curator.id;
+  }
+}
+
 async function normalizeCuratorAssignmentOnRecord(
   ydb: ReturnType<typeof getYdbClient>,
   record: Record<string, any>,
   explicitCuratorId?: string
-): Promise<{ valid: boolean; checkedId?: string; matchedUser?: any; matchedEmp?: any }> {
-  const rawEmp = String(
-    explicitCuratorId ??
-      record.curatorEmployeeId ??
-      record.assignedEmployeeId ??
-      record.assignedCuratorId ??
-      record.curatorId ??
-      ''
-  ).trim();
-  if (!rawEmp) return { valid: true };
+): Promise<{ valid: boolean; checkedId?: string; matchedUser?: any; matchedEmp?: any; error?: string }> {
+  if (explicitCuratorId !== undefined) {
+    const trimmedExplicit = String(explicitCuratorId).trim();
+    if (!trimmedExplicit || LEGACY_EMP_ID_RE.test(trimmedExplicit) || !CANONICAL_USR_ID_RE.test(trimmedExplicit)) {
+      return {
+        valid: false,
+        checkedId: trimmedExplicit,
+        error: 'Идентификатор куратора должен иметь формат usr-* (устаревший формат emp-N запрещён)',
+      };
+    }
+  }
+
+  const candidateFields = [
+    record.assignedCuratorId,
+    record.assignedEmployeeId,
+    record.curatorId,
+    record.curatorEmployeeId,
+  ]
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter(Boolean);
+
+  const rawEmp =
+    explicitCuratorId !== undefined
+      ? String(explicitCuratorId).trim()
+      : candidateFields.find((v) => CANONICAL_USR_ID_RE.test(v)) || candidateFields[0] || '';
+
+  if (!rawEmp) {
+    stripLegacyEmpCuratorIds(record);
+    return { valid: true };
+  }
 
   try {
     const [allUsers, allEmployees] = await Promise.all([
@@ -615,38 +658,45 @@ async function normalizeCuratorAssignmentOnRecord(
     const matchedEmp = (allEmployees || []).find(
       (e: any) => e && (e.id === rawEmp || e.userId === rawEmp)
     );
-    const matchedUser = staffUsers.find(
-      (u: any) =>
-        u.id === rawEmp ||
-        u.assignedEmployeeId === rawEmp ||
-        (matchedEmp?.userId && u.id === matchedEmp.userId) ||
-        (matchedEmp?.email &&
-          u.email &&
-          String(u.email).toLowerCase() === String(matchedEmp.email).toLowerCase())
-    );
+    const matchedUser =
+      explicitCuratorId !== undefined
+        ? staffUsers.find((u: any) => u.id === rawEmp && CANONICAL_USR_ID_RE.test(String(u.id || '')))
+        : staffUsers.find(
+            (u: any) =>
+              CANONICAL_USR_ID_RE.test(String(u.id || '')) &&
+              (u.id === rawEmp ||
+                u.assignedEmployeeId === rawEmp ||
+                (matchedEmp?.userId && u.id === matchedEmp.userId) ||
+                (matchedEmp?.email &&
+                  u.email &&
+                  String(u.email).toLowerCase() === String(matchedEmp.email).toLowerCase()))
+          );
 
-    if (!matchedEmp && !matchedUser) {
-      return { valid: false, checkedId: rawEmp };
-    }
-
-    if (matchedUser) {
-      record.assignedEmployeeId = matchedUser.id;
-      record.assignedCuratorId = matchedUser.id;
-      if (matchedEmp?.id) {
-        record.curatorEmployeeId = matchedEmp.id;
-      } else if (rawEmp.startsWith('emp-')) {
-        record.curatorEmployeeId = rawEmp;
-      } else if (matchedUser.assignedEmployeeId) {
-        record.curatorEmployeeId = matchedUser.assignedEmployeeId;
+    if (!matchedUser) {
+      stripLegacyEmpCuratorIds(record);
+      if (explicitCuratorId !== undefined || !LEGACY_EMP_ID_RE.test(rawEmp)) {
+        return { valid: false, checkedId: rawEmp };
       }
-    } else if (matchedEmp) {
-      record.assignedEmployeeId = matchedEmp.id;
-      record.assignedCuratorId = matchedEmp.id;
-      record.curatorEmployeeId = matchedEmp.id;
+      return { valid: true };
     }
+
+    const canonicalUsrId = String(matchedUser.id).trim();
+    record.assignedEmployeeId = canonicalUsrId;
+    record.assignedCuratorId = canonicalUsrId;
+    if (record.curatorEmployeeId !== undefined) {
+      record.curatorEmployeeId = canonicalUsrId;
+    }
+    if (record.curatorId !== undefined) {
+      record.curatorId = canonicalUsrId;
+    }
+    if (record.curator && typeof record.curator === 'object' && record.curator.id) {
+      record.curator.id = canonicalUsrId;
+    }
+    stripLegacyEmpCuratorIds(record);
 
     return { valid: true, checkedId: rawEmp, matchedUser, matchedEmp };
   } catch {
+    stripLegacyEmpCuratorIds(record);
     return { valid: false, checkedId: rawEmp };
   }
 }
@@ -4627,6 +4677,67 @@ export async function handleData(
 
       // Deals creation & update invariants + 6-step closing room gates (BUG-064, 065, 239, 319, 329, 330, 337)
       if (collection === 'deals') {
+        // Explicit strict BIK (9 digits) & Bank Account (20 digits) validation BEFORE saving
+        const rawBikCandidate =
+          payloadToSave.bik ??
+          payloadToSave.bankBik ??
+          payloadToSave.escrowBankBik ??
+          payloadToSave.escrowWorkflow?.bik ??
+          payloadToSave.escrowWorkflow?.bankBik ??
+          payloadToSave.sbrDetails?.bik ??
+          payloadToSave.bankDetails?.bik;
+        if (rawBikCandidate !== undefined && rawBikCandidate !== null && String(rawBikCandidate) !== '' && !isValidBik(rawBikCandidate)) {
+          return json(event, 400, {
+            error: 'Некорректный БИК банка: требуется ровно 9 цифр',
+            code: 'BAD_REQUEST',
+          });
+        }
+        const rawAccountCandidate =
+          payloadToSave.escrowAccountNumber ??
+          payloadToSave.escrowNumber ??
+          payloadToSave.bankAccount ??
+          payloadToSave.bankAccountNumber ??
+          payloadToSave.accountNumber ??
+          payloadToSave.escrowWorkflow?.escrowAccountNumber ??
+          payloadToSave.sbrDetails?.account ??
+          payloadToSave.sbrDetails?.escrowAccountNumber ??
+          payloadToSave.bankDetails?.accountNumber;
+        if (rawAccountCandidate !== undefined && rawAccountCandidate !== null && String(rawAccountCandidate) !== '' && !isValidBankAccount(rawAccountCandidate)) {
+          return json(event, 400, {
+            error: 'Некорректный номер банковского счёта: требуется ровно 20 цифр',
+            code: 'BAD_REQUEST',
+          });
+        }
+        const dealBankValidation = validateDealBankFields(payloadToSave);
+        if (!dealBankValidation.ok) {
+          return json(event, dealBankValidation.statusCode, {
+            error: dealBankValidation.error,
+            code: dealBankValidation.code,
+          });
+        }
+
+        const incomingDealCurator = extractIncomingCuratorAssignment(payloadToSave);
+        if (incomingDealCurator.hasCuratorField) {
+          if (
+            incomingDealCurator.invalidType ||
+            (incomingDealCurator.curatorIds.length === 0 && incomingDealCurator.hasOnlyCuratorFields)
+          ) {
+            return json(event, 400, {
+              error: 'Указан некорректный идентификатор куратора',
+              code: 'INVALID_CURATOR',
+            });
+          }
+          for (const cid of incomingDealCurator.curatorIds) {
+            const curatorCheck = await normalizeCuratorAssignmentOnRecord(ydb, itemToSave, cid);
+            if (!curatorCheck.valid) {
+              return json(event, 400, {
+                error: curatorCheck.error || `Куратор «${cid}» не найден в списке пользователей (ожидается usr-*)`,
+                code: 'INVALID_CURATOR',
+              });
+            }
+          }
+        }
+
         if (method === 'POST' && payloadToSave.route === undefined && itemToSave.route === undefined) {
           itemToSave.route = 'ddu_assignment';
         }
@@ -5032,7 +5143,7 @@ export async function handleData(
             const curatorCheck = await normalizeCuratorAssignmentOnRecord(ydb, itemToSave, cid);
             if (!curatorCheck.valid) {
               return json(event, 400, {
-                error: `Куратор «${cid}» не найден в списке пользователей или сотрудников`,
+                error: curatorCheck.error || `Куратор «${cid}» не найден в списке пользователей или сотрудников`,
                 code: 'INVALID_CURATOR',
               });
             }

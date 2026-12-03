@@ -51,7 +51,22 @@ export function isEmployeeAssignedToRecord(
   return false;
 }
 
-export type StaffModuleKey = 'legal_audit' | 'packaging' | 'matchmaker' | 'closing' | 'pipeline' | 'dashboard' | 'brokers';
+export type StaffModuleKey =
+  | 'legal_audit'
+  | 'packaging'
+  | 'matchmaker'
+  | 'buyer_matching'
+  | 'closing'
+  | 'pipeline'
+  | 'dashboard'
+  | 'brokers';
+
+function normalizeStaffModuleKey(key: string): string {
+  const clean = String(key || '').trim().toLowerCase();
+  if (clean === 'buyer_matching') return 'matchmaker';
+  if (clean === 'catalog') return 'packaging';
+  return clean;
+}
 
 /**
  * Verifies whether an authenticated user has access to a specific CRM module (BUG-321).
@@ -68,17 +83,23 @@ export function hasEmployeeModuleAccess(
   if (moduleKey === 'brokers') return false;
   if (moduleKey === 'dashboard' || moduleKey === 'pipeline') return true;
 
-  const perms = Array.isArray(authUser.permissions)
-    ? authUser.permissions
-    : Array.isArray(authUser.modules)
-    ? authUser.modules
-    : null;
+  const hasConfiguredPerms =
+    Array.isArray(authUser.permissions) || Array.isArray(authUser.modules);
 
-  if (!perms) {
+  if (!hasConfiguredPerms) {
     return true; // Default standard curator desk modules when not explicitly restricted
   }
 
-  return perms.includes(moduleKey);
+  const rawPerms = [
+    ...(Array.isArray(authUser.permissions) ? authUser.permissions : []),
+    ...(Array.isArray(authUser.modules) ? authUser.modules : []),
+  ];
+  const normalizedPerms = new Set(
+    rawPerms.map((p) => normalizeStaffModuleKey(String(p || ''))).filter(Boolean)
+  );
+
+  if (normalizedPerms.has('*')) return true;
+  return normalizedPerms.has(normalizeStaffModuleKey(moduleKey));
 }
 
 /**
