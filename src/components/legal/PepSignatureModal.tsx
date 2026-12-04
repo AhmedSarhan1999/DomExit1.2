@@ -484,7 +484,7 @@ export const PepSignatureModal: React.FC<PepSignatureModalProps> = ({
                         setCopiedHash(true);
                         setTimeout(() => setCopiedHash(false), 2000);
                       }}
-                      className="min-h-[36px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 shrink-0 cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 shrink-0 cursor-pointer"
                     >
                       {copiedHash ? '✓' : 'Копир.'}
                     </button>

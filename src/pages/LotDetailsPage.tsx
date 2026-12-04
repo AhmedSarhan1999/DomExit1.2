@@ -2041,17 +2041,19 @@ export const LotDetailsPage: React.FC = () => {
                   {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => {
-                  const el = document.getElementById('lot-action-panel');
-                  el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }}
-                className="flex-1 sm:flex-none min-h-[44px] px-3 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1 cursor-pointer shadow-sm"
-              >
-                <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-              </button>
+              {!hasAppliedToLot && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = document.getElementById('lot-action-panel');
+                    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
+                  className="flex-1 sm:flex-none min-h-[44px] px-3 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1 cursor-pointer shadow-sm"
+                >
+                  <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              )}
             </div>
           ) : (
             <div className="w-full sm:w-auto sm:ml-auto flex items-center justify-end gap-2">
@@ -2064,14 +2066,16 @@ export const LotDetailsPage: React.FC = () => {
                   {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={handleOpenBooking}
-                className="flex-1 sm:flex-none min-h-[44px] px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 cursor-pointer shadow-sm"
-              >
-                <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
+              {!hasAppliedToLot && (
+                <button
+                  type="button"
+                  onClick={handleOpenBooking}
+                  className="flex-1 sm:flex-none min-h-[44px] px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 cursor-pointer shadow-sm"
+                >
+                  <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              )}
             </div>
           )}
         </div>

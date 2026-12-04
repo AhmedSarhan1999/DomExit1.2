@@ -584,6 +584,17 @@ const PUBLIC_COLLECTIONS = new Set([
 const LEGACY_EMP_ID_RE = /^emp-\d+$/i;
 const CANONICAL_USR_ID_RE = /^usr-[a-z0-9._-]+$/i;
 
+function stripLegacyTelegramHtml<T>(record: T): T {
+  if (!record || typeof record !== 'object') return record;
+  const out: any = { ...(record as any) };
+  for (const field of ['telegram', 'telegramUsername'] as const) {
+    if (typeof out[field] === 'string' && /[<>]/.test(out[field])) {
+      out[field] = stripHtmlTagsPlain(out[field], 100).replace(/[<>]/g, '').trim();
+    }
+  }
+  return out;
+}
+
 function stripLegacyEmpCuratorIds(record: Record<string, any>): void {
   if (!record || typeof record !== 'object') return;
   for (const field of ['assignedEmployeeId', 'assignedCuratorId', 'curatorEmployeeId', 'curatorId'] as const) {
@@ -1717,7 +1728,7 @@ export async function handleData(
         return !s || digits === '78124090000' || digits === '79214567890' ? '' : s;
       };
       const sanitizeCuratorTg = (val?: string) => {
-        const s = String(val || '').trim();
+        const s = stripHtmlTagsPlain(String(val || ''), 100).replace(/[<>]/g, '').trim();
         const low = s.toLowerCase();
         return !s || low === '@domexit_official' || low === 'domexit_official' || low === '@domexit_curator' || low === 'domexit_curator'
           ? ''
@@ -2076,7 +2087,7 @@ export async function handleData(
       if (id) {
         const item = await ydb.getItem(collection, id);
         if (!item) return json(event, 404, { error: 'Запись не найдена' });
-        if (collection === 'users') return json(event, 200, { item: sanitizeUserForClient(item) });
+        if (collection === 'users') return json(event, 200, { item: stripLegacyTelegramHtml(sanitizeUserForClient(item)) });
         return json(event, 200, { item });
       }
 
@@ -2092,7 +2103,7 @@ export async function handleData(
             })
           : await ydb.scanAll(collection);
       if (collection === 'users') {
-        all = (all || []).map((u: any) => sanitizeUserForClient(u));
+        all = (all || []).map((u: any) => stripLegacyTelegramHtml(sanitizeUserForClient(u)));
       }
 
       if (collection === 'legal_documents' || collection === 'legal_revisions') {
@@ -2165,7 +2176,7 @@ export async function handleData(
           if (!isMyRequest) return json(event, 403, { error: 'Доступ к чужой брони запрещен' });
         }
 
-        return json(event, 200, { item });
+        return json(event, 200, { item: collection === 'employees' ? stripLegacyTelegramHtml(item) : item });
       }
 
       if (collection === 'deal_messages' || collection === 'curator_messages') {
@@ -2287,6 +2298,10 @@ export async function handleData(
           return out;
         };
         visibleItems = visibleItems.map(decodePartnerFields);
+      }
+
+      if (collection === 'employees') {
+        visibleItems = (visibleItems || []).map((e: any) => stripLegacyTelegramHtml(e));
       }
 
       if (isPaginated) {
@@ -3822,6 +3837,43 @@ export async function handleData(
             itemToSave.sellerUserId = itemToSave.sellerUserId || authUser.id;
             itemToSave.sellerId = itemToSave.sellerId || authUser.id;
           }
+        }
+      }
+
+      // Secure documents_vault POST attribution: never trust client-provided identity/storage fields (R17 sweep)
+      if (collection === 'documents_vault') {
+        if (!authUser) {
+          return json(event, 401, { error: 'Требуется авторизация', code: 'UNAUTHORIZED' });
+        }
+        itemToSave.uploadedByUid = authUser.id;
+        if (authUser.clientCode) {
+          itemToSave.clientCode = authUser.clientCode;
+        } else {
+          delete itemToSave.clientCode;
+        }
+        const rawKeys = [itemToSave.objectKey, itemToSave.s3Key]
+          .filter((k) => k !== undefined && k !== null && String(k).trim() !== '')
+          .map((k) => String(k).trim());
+        const KEY_RE = /^(documents|private)\/[A-Za-z0-9._\-\/\u0400-\u04FF ()+]+$/;
+        for (const k of rawKeys) {
+          const keyUserMatch = k.match(/^documents\/(?:drafts|general|tier-verification|users|proofs)\/([^/]+)\//i);
+          if (
+            k.length > 512 ||
+            k.includes('..') ||
+            k.includes('//') ||
+            !KEY_RE.test(k) ||
+            (keyUserMatch && keyUserMatch[1] !== authUser.id && !isStaff)
+          ) {
+            return json(event, 400, {
+              error: 'Недопустимый objectKey документа',
+              code: 'BAD_REQUEST',
+            });
+          }
+        }
+        if (rawKeys.length > 0) {
+          itemToSave.bucket = cfg.S3_PRIVATE_BUCKET;
+        } else if (itemToSave.bucket !== undefined) {
+          delete itemToSave.bucket;
         }
       }
     } else {

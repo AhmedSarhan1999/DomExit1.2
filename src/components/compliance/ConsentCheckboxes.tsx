@@ -57,7 +57,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
             to="/legal/consent-pd"
             target="_blank"
             rel="noreferrer"
-            className="text-emerald-700 underline font-semibold hover:text-emerald-800"
+            className="text-emerald-700 underline font-semibold hover:text-emerald-800 inline-flex items-center min-h-[44px] py-2"
           >
             Согласием на обработку ПД
           </Link>{' '}
@@ -66,7 +66,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
             to="/legal/privacy"
             target="_blank"
             rel="noreferrer"
-            className="text-emerald-700 underline font-semibold hover:text-emerald-800"
+            className="text-emerald-700 underline font-semibold hover:text-emerald-800 inline-flex items-center min-h-[44px] py-2"
           >
             Политикой конфиденциальности
           </Link>
@@ -98,7 +98,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
             to="/legal/terms"
             target="_blank"
             rel="noreferrer"
-            className="text-emerald-700 underline font-semibold hover:text-emerald-800"
+            className="text-emerald-700 underline font-semibold hover:text-emerald-800 inline-flex items-center min-h-[44px] py-2"
           >
             Пользовательского соглашения платформы
           </Link>{' '}
@@ -131,7 +131,7 @@ export const ConsentCheckboxes: React.FC<ConsentCheckboxesProps> = ({
             to="/legal/consent-ads"
             target="_blank"
             rel="noreferrer"
-            className="text-slate-700 underline hover:text-emerald-700"
+            className="text-slate-700 underline hover:text-emerald-700 inline-flex items-center min-h-[44px] min-w-[44px] py-2"
           >
             Согласие на рассылку
           </Link>
