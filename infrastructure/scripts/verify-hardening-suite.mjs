@@ -1236,6 +1236,26 @@ async function main() {
     });
     trackCleanup('pep_signatures', pepNdaId);
 
+    const clientAProofDocId = `${runTag}-client-a-proof`;
+    const clientAProofKey = `documents/proofs/${clientAId}/${runTag}-proof.pdf`;
+    await ydbPut('documents_vault', {
+      id: clientAProofDocId,
+      ownerId: clientAId,
+      uploadedByUid: clientAId,
+      entityType: 'lot',
+      entityId: matchLotCode,
+      lotId: matchLotCode,
+      fileName: 'proof.pdf',
+      objectKey: clientAProofKey,
+      s3Key: clientAProofKey,
+      mimeType: 'application/pdf',
+      size: 1024,
+      uploadedAt: nowIso,
+      createdAt: nowIso,
+    });
+    trackCleanup('documents_vault', clientAProofDocId);
+    trackCleanup('buy_boxes', `bb:${clientAId}`);
+
     const tApplyStart = Date.now();
     const applyOk = await apiFetch(`/api/matching/lots/${matchLotCode}/apply`, {
       method: 'POST',
@@ -1243,7 +1263,7 @@ async function main() {
       body: {
         paymentMethod: 'cash_100',
         ndaSigned: false,
-        proofDocuments: [{ objectKey: `private/${runTag}-proof.pdf`, fileName: 'proof.pdf', sizeBytes: 1024 }],
+        proofDocuments: [{ id: clientAProofDocId, objectKey: clientAProofKey, name: 'proof.pdf', mimeType: 'application/pdf', size: 1024 }],
       },
     });
     const applyMs = Date.now() - tApplyStart;
@@ -1839,6 +1859,301 @@ async function main() {
         r15PartnersB.every((x) => !x) &&
         Boolean(r16CanaryLot && r16CanaryDeal),
       `lotsLeft=${r15LotIds.filter((_, i) => r15Lots[i]).length}, dealsLeft=${r15DealIds.filter((_, i) => r15Deals[i]).length}, pappLeft=${r15PartnerIds.filter((_, i) => r15PartnersA[i] || r15PartnersB[i]).length}`
+    );
+
+    // -------------------------------------------------------------------------
+    // 11. R17 Security, Concurrency & R16 Staging Cleanup Checks
+    // -------------------------------------------------------------------------
+    console.log('\n[11/11] R17 Security, Concurrency & R16 Staging Cleanup Checks...');
+
+    // 11.1 documents_vault PATCH IDOR & No-Upsert (P1-1)
+    const missingVaultId = `nonexistent-r17-${runTag}`;
+    const patchMissingRes = await apiFetch(`/api/data/documents_vault/${missingVaultId}`, {
+      method: 'PATCH',
+      token: clientAToken,
+      body: { fileName: 'upsert-attempt.pdf' },
+    });
+    const upsertedVaultDoc = await ydbGet('documents_vault', missingVaultId);
+    check(
+      'R17DocsIDOR',
+      'PATCH /api/data/documents_vault/<nonexistent> -> 404 without upsert (P1-1)',
+      patchMissingRes.status === 404 && !upsertedVaultDoc,
+      `status=${patchMissingRes.status}, upserted=${Boolean(upsertedVaultDoc)}`
+    );
+
+    const patchForeignRes = await apiFetch(`/api/data/documents_vault/${foreignDocId}`, {
+      method: 'PATCH',
+      token: clientAToken,
+      body: { fileName: 'idor-attempt.pdf' },
+    });
+    check(
+      'R17DocsIDOR',
+      'PATCH /api/data/documents_vault/<foreignDoc> by clientA -> 403 FORBIDDEN (P1-1)',
+      patchForeignRes.status === 403,
+      `status=${patchForeignRes.status}`
+    );
+
+    // 11.2 Proof Ownership (P2-5) & Atomic Seat Race Condition (P1-2)
+    const raceUserAId = `${runTag}-race-a`;
+    const raceUserBId = `${runTag}-race-b`;
+    await Promise.all([
+      ydbPut('users', {
+        id: raceUserAId,
+        email: `${raceUserAId}@test.local`,
+        name: 'Race Buyer A',
+        role: 'buyer',
+        activeRole: 'buyer',
+        roles: ['buyer'],
+        tokenVersion: 1,
+        createdAt: nowIso,
+      }),
+      ydbPut('users', {
+        id: raceUserBId,
+        email: `${raceUserBId}@test.local`,
+        name: 'Race Buyer B',
+        role: 'buyer',
+        activeRole: 'buyer',
+        roles: ['buyer'],
+        tokenVersion: 1,
+        createdAt: nowIso,
+      }),
+    ]);
+    trackCleanup('users', raceUserAId);
+    trackCleanup('users', raceUserBId);
+    trackCleanup('buy_boxes', `bb:${raceUserAId}`);
+    trackCleanup('buy_boxes', `bb:${raceUserBId}`);
+    const raceTokenA = mintJwt({ userId: raceUserAId, role: 'buyer', tv: 1 });
+    const raceTokenB = mintJwt({ userId: raceUserBId, role: 'buyer', tv: 1 });
+
+    const raceLotId = `${runTag}-race-lot`;
+    const raceLotCode = `R17-${String(Date.now()).slice(-5)}`;
+    await ydbPut('lots', {
+      id: raceLotId,
+      lotCode: raceLotCode,
+      complexName: 'R17 Race Lot',
+      city: 'spb',
+      district: 'Приморский район',
+      developer: 'Setl Group',
+      rooms: '1-room',
+      areaM2: 40,
+      dduContractPrice: 8000000,
+      todayDeveloperPrice: 9200000,
+      cashPaidBySeller: 4000000,
+      remainingInstallmentDebt: 4000000,
+      status: 'available',
+      isPublished: true,
+      isApproved: true,
+      approvalStatus: 'approved',
+      assignedEmployeeId: empId,
+      sellerUserId: ownerId,
+      dropConfig: {
+        mode: 'staged_drop',
+        waveStatus: 'open_public',
+        windowHours: 48,
+        goldExclusiveHours: 0,
+        maxApplicationsCap: 1,
+        currentValidApplications: 0,
+      },
+      createdAt: nowIso,
+    });
+    trackCleanup('lots', raceLotId);
+    trackCleanup('rate_limits', `apply_seat_lock:${raceLotCode}`);
+
+    const raceProofADocId = `${runTag}-race-proof-a`;
+    const raceProofAKey = `documents/proofs/${raceUserAId}/${runTag}-proof-a.pdf`;
+    const raceProofBDocId = `${runTag}-race-proof-b`;
+    const raceProofBKey = `documents/proofs/${raceUserBId}/${runTag}-proof-b.pdf`;
+    await Promise.all([
+      ydbPut('pep_signatures', {
+        id: `pep-nda-a-${runTag}`,
+        userId: raceUserAId,
+        userName: 'Race Buyer A',
+        lotCode: raceLotCode,
+        documentType: 'buyer_nda',
+        status: 'signed',
+        signedAt: nowIso,
+        createdAt: nowIso,
+      }),
+      ydbPut('pep_signatures', {
+        id: `pep-nda-b-${runTag}`,
+        userId: raceUserBId,
+        userName: 'Race Buyer B',
+        lotCode: raceLotCode,
+        documentType: 'buyer_nda',
+        status: 'signed',
+        signedAt: nowIso,
+        createdAt: nowIso,
+      }),
+      ydbPut('documents_vault', {
+        id: raceProofADocId,
+        ownerId: raceUserAId,
+        uploadedByUid: raceUserAId,
+        entityType: 'lot',
+        entityId: raceLotCode,
+        lotId: raceLotCode,
+        fileName: 'proof-a.pdf',
+        objectKey: raceProofAKey,
+        s3Key: raceProofAKey,
+        mimeType: 'application/pdf',
+        size: 1024,
+        uploadedAt: nowIso,
+        createdAt: nowIso,
+      }),
+      ydbPut('documents_vault', {
+        id: raceProofBDocId,
+        ownerId: raceUserBId,
+        uploadedByUid: raceUserBId,
+        entityType: 'lot',
+        entityId: raceLotCode,
+        lotId: raceLotCode,
+        fileName: 'proof-b.pdf',
+        objectKey: raceProofBKey,
+        s3Key: raceProofBKey,
+        mimeType: 'application/pdf',
+        size: 1024,
+        uploadedAt: nowIso,
+        createdAt: nowIso,
+      }),
+    ]);
+    trackCleanup('pep_signatures', `pep-nda-a-${runTag}`);
+    trackCleanup('pep_signatures', `pep-nda-b-${runTag}`);
+    trackCleanup('documents_vault', raceProofADocId);
+    trackCleanup('documents_vault', raceProofBDocId);
+
+    const foreignProofApply = await apiFetch(`/api/matching/lots/${raceLotCode}/apply`, {
+      method: 'POST',
+      token: raceTokenA,
+      body: {
+        paymentMethod: 'cash_100',
+        proofDocuments: [{ id: foreignDocId, objectKey: 'private/secret-b.pdf', name: 'secret-b.pdf' }],
+      },
+    });
+    check(
+      'R17ProofOwnership',
+      'POST /api/matching/lots/:id/apply with foreign proofDocument -> 403 FORBIDDEN_PROOF_DOCUMENT (P2-5)',
+      foreignProofApply.status === 403 && foreignProofApply.json?.code === 'FORBIDDEN_PROOF_DOCUMENT',
+      `status=${foreignProofApply.status}, code=${foreignProofApply.json?.code}`
+    );
+
+    const [raceResA, raceResB] = await Promise.all([
+      apiFetch(`/api/matching/lots/${raceLotCode}/apply`, {
+        method: 'POST',
+        token: raceTokenA,
+        body: {
+          paymentMethod: 'cash_100',
+          proofDocuments: [{ id: raceProofADocId, objectKey: raceProofAKey, name: 'proof-a.pdf', mimeType: 'application/pdf', size: 1024 }],
+        },
+      }),
+      apiFetch(`/api/matching/lots/${raceLotCode}/apply`, {
+        method: 'POST',
+        token: raceTokenB,
+        body: {
+          paymentMethod: 'cash_100',
+          proofDocuments: [{ id: raceProofBDocId, objectKey: raceProofBKey, name: 'proof-b.pdf', mimeType: 'application/pdf', size: 1024 }],
+        },
+      }),
+    ]);
+    const raceAppAId = raceResA.json?.application?.id || raceResA.json?.item?.id;
+    const raceAppBId = raceResB.json?.application?.id || raceResB.json?.item?.id;
+    if (raceAppAId) trackCleanup('buyer_applications', raceAppAId);
+    if (raceAppBId) trackCleanup('buyer_applications', raceAppBId);
+    const raceStatuses = [raceResA.status, raceResB.status].sort((a, b) => a - b);
+    const raceWinnerOk = [200, 201].includes(raceStatuses[0]) && raceStatuses[1] === 409;
+    check(
+      'R17SeatRace',
+      'Simultaneous 2-user apply for 1 remaining seat -> exactly 1 succeeds (200/201) and 1 gets 409 QUOTA_FULL (P1-2)',
+      raceWinnerOk,
+      `statuses=${raceResA.status},${raceResB.status}, codes=${raceResA.json?.code},${raceResB.json?.code}`
+    );
+
+    // 11.3 Presign Extension vs Content-Type (P2-6)
+    const badPresignRes = await apiFetch('/api/storage/presign-upload', {
+      method: 'POST',
+      token: clientAToken,
+      body: { fileName: 'payload.exe', contentType: 'image/png', scope: 'documents' },
+    });
+    check(
+      'R17Presign',
+      'POST /api/storage/presign-upload rejects .exe with image/png -> 400 (P2-6)',
+      badPresignRes.status === 400,
+      `status=${badPresignRes.status}, code=${badPresignRes.json?.code}`
+    );
+
+    // 11.4 photoURL / imageUrl Sanitization (P2-7)
+    const badPhotoRes = await apiFetch(`/api/data/lots/${tempLotId}`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: { imageUrl: 'javascript:alert(1)' },
+    });
+    check(
+      'R17UrlSanitize',
+      'PUT /api/data/lots/:id rejects javascript: imageUrl -> 400 (P2-7)',
+      badPhotoRes.status === 400,
+      `status=${badPhotoRes.status}, code=${badPhotoRes.json?.code}`
+    );
+
+    // 11.5 Closing Financial Limits (P2-8, P2-9)
+    const [negDepositRes, hugeDepositRes, tinyCashRes] = await Promise.all([
+      apiFetch(`/api/data/deals/${tempDealId}`, {
+        method: 'PUT',
+        token: ownerToken,
+        body: { escrowWorkflow: { depositedAmountRub: -100 } },
+      }),
+      apiFetch(`/api/data/deals/${tempDealId}`, {
+        method: 'PUT',
+        token: ownerToken,
+        body: { escrowWorkflow: { depositedAmountRub: 200000000000 } },
+      }),
+      apiFetch(`/api/data/deals/${tempDealId}`, {
+        method: 'PUT',
+        token: ownerToken,
+        body: { confirmedCashRub: 50000 },
+      }),
+    ]);
+    check(
+      'R17FinancialLimits',
+      'PUT /api/data/deals/:id rejects negative/excessive depositedAmountRub & below-min confirmedCashRub -> 400 (P2-8, P2-9)',
+      negDepositRes.status === 400 && hugeDepositRes.status === 400 && tinyCashRes.status === 400,
+      `neg=${negDepositRes.status}, huge=${hugeDepositRes.status}, tinyCash=${tinyCashRes.status}`
+    );
+
+    // 11.6 R16 Staging Cleanup & Canary Protection Verification
+    const r16LotIds = [
+      'U-978551',
+      'U-300103',
+      'U-949730',
+      'U-928777',
+      'U-176400',
+      'U-823750',
+      'U-550060',
+      'U-990049',
+      'U-552640',
+      'U-874685',
+      'U-133232',
+      'U-197240',
+      'U-897837',
+    ];
+    const r16DealIds = [
+      'DEAL-C66F62323D3E',
+      'DEAL-9B6A11067BB2',
+      'DEAL-08322ED49156',
+      'DEAL-8D0CDD7D422A',
+      'DEAL-9AEE0C2D7D34',
+      'DEAL-B83F11F90E4C',
+      'DEAL-E9C2C43AF530',
+      'DEAL-4B9DE305DAEC',
+    ];
+    const [r16Lots, r16Deals, r17CanaryLot, r17CanaryDeal] = await Promise.all([
+      Promise.all(r16LotIds.map((id) => ydbGet('lots', id))),
+      Promise.all(r16DealIds.map((id) => ydbGet('deals', id))),
+      ydbGet('lots', 'U-72226'),
+      ydbGet('deals', 'DEAL-U-72226'),
+    ]);
+    check(
+      'R17Cleanup',
+      'All 13 R15/R16 lots & 8 deals absent from staging; canary U-72226 intact',
+      r16Lots.every((x) => !x) && r16Deals.every((x) => !x) && Boolean(r17CanaryLot && r17CanaryDeal),
+      `lotsLeft=${r16LotIds.filter((_, i) => r16Lots[i]).length}, dealsLeft=${r16DealIds.filter((_, i) => r16Deals[i]).length}`
     );
   } finally {
     console.log('\n[Cleanup] Removing temporary hardening test records...');
