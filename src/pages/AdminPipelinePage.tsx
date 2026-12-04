@@ -13,6 +13,8 @@ import { AdminHeader } from '../components/layout/AdminHeader';
 
 import { DealsRepository } from '../dal/repositories/DealsRepository';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
+import { EmployeesRepository } from '../dal/repositories/EmployeesRepository';
+import { apiClient } from '../services/apiClient';
 
 import { DatabaseGateway } from '../dal/DatabaseGateway';
 
@@ -71,7 +73,9 @@ export const AdminPipelinePage: React.FC = () => {
 
 
 
-  const isEmployee = user?.activeRole === 'employee';
+  const isEmployee = Boolean(
+    user && (user.activeRole === 'employee' || (user.role === 'employee' && user.activeRole !== 'owner'))
+  );
 
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
 
@@ -83,25 +87,80 @@ export const AdminPipelinePage: React.FC = () => {
   useEffect(() => {
 
     async function loadDeals() {
+      const employeeAliases = getEmployeeAliases(user);
+      const [allDeals, allLots, curators] = await Promise.all([
+        apiClient
+          .get<{ items?: DealTrack[] }>('/api/data/deals?fields=summary', { skipCache: true })
+          .then((r) => (Array.isArray(r?.items) ? r.items : []))
+          .catch(() => DealsRepository.getSummary()),
+        LotsRepository.getAll({ includePendingApproval: true }),
+        EmployeesRepository.getAssignableCurators().catch(() => []),
+      ]);
+
+      const curatorNameById = new Map<string, string>();
+      for (const c of curators) {
+        if (c?.id && c?.name) curatorNameById.set(String(c.id), c.name);
+        if ((c as any)?.userId && c?.name) curatorNameById.set(String((c as any).userId), c.name);
+        if ((c as any)?.assignedEmployeeId && c?.name) curatorNameById.set(String((c as any).assignedEmployeeId), c.name);
+      }
+      const lotByCode = new Map<string, Lot>();
+      for (const l of allLots) {
+        if (l.lotCode) lotByCode.set(String(l.lotCode).toUpperCase(), l);
+      }
+
+      const enrichedDeals = allDeals.map((d) => {
+        const linkedLot = d.lotCode ? lotByCode.get(String(d.lotCode).toUpperCase()) : undefined;
+        const assignedId = String(
+          (d as any).assignedCuratorId ||
+            d.assignedEmployeeId ||
+            (linkedLot as any)?.assignedCuratorId ||
+            linkedLot?.assignedEmployeeId ||
+            ''
+        ).trim();
+        const rawCuratorName = String(
+          (d as any).assignedCuratorName ||
+            (d as any).assignedEmployeeName ||
+            d.curatorName ||
+            (linkedLot as any)?.assignedCuratorName ||
+            linkedLot?.assignedEmployeeName ||
+            linkedLot?.curator?.name ||
+            ''
+        ).trim();
+        const resolvedCuratorName =
+          rawCuratorName && rawCuratorName !== 'Ожидает назначения куратора'
+            ? rawCuratorName
+            : (assignedId && curatorNameById.get(assignedId)) ||
+              (isEmployee &&
+              (matchesEmployeeAliases(d, employeeAliases) || matchesEmployeeAliases(linkedLot, employeeAliases))
+                ? user?.name || ''
+                : '') ||
+              rawCuratorName ||
+              'Ожидает назначения куратора';
+        const normalizedStage =
+          (d.stage as string) === 'buyer_selected' ? ('closing_escrow' as DealTrack['stage']) : d.stage;
+        return {
+          ...d,
+          stage: normalizedStage,
+          assignedEmployeeId: d.assignedEmployeeId || assignedId || undefined,
+          curatorName: resolvedCuratorName,
+        };
+      });
+
       let data: DealTrack[];
       if (isEmployee) {
-        const employeeAliases = getEmployeeAliases(user);
-        const [allDeals, allLots] = await Promise.all([
-          DealsRepository.getSummary(),
-          LotsRepository.getAll({ includePendingApproval: true }),
-        ]);
         const assignedLotCodes = new Set(
           allLots
             .filter((l) => matchesEmployeeAliases(l, employeeAliases))
             .map((l) => String(l.lotCode || '').toUpperCase())
         );
-        data = allDeals.filter(
+        data = enrichedDeals.filter(
           (d) =>
             matchesEmployeeAliases(d, employeeAliases) ||
-            (d.lotCode && assignedLotCodes.has(String(d.lotCode).toUpperCase()))
+            (d.lotCode && assignedLotCodes.has(String(d.lotCode).toUpperCase())) ||
+            Boolean(user?.name && d.curatorName === user.name)
         );
       } else {
-        data = await DealsRepository.getSummary();
+        data = enrichedDeals;
       }
 
       const seenDealKeys = new Set<string>();

@@ -90,31 +90,41 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
   const { language } = useLanguage();
   const { channels } = usePublicChannelsStore();
   const [sellerPepSig, setSellerPepSig] = useState<any | null>(null);
+  const [signedSellerPepByLot, setSignedSellerPepByLot] = useState<Record<string, any>>({});
   const [isSellerPepOpen, setIsSellerPepOpen] = useState<boolean>(false);
+  const [isLotPickerOpen, setIsLotPickerOpen] = useState<boolean>(false);
+  const [pepTargetLotCode, setPepTargetLotCode] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!activeSellerLot?.lotCode) {
-      setSellerPepSig(null);
-      return;
-    }
+    let active = true;
+    const sellerPepTypes = new Set([
+      'seller_exclusive_consent',
+      'seller_consent',
+      'seller_agreement',
+      'ddu_seller_consent',
+    ]);
     apiClient.pep
-      .getMySignatures(activeSellerLot.lotCode)
+      .getMySignatures()
       .then((res) => {
+        if (!active) return;
         const list = (res as any)?.signatures || [];
-        const sellerPepTypes = new Set([
-          'seller_exclusive_consent',
-          'seller_consent',
-          'seller_agreement',
-          'ddu_seller_consent',
-        ]);
-        const match = list.find(
-          (s: any) =>
-            sellerPepTypes.has(String(s.documentType || '').trim()) &&
-            s.status === 'signed'
-        );
-        setSellerPepSig(match || null);
+        const map: Record<string, any> = {};
+        for (const s of list) {
+          if (s && sellerPepTypes.has(String(s.documentType || '').trim()) && s.status === 'signed') {
+            const lc = String(s.lotCode || '').trim().toUpperCase();
+            if (lc && !map[lc]) map[lc] = s;
+          }
+        }
+        setSignedSellerPepByLot(map);
+        const currentKey = String(activeSellerLot?.lotCode || '').trim().toUpperCase();
+        setSellerPepSig(currentKey ? map[currentKey] || null : null);
       })
-      .catch(() => setSellerPepSig(null));
+      .catch(() => {
+        if (active) setSellerPepSig(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [activeSellerLot?.lotCode]);
 
   const activeStageNum = activeSellerDeal ? STAGE_NUM_MAP[activeSellerDeal.stage] || 1 : 2;
@@ -566,55 +576,161 @@ export const SellerLotsTab: React.FC<SellerLotsTabProps> = ({
           </div>
 
           {/* Seller PEP 63-FZ Exclusive Consent Strip */}
-          <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start space-x-2.5 text-xs">
-              <FileSignature className="w-4 h-4 text-indigo-700 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-black text-indigo-950">
-                  Согласие продавца на сопровождение (ПЭП 63-ФЗ)
+          {(() => {
+            const unsignedActiveLots = activeLots.filter(
+              (l) => !signedSellerPepByLot[String(l.lotCode || '').trim().toUpperCase()]
+            );
+            const signedCount = activeLots.length - unsignedActiveLots.length;
+            const handleOpenSellerConsent = () => {
+              if (activeLots.length > 1) {
+                setIsLotPickerOpen(true);
+              } else {
+                setPepTargetLotCode(activeSellerLot.lotCode);
+                setIsSellerPepOpen(true);
+              }
+            };
+            return (
+              <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start space-x-2.5 text-xs">
+                  <FileSignature className="w-4 h-4 text-indigo-700 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-black text-indigo-950 flex flex-wrap items-center gap-2">
+                      <span>Согласие продавца на сопровождение (ПЭП 63-ФЗ)</span>
+                      {activeLots.length > 1 && (
+                        <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">
+                          Подписано {signedCount} из {activeLots.length}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-indigo-800">
+                      {sellerPepSig
+                        ? `✓ Подписано для #${activeSellerLot.lotCode} (${new Date(sellerPepSig.signedAt).toLocaleString('ru-RU')}) • SHA-256: ${(sellerPepSig.documentTextHashSha256 || '').slice(0, 12)}...`
+                        : 'Подпишите электронное согласие ПЭП (63-ФЗ) для ускорения передачи лота на сделку и СБР.'}
+                    </div>
+                  </div>
                 </div>
-                <div className="text-xs text-indigo-800">
-                  {sellerPepSig
-                    ? `✓ Подписано ${new Date(sellerPepSig.signedAt).toLocaleString('ru-RU')} • SHA-256: ${(sellerPepSig.documentTextHashSha256 || '').slice(0, 12)}...`
-                    : 'Подпишите электронное согласие ПЭП (63-ФЗ) для ускорения передачи лота на сделку и СБР.'}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {sellerPepSig ? (
+                    <>
+                      <span className="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 font-black text-xs">
+                        ✓ Подписано (63-ФЗ)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => downloadPepCertificate(sellerPepSig)}
+                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold text-xs flex items-center space-x-1 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Сертификат</span>
+                      </button>
+                      {activeLots.length > 1 && unsignedActiveLots.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleOpenSellerConsent}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                        >
+                          <FileSignature className="w-3.5 h-3.5" />
+                          <span>Подписать для другого лота ({unsignedActiveLots.length})</span>
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleOpenSellerConsent}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                    >
+                      <FileSignature className="w-3.5 h-3.5" />
+                      <span>Согласие продавца</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {isLotPickerOpen && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="seller-consent-lot-picker-title"
+            >
+              <div className="w-full max-w-md bg-white rounded-3xl p-6 border border-slate-200 shadow-2xl space-y-4">
+                <div className="space-y-1">
+                  <h3 id="seller-consent-lot-picker-title" className="text-base font-black text-slate-900">
+                    Выберите объект для подписания согласия продавца
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    У вас несколько активных лотов. Выберите конкретный лот для подписания ПЭП (63-ФЗ) или скачивания сертификата.
+                  </p>
+                </div>
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {activeLots.map((l) => {
+                    const lcUpper = String(l.lotCode || '').trim().toUpperCase();
+                    const sigForLot = signedSellerPepByLot[lcUpper];
+                    return (
+                      <div
+                        key={l.lotCode}
+                        className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-indigo-700">#{l.lotCode}</div>
+                          <div className="font-bold text-slate-900 truncate">{l.complexName}</div>
+                          <div className="text-slate-500">{formatRubles(l.cashPaidBySeller || 0)}</div>
+                        </div>
+                        {sigForLot ? (
+                          <button
+                            type="button"
+                            onClick={() => downloadPepCertificate(sigForLot)}
+                            className="min-h-[44px] px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs shrink-0 cursor-pointer"
+                          >
+                            ✓ PDF
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSelectSellerLotCode(l.lotCode);
+                              setPepTargetLotCode(l.lotCode);
+                              setIsLotPickerOpen(false);
+                              setIsSellerPepOpen(true);
+                            }}
+                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 cursor-pointer"
+                          >
+                            Подписать
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsLotPickerOpen(false)}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+                  >
+                    Закрыть
+                  </button>
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              {sellerPepSig ? (
-                <>
-                  <span className="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 font-black text-xs">
-                    ✓ Подписано (63-ФЗ)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => downloadPepCertificate(sellerPepSig)}
-                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-300 font-bold text-xs flex items-center space-x-1 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Сертификат</span>
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsSellerPepOpen(true)}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs flex items-center space-x-1.5 cursor-pointer shadow-xs"
-                >
-                  <FileSignature className="w-3.5 h-3.5" />
-                  <span>Согласие продавца на сопровождение (ПЭП 63-ФЗ)</span>
-                </button>
-              )}
-            </div>
-          </div>
+          )}
 
           {activeSellerLot && (
             <PepSignatureModal
               isOpen={isSellerPepOpen}
               onClose={() => setIsSellerPepOpen(false)}
               documentType="seller_exclusive_consent"
-              lotCode={activeSellerLot.lotCode}
-              onSigned={(sig) => setSellerPepSig(sig)}
+              lotCode={pepTargetLotCode || activeSellerLot.lotCode}
+              onSigned={(sig) => {
+                const signedCode = String(sig?.lotCode || pepTargetLotCode || activeSellerLot.lotCode).trim().toUpperCase();
+                setSignedSellerPepByLot((prev) => ({ ...prev, [signedCode]: sig }));
+                if (signedCode === String(activeSellerLot.lotCode || '').trim().toUpperCase()) {
+                  setSellerPepSig(sig);
+                }
+              }}
             />
           )}
 

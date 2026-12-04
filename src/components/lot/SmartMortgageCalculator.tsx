@@ -204,7 +204,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                   step={1}
                   value={Math.min(extraDownpayment, maxExtraCash)}
                   onChange={(e) => setExtraDownpayment(Number(e.target.value))}
-                  className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                  className="w-full min-h-[44px] py-4 bg-transparent rounded-lg cursor-pointer accent-emerald-600"
                 />
                 <div className="flex justify-between text-xs font-semibold text-slate-400 mt-1">
                   <span>{language === 'ru' ? '0 ₽ (Только кэш продавцу)' : '0 ₽ (Seller cash only)'}</span>
@@ -328,7 +328,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
                 step={1}
                 value={termYears}
                 onChange={(e) => setTermYears(Number(e.target.value))}
-                className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
+                className="w-full min-h-[44px] py-4 bg-transparent rounded-lg cursor-pointer accent-emerald-600"
               />
               <div className="flex justify-between text-xs font-bold text-slate-400">
                 {[5, 10, 15, 20, 25, 30].map((yr) => (

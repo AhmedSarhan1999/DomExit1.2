@@ -8,9 +8,11 @@ import { AdminHeader } from '../components/layout/AdminHeader';
 import { DocumentVaultModal } from '../components/documents/DocumentVaultModal';
 import { DealsRepository } from '../dal/repositories/DealsRepository';
 import { LotsRepository } from '../dal/repositories/LotsRepository';
+import { EmployeesRepository } from '../dal/repositories/EmployeesRepository';
 import { AuditLogsRepository } from '../dal/repositories/AuditLogsRepository';
 import { StorageService } from '../dal/StorageService';
 import { DatabaseGateway } from '../dal/DatabaseGateway';
+import { swrCache } from '../dal/cache/SWRCache';
 import { apiClient } from '../services/apiClient';
 import { useAiFeatureFlags } from '../hooks/useAiFeatureFlags';
 import { ClosingStepId, DealTrack, Lot } from '../types';
@@ -93,28 +95,93 @@ export const AdminClosingPage: React.FC = () => {
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const hydratedDealIdRef = useRef<string | null>(null);
 
-  const isEmployee = user?.activeRole === 'employee';
+  const isEmployee = Boolean(
+    user && (user.activeRole === 'employee' || (user.role === 'employee' && user.activeRole !== 'owner'))
+  );
   const employeeAliases = getEmployeeAliases(user);
   const currentEmployeeId = user?.assignedEmployeeId || (isEmployee ? user?.id || '' : '');
   const operatorName =
     user?.name || (isEmployee ? 'Куратор DomExit' : 'Владелец платформы');
 
   const loadDeal = async () => {
+    const [allDeals, allLots, curators] = await Promise.all([
+      apiClient
+        .get<{ items?: DealTrack[] }>('/api/data/deals', { skipCache: true })
+        .then((r) => (Array.isArray(r?.items) ? r.items : []))
+        .catch(() => DealsRepository.getAll()),
+      apiClient
+        .get<{ items?: Lot[] }>('/api/data/lots?status=all&includePending=true', { skipCache: true })
+        .then((r) => (Array.isArray(r?.items) ? r.items : []))
+        .catch(() => LotsRepository.getAll({ includePendingApproval: true })),
+      EmployeesRepository.getAssignableCurators().catch(() => []),
+    ]);
+
+    const curatorNameById = new Map<string, string>();
+    for (const c of curators) {
+      if (c?.id && c?.name) curatorNameById.set(String(c.id), c.name);
+      if ((c as any)?.userId && c?.name) curatorNameById.set(String((c as any).userId), c.name);
+      if ((c as any)?.assignedEmployeeId && c?.name) curatorNameById.set(String((c as any).assignedEmployeeId), c.name);
+    }
+    const lotByCode = new Map<string, Lot>();
+    for (const l of allLots) {
+      if (l.lotCode) lotByCode.set(String(l.lotCode).toUpperCase(), l);
+    }
+
+    const enrichedDeals = allDeals.map((d) => {
+      const linkedLot = d.lotCode ? lotByCode.get(String(d.lotCode).toUpperCase()) : undefined;
+      const assignedId = String(
+        (d as any).assignedCuratorId ||
+          d.assignedEmployeeId ||
+          (linkedLot as any)?.assignedCuratorId ||
+          linkedLot?.assignedEmployeeId ||
+          ''
+      ).trim();
+      const rawCuratorName = String(
+        (d as any).assignedCuratorName ||
+          (d as any).assignedEmployeeName ||
+          d.curatorName ||
+          (linkedLot as any)?.assignedCuratorName ||
+          linkedLot?.assignedEmployeeName ||
+          linkedLot?.curator?.name ||
+          ''
+      ).trim();
+      const resolvedCuratorName =
+        rawCuratorName && rawCuratorName !== 'Ожидает назначения куратора'
+          ? rawCuratorName
+          : (assignedId && curatorNameById.get(assignedId)) ||
+            (isEmployee &&
+            (matchesEmployeeAliases(d, employeeAliases) || matchesEmployeeAliases(linkedLot, employeeAliases))
+              ? user?.name || ''
+              : '') ||
+            rawCuratorName ||
+            'Ожидает назначения куратора';
+      return {
+        ...d,
+        assignedEmployeeId: d.assignedEmployeeId || assignedId || undefined,
+        curatorName: resolvedCuratorName,
+      };
+    });
+
     let pool: DealTrack[];
     if (isEmployee) {
-      const [allDeals, allLots] = await Promise.all([
-        DealsRepository.getAll(),
-        LotsRepository.getAll({ includePendingApproval: true }),
-      ]);
       const assignedLotCodes = new Set(
         allLots.filter((l) => matchesEmployeeAliases(l, employeeAliases)).map((l) => l.lotCode.toUpperCase())
       );
-      pool = allDeals.filter(
-        (d) => matchesEmployeeAliases(d, employeeAliases) || assignedLotCodes.has(d.lotCode.toUpperCase())
+      pool = enrichedDeals.filter(
+        (d) =>
+          matchesEmployeeAliases(d, employeeAliases) ||
+          assignedLotCodes.has(d.lotCode.toUpperCase()) ||
+          Boolean(user?.name && d.curatorName === user.name)
       );
     } else {
-      pool = await DealsRepository.getAll();
+      pool = enrichedDeals;
     }
+
+    pool.sort((a, b) => {
+      const aActive = a.stage === 'closing_escrow' || (a.status as string) === 'in_deal' ? 0 : 1;
+      const bActive = b.stage === 'closing_escrow' || (b.status as string) === 'in_deal' ? 0 : 1;
+      return aActive - bActive;
+    });
 
     const seenDealKeys = new Set<string>();
     const deduplicatedPool = pool.filter((d) => {
@@ -335,7 +402,12 @@ export const AdminClosingPage: React.FC = () => {
     if (!deal || isClosedDeal) return;
     setClosingErrorMsg(null);
     try {
-      await DealsRepository.cancelDealAndRelist(deal.dealId, operatorName, relistReason);
+      await apiClient.post(`/api/matching/deals/${encodeURIComponent(deal.dealId)}/break`, {
+        reason: relistReason,
+      });
+      swrCache.invalidatePrefix('getAll:deals');
+      swrCache.invalidatePrefix('getAll:lots');
+      LotsRepository.invalidateLotCache(deal.lotCode);
       setShowRelistModal(false);
       await loadDeal();
       setNotificationMsg(

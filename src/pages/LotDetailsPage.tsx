@@ -95,6 +95,11 @@ export const LotDetailsPage: React.FC = () => {
   const [financialDetailsOpen, setFinancialDetailsOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isNdaModalOpen, setIsNdaModalOpen] = useState(false);
+  const [isSellerConsentModalOpen, setIsSellerConsentModalOpen] = useState(false);
+  const [isSellerLotPickerOpen, setIsSellerLotPickerOpen] = useState(false);
+  const [sellerConsentLotCode, setSellerConsentLotCode] = useState<string>('');
+  const [sellerActiveLots, setSellerActiveLots] = useState<Lot[]>([]);
+  const [signedSellerConsentLots, setSignedSellerConsentLots] = useState<Record<string, boolean>>({});
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isCuratorChatOpen, setIsCuratorChatOpen] = useState(false);
   const [bookingSuccessToast, setBookingSuccessToast] = useState(false);
@@ -511,6 +516,40 @@ export const LotDetailsPage: React.FC = () => {
         (lot as any).sellerId === user.id ||
         (user.email && safeLower((lot as any).sellerEmail) === safeLower(user.email)))
   );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user || !isOwnLot) {
+      setSellerActiveLots([]);
+      setSignedSellerConsentLots({});
+      return;
+    }
+    Promise.all([
+      LotsRepository.getBySeller(user.id, user.clientCode, user.email, user.phone).catch(() => []),
+      apiClient.pep.getMySignatures().catch(() => ({ signatures: [] })),
+    ]).then(([lotsList, sigsRes]) => {
+      if (cancelled) return;
+      const activeList = (lotsList || []).filter((l) => l && l.status !== 'closed' && !l.closedAt);
+      setSellerActiveLots(activeList);
+      const sellerTypes = new Set([
+        'seller_exclusive_consent',
+        'seller_consent',
+        'seller_agreement',
+        'ddu_seller_consent',
+      ]);
+      const signedMap: Record<string, boolean> = {};
+      for (const s of (sigsRes as any)?.signatures || []) {
+        if (s && sellerTypes.has(String(s.documentType || '').trim()) && s.status === 'signed') {
+          const code = String(s.lotCode || '').trim().toUpperCase();
+          if (code) signedMap[code] = true;
+        }
+      }
+      setSignedSellerConsentLots(signedMap);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, isOwnLot]);
   const canSignPep = Boolean(user && !isOwnLot && (hasAppliedToLot || lot.buyerUserId === user.id));
   const isDropQuotaFull = Boolean(
     lot.dropConfig?.mode === 'staged_drop' &&
@@ -1353,6 +1392,23 @@ export const LotDetailsPage: React.FC = () => {
                           ? 'Подача заявки на собственный лот недоступна.'
                           : 'You cannot apply to purchase your own listing.'}
                       </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (sellerActiveLots.length > 1) {
+                            setIsSellerLotPickerOpen(true);
+                          } else {
+                            setSellerConsentLotCode(lot.lotCode);
+                            setIsSellerConsentModalOpen(true);
+                          }
+                        }}
+                        className="mt-2 w-full min-h-[44px] px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center space-x-1.5 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4" />
+                        <span>
+                          {language === 'ru' ? 'Согласие продавца (ПЭП 63-ФЗ)' : 'Seller Consent (63-FZ PEP)'}
+                        </span>
+                      </button>
                     </div>
                   ) : (
                   <>
@@ -1846,6 +1902,87 @@ export const LotDetailsPage: React.FC = () => {
         }}
       />
 
+      {/* Multi-Lot Seller Consent Picker Modal */}
+      {isSellerLotPickerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lot-details-seller-consent-picker-title"
+        >
+          <div className="w-full max-w-md bg-white rounded-3xl p-6 border border-slate-200 shadow-2xl space-y-4">
+            <div className="space-y-1">
+              <h3 id="lot-details-seller-consent-picker-title" className="text-base font-black text-slate-900">
+                {language === 'ru'
+                  ? 'Выберите объект для подписания согласия продавца'
+                  : 'Select a listing for Seller Consent'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {language === 'ru'
+                  ? 'У вас несколько активных лотов. Выберите, для какого объекта подписать согласие ПЭП (63-ФЗ).'
+                  : 'You have multiple active listings. Select which one to sign.'}
+              </p>
+            </div>
+            <div className="space-y-2 max-h-72 overflow-y-auto">
+              {sellerActiveLots.map((sl) => {
+                const isSigned = Boolean(signedSellerConsentLots[String(sl.lotCode || '').trim().toUpperCase()]);
+                return (
+                  <div
+                    key={sl.lotCode}
+                    className="p-3 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono font-bold text-indigo-700">#{sl.lotCode}</div>
+                      <div className="font-bold text-slate-900 truncate">{sl.complexName}</div>
+                      <div className="text-slate-500">{formatRubles(sl.cashPaidBySeller || 0)}</div>
+                    </div>
+                    {isSigned ? (
+                      <span className="px-2.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs shrink-0">
+                        ✓ Подписано
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSellerConsentLotCode(sl.lotCode);
+                          setIsSellerLotPickerOpen(false);
+                          setIsSellerConsentModalOpen(true);
+                        }}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shrink-0 cursor-pointer"
+                      >
+                        {language === 'ru' ? 'Подписать' : 'Sign'}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setIsSellerLotPickerOpen(false)}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+              >
+                {language === 'ru' ? 'Закрыть' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Seller Exclusive Consent PEP Modal */}
+      <PepSignatureModal
+        isOpen={isSellerConsentModalOpen}
+        onClose={() => setIsSellerConsentModalOpen(false)}
+        documentType="seller_exclusive_consent"
+        lotCode={sellerConsentLotCode || lot.lotCode}
+        onSigned={(sig) => {
+          const code = String(sig?.lotCode || sellerConsentLotCode || lot.lotCode).trim().toUpperCase();
+          setSignedSellerConsentLots((prev) => ({ ...prev, [code]: true }));
+          setIsSellerConsentModalOpen(false);
+        }}
+      />
+
       {/* NDA Signed Success Notification Toast */}
       {ndaSignedToast && (
         <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 bg-white text-slate-900 border-2 border-indigo-500 rounded-2xl p-5 shadow-2xl space-y-2 max-w-sm animate-fade-in">
@@ -1869,15 +2006,15 @@ export const LotDetailsPage: React.FC = () => {
       )}
 
       {/* Mobile Sticky Bottom CTA Bar (<md) */}
-      <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 p-3 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div>
-            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 block leading-tight whitespace-normal">
+      <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-3 py-2.5 md:hidden shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-baseline justify-between sm:flex-col sm:items-start gap-2 w-full sm:w-auto min-w-0">
+            <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-slate-500 leading-tight whitespace-normal break-words">
               {lot.cashPaidBySeller
                 ? language === 'ru' ? 'Наличными продавцу' : 'Cash to seller'
                 : language === 'ru' ? 'Цена по ДДУ' : 'DDU price'}
             </span>
-            <span className="text-base font-black text-slate-950 font-mono whitespace-nowrap block mt-0.5">
+            <span className="text-sm sm:text-base font-black text-slate-950 font-mono whitespace-nowrap shrink-0">
               {formatRubles(mobilePrimaryPrice)}
             </span>
           </div>
@@ -1886,18 +2023,18 @@ export const LotDetailsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsCuratorChatOpen(true)}
-              className="ml-auto min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
+              className="w-full sm:w-auto sm:ml-auto min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
             >
               <MessageSquare className="w-4 h-4 text-emerald-400" />
               <span>{language === 'ru' ? 'Чат с куратором' : 'Curator Chat'}</span>
             </button>
           ) : lot.dropConfig?.mode === 'staged_drop' ? (
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="w-full sm:w-auto sm:ml-auto flex items-center justify-end gap-2">
               {canSignPep && (
                 <button
                   type="button"
                   onClick={() => setIsNdaModalOpen(true)}
-                  className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0 cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs text-center leading-tight cursor-pointer"
                 >
                   {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
                 </button>
@@ -1908,19 +2045,19 @@ export const LotDetailsPage: React.FC = () => {
                   const el = document.getElementById('lot-action-panel');
                   el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center space-x-1 shrink-0 cursor-pointer shadow-sm"
+                className="flex-1 sm:flex-none min-h-[44px] px-3 sm:px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1 cursor-pointer shadow-sm"
               >
                 <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             </div>
           ) : (
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            <div className="w-full sm:w-auto sm:ml-auto flex items-center justify-end gap-2">
               {canSignPep && (
                 <button
                   type="button"
                   onClick={() => setIsNdaModalOpen(true)}
-                  className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs shrink-0 cursor-pointer"
+                  className="flex-1 sm:flex-none min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 font-bold text-xs text-center leading-tight cursor-pointer"
                 >
                   {language === 'ru' ? 'Подписать ПЭП' : 'Sign PEP'}
                 </button>
@@ -1928,10 +2065,10 @@ export const LotDetailsPage: React.FC = () => {
               <button
                 type="button"
                 onClick={handleOpenBooking}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 shrink-0 cursor-pointer shadow-sm"
+                className="flex-1 sm:flex-none min-h-[44px] px-3 sm:px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center space-x-1.5 cursor-pointer shadow-sm"
               >
                 <span>{language === 'ru' ? 'Подать заявку' : 'Apply'}</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           )}

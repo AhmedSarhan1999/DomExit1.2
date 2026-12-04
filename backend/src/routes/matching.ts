@@ -218,14 +218,63 @@ async function syncLotDropSeats(ydb: any, lotCode: string, preloadedApps?: Buyer
   return lot;
 }
 
+async function setBuyerActiveDealFlag(
+  ydb: any,
+  userId: string,
+  hasActiveDeal: boolean,
+  activeDealLotCode: string | null
+): Promise<void> {
+  if (!userId) return;
+  const now = new Date().toISOString();
+  try {
+    const userRec = await ydb.getItem('users', userId).catch(() => null);
+    if (userRec) {
+      userRec.hasActiveDeal = hasActiveDeal;
+      userRec.activeDealLotCode = activeDealLotCode;
+      userRec.updatedAt = now;
+      await ydb.putItem('users', userRec);
+    }
+  } catch {
+    // non-fatal
+  }
+  try {
+    const bb = await getUnifiedBuyBox(ydb, userId);
+    if (bb) {
+      (bb as any).hasActiveDeal = hasActiveDeal;
+      (bb as any).activeDealLotCode = activeDealLotCode;
+      bb.updatedAt = now;
+      await syncBuyBoxAndUser(ydb, userId, bb);
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
 async function syncLotAndDealAssignment(
   ydb: any,
   lotCode: string,
-  winner: { userId: string; userName?: string } | null
+  winner: { userId: string; userName?: string } | null,
+  options?: { curator?: { id?: string; name?: string }; cancelDeal?: boolean; reason?: string }
 ): Promise<void> {
   const now = new Date().toISOString();
   const targetCode = String(lotCode || '').trim().toUpperCase();
   const targetLot = await findLotByCode(ydb, lotCode);
+
+  const resolvedCuratorId =
+    targetLot?.assignedCuratorId ||
+    targetLot?.assignedEmployeeId ||
+    options?.curator?.id ||
+    null;
+  const rawLotCuratorName =
+    targetLot?.assignedCuratorName ||
+    targetLot?.assignedEmployeeName ||
+    targetLot?.curator?.name ||
+    '';
+  const resolvedCuratorName =
+    rawLotCuratorName && rawLotCuratorName !== 'Ожидает назначения куратора'
+      ? rawLotCuratorName
+      : options?.curator?.name ||
+        (resolvedCuratorId ? 'Куратор DomExit' : 'Ожидает назначения куратора');
 
   if (targetLot) {
     if (winner) {
@@ -264,6 +313,10 @@ async function syncLotAndDealAssignment(
     appCache.invalidatePrefix('lot:');
   }
 
+  if (winner) {
+    await setBuyerActiveDealFlag(ydb, winner.userId, true, targetCode);
+  }
+
   let targetDeal: any = null;
   if (ydb.isV2TablesEnabled?.()) {
     const dealCandidates = await Promise.all([
@@ -283,17 +336,47 @@ async function syncLotAndDealAssignment(
   }
   if (targetDeal) {
     if (winner) {
+      targetDeal.buyerId = winner.userId;
       targetDeal.buyerUserId = winner.userId;
       targetDeal.buyerName = winner.userName || targetDeal.buyerName || 'Покупатель';
       targetDeal.stage = 'closing_escrow';
       targetDeal.status = 'in_deal';
+      if (resolvedCuratorId) {
+        if (!targetDeal.assignedEmployeeId) targetDeal.assignedEmployeeId = resolvedCuratorId;
+        if (!targetDeal.assignedCuratorId) targetDeal.assignedCuratorId = resolvedCuratorId;
+      }
+      if (!targetDeal.curatorName || targetDeal.curatorName === 'Ожидает назначения куратора') {
+        targetDeal.curatorName = resolvedCuratorName;
+      }
+      if (!targetDeal.assignedEmployeeName && resolvedCuratorName !== 'Ожидает назначения куратора') {
+        targetDeal.assignedEmployeeName = resolvedCuratorName;
+      }
+      if (!targetDeal.assignedCuratorName && resolvedCuratorName !== 'Ожидает назначения куратора') {
+        targetDeal.assignedCuratorName = resolvedCuratorName;
+      }
     } else {
+      targetDeal.buyerId = null;
       targetDeal.buyerUserId = null;
       targetDeal.buyerName = null;
       targetDeal.stage = 'buyer_matching';
-      targetDeal.status = 'active';
+      targetDeal.status = options?.cancelDeal ? 'cancelled' : 'active';
+      if (options?.cancelDeal) {
+        targetDeal.escrowWorkflow = {
+          ...(targetDeal.escrowWorkflow || {
+            bankName: 'ПАО Сбербанк',
+            escrowAccountNumber: '',
+            depositedAmountRub: 0,
+            signingProofPhotos: [],
+            signingProofVideos: [],
+          }),
+          step: 'deal_cancelled',
+          cancelledAt: now,
+          ...(options.reason ? { cancelReason: options.reason } : {}),
+        };
+      }
     }
     targetDeal.updatedAt = now;
+    targetDeal.updatedDate = now.split('T')[0];
     await ydb.putItem('deals', targetDeal);
     memoryCache.invalidate('deals');
     appCache.invalidatePrefix('deals');
@@ -304,16 +387,29 @@ async function syncLotAndDealAssignment(
       dealId: newDealId,
       lotId: targetLot?.id || targetCode,
       lotCode: targetCode,
+      lotTitle: targetLot?.title || targetLot?.complexName || `Лот #${targetCode}`,
+      complexName: targetLot?.complexName || '',
+      developer: targetLot?.developer || '',
+      city: targetLot?.city || '',
+      district: targetLot?.district || '',
+      sellerName: targetLot?.sellerName || '',
+      sellerReturnRub: targetLot?.cashPaidBySeller ?? targetLot?.paidAmountRub ?? 0,
+      buyerId: winner.userId,
       buyerUserId: winner.userId,
       buyerName: winner.userName || 'Покупатель',
       sellerUserId: targetLot?.sellerUserId || targetLot?.sellerId || null,
-      assignedEmployeeId: targetLot?.assignedEmployeeId || targetLot?.assignedCuratorId || null,
-      assignedCuratorId: targetLot?.assignedCuratorId || targetLot?.assignedEmployeeId || null,
-      stage: 'buyer_selected',
+      assignedEmployeeId: resolvedCuratorId,
+      assignedCuratorId: resolvedCuratorId,
+      assignedEmployeeName: resolvedCuratorName !== 'Ожидает назначения куратора' ? resolvedCuratorName : undefined,
+      assignedCuratorName: resolvedCuratorName !== 'Ожидает назначения куратора' ? resolvedCuratorName : undefined,
+      curatorName: resolvedCuratorName,
+      stage: 'closing_escrow',
       status: 'in_deal',
       route: targetLot?.dealRoute || 'ddu_assignment',
       dduContractPrice: targetLot?.dduContractPrice ?? targetLot?.contractPriceRub ?? null,
       cashPaidBySeller: targetLot?.cashPaidBySeller ?? targetLot?.paidAmountRub ?? null,
+      createdDate: now.split('T')[0],
+      updatedDate: now.split('T')[0],
       createdAt: now,
       updatedAt: now,
     };
@@ -333,6 +429,8 @@ async function unfreezeBuyerOtherApplications(ydb: any, userId: string, excluded
       a.userId === userId && a.id !== excludedAppId && (a.queueStatus === 'priority_1' || a.queueStatus === 'in_deal')
   );
   if (otherWin) return 0;
+
+  await setBuyerActiveDealFlag(ydb, userId, false, null);
 
   const frozen = allApps.filter(
     (a: BuyerApplication) => a.userId === userId && a.id !== excludedAppId && a.queueStatus === 'standby_in_other_deal'
@@ -652,6 +750,16 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         if (!Number.isFinite(maxBudget) || maxBudget < 1_000_000 || maxBudget > 500_000_000) {
           return json(event, 400, {
             error: 'Максимальный бюджет (maxBudgetRub) должен быть в диапазоне от 1 000 000 до 500 000 000 ₽',
+            code: 'INVALID_BUY_BOX_INPUT',
+          });
+        }
+      }
+
+      if (body.availableLiquidityRub !== undefined && body.availableLiquidityRub !== null) {
+        const availLiq = Number(body.availableLiquidityRub);
+        if (!Number.isFinite(availLiq) || availLiq <= 0 || availLiq > 500_000_000) {
+          return json(event, 400, {
+            error: 'Доступная ликвидность (availableLiquidityRub) должна быть от 1 до 500 000 000 ₽',
             code: 'INVALID_BUY_BOX_INPUT',
           });
         }
@@ -1375,7 +1483,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || (lot as any).price || 0
     );
     const maxAllowedBudgetRub =
-      lotAskingPriceRub > 0 ? Math.min(1_000_000_000, Math.round(lotAskingPriceRub * 10)) : 500_000_000;
+      lotAskingPriceRub > 0 ? Math.min(500_000_000, Math.round(lotAskingPriceRub * 5)) : 500_000_000;
     const minConfirmedCashRub = computeMinConfirmedCashRub(lot);
 
     for (const [budgetField, rawVal] of [
@@ -1384,6 +1492,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       ['availableLiquidityRub', body.availableLiquidityRub],
       ['availableLiquidity', body.availableLiquidity],
       ['budget', body.budget],
+      ['maxBudgetRub', (body as any).maxBudgetRub],
     ] as const) {
       if (rawVal === undefined) continue;
       if (rawVal === null || typeof rawVal === 'boolean' || (typeof rawVal === 'string' && String(rawVal).trim() === '')) {
@@ -1393,6 +1502,12 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         });
       }
       const numVal = Number(rawVal);
+      if (!Number.isFinite(numVal) || numVal > Number.MAX_SAFE_INTEGER) {
+        return json(event, 400, {
+          code: 'BAD_REQUEST',
+          error: `Указанная сумма (${budgetField}) превышает максимально допустимый лимит (${maxAllowedBudgetRub.toLocaleString('ru-RU')} ₽).`,
+        });
+      }
       if (budgetField === 'confirmedCashRub') {
         const maxConfirmedCash = Math.min(maxAllowedBudgetRub, MAX_CLOSING_FINANCIAL_AMOUNT_RUB);
         if (!Number.isFinite(numVal) || numVal < minConfirmedCashRub || numVal > maxConfirmedCash) {
@@ -1719,16 +1834,27 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       lot
     );
 
-    // Daily quota: count only accepted, non-withdrawn applications in the last 24h (max 5/day) (P2-2)
+    // Daily quota: count ONLY active, in_deal, or completed applications in the last 24h (max 5/day) (P2-2)
     const nowMs = now.getTime();
-    const withdrawnStatuses = new Set(['withdrawn', 'withdrawn_from_queue', 'withdrawn_from_deal']);
+    const countableStatuses = new Set(['active', 'in_deal', 'completed']);
+    const excludedStatuses = new Set([
+      'rejected',
+      'declined',
+      'cancelled',
+      'expired',
+      'lot_closed',
+      'closed',
+      'withdrawn',
+      'withdrawn_from_queue',
+      'withdrawn_from_deal',
+    ]);
     const acceptedLast24h = myApps.filter((a) => {
       const createdMs = new Date(a.createdAt || 0).getTime();
       if (!Number.isFinite(createdMs) || nowMs - createdMs >= 86400 * 1000) return false;
-      const st = String(a.status || '').toLowerCase();
-      const qs = String(a.queueStatus || '').toLowerCase();
-      if (withdrawnStatuses.has(st) || withdrawnStatuses.has(qs)) return false;
-      return true;
+      const st = String(a.status || '').trim().toLowerCase();
+      const qs = String(a.queueStatus || '').trim().toLowerCase();
+      if (excludedStatuses.has(st) || excludedStatuses.has(qs)) return false;
+      return countableStatuses.has(st) || qs === 'in_deal' || qs === 'priority_1' || qs === 'completed';
     });
     if (acceptedLast24h.length >= 5) {
       const oldestMs = Math.min(
@@ -2293,10 +2419,15 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       // Atomically sync winning buyer to Lot and Deal
       if (priority1App) {
         try {
-          await syncLotAndDealAssignment(ydb, lotCode, {
-            userId: priority1App.userId,
-            userName: priority1App.userName,
-          });
+          await syncLotAndDealAssignment(
+            ydb,
+            lotCode,
+            {
+              userId: priority1App.userId,
+              userName: priority1App.userName,
+            },
+            { curator: { id: authUser.id, name: authUser.name } }
+          );
         } catch (lotSyncErr) {
           logger.warn('Failed to sync lot and deal for priority1 winner', { meta: { error: lotSyncErr, lotCode } });
         }
@@ -2464,7 +2595,10 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         await syncLotAndDealAssignment(
           ydb,
           lotCode,
-          reserve2 ? { userId: reserve2.userId, userName: reserve2.userName } : null
+          reserve2 ? { userId: reserve2.userId, userName: reserve2.userName } : null,
+          reserve2
+            ? { curator: { id: authUser.id, name: authUser.name } }
+            : { cancelDeal: true, reason: `Ротация очереди: ${reason}` }
         );
       } catch (syncErr) {
         logger.warn('Failed to sync lot and deal on promote-next', { meta: { error: syncErr, lotCode } });
@@ -3097,10 +3231,15 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         frozenAppsCount++;
       }
 
-      await syncLotAndDealAssignment(ydb, lotCode, {
-        userId: app.userId,
-        userName: app.userName,
-      });
+      await syncLotAndDealAssignment(
+        ydb,
+        lotCode,
+        {
+          userId: app.userId,
+          userName: app.userName,
+        },
+        { curator: { id: authUser.id, name: authUser.name } }
+      );
 
       await writeMatchingAuditLog(ydb, authUser, {
         lotCode,
@@ -3279,7 +3418,10 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
 
       let unfrozenCount = 0;
       if (wasWinner) {
-        await syncLotAndDealAssignment(ydb, app.lotCode, null);
+        await syncLotAndDealAssignment(ydb, app.lotCode, null, {
+          cancelDeal: true,
+          reason: rejectionReason,
+        });
         unfrozenCount = await unfreezeBuyerOtherApplications(ydb, app.userId, app.id);
       }
 
@@ -3625,6 +3767,173 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     } catch (err: any) {
       logger.error('Error finalizing deal atomically', { meta: { error: err.message, dealId } });
       return json(event, 500, { error: 'Не удалось атомарно завершить сделку', details: err.message });
+    }
+  }
+
+  // =========================================================================
+  // 12b. POST /api/matching/deals/:dealId/break (Atomic Deal Break & Buyer Release)
+  // =========================================================================
+  const breakDealMatch = subPath.match(/^\/deals\/([^/]+)\/(?:break|cancel)$/);
+  if (breakDealMatch && method === 'POST') {
+    if (!isStaff) {
+      return json(event, 403, { error: 'Фиксация срыва сделки доступна только сотрудникам DomExit' });
+    }
+    if (!hasEmployeeModuleAccess(authUser, 'closing')) {
+      return json(event, 403, { error: 'Доступ к модулю «Сделки в банках (Эскроу)» не выдан вашему профилю', code: 'MODULE_ACCESS_DENIED' });
+    }
+
+    const dealId = decodeURIComponent(breakDealMatch[1]);
+    const body = parseBody<{ reason?: string }>(event) || {};
+    const reason = String(body.reason || 'Срыв сделки куратором: лот возвращён в открытый каталог.').trim().slice(0, 500);
+    const nowIso = new Date().toISOString();
+
+    try {
+      const deal = await findDealByIdOrLookup(ydb, dealId);
+      if (!deal) {
+        return json(event, 404, { error: `Сделка ${dealId} не найдена` });
+      }
+
+      const targetLotCode = String(deal.lotCode || '').trim().toUpperCase();
+      const targetLotId = String(deal.lotId || '').trim();
+      const lot =
+        (targetLotId ? await ydb.getItem<any>('lots', targetLotId).catch(() => null) : null) ||
+        (targetLotCode ? await findLotByCode(ydb, targetLotCode) : null);
+
+      if (!isEmployeeAssignedToRecord(authUser, lot || deal)) {
+        return json(event, 403, {
+          error: 'Вы не назначены куратором этой сделки',
+          code: 'NOT_ASSIGNED_TO_LOT',
+        });
+      }
+
+      if (
+        deal.status === 'closed' ||
+        deal.status === 'completed' ||
+        deal.stage === 'completed' ||
+        deal.escrowWorkflow?.step === 'deal_finalized'
+      ) {
+        return json(event, 409, {
+          code: 'DEAL_ALREADY_CLOSED',
+          error: 'Сделка уже закрыта и переведена в архив. Срыв сделки невозможен.',
+        });
+      }
+
+      const lotApps = ydb.isV2TablesEnabled() && targetLotCode
+        ? await ydb
+            .queryAllByIndex<BuyerApplication>({
+              tableName: 'buyer_applications',
+              indexName: 'lotId-createdAt-index',
+              hashKey: 'lotId',
+              hashValue: targetLotCode,
+              limit: 200,
+            })
+            .catch(() => [])
+        : ((await ydb.scanAll<BuyerApplication>('buyer_applications', 500).catch(() => [])) || []);
+
+      const winnerUserIds = new Set<string>();
+      for (const uid of [deal.buyerUserId, deal.buyerId, lot?.buyerUserId]) {
+        if (uid && String(uid).trim()) winnerUserIds.add(String(uid).trim());
+      }
+
+      for (const app of lotApps) {
+        if (!app) continue;
+        const sameLot =
+          targetLotCode && String(app.lotCode || '').trim().toUpperCase() === targetLotCode;
+        if (!sameLot) continue;
+        if (app.queueStatus === 'priority_1' || app.queueStatus === 'in_deal') {
+          if (app.userId) winnerUserIds.add(String(app.userId));
+          app.queueStatus = 'rejected';
+          app.status = 'rejected';
+          app.rejectionReason = reason;
+          app.rejectedAt = nowIso;
+          app.rejectedBy = authUser.email || authUser.name || authUser.id;
+          app.viewingDeadlineAt = undefined;
+          app.depositDeadlineAt = undefined;
+          app.updatedAt = nowIso;
+          await ydb.putItem('buyer_applications', app);
+        }
+      }
+
+      let unfrozenCount = 0;
+      const releasedBuyerIds = Array.from(winnerUserIds);
+      for (const winnerUid of releasedBuyerIds) {
+        unfrozenCount += await unfreezeBuyerOtherApplications(ydb, winnerUid);
+      }
+
+      deal.status = 'cancelled';
+      deal.stage = 'buyer_matching';
+      deal.buyerId = null;
+      deal.buyerUserId = null;
+      deal.buyerName = null;
+      deal.escrowWorkflow = {
+        ...(deal.escrowWorkflow || {
+          bankName: 'ПАО Сбербанк',
+          escrowAccountNumber: '',
+          depositedAmountRub: 0,
+          signingProofPhotos: [],
+          signingProofVideos: [],
+        }),
+        step: 'deal_cancelled',
+        cancelledAt: nowIso,
+        cancelReason: reason,
+      };
+      deal.updatedDate = nowIso.split('T')[0];
+      deal.updatedAt = nowIso;
+      await ydb.putItem('deals', deal);
+      memoryCache.invalidate('deals');
+      appCache.invalidatePrefix('deals');
+
+      if (lot) {
+        lot.status = 'available';
+        lot.isPublished = true;
+        lot.buyerUserId = null;
+        lot.buyerName = null;
+        lot.currentStage = 3;
+        if (lot.dropConfig) {
+          const activeCount = (lotApps || []).filter(
+            (a: BuyerApplication) =>
+              String(a.lotCode || '').trim().toUpperCase() === targetLotCode && isActiveApplication(a)
+          ).length;
+          lot.dropConfig.currentValidApplications = activeCount;
+          lot.dropConfig.waveStatus = 'silver_wave';
+        }
+        lot.updatedAt = nowIso;
+        await ydb.putItem('lots', lot);
+        memoryCache.invalidate('lots');
+        appCache.invalidatePrefix('lots');
+        appCache.invalidatePrefix('lot:');
+      }
+
+      await writeServerAuditLog({
+        actionType: 'other',
+        title: `Срыв сделки: Лот #${targetLotCode} возвращён в открытый каталог`,
+        description: `Причина: ${reason}. Покупатель освобождён (unfrozen: ${unfrozenCount}).`,
+        authUser,
+        entityType: 'deal',
+        entityId: String(deal.dealId || deal.id),
+        lotCode: targetLotCode,
+        dealId: String(deal.dealId || deal.id),
+        payload: { legacyActionType: 'deal_cancelled_relisted', reason, releasedBuyerIds, unfrozenCount },
+      });
+
+      await recordJournalEvent({
+        action: 'UPDATE',
+        collection: 'deals',
+        recordId: String(deal.dealId || deal.id),
+        actor: { userId: authUser.id, role: authUser.role, email: authUser.email },
+        payload: { status: 'cancelled', stage: 'buyer_matching', reason, releasedBuyerIds, unfrozenCount },
+      });
+
+      return json(event, 200, {
+        ok: true,
+        deal,
+        lot,
+        releasedBuyerIds,
+        unfrozenCount,
+      });
+    } catch (err: any) {
+      logger.error('Error breaking deal atomically', { meta: { error: err.message, dealId } });
+      return json(event, 500, { error: 'Не удалось зафиксировать срыв сделки', details: err.message });
     }
   }
 

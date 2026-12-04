@@ -1131,14 +1131,22 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             }`}
           >
             <label className="min-h-[44px] flex items-start space-x-2.5 cursor-pointer text-xs font-bold text-slate-800 py-1">
-              <input
-                data-seller-field="readyPndAndFullPrice"
-                aria-invalid={Boolean(touched['readyPndAndFullPrice'] && !readyPndAndFullPrice)}
-                type="checkbox"
-                checked={readyPndAndFullPrice}
-                onChange={(e) => onReadyPndAndFullPriceChange?.(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded text-emerald-600 accent-emerald-600 shrink-0"
-              />
+              <span className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] -m-2.5 shrink-0">
+                <input
+                  data-seller-field="readyPndAndFullPrice"
+                  aria-invalid={Boolean(touched['readyPndAndFullPrice'] && !readyPndAndFullPrice)}
+                  type="checkbox"
+                  checked={readyPndAndFullPrice}
+                  onChange={(e) => onReadyPndAndFullPriceChange?.(e.target.checked)}
+                  className="peer absolute inset-0 w-full h-full min-w-[44px] min-h-[44px] opacity-0 cursor-pointer z-10 m-0"
+                />
+                <span
+                  aria-hidden="true"
+                  className="w-5 h-5 rounded border-2 border-slate-300 bg-white flex items-center justify-center transition-colors peer-checked:bg-emerald-600 peer-checked:border-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500"
+                >
+                  {readyPndAndFullPrice && <span className="w-2.5 h-1.5 border-b-2 border-l-2 border-white -rotate-45 -mt-0.5" />}
+                </span>
+              </span>
               <span className="leading-snug">
                 {isRu
                   ? 'Готовность предоставить справки ПНД / НД и указать полную стоимость в договоре купли-продажи (ДКП) *'
@@ -1224,20 +1232,28 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
                     }`}
                   >
-                    <input
-                      id={bankInputId}
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          onSellerBanksChange([...sellerBanks, b.name]);
-                        } else {
-                          if (sellerBanks.length <= 1) return;
-                          onSellerBanksChange(sellerBanks.filter((n) => n !== b.name));
-                        }
-                      }}
-                      className="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4 shrink-0"
-                    />
+                    <span className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] -m-2.5 shrink-0">
+                      <input
+                        id={bankInputId}
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            onSellerBanksChange([...sellerBanks, b.name]);
+                          } else {
+                            if (sellerBanks.length <= 1) return;
+                            onSellerBanksChange(sellerBanks.filter((n) => n !== b.name));
+                          }
+                        }}
+                        className="peer absolute inset-0 w-full h-full min-w-[44px] min-h-[44px] opacity-0 cursor-pointer z-10 m-0"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="w-5 h-5 rounded border-2 border-slate-300 bg-white flex items-center justify-center transition-colors peer-checked:bg-emerald-600 peer-checked:border-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500"
+                      >
+                        {isSelected && <span className="w-2.5 h-1.5 border-b-2 border-l-2 border-white -rotate-45 -mt-0.5" />}
+                      </span>
+                    </span>
                     <span className="truncate">{b.shortName || b.name}</span>
                   </label>
                 );
@@ -1266,15 +1282,23 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
         }`}
       >
         <label htmlFor="seller-agree-terms" className="min-h-[44px] flex items-start space-x-3 cursor-pointer text-xs text-slate-700 py-1">
-          <input
-            id="seller-agree-terms"
-            data-seller-field="agreeTerms"
-            aria-invalid={Boolean(touched['agreeTerms'] && !agreeTerms)}
-            type="checkbox"
-            checked={agreeTerms}
-            onChange={(e) => onAgreeTermsChange(e.target.checked)}
-            className="mt-0.5 w-4 h-4 rounded text-emerald-600 accent-emerald-600 shrink-0"
-          />
+          <span className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] -m-2.5 shrink-0">
+            <input
+              id="seller-agree-terms"
+              data-seller-field="agreeTerms"
+              aria-invalid={Boolean(touched['agreeTerms'] && !agreeTerms)}
+              type="checkbox"
+              checked={agreeTerms}
+              onChange={(e) => onAgreeTermsChange(e.target.checked)}
+              className="peer absolute inset-0 w-full h-full min-w-[44px] min-h-[44px] opacity-0 cursor-pointer z-10 m-0"
+            />
+            <span
+              aria-hidden="true"
+              className="w-5 h-5 rounded border-2 border-slate-300 bg-white flex items-center justify-center transition-colors peer-checked:bg-emerald-600 peer-checked:border-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500"
+            >
+              {agreeTerms && <span className="w-2.5 h-1.5 border-b-2 border-l-2 border-white -rotate-45 -mt-0.5" />}
+            </span>
+          </span>
           <span className="leading-snug">
             {isSecondary
               ? (isRu

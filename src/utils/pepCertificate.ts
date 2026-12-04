@@ -10,13 +10,17 @@ export function formatPepChannelRu(channel?: string, verificationMethod?: string
   return 'Email OTP';
 }
 
-function escapeCertHtml(val: unknown): string {
-  return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+function triggerPdfBlobDownload(blob: Blob, fileName: string): void {
+  const pdfOnlyBlob = new Blob([blob], { type: 'application/pdf' });
+  const url = URL.createObjectURL(pdfOnlyBlob);
+  const a = document.createElement('a');
+  a.style.display = 'none';
+  a.href = url;
+  a.download = fileName.endsWith('.pdf') ? fileName : `${fileName}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
 export async function downloadPepCertificate(sig: {
@@ -43,15 +47,13 @@ export async function downloadPepCertificate(sig: {
   if (sig.id) {
     try {
       const pdfBlob = await apiClient.pep.downloadCertificate(sig.id);
-      const url = URL.createObjectURL(pdfBlob);
-      const a = document.createElement('a');
-      a.style.display = 'none';
-      a.href = url;
-      a.download = pdfFileName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      const blobType = String(pdfBlob.type || '').toLowerCase();
+      const head = await pdfBlob.slice(0, 5).text().catch(() => '');
+      if (blobType.includes('text/html') || !head.startsWith('%PDF-')) {
+        showDownloadToast('Сервер вернул некорректный формат сертификата (ожидался PDF)', 'error');
+        return false;
+      }
+      triggerPdfBlobDownload(pdfBlob, pdfFileName);
       showDownloadToast('Сертификат ПЭП (63-ФЗ, PDF) скачан', 'success');
       return true;
     } catch (err: any) {
@@ -79,13 +81,23 @@ export async function downloadPepCertificate(sig: {
       );
       const targetUrl = presign?.downloadUrl || presign?.url;
       if (targetUrl) {
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = targetUrl;
-        a.download = pdfFileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        const res = await fetch(targetUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/pdf' },
+        });
+        if (!res.ok) {
+          throw new ApiError(res.status, 'Не удалось скачать PDF-сертификат ПЭП');
+        }
+        const ct = String(res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) {
+          throw new ApiError(502, 'Сервер вернул HTML вместо PDF-сертификата ПЭП');
+        }
+        const remoteBlob = await res.blob();
+        const head = await remoteBlob.slice(0, 5).text().catch(() => '');
+        if (!ct.includes('application/pdf') && !head.startsWith('%PDF-')) {
+          throw new ApiError(502, 'Сервер вернул некорректный формат сертификата (ожидался PDF)');
+        }
+        triggerPdfBlobDownload(remoteBlob, pdfFileName);
         showDownloadToast('Сертификат ПЭП (63-ФЗ, PDF) скачан', 'success');
         return true;
       }

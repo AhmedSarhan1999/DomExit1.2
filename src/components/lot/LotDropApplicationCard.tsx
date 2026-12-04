@@ -63,7 +63,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
     lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || (lot as any).price || 0
   );
   const maxAllowedBudgetRub =
-    lotRefPrice > 0 ? Math.min(1_000_000_000, Math.round(lotRefPrice * 10)) : 500_000_000;
+    lotRefPrice > 0 ? Math.min(500_000_000, Math.round(lotRefPrice * 5)) : 500_000_000;
 
   const [paymentMethod, setPaymentMethod] = useState<BuyBoxPaymentMethod>('cash_100');
   const [confirmedCashInput, setConfirmedCashInput] = useState<string>(
@@ -383,13 +383,18 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
 
     const parsedCash =
       confirmedCashInput.trim() === '' ? NaN : Number(confirmedCashInput.replace(/\s+/g, ''));
-    if (!Number.isFinite(parsedCash) || parsedCash <= 0 || parsedCash > maxAllowedBudgetRub) {
+    if (
+      !Number.isFinite(parsedCash) ||
+      parsedCash < 100_000 ||
+      parsedCash > maxAllowedBudgetRub ||
+      parsedCash > Number.MAX_SAFE_INTEGER
+    ) {
       const cashMsg = isRu
-        ? !Number.isFinite(parsedCash) || parsedCash <= 0
-          ? 'Укажите корректную сумму подтверждённых средств больше 0 ₽.'
+        ? !Number.isFinite(parsedCash) || parsedCash < 100_000
+          ? 'Укажите корректную сумму подтверждённых средств не менее 100 000 ₽.'
           : `Указанная сумма превышает максимально допустимый лимит (${formatRubles(maxAllowedBudgetRub)}).`
-        : !Number.isFinite(parsedCash) || parsedCash <= 0
-        ? 'Enter a confirmed available budget greater than 0 ₽.'
+        : !Number.isFinite(parsedCash) || parsedCash < 100_000
+        ? 'Enter a confirmed available budget of at least 100,000 ₽.'
         : `Budget exceeds maximum allowed limit (${formatRubles(maxAllowedBudgetRub)}).`;
       setFieldErrors({ cash: cashMsg });
       setErrorMessage(cashMsg);
@@ -519,7 +524,10 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           isRu ? 'Превышен суточный лимит подачи заявок (максимум 5 в день).' : 'Daily application limit exceeded.'
         )
           .replace(/^HTTP\s+\d+\s*[•·:-]?\s*(?:ID:\s*\S+\s*)?/i, '')
+          .replace(/\(\s*429\s*\)/g, '')
+          .replace(/\bHTTP\s*429\b[:\s-]*/gi, '')
           .replace(/сек\.\.+/g, 'сек.')
+          .replace(/\s{2,}/g, ' ')
           .trim();
         showErrorToast(cleanLimitMsg);
         setErrorMessage(cleanLimitMsg);
@@ -990,15 +998,33 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
               ref={cashInputRef}
               type="number"
               min={100000}
+              max={maxAllowedBudgetRub}
               step={50000}
               aria-invalid={Boolean(fieldErrors.cash)}
               aria-describedby={fieldErrors.cash ? 'drop-cash-error' : undefined}
               value={confirmedCashInput}
               onChange={(e) => {
                 const rawVal = e.target.value;
+                const digitsOnly = rawVal.replace(/\D/g, '');
+                if (digitsOnly.length > 12) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    cash: isRu
+                      ? `Указанная сумма превышает максимально допустимый лимит (${formatRubles(maxAllowedBudgetRub)}).`
+                      : `Budget exceeds maximum allowed limit (${formatRubles(maxAllowedBudgetRub)}).`,
+                  }));
+                  return;
+                }
                 setConfirmedCashInput(rawVal);
                 const numVal = rawVal.trim() === '' ? NaN : Number(rawVal.replace(/\s+/g, ''));
-                if (fieldErrors.cash && Number.isFinite(numVal) && numVal > 0 && numVal <= maxAllowedBudgetRub) {
+                if (Number.isFinite(numVal) && numVal > maxAllowedBudgetRub) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    cash: isRu
+                      ? `Указанная сумма превышает максимально допустимый лимит (${formatRubles(maxAllowedBudgetRub)}).`
+                      : `Budget exceeds maximum allowed limit (${formatRubles(maxAllowedBudgetRub)}).`,
+                  }));
+                } else if (fieldErrors.cash && Number.isFinite(numVal) && numVal >= 100000 && numVal <= maxAllowedBudgetRub) {
                   setFieldErrors((prev) => ({ ...prev, cash: undefined }));
                 }
               }}
@@ -1074,22 +1100,38 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           {/* 4. SLA Readiness */}
           <div className="space-y-1 pt-0.5 text-xs">
             <label className="min-h-[44px] py-1.5 flex items-center space-x-2.5 cursor-pointer text-slate-700">
-              <input
-                type="checkbox"
-                checked={readiness24h}
-                onChange={(e) => setReadiness24h(e.target.checked)}
-                className="w-5 h-5 shrink-0 rounded text-emerald-600 border-slate-300 bg-white focus:ring-emerald-500"
-              />
+              <span className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] -m-2.5 shrink-0">
+                <input
+                  type="checkbox"
+                  checked={readiness24h}
+                  onChange={(e) => setReadiness24h(e.target.checked)}
+                  className="peer absolute inset-0 w-full h-full min-w-[44px] min-h-[44px] opacity-0 cursor-pointer z-10 m-0"
+                />
+                <span
+                  aria-hidden="true"
+                  className="w-5 h-5 rounded border-2 border-slate-300 bg-white flex items-center justify-center transition-colors peer-checked:bg-emerald-600 peer-checked:border-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500"
+                >
+                  {readiness24h && <span className="w-2.5 h-1.5 border-b-2 border-l-2 border-white -rotate-45 -mt-0.5" />}
+                </span>
+              </span>
               <span>Готовность выйти на подписание/просмотр за 24ч (+10 баллов)</span>
             </label>
 
             <label className="min-h-[44px] py-1.5 flex items-center space-x-2.5 cursor-pointer text-slate-700">
-              <input
-                type="checkbox"
-                checked={deposit48h}
-                onChange={(e) => setDeposit48h(e.target.checked)}
-                className="w-5 h-5 shrink-0 rounded text-emerald-600 border-slate-300 bg-white focus:ring-emerald-500"
-              />
+              <span className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] -m-2.5 shrink-0">
+                <input
+                  type="checkbox"
+                  checked={deposit48h}
+                  onChange={(e) => setDeposit48h(e.target.checked)}
+                  className="peer absolute inset-0 w-full h-full min-w-[44px] min-h-[44px] opacity-0 cursor-pointer z-10 m-0"
+                />
+                <span
+                  aria-hidden="true"
+                  className="w-5 h-5 rounded border-2 border-slate-300 bg-white flex items-center justify-center transition-colors peer-checked:bg-emerald-600 peer-checked:border-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500"
+                >
+                  {deposit48h && <span className="w-2.5 h-1.5 border-b-2 border-l-2 border-white -rotate-45 -mt-0.5" />}
+                </span>
+              </span>
               <span>Готовность внести задаток/обеспечение за 48ч (+10 баллов)</span>
             </label>
           </div>

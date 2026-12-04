@@ -1083,7 +1083,7 @@ function buildPepCertificatePdfBuffer(sig: any, certId: string): Buffer {
 
   // 5. GET /api/pep/certificate/:id — Download verifiable PDF certificate (BUG-131)
   if (subPath.startsWith('/certificate/') && method === 'GET') {
-    const certId = decodeURIComponent(subPath.replace('/certificate/', '').trim());
+    const certId = decodeURIComponent(subPath.replace('/certificate/', '').trim()).replace(/\.pdf$/i, '');
     if (!certId) {
       return json(event, 400, { error: 'Укажите ID сертификата ПЭП' });
     }
@@ -1108,6 +1108,7 @@ function buildPepCertificatePdfBuffer(sig: any, certId: string): Buffer {
         'Content-Type': 'application/pdf',
         'Content-Length': String(pdfBuffer.length),
         'Content-Disposition': `${isInline ? 'inline' : 'attachment'}; filename="${fileName}"`,
+        'Access-Control-Expose-Headers': 'Content-Disposition, Content-Type, Content-Length',
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'private, no-store',
         ...corsHeaders,
