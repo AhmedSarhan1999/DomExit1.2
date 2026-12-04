@@ -308,6 +308,48 @@ export const LotDetailsPage: React.FC = () => {
     }
   }, [searchParams, user, lot, loading]);
 
+  const isOwnLot = Boolean(
+    user &&
+      lot &&
+      (lot.sellerUserId === user.id ||
+        (lot as any).sellerId === user.id ||
+        (user.email && safeLower((lot as any).sellerEmail) === safeLower(user.email)))
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!user || !lot || !isOwnLot) {
+      setSellerActiveLots([]);
+      setSignedSellerConsentLots({});
+      return;
+    }
+    Promise.all([
+      LotsRepository.getBySeller(user.id, user.clientCode, user.email, user.phone).catch(() => []),
+      apiClient.pep.getMySignatures().catch(() => ({ signatures: [] })),
+    ]).then(([lotsList, sigsRes]) => {
+      if (cancelled) return;
+      const activeList = (lotsList || []).filter((l) => l && l.status !== 'closed' && !l.closedAt);
+      setSellerActiveLots(activeList);
+      const sellerTypes = new Set([
+        'seller_exclusive_consent',
+        'seller_consent',
+        'seller_agreement',
+        'ddu_seller_consent',
+      ]);
+      const signedMap: Record<string, boolean> = {};
+      for (const s of (sigsRes as any)?.signatures || []) {
+        if (s && sellerTypes.has(String(s.documentType || '').trim()) && s.status === 'signed') {
+          const code = String(s.lotCode || '').trim().toUpperCase();
+          if (code) signedMap[code] = true;
+        }
+      }
+      setSignedSellerConsentLots(signedMap);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.clientCode, user?.email, user?.phone, lot?.id, isOwnLot]);
+
   const handleOpenBooking = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (
@@ -510,46 +552,6 @@ export const LotDetailsPage: React.FC = () => {
     setTimeout(() => setCopiedToast(false), 2500);
   };
 
-  const isOwnLot = Boolean(
-    user &&
-      (lot.sellerUserId === user.id ||
-        (lot as any).sellerId === user.id ||
-        (user.email && safeLower((lot as any).sellerEmail) === safeLower(user.email)))
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!user || !isOwnLot) {
-      setSellerActiveLots([]);
-      setSignedSellerConsentLots({});
-      return;
-    }
-    Promise.all([
-      LotsRepository.getBySeller(user.id, user.clientCode, user.email, user.phone).catch(() => []),
-      apiClient.pep.getMySignatures().catch(() => ({ signatures: [] })),
-    ]).then(([lotsList, sigsRes]) => {
-      if (cancelled) return;
-      const activeList = (lotsList || []).filter((l) => l && l.status !== 'closed' && !l.closedAt);
-      setSellerActiveLots(activeList);
-      const sellerTypes = new Set([
-        'seller_exclusive_consent',
-        'seller_consent',
-        'seller_agreement',
-        'ddu_seller_consent',
-      ]);
-      const signedMap: Record<string, boolean> = {};
-      for (const s of (sigsRes as any)?.signatures || []) {
-        if (s && sellerTypes.has(String(s.documentType || '').trim()) && s.status === 'signed') {
-          const code = String(s.lotCode || '').trim().toUpperCase();
-          if (code) signedMap[code] = true;
-        }
-      }
-      setSignedSellerConsentLots(signedMap);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id, isOwnLot]);
   const canSignPep = Boolean(user && !isOwnLot && (hasAppliedToLot || lot.buyerUserId === user.id));
   const isDropQuotaFull = Boolean(
     lot.dropConfig?.mode === 'staged_drop' &&
