@@ -290,7 +290,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-region"
             value={locationRegion}
             onChange={(e) => onRegionChange(e.target.value as RussianCityCode)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
           >
             {RUSSIAN_REGIONS.map((reg) => (
               <option key={reg.code} value={reg.code}>
@@ -308,7 +308,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-district"
             value={district}
             onChange={(e) => onDistrictChange(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold text-slate-900 focus:outline-none focus:border-emerald-500"
           >
             {regionDistricts.map((dist) => (
               <option key={dist.nameRu} value={dist.nameRu}>
@@ -686,7 +686,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-rooms"
             value={rooms}
             onChange={(e) => onRoomsChange(e.target.value as Lot['rooms'])}
-            className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold focus:outline-none focus:border-emerald-500"
+            className="w-full min-h-[44px] px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold focus:outline-none focus:border-emerald-500"
           >
             <option value="studio">{isRu ? 'Студия' : 'Studio'}</option>
             <option value="1-room">{isRu ? '1-комн.' : '1-Room'}</option>
@@ -901,7 +901,7 @@ export const SellerStepProperty: React.FC<SellerStepPropertyProps> = ({
             id="seller-exit-route"
             value={exitRoute}
             onChange={(e) => onExitRouteChange(e.target.value as any)}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold focus:outline-none focus:border-emerald-500"
+            className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-base md:text-sm font-bold focus:outline-none focus:border-emerald-500"
           >
             {isSecondary ? (
               <>

@@ -3994,6 +3994,12 @@ export async function handleData(
         }
       }
 
+      if (collection === 'documents_vault') {
+        for (const f of ['uploadedByUid', 'userId', 'clientCode', 'ownerId', 'createdBy']) {
+          if (payloadToSave && typeof payloadToSave === 'object') delete (payloadToSave as any)[f];
+        }
+      }
+
       const mergeRes = prepareWhitelistedUpdate({
         collection,
         payload: payloadToSave,
@@ -4009,6 +4015,15 @@ export async function handleData(
 
       itemToSave = { ...mergeRes.merged!, id: docId };
 
+      if (collection === 'documents_vault' && existingRecord) {
+        for (const f of ['uploadedByUid', 'userId', 'clientCode'] as const) {
+          if (existingRecord[f] !== undefined) {
+            itemToSave[f] = existingRecord[f];
+          } else {
+            delete itemToSave[f];
+          }
+        }
+      }
       if (collection === 'documents_vault' && existingRecord && !isStaff) {
         itemToSave.ownerId = existingRecord.ownerId;
         itemToSave.createdBy = existingRecord.createdBy;

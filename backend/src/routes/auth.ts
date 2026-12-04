@@ -63,6 +63,17 @@ export function sanitizeUserForClient(user: Record<string, any>): UserProfile {
   delete cleanUser.passwordResetTokenHash;
   delete cleanUser.otpHash;
   delete cleanUser.otpSalt;
+  // Strip legacy HTML markup from stored telegram handles on read (stored-XSS hardening)
+  for (const field of ['telegram', 'telegramUsername'] as const) {
+    if (typeof cleanUser[field] === 'string' && /[<>]/.test(cleanUser[field])) {
+      cleanUser[field] = String(cleanUser[field])
+        .replace(/<script[\s\S]*?<\/script>/gi, '')
+        .replace(/<[^>]*>/g, '')
+        .replace(/[<>]/g, '')
+        .trim()
+        .slice(0, 100);
+    }
+  }
   return cleanUser as UserProfile;
 }
 

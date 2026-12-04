@@ -750,7 +750,7 @@ export const LotDetailsPage: React.FC = () => {
           <div className="lg:col-start-1 lg:col-span-8 space-y-8">
             
             {/* Media Gallery */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4">
+            <div className="bg-white rounded-3xl border border-slate-200 p-4 sm:p-6 shadow-sm space-y-4 w-full min-w-0 overflow-hidden">
               {gallery.length === 0 ? (
                 <div className="relative h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 flex flex-col items-center justify-center border border-dashed border-slate-300 text-slate-500 p-6 text-center space-y-2">
                   <Building2 className="w-12 h-12 text-slate-400 stroke-1" />
@@ -774,11 +774,11 @@ export const LotDetailsPage: React.FC = () => {
                   )}
                 </div>
               ) : (
-                <div className="relative h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 aspect-[16/10]">
+                <div className="relative w-full min-w-0 max-w-full h-72 sm:h-96 rounded-2xl overflow-hidden bg-slate-100 aspect-[16/10]">
                   <img
                     src={gallery[activeImageIndex % gallery.length]}
                     alt={lot.complexName}
-                    className="w-full h-full object-cover"
+                    className="w-full max-w-full h-full object-cover"
                     loading="eager"
                     fetchPriority="high"
                     decoding="async"
