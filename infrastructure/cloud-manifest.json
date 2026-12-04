@@ -87,7 +87,7 @@
     "backupServiceAccountId": "aje5o3d0aq52l9s8k28e",
     "lockboxSecretId": "e6qsfauoj66k602g07n8",
     "lockboxSecretName": "domexit-prod-secrets",
-    "lockboxVersionId": "e6qk0uo0kh71510t09u2",
+    "lockboxVersionId": "e6qp2srg9f9cg495ceqi",
     "accessLogsBucket": "domexit-access-logs-prod"
   },
   "staging": {
