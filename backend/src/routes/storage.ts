@@ -21,6 +21,84 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
   'video/webm',
 ]);
 
+const MIME_TO_ALLOWED_EXTENSIONS: Record<string, Set<string>> = {
+  'image/jpeg': new Set(['.jpg', '.jpeg']),
+  'image/png': new Set(['.png']),
+  'image/webp': new Set(['.webp']),
+  'application/pdf': new Set(['.pdf']),
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': new Set(['.docx']),
+  'video/mp4': new Set(['.mp4']),
+  'video/quicktime': new Set(['.mov']),
+  'video/webm': new Set(['.webm']),
+};
+
+const DANGEROUS_EXTENSIONS = new Set([
+  '.exe',
+  '.sh',
+  '.bash',
+  '.zsh',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.ts',
+  '.jsx',
+  '.tsx',
+  '.html',
+  '.htm',
+  '.xhtml',
+  '.svg',
+  '.xml',
+  '.php',
+  '.phtml',
+  '.py',
+  '.rb',
+  '.pl',
+  '.bat',
+  '.cmd',
+  '.com',
+  '.msi',
+  '.dll',
+  '.scr',
+  '.ps1',
+  '.vbs',
+  '.jar',
+  '.war',
+  '.jsp',
+  '.asp',
+  '.aspx',
+  '.cgi',
+  '.htaccess',
+  '.env',
+  '.swf',
+]);
+
+function validatePresignFileExtension(fileName: string, contentType: string): { valid: boolean; error?: string } {
+  const lower = fileName.trim().toLowerCase();
+  const lastDot = lower.lastIndexOf('.');
+  if (lastDot <= 0 || lastDot === lower.length - 1) {
+    return { valid: false, error: 'Имя файла должно содержать корректное расширение' };
+  }
+
+  const parts = lower.split('.');
+  for (let i = 1; i < parts.length; i++) {
+    const seg = `.${parts[i]}`;
+    if (DANGEROUS_EXTENSIONS.has(seg)) {
+      return { valid: false, error: `Запрещённое расширение файла: ${seg}` };
+    }
+  }
+
+  const ext = lower.slice(lastDot);
+  const allowedExts = MIME_TO_ALLOWED_EXTENSIONS[contentType];
+  if (!allowedExts || !allowedExts.has(ext)) {
+    return {
+      valid: false,
+      error: `Расширение файла (${ext}) не соответствует типу контента (${contentType})`,
+    };
+  }
+
+  return { valid: true };
+}
+
 const MAX_PHOTO_SIZE = 15 * 1024 * 1024; // 15MB
 const MAX_DOC_SIZE = 25 * 1024 * 1024; // 25MB
 const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50MB
@@ -113,6 +191,27 @@ export async function handleStorage(
     }
     if (!fileName || !contentType) {
       return json(event, 400, { error: 'Укажите fileName и contentType' });
+    }
+
+    if (scope === 'photo' && !ALLOWED_PHOTO_TYPES.has(contentType)) {
+      return json(event, 400, {
+        code: 'BAD_REQUEST',
+        error: 'Недопустимый формат изображения (разрешены WebP, JPEG, PNG)',
+      });
+    }
+    if (scope === 'document' && !ALLOWED_DOCUMENT_TYPES.has(contentType)) {
+      return json(event, 400, {
+        code: 'BAD_REQUEST',
+        error: 'Недопустимый формат документа (разрешены PDF, JPG, PNG, WebP, DOCX, MP4/MOV/WEBM)',
+      });
+    }
+
+    const extValidation = validatePresignFileExtension(fileName, contentType);
+    if (!extValidation.valid) {
+      return json(event, 400, {
+        code: 'BAD_REQUEST',
+        error: extValidation.error || 'Недопустимое расширение файла',
+      });
     }
 
     // Lot/entity upload authorization check (BUG-516)
@@ -282,6 +381,8 @@ export async function handleStorage(
 
     const key = body?.isDraft
       ? `documents/drafts/${authUser.id}/${uuid}-${safeName}`
+      : effectiveLotCode === 'general' || effectiveLotCode === 'tier-verification'
+      ? `documents/${effectiveLotCode}/${authUser.id}/${uuid}-${safeName}`
       : `documents/${effectiveLotCode}/${uuid}-${safeName}`;
     const uploadUrl = await createPresignedUploadUrl({
       bucket: cfg.S3_PRIVATE_BUCKET,

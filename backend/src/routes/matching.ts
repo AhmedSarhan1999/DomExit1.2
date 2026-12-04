@@ -45,6 +45,10 @@ import { toPublicLotDto, toScopedDealDto } from '../lib/dtoProjectors.js';
 import { verifyClosingGates } from '../lib/closingGates.js';
 import { normalizePepDocumentType } from '../lib/pepTemplates.js';
 import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
+import {
+  computeMinConfirmedCashRub,
+  MAX_CLOSING_FINANCIAL_AMOUNT_RUB,
+} from '../lib/validationAndGuards.js';
 
 async function notifyStaff(text: string): Promise<void> {
   const run = async () => {
@@ -352,6 +356,114 @@ async function unfreezeBuyerOtherApplications(ydb: any, userId: string, excluded
     await ydb.putItem('buyer_applications', fa);
   }
   return frozen.length;
+}
+
+const inFlightLotSeatLocks = new Map<string, Promise<void>>();
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Acquires a two-layer (in-process mutex + distributed YDB conditional lock) per-lot lock
+ * for atomic seat reservation in POST /api/matching/lots/:lotCode/apply.
+ */
+async function acquireLotApplySeatLock(
+  ydb: any,
+  lotKey: string,
+  actorId: string
+): Promise<{ acquired: true; release: () => Promise<void> } | { acquired: false }> {
+  const normalizedKey = String(lotKey || '').trim().toUpperCase();
+  const prevTail = inFlightLotSeatLocks.get(normalizedKey);
+  let releaseLocal!: () => void;
+  const localGate = new Promise<void>((resolve) => {
+    releaseLocal = resolve;
+  });
+  const nextTail = (prevTail ? prevTail.catch(() => {}) : Promise.resolve()).then(() => localGate);
+  inFlightLotSeatLocks.set(normalizedKey, nextTail);
+
+  if (prevTail) {
+    await prevTail.catch(() => {});
+  }
+
+  let localReleased = false;
+  const cleanupLocal = () => {
+    if (localReleased) return;
+    localReleased = true;
+    releaseLocal();
+    if (inFlightLotSeatLocks.get(normalizedKey) === nextTail) {
+      inFlightLotSeatLocks.delete(normalizedKey);
+    }
+  };
+
+  const lockId = `lock:lot_apply:${normalizedKey}`;
+  const lockToken = crypto.randomUUID();
+  let distributedAcquired = false;
+  let contended = false;
+
+  if (typeof ydb?.callApi === 'function') {
+    for (let attempt = 0; attempt < 35; attempt++) {
+      const nowMs = Date.now();
+      try {
+        await ydb.callApi('DynamoDB_20120810.PutItem', {
+          TableName: ydb.resolveTableName('rate_limits'),
+          Item: {
+            id: { S: lockId },
+            scope: { S: 'lot_apply_seat_lock' },
+            actorKey: { S: actorId },
+            lockToken: { S: lockToken },
+            count: { N: '1' },
+            expiresAt: { N: String(nowMs + 15_000) },
+            createdAt: { S: new Date(nowMs).toISOString() },
+          },
+          ConditionExpression: 'attribute_not_exists(id) OR expiresAt < :now',
+          ExpressionAttributeValues: {
+            ':now': { N: String(nowMs) },
+          },
+        });
+        distributedAcquired = true;
+        contended = false;
+        break;
+      } catch (err: any) {
+        const msg = String(err?.message || err || '');
+        if (/ConditionalCheckFailed|condition/i.test(msg)) {
+          contended = true;
+          await sleepMs(60 + Math.floor(Math.random() * 50));
+          continue;
+        }
+        // Non-conditional error (e.g. degraded table): rely on in-process mutex
+        contended = false;
+        break;
+      }
+    }
+
+    if (!distributedAcquired && contended) {
+      cleanupLocal();
+      return { acquired: false };
+    }
+  }
+
+  let released = false;
+  const release = async (): Promise<void> => {
+    if (released) return;
+    released = true;
+    try {
+      if (distributedAcquired && typeof ydb?.callApi === 'function') {
+        await ydb
+          .callApi('DynamoDB_20120810.DeleteItem', {
+            TableName: ydb.resolveTableName('rate_limits'),
+            Key: { id: { S: lockId } },
+            ConditionExpression: 'lockToken = :tok',
+            ExpressionAttributeValues: { ':tok': { S: lockToken } },
+          })
+          .catch(() => {});
+      }
+    } finally {
+      cleanupLocal();
+    }
+  };
+
+  return { acquired: true, release };
 }
 
 export async function handleMatching(event: YcHttpEvent, subPath: string): Promise<YcHttpResponse> {
@@ -1111,7 +1223,12 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     // Check expiration or cap
     if (dropConfig) {
       if (dropConfig.currentValidApplications >= dropConfig.maxApplicationsCap) {
-        return json(event, 410, { error: 'Лимит заявок на данный лот исчерпан. Окно закрыто.' });
+        return json(event, 409, {
+          code: 'QUOTA_FULL',
+          error: 'Лимит заявок на данный лот исчерпан. Окно закрыто.',
+          currentValidApplications: dropConfig.currentValidApplications,
+          maxApplicationsCap: dropConfig.maxApplicationsCap,
+        });
       }
       if (dropConfig.closesAt && now > new Date(dropConfig.closesAt) && lot.status !== 'available') {
         return json(event, 410, { error: 'Срок действия закрытого дропа истек.' });
@@ -1215,7 +1332,13 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       availableLiquidity?: number;
       budget?: number;
       buyerComment?: string;
+      proofDocumentId?: string;
+      proofDocumentIds?: string[];
+      proofObjectKey?: string;
       proofDocuments?: Array<{
+        id?: string;
+        documentId?: string;
+        proofDocumentId?: string;
         name?: string;
         objectKey?: string;
         mimeType?: string;
@@ -1253,6 +1376,7 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
     );
     const maxAllowedBudgetRub =
       lotAskingPriceRub > 0 ? Math.min(1_000_000_000, Math.round(lotAskingPriceRub * 10)) : 500_000_000;
+    const minConfirmedCashRub = computeMinConfirmedCashRub(lot);
 
     for (const [budgetField, rawVal] of [
       ['confirmedCashRub', body.confirmedCashRub],
@@ -1269,17 +1393,27 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         });
       }
       const numVal = Number(rawVal);
-      if (!Number.isFinite(numVal) || numVal <= 0) {
-        return json(event, 400, {
-          code: 'BAD_REQUEST',
-          error: `Указанная сумма (${budgetField}) должна быть положительным числом больше 0 ₽.`,
-        });
-      }
-      if (numVal > maxAllowedBudgetRub) {
-        return json(event, 400, {
-          code: 'BAD_REQUEST',
-          error: `Указанная сумма (${budgetField}) превышает максимально допустимый лимит (${maxAllowedBudgetRub.toLocaleString('ru-RU')} ₽).`,
-        });
+      if (budgetField === 'confirmedCashRub') {
+        const maxConfirmedCash = Math.min(maxAllowedBudgetRub, MAX_CLOSING_FINANCIAL_AMOUNT_RUB);
+        if (!Number.isFinite(numVal) || numVal < minConfirmedCashRub || numVal > maxConfirmedCash) {
+          return json(event, 400, {
+            code: 'INVALID_FINANCIAL_AMOUNT',
+            error: `Сумма confirmedCashRub должна быть от ${minConfirmedCashRub.toLocaleString('ru-RU')} до ${maxConfirmedCash.toLocaleString('ru-RU')} ₽.`,
+          });
+        }
+      } else {
+        if (!Number.isFinite(numVal) || numVal <= 0) {
+          return json(event, 400, {
+            code: 'BAD_REQUEST',
+            error: `Указанная сумма (${budgetField}) должна быть положительным числом больше 0 ₽.`,
+          });
+        }
+        if (numVal > maxAllowedBudgetRub) {
+          return json(event, 400, {
+            code: 'BAD_REQUEST',
+            error: `Указанная сумма (${budgetField}) превышает максимально допустимый лимит (${maxAllowedBudgetRub.toLocaleString('ru-RU')} ₽).`,
+          });
+        }
       }
     }
 
@@ -1299,25 +1433,253 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
         ? Math.round(lotAskingPriceRub)
         : resolvedConfirmedCash || undefined;
 
-    const sanitizedProofDocs = Array.isArray(body.proofDocuments)
-      ? body.proofDocuments
-          .slice(0, 3)
-          .filter(
-            (d) =>
-              d &&
-              typeof d.objectKey === 'string' &&
-              d.objectKey.trim().length > 0 &&
-              !d.objectKey.startsWith('data:') &&
-              !d.objectKey.startsWith('http')
-          )
-          .map((d) => ({
+    const rawProofItems = Array.isArray(body.proofDocuments) ? body.proofDocuments.slice(0, 3) : [];
+    const sanitizedProofDocs: Array<{
+      id?: string;
+      name: string;
+      objectKey: string;
+      mimeType: string;
+      size: number;
+      uploadedAt: string;
+    }> = [];
+    const seenProofKeys = new Set<string>();
+
+    const isVaultDocOwnedByUser = (vDoc: any): boolean => {
+      if (!vDoc || typeof vDoc !== 'object') return false;
+      const docOwner = String(vDoc.ownerId || '').trim();
+      if (docOwner) return docOwner === authUser.id;
+      const fallbackOwner = String(vDoc.uploadedByUid || vDoc.userId || '').trim();
+      return Boolean(fallbackOwner && fallbackOwner === authUser.id);
+    };
+
+    const verifyProofDocId = async (refId: string, expectedObjectKey?: string): Promise<any | null> => {
+      const vaultDoc = await ydb.getItem<any>('documents_vault', refId).catch(() => null);
+      if (!isVaultDocOwnedByUser(vaultDoc)) {
+        return null;
+      }
+      const vaultKey = String(vaultDoc.objectKey || vaultDoc.s3Key || '').trim();
+      if (expectedObjectKey && vaultKey && vaultKey !== expectedObjectKey) {
+        return null;
+      }
+      return vaultDoc;
+    };
+
+    // 1. Validate explicit top-level proofDocumentId / proofDocumentIds
+    const topLevelDocIds = [
+      ...(typeof body.proofDocumentId === 'string' && body.proofDocumentId.trim() ? [body.proofDocumentId.trim()] : []),
+      ...(Array.isArray(body.proofDocumentIds)
+        ? body.proofDocumentIds.map((x) => String(x || '').trim()).filter(Boolean)
+        : []),
+    ].slice(0, 3);
+
+    for (const refId of topLevelDocIds) {
+      const vaultDoc = await verifyProofDocId(refId);
+      if (!vaultDoc) {
+        await recordSecurityIncident({
+          type: 'idor_proof_document_attempt',
+          severity: 'high',
+          actorUserId: authUser.id,
+          actorRole: authUser.role,
+          clientIp,
+          endpoint: `/api/matching/lots/${lotCode}/apply`,
+          summary: `Попытка использовать чужой или несуществующий proofDocumentId (${refId}) при подаче заявки на лот #${lotCode}`,
+        });
+        return json(event, 403, {
+          code: 'FORBIDDEN_PROOF_DOCUMENT',
+          error: 'Подтверждающий документ не принадлежит текущему пользователю',
+        });
+      }
+      const objKey = String(vaultDoc.objectKey || vaultDoc.s3Key || '').trim();
+      if (objKey && !seenProofKeys.has(objKey)) {
+        seenProofKeys.add(objKey);
+        sanitizedProofDocs.push({
+          id: String(vaultDoc.id || refId),
+          name: String(vaultDoc.name || vaultDoc.fileName || 'Документ_идентификации.pdf').trim().slice(0, 180),
+          objectKey: objKey,
+          mimeType: String(vaultDoc.mimeType || 'application/pdf').trim().slice(0, 120),
+          size: Math.max(0, Number(vaultDoc.size || vaultDoc.fileSize || 0)),
+          uploadedAt: String(vaultDoc.uploadedAt || vaultDoc.createdAt || now.toISOString()),
+        });
+      }
+    }
+
+    // 2. Validate proofDocuments array items & top-level proofObjectKey
+    for (const d of rawProofItems) {
+      if (!d || typeof d !== 'object') continue;
+      const itemDocId = String(d.id || d.documentId || d.proofDocumentId || '').trim();
+      const rawKey = typeof d.objectKey === 'string' ? d.objectKey.trim() : '';
+
+      if (itemDocId) {
+        const vaultDoc = await verifyProofDocId(itemDocId, rawKey || undefined);
+        if (!vaultDoc) {
+          await recordSecurityIncident({
+            type: 'idor_proof_document_attempt',
+            severity: 'high',
+            actorUserId: authUser.id,
+            actorRole: authUser.role,
+            clientIp,
+            endpoint: `/api/matching/lots/${lotCode}/apply`,
+            summary: `Попытка прикрепить чужой proofDocument (${itemDocId}) при подаче заявки на лот #${lotCode}`,
+          });
+          return json(event, 403, {
+            code: 'FORBIDDEN_PROOF_DOCUMENT',
+            error: 'Подтверждающий документ не принадлежит текущему пользователю',
+          });
+        }
+        const resolvedKey = rawKey || String(vaultDoc.objectKey || vaultDoc.s3Key || '').trim();
+        if (resolvedKey && !seenProofKeys.has(resolvedKey)) {
+          seenProofKeys.add(resolvedKey);
+          sanitizedProofDocs.push({
+            id: String(vaultDoc.id || itemDocId),
+            name: String(d.name || vaultDoc.name || 'Документ_идентификации.pdf').trim().slice(0, 180),
+            objectKey: resolvedKey,
+            mimeType: String(d.mimeType || vaultDoc.mimeType || 'application/pdf').trim().slice(0, 120),
+            size: Math.max(0, Number(d.size ?? vaultDoc.size ?? 0)),
+            uploadedAt: String(d.uploadedAt || vaultDoc.uploadedAt || now.toISOString()),
+          });
+        }
+        continue;
+      }
+
+      if (rawKey && !rawKey.startsWith('data:') && !rawKey.startsWith('http')) {
+        if (!seenProofKeys.has(rawKey)) {
+          seenProofKeys.add(rawKey);
+          sanitizedProofDocs.push({
             name: String(d.name || 'Документ_идентификации.pdf').trim().slice(0, 180),
-            objectKey: String(d.objectKey).trim(),
+            objectKey: rawKey,
             mimeType: String(d.mimeType || 'application/pdf').trim().slice(0, 120),
             size: Math.max(0, Number(d.size || 0)),
             uploadedAt: String(d.uploadedAt || now.toISOString()),
-          }))
-      : [];
+          });
+        }
+      }
+    }
+
+    if (typeof body.proofObjectKey === 'string' && body.proofObjectKey.trim()) {
+      const topKey = body.proofObjectKey.trim();
+      if (!topKey.startsWith('data:') && !topKey.startsWith('http') && !seenProofKeys.has(topKey)) {
+        seenProofKeys.add(topKey);
+        sanitizedProofDocs.push({
+          name: 'Документ_идентификации.pdf',
+          objectKey: topKey,
+          mimeType: 'application/pdf',
+          size: 0,
+          uploadedAt: now.toISOString(),
+        });
+      }
+    }
+
+    // 3. Enforce strict ownership on every proof objectKey (key-prefix + documents_vault lookup)
+    if (sanitizedProofDocs.length > 0) {
+      for (const pd of sanitizedProofDocs) {
+        if (pd.objectKey.includes('..') || pd.objectKey.includes('\\') || /[\x00-\x1f\x7f]/.test(pd.objectKey)) {
+          return json(event, 400, {
+            code: 'INVALID_PROOF_KEY',
+            error: 'Недопустимый ключ подтверждающего документа',
+          });
+        }
+      }
+
+      const myVaultDocs = ydb.isV2TablesEnabled()
+        ? await ydb
+            .queryAllByIndex<any>({
+              tableName: 'documents_vault',
+              indexName: 'ownerId-uploadedAt-index',
+              hashKey: 'ownerId',
+              hashValue: authUser.id,
+              limit: 200,
+            })
+            .catch(() => [])
+        : ((await ydb.scanAll<any>('documents_vault', 500).catch(() => [])) || []).filter((v) =>
+            isVaultDocOwnedByUser(v)
+          );
+
+      const myVaultKeys = new Set<string>(
+        (myVaultDocs || [])
+          .filter((v) => isVaultDocOwnedByUser(v))
+          .flatMap((v) => [String(v.objectKey || '').trim(), String(v.s3Key || '').trim(), String(v.id || '').trim()])
+          .filter(Boolean)
+      );
+
+      for (const pd of sanitizedProofDocs) {
+        const key = pd.objectKey;
+        const draftMatch = key.match(/^(?:documents|photos)\/drafts\/([^/]+)\//i);
+        const avatarMatch = key.match(/^avatars\/([^/]+)\//i);
+        const userScopedMatch = key.match(/^documents\/(?:general|tier-verification|users|proofs)\/([^/]+)\//i);
+        const usrSegmentMatch = key.match(/(?:^|\/)(usr-[a-z0-9._-]+)(?:\/|$)/i);
+        const keyUserSegment =
+          draftMatch?.[1] || avatarMatch?.[1] || userScopedMatch?.[1] || usrSegmentMatch?.[1] || '';
+
+        if (keyUserSegment && keyUserSegment !== authUser.id) {
+          await recordSecurityIncident({
+            type: 'idor_proof_document_attempt',
+            severity: 'high',
+            actorUserId: authUser.id,
+            actorRole: authUser.role,
+            clientIp,
+            endpoint: `/api/matching/lots/${lotCode}/apply`,
+            summary: `Попытка использовать чужой файл (${key}) при подаче заявки на лот #${lotCode}`,
+          });
+          return json(event, 403, {
+            code: 'FORBIDDEN_PROOF_DOCUMENT',
+            error: 'Подтверждающий документ не принадлежит текущему пользователю',
+          });
+        }
+
+        const ownedByKeyPrefix = Boolean(keyUserSegment && keyUserSegment === authUser.id);
+        const ownedByVault = Boolean((pd.id && myVaultKeys.has(pd.id)) || myVaultKeys.has(key));
+
+        // Cross-check if any vault record for this key/lot belongs to another user
+        let foreignVaultRecord = false;
+        const directVault = await ydb.getItem<any>('documents_vault', key).catch(() => null);
+        if (directVault && !isVaultDocOwnedByUser(directVault)) {
+          foreignVaultRecord = true;
+        }
+        if (!foreignVaultRecord && ydb.isV2TablesEnabled()) {
+          const docEntityMatch = key.match(/^documents\/([^/]+)\//i);
+          const candidateLotKeys = Array.from(
+            new Set([lotCode, lotCode.toUpperCase(), String(lot.id || ''), docEntityMatch?.[1] || ''].filter(Boolean))
+          );
+          const lotVaultChunks = await Promise.all(
+            candidateLotKeys.map((lk) =>
+              ydb
+                .queryAllByIndex<any>({
+                  tableName: 'documents_vault',
+                  indexName: 'lotId-uploadedAt-index',
+                  hashKey: 'lotId',
+                  hashValue: lk,
+                  limit: 100,
+                })
+                .catch(() => [])
+            )
+          );
+          foreignVaultRecord = lotVaultChunks
+            .flat()
+            .some(
+              (v: any) =>
+                v &&
+                (String(v.objectKey || '').trim() === key || String(v.s3Key || '').trim() === key) &&
+                !isVaultDocOwnedByUser(v)
+            );
+        }
+
+        if (foreignVaultRecord || (!ownedByVault && !ownedByKeyPrefix)) {
+          await recordSecurityIncident({
+            type: 'idor_proof_document_attempt',
+            severity: 'high',
+            actorUserId: authUser.id,
+            actorRole: authUser.role,
+            clientIp,
+            endpoint: `/api/matching/lots/${lotCode}/apply`,
+            summary: `Отклонена попытка приложить неподтверждённый или чужой файл (${key}) к заявке на лот #${lotCode}`,
+          });
+          return json(event, 403, {
+            code: 'FORBIDDEN_PROOF_DOCUMENT',
+            error: 'Подтверждающий документ не принадлежит текущему пользователю',
+          });
+        }
+      }
+    }
 
     if (submittedPaymentMethod === 'cash_100' && sanitizedProofDocs.length === 0) {
       return json(event, 400, {
@@ -1435,10 +1797,101 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
       updatedAt: now.toISOString(),
     };
 
-    await ydb.putItem('buyer_applications', newApp);
+    const normalizedLockLotCode = String(lot.lotCode || lot.id || lotCode).trim().toUpperCase();
+    const seatLock = await acquireLotApplySeatLock(ydb, normalizedLockLotCode, authUser.id);
+    if (!seatLock.acquired) {
+      const latestLot = await ydb.getItem<any>('lots', lot.id).catch(() => null);
+      if (
+        latestLot?.dropConfig &&
+        Number(latestLot.dropConfig.currentValidApplications || 0) >= Number(latestLot.dropConfig.maxApplicationsCap || 5)
+      ) {
+        return json(event, 409, {
+          code: 'QUOTA_FULL',
+          error: 'Лимит заявок на данный лот исчерпан. Свободных мест в очереди нет.',
+          currentValidApplications: latestLot.dropConfig.currentValidApplications,
+          maxApplicationsCap: latestLot.dropConfig.maxApplicationsCap,
+        });
+      }
+      return json(event, 409, {
+        code: 'QUEUE_LOCK_CONTENTION',
+        error: 'Высокая нагрузка на очередь лота. Повторите попытку через секунду.',
+      });
+    }
 
-    // Sync active seat counter accurately on lot
-    const updatedLot = await syncLotDropSeats(ydb, lotCode);
+    let updatedLot: any = lot;
+    try {
+      const freshLot = await ydb.getItem<any>('lots', lot.id).catch(() => null);
+      if (!freshLot || freshLot.status !== 'available' || freshLot.isPublished !== true) {
+        return json(event, 409, {
+          code: 'LOT_NOT_AVAILABLE',
+          error: 'Этот лот уже закрыт или недоступен для подачи заявок',
+        });
+      }
+
+      const existingSameApp = await ydb.getItem<BuyerApplication>('buyer_applications', appId).catch(() => null);
+      if (existingSameApp && isActiveApplication(existingSameApp)) {
+        return json(event, 409, {
+          code: 'DUPLICATE_APPLICATION',
+          error: 'Вы уже подали активную заявку на участие в сделке по данному объекту',
+        });
+      }
+
+      const lotAppsNow: BuyerApplication[] = ydb.isV2TablesEnabled()
+        ? await ydb
+            .queryAllByIndex<BuyerApplication>({
+              tableName: 'buyer_applications',
+              indexName: 'lotId-createdAt-index',
+              hashKey: 'lotId',
+              hashValue: normalizedLockLotCode,
+              limit: 200,
+            })
+            .catch(() => [])
+        : ((await ydb.scanAll<BuyerApplication>('buyer_applications', 500).catch(() => [])) || []);
+      const activeCountFromDb = (lotAppsNow || []).filter(
+        (a: BuyerApplication) =>
+          String(a.lotCode || '').trim().toUpperCase() === normalizedLockLotCode && isActiveApplication(a)
+      ).length;
+
+      if (freshLot.dropConfig) {
+        const maxCap = Math.max(1, Number(freshLot.dropConfig.maxApplicationsCap || 5));
+        const effectiveActiveCount = Math.max(
+          activeCountFromDb,
+          Math.max(0, Number(freshLot.dropConfig.currentValidApplications || 0))
+        );
+        if (effectiveActiveCount >= maxCap) {
+          return json(event, 409, {
+            code: 'QUOTA_FULL',
+            error: 'Лимит заявок на данный лот исчерпан. Свободных мест в очереди нет.',
+            currentValidApplications: effectiveActiveCount,
+            maxApplicationsCap: maxCap,
+          });
+        }
+        const nextCount = effectiveActiveCount + 1;
+        freshLot.dropConfig = {
+          ...freshLot.dropConfig,
+          currentValidApplications: nextCount,
+          waveStatus: nextCount >= maxCap ? 'capped_closed' : freshLot.dropConfig.waveStatus,
+        };
+        freshLot.updatedAt = new Date().toISOString();
+      }
+
+      await ydb.putItem('buyer_applications', newApp);
+      if (freshLot.dropConfig) {
+        try {
+          await ydb.putItem('lots', freshLot);
+        } catch (lotSaveErr) {
+          await ydb.deleteItem('buyer_applications', appId).catch(() => {});
+          throw lotSaveErr;
+        }
+      }
+
+      memoryCache.invalidate('lots');
+      appCache.invalidatePrefix('lots');
+      appCache.invalidatePrefix('lot:');
+      updatedLot = freshLot;
+    } finally {
+      await seatLock.release();
+    }
 
     await recordJournalEvent({
       action: 'CREATE',

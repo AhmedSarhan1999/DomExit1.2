@@ -10,6 +10,8 @@ const MALICIOUS_PATTERNS = [
   /<script\b[^>]*>/i,
   /<\/script>/i,
   /javascript:/i,
+  /data\s*:\s*text\/html/i,
+  /vbscript\s*:/i,
   /onerror\s*=/i,
   /onload\s*=/i,
   /<iframe\b[^>]*>/i,
@@ -281,6 +283,18 @@ export function checkPrivilegeTampering(
         }
       }
     }
+
+    if (collection === 'documents_vault') {
+      if (
+        payload.isApproved === true ||
+        payload.status === 'approved' ||
+        payload.moderationStatus === 'approved' ||
+        payload.approvedBy !== undefined ||
+        payload.verifiedBy !== undefined
+      ) {
+        return { tampered: true, field: 'document_approval_tampering' };
+      }
+    }
   }
 
   return { tampered: false };
@@ -525,6 +539,299 @@ export function validateAndSanitizeClosingBankDetails(payload: Record<string, an
   return { valid: true, sanitizedPayload: cloned };
 }
 
+const IMAGE_URL_SINGLE_FIELDS = [
+  'photoURL',
+  'photoUrl',
+  'avatarUrl',
+  'imageUrl',
+  'thumbnailUrl',
+  'floorPlanUrl',
+  'primaryPhotoUrl',
+] as const;
+
+const IMAGE_URL_ARRAY_FIELDS = [
+  'photos',
+  'images',
+  'galleryImages',
+  'approvedGalleryImages',
+  'curatorApprovedImages',
+  'approvedPhotos',
+  'sellerUploadedPhotos',
+  'sellerSubmittedImages',
+] as const;
+
+const IMAGE_URL_NESTED_CONTAINERS = ['curator', 'seller', 'buyer', 'escrowWorkflow'] as const;
+
+/**
+ * Validates and sanitizes an HTTP/HTTPS URL, rejecting javascript:, data:, vbscript:, file:,
+ * control characters, and HTML/quote markup.
+ */
+export function validateAndSanitizeHttpUrl(
+  rawUrl: unknown,
+  fieldName: string
+): { valid: boolean; sanitized?: string; error?: string; code?: string } {
+  if (rawUrl === undefined || rawUrl === null) {
+    return { valid: true };
+  }
+  if (typeof rawUrl !== 'string') {
+    return {
+      valid: false,
+      code: 'INVALID_URL',
+      error: `Поле ${fieldName} должно быть строкой URL`,
+    };
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed === '') {
+    return { valid: true, sanitized: '' };
+  }
+
+  if (trimmed.length > 2048 || /[\x00-\x1f\x7f]/.test(trimmed) || /[<>"'`]/.test(trimmed)) {
+    return {
+      valid: false,
+      code: 'INVALID_URL',
+      error: `Недопустимый URL в поле ${fieldName}: разрешены только безопасные ссылки http:// или https:// без HTML-разметки`,
+    };
+  }
+
+  const collapsedLower = trimmed.replace(/[\x00-\x20]+/g, '').toLowerCase();
+  if (
+    collapsedLower.startsWith('javascript:') ||
+    collapsedLower.startsWith('vbscript:') ||
+    collapsedLower.startsWith('data:') ||
+    collapsedLower.startsWith('file:')
+  ) {
+    return {
+      valid: false,
+      code: 'INVALID_URL',
+      error: `Недопустимый URL в поле ${fieldName}: разрешены только безопасные ссылки http:// или https:// без HTML-разметки`,
+    };
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+      return {
+        valid: false,
+        code: 'INVALID_URL',
+        error: `Недопустимый URL в поле ${fieldName}: разрешены только безопасные ссылки http:// или https:// без HTML-разметки`,
+      };
+    }
+  } catch {
+    return {
+      valid: false,
+      code: 'INVALID_URL',
+      error: `Недопустимый URL в поле ${fieldName}: разрешены только безопасные ссылки http:// или https:// без HTML-разметки`,
+    };
+  }
+
+  return { valid: true, sanitized: trimmed };
+}
+
+function isSafeRelativeStoragePhotoKey(val: string): boolean {
+  if (!val || val.length > 512) return false;
+  if (/[\x00-\x1f\x7f]/.test(val) || /[<>"'`]/.test(val) || val.includes('..')) return false;
+  const lower = val.replace(/[\x00-\x20]+/g, '').toLowerCase();
+  if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('data:')) {
+    return false;
+  }
+  return /^(?:photos|drafts|avatars)\/[a-zA-Z0-9._/-]+$/.test(val);
+}
+
+/**
+ * Validates and sanitizes image/photo URLs across top-level fields, nested objects, and photo arrays.
+ */
+export function validateAndSanitizeImageUrlsInPayload(payload: Record<string, any>): ValidationResult {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { valid: true, sanitizedPayload: payload };
+  }
+
+  const cloned: Record<string, any> = { ...payload };
+
+  for (const field of IMAGE_URL_SINGLE_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(cloned, field) || cloned[field] === undefined || cloned[field] === null) {
+      continue;
+    }
+    const check = validateAndSanitizeHttpUrl(cloned[field], field);
+    if (!check.valid) {
+      return {
+        valid: false,
+        statusCode: 400,
+        code: check.code || 'INVALID_URL',
+        error: check.error,
+      };
+    }
+    cloned[field] = check.sanitized;
+  }
+
+  for (const containerKey of IMAGE_URL_NESTED_CONTAINERS) {
+    const sub = cloned[containerKey];
+    if (!sub || typeof sub !== 'object' || Array.isArray(sub)) continue;
+    const subCloned = { ...sub };
+    let subTouched = false;
+    for (const field of IMAGE_URL_SINGLE_FIELDS) {
+      if (!Object.prototype.hasOwnProperty.call(subCloned, field) || subCloned[field] === undefined || subCloned[field] === null) {
+        continue;
+      }
+      const check = validateAndSanitizeHttpUrl(subCloned[field], `${containerKey}.${field}`);
+      if (!check.valid) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: check.code || 'INVALID_URL',
+          error: check.error,
+        };
+      }
+      subCloned[field] = check.sanitized;
+      subTouched = true;
+    }
+    if (subTouched) {
+      cloned[containerKey] = subCloned;
+    }
+  }
+
+  for (const arrField of IMAGE_URL_ARRAY_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(cloned, arrField) || cloned[arrField] === undefined || cloned[arrField] === null) {
+      continue;
+    }
+    const arrVal = cloned[arrField];
+    if (!Array.isArray(arrVal)) {
+      return {
+        valid: false,
+        statusCode: 400,
+        code: 'INVALID_URL',
+        error: `Поле ${arrField} должно быть массивом URL`,
+      };
+    }
+    const sanitizedArr: string[] = [];
+    for (let i = 0; i < arrVal.length; i++) {
+      const elem = arrVal[i];
+      if (typeof elem !== 'string') {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'INVALID_URL',
+          error: `Элемент ${arrField}[${i}] должен быть строкой URL`,
+        };
+      }
+      const trimmed = elem.trim();
+      if (!trimmed) continue;
+      if (isSafeRelativeStoragePhotoKey(trimmed)) {
+        sanitizedArr.push(trimmed);
+        continue;
+      }
+      const check = validateAndSanitizeHttpUrl(trimmed, `${arrField}[${i}]`);
+      if (!check.valid) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: check.code || 'INVALID_URL',
+          error: check.error,
+        };
+      }
+      if (check.sanitized) {
+        sanitizedArr.push(check.sanitized);
+      }
+    }
+    cloned[arrField] = sanitizedArr;
+  }
+
+  return { valid: true, sanitizedPayload: cloned };
+}
+
+export const MAX_CLOSING_FINANCIAL_AMOUNT_RUB = 100_000_000_000;
+export const MIN_CONFIRMED_CASH_RUB = 100_000;
+export const MIN_CONFIRMED_CASH_LOT_PRICE_RATIO = 0.05;
+
+/**
+ * Computes the minimum acceptable confirmedCashRub based on lot/deal prices and the absolute floor.
+ */
+export function computeMinConfirmedCashRub(
+  lot?: Record<string, any> | null,
+  deal?: Record<string, any> | null
+): number {
+  const lotRefPrice = Number(
+    lot?.dduContractPrice ||
+      lot?.todayDeveloperPrice ||
+      lot?.cashPaidBySeller ||
+      lot?.price ||
+      deal?.dduContractPrice ||
+      deal?.settlementAmountRub ||
+      deal?.sellerReturnRub ||
+      deal?.cashPaidBySeller ||
+      0
+  );
+  const sellerPaid = Number(lot?.cashPaidBySeller || deal?.cashPaidBySeller || 0);
+  const ratioMin =
+    Number.isFinite(lotRefPrice) && lotRefPrice > 0
+      ? Math.round(lotRefPrice * MIN_CONFIRMED_CASH_LOT_PRICE_RATIO)
+      : MIN_CONFIRMED_CASH_RUB;
+
+  if (Number.isFinite(sellerPaid) && sellerPaid > 0 && sellerPaid < ratioMin) {
+    return Math.max(MIN_CONFIRMED_CASH_RUB, Math.min(ratioMin, sellerPaid));
+  }
+  return Math.max(MIN_CONFIRMED_CASH_RUB, ratioMin);
+}
+
+function parseStrictFiniteAmount(val: unknown): number | null {
+  if (val === null || typeof val === 'boolean') return null;
+  if (typeof val === 'string' && val.trim() === '') return null;
+  const num = Number(val);
+  if (!Number.isFinite(num)) return null;
+  return num;
+}
+
+/**
+ * Enforces strict numeric limits on depositedAmountRub and confirmedCashRub across deal payloads.
+ */
+export function validateDealClosingFinancialLimits(params: {
+  payload: Record<string, any>;
+  deal?: Record<string, any> | null;
+  lot?: Record<string, any> | null;
+}): ValidationResult {
+  const { payload, deal, lot } = params;
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { valid: true };
+  }
+
+  const targets: Array<{ obj: Record<string, any>; prefix: string }> = [{ obj: payload, prefix: '' }];
+  for (const nk of ['escrowWorkflow', 'sbrDetails', 'bankDetails', 'bankRequisites'] as const) {
+    const sub = payload[nk];
+    if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
+      targets.push({ obj: sub, prefix: `${nk}.` });
+    }
+  }
+
+  const minConfirmedCash = computeMinConfirmedCashRub(lot, deal);
+
+  for (const { obj, prefix } of targets) {
+    if (Object.prototype.hasOwnProperty.call(obj, 'depositedAmountRub') && obj.depositedAmountRub !== undefined) {
+      const num = parseStrictFiniteAmount(obj.depositedAmountRub);
+      if (num === null || num < 0 || num > MAX_CLOSING_FINANCIAL_AMOUNT_RUB) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'INVALID_FINANCIAL_AMOUNT',
+          error: `Поле ${prefix}depositedAmountRub должно быть числом от 0 до ${MAX_CLOSING_FINANCIAL_AMOUNT_RUB.toLocaleString('ru-RU')} ₽`,
+        };
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(obj, 'confirmedCashRub') && obj.confirmedCashRub !== undefined) {
+      const num = parseStrictFiniteAmount(obj.confirmedCashRub);
+      if (num === null || num < minConfirmedCash || num > MAX_CLOSING_FINANCIAL_AMOUNT_RUB) {
+        return {
+          valid: false,
+          statusCode: 400,
+          code: 'INVALID_FINANCIAL_AMOUNT',
+          error: `Поле ${prefix}confirmedCashRub должно быть числом от ${minConfirmedCash.toLocaleString('ru-RU')} до ${MAX_CLOSING_FINANCIAL_AMOUNT_RUB.toLocaleString('ru-RU')} ₽`,
+        };
+      }
+    }
+  }
+
+  return { valid: true };
+}
+
 /**
  * Central schema validation engine for data operations.
  */
@@ -572,6 +879,14 @@ export async function validateCollectionPayload(params: {
 
   const isStaff = authUser?.role === 'owner' || authUser?.role === 'employee';
   const sanitized = { ...payload };
+
+  const urlCheck = validateAndSanitizeImageUrlsInPayload(sanitized);
+  if (!urlCheck.valid) {
+    return urlCheck;
+  }
+  if (urlCheck.sanitizedPayload) {
+    Object.assign(sanitized, urlCheck.sanitizedPayload);
+  }
 
   // 4. Per-Collection Validation Rules
   if (collection === 'lots') {
@@ -943,6 +1258,7 @@ export async function validateCollectionPayload(params: {
     const lotRefPrice = Number(lot.dduContractPrice || lot.todayDeveloperPrice || lot.cashPaidBySeller || lot.price || 0);
     const maxAllowedBudgetRub =
       lotRefPrice > 0 ? Math.min(1_000_000_000, Math.round(lotRefPrice * 10)) : 500_000_000;
+    const minConfirmedCash = computeMinConfirmedCashRub(lot);
 
     for (const budgetField of ['availableLiquidity', 'availableLiquidityRub', 'confirmedCashRub', 'offeredPriceRub'] as const) {
       if (sanitized[budgetField] !== undefined) {
@@ -956,7 +1272,17 @@ export async function validateCollectionPayload(params: {
           };
         }
         const numVal = Number(rawVal);
-        if (!Number.isFinite(numVal) || numVal <= 0 || numVal > maxAllowedBudgetRub) {
+        if (budgetField === 'confirmedCashRub') {
+          const maxConfirmedCash = Math.min(maxAllowedBudgetRub, MAX_CLOSING_FINANCIAL_AMOUNT_RUB);
+          if (!Number.isFinite(numVal) || numVal < minConfirmedCash || numVal > maxConfirmedCash) {
+            return {
+              valid: false,
+              statusCode: 400,
+              code: 'INVALID_FINANCIAL_AMOUNT',
+              error: `Поле confirmedCashRub должно быть от ${minConfirmedCash.toLocaleString('ru-RU')} до ${maxConfirmedCash.toLocaleString('ru-RU')} ₽`,
+            };
+          }
+        } else if (!Number.isFinite(numVal) || numVal <= 0 || numVal > maxAllowedBudgetRub) {
           return {
             valid: false,
             statusCode: 400,
@@ -1173,6 +1499,10 @@ export async function validateCollectionPayload(params: {
     }
     if (dealBankCheck.sanitizedPayload) {
       Object.assign(sanitized, dealBankCheck.sanitizedPayload);
+    }
+    const dealFinCheck = validateDealClosingFinancialLimits({ payload: sanitized });
+    if (!dealFinCheck.valid) {
+      return dealFinCheck;
     }
   }
 

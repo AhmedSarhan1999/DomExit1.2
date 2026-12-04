@@ -14,7 +14,9 @@ import { telegramNotifier } from '../lib/telegramNotifier.js';
 import { sendEmail, renderNotificationEmail } from '../lib/emailService.js';
 import {
   stripHtmlTagsPlain,
+  validateAndSanitizeImageUrlsInPayload,
   validateCollectionPayload,
+  validateDealClosingFinancialLimits,
   validateRussianInn,
   validateRussianPhone,
 } from '../lib/validationAndGuards.js';
@@ -3882,6 +3884,24 @@ export async function handleData(
         });
       }
 
+      if (collection === 'documents_vault') {
+        if (!existingRecord) {
+          return json(event, 404, {
+            error: `Документ #${docId} не найден`,
+            code: 'NOT_FOUND',
+          });
+        }
+        if (!isStaff) {
+          const existingOwnerId = String(existingRecord.ownerId || '').trim();
+          if (!authUser || !existingOwnerId || existingOwnerId !== String(authUser.id)) {
+            return json(event, 403, {
+              error: 'Редактирование чужого документа запрещено',
+              code: 'FORBIDDEN',
+            });
+          }
+        }
+      }
+
       // Ownership check before merging updates for non-staff callers
       if (!isStaff && existingRecord && authUser) {
         if (collection === 'lots' || collection === 'seller_requests') {
@@ -3936,6 +3956,20 @@ export async function handleData(
       }
 
       itemToSave = { ...mergeRes.merged!, id: docId };
+
+      if (collection === 'documents_vault' && existingRecord && !isStaff) {
+        itemToSave.ownerId = existingRecord.ownerId;
+        itemToSave.createdBy = existingRecord.createdBy;
+        if (existingRecord.uploadedByUid !== undefined) {
+          itemToSave.uploadedByUid = existingRecord.uploadedByUid;
+        }
+        itemToSave.status = existingRecord.status;
+        itemToSave.isApproved = existingRecord.isApproved;
+        itemToSave.moderationStatus = existingRecord.moderationStatus;
+        itemToSave.approvedBy = existingRecord.approvedBy;
+        itemToSave.approvedAt = existingRecord.approvedAt;
+        itemToSave.verifiedBy = existingRecord.verifiedBy;
+      }
 
       if (existingRecord) {
         await saveRecordRevisionNonBlocking({
@@ -4021,6 +4055,16 @@ export async function handleData(
 
       if (collection === 'users') {
         if (itemToSave.name) itemToSave.name = stripHtmlTagsPlain(String(itemToSave.name), 160);
+        const userUrlCheck = validateAndSanitizeImageUrlsInPayload(itemToSave);
+        if (!userUrlCheck.valid) {
+          return json(event, userUrlCheck.statusCode || 400, {
+            error: userUrlCheck.error || 'Некорректный URL изображения профиля',
+            code: userUrlCheck.code || 'INVALID_URL',
+          });
+        }
+        if (userUrlCheck.sanitizedPayload) {
+          Object.assign(itemToSave, userUrlCheck.sanitizedPayload);
+        }
         const cleanUserEmail = String(itemToSave.email || '').trim().toLowerCase();
         if (method === 'POST' && cleanUserEmail) {
           const existingUsersByEmail = await ydb.findByField<any>('users', 'email', cleanUserEmail).catch(() => []);
@@ -4853,6 +4897,18 @@ export async function handleData(
 
           itemToSave.lotId = targetLot.id || itemToSave.lotId;
           itemToSave.lotCode = canonicalCode;
+
+          const postFinLimitsCheck = validateDealClosingFinancialLimits({
+            payload: payloadToSave,
+            deal: itemToSave,
+            lot: targetLot,
+          });
+          if (!postFinLimitsCheck.valid) {
+            return json(event, postFinLimitsCheck.statusCode || 400, {
+              error: postFinLimitsCheck.error || 'Некорректная финансовая сумма закрытия сделки',
+              code: postFinLimitsCheck.code || 'BAD_REQUEST',
+            });
+          }
         }
 
         if (itemToSave.platformFeeConfirmed !== undefined) {
@@ -4868,6 +4924,17 @@ export async function handleData(
 
         if (isUpdate && existingRecord) {
           const linkedLotForGate = await resolveTargetLotForDeal();
+          const finLimitsCheck = validateDealClosingFinancialLimits({
+            payload: payloadToSave,
+            deal: itemToSave,
+            lot: linkedLotForGate,
+          });
+          if (!finLimitsCheck.valid) {
+            return json(event, finLimitsCheck.statusCode || 400, {
+              error: finLimitsCheck.error || 'Некорректная финансовая сумма закрытия сделки',
+              code: finLimitsCheck.code || 'BAD_REQUEST',
+            });
+          }
           const gateRes = await verifyClosingGates({
             ydb,
             existingDeal: existingRecord,
@@ -5389,6 +5456,17 @@ export async function handleData(
             if (!Array.isArray(itemToSave.approvedGalleryImages) || itemToSave.approvedGalleryImages.length === 0) {
               itemToSave.approvedGalleryImages = imageList;
             }
+          }
+
+          const lotUrlCheck = validateAndSanitizeImageUrlsInPayload(itemToSave);
+          if (!lotUrlCheck.valid) {
+            return json(event, lotUrlCheck.statusCode || 400, {
+              error: lotUrlCheck.error || 'Некорректный URL изображения лота',
+              code: lotUrlCheck.code || 'INVALID_URL',
+            });
+          }
+          if (lotUrlCheck.sanitizedPayload) {
+            Object.assign(itemToSave, lotUrlCheck.sanitizedPayload);
           }
 
           const missingFields: string[] = [];
