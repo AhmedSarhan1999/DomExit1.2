@@ -33,6 +33,7 @@ const AdminMatchmakerPage = lazyWithRetry(() => import('./pages/AdminMatchmakerP
 const AdminClosingPage = lazyWithRetry(() => import('./pages/AdminClosingPage').then((m) => ({ default: m.AdminClosingPage })));
 const AdminBrokersPage = lazyWithRetry(() => import('./pages/AdminBrokersPage').then((m) => ({ default: m.AdminBrokersPage })));
 const AdminArchiveLogsPage = lazyWithRetry(() => import('./pages/AdminArchiveLogsPage').then((m) => ({ default: m.AdminArchiveLogsPage })));
+const AdminTestDataPage = lazyWithRetry(() => import('./pages/AdminTestDataPage').then((m) => ({ default: m.AdminTestDataPage })));
 const AdminCuratorProfilePage = lazyWithRetry(() => import('./pages/AdminCuratorProfilePage').then((m) => ({ default: m.AdminCuratorProfilePage })));
 const AdminNotFoundPage = lazyWithRetry(() => import('./pages/AdminNotFoundPage').then((m) => ({ default: m.AdminNotFoundPage })));
 
@@ -181,6 +182,7 @@ const RouteTitleSync: React.FC = () => {
       '/admin/closing': isRu ? 'Закрытие сделок — DomExit CRM' : 'Deal Closing — DomExit CRM',
       '/admin/brokers': isRu ? 'Брокеры и партнёры — DomExit CRM' : 'Brokers & Partners — DomExit CRM',
       '/admin/archive-logs': isRu ? 'Архив и журнал решений — DomExit CRM' : 'Archive & Decision Journal — DomExit CRM',
+      '/admin/test-data': isRu ? 'Тестовые данные — DomExit CRM' : 'Test Data Cleanup — DomExit CRM',
       '/admin/profile': isRu ? 'Профиль куратора — DomExit CRM' : 'Curator Profile — DomExit CRM',
     };
 
@@ -349,6 +351,9 @@ export const App: React.FC = () => {
 
                 {/* Archive Logs & Decision Journal */}
                 <Route path="/admin/archive-logs" element={<AdminArchiveLogsPage />} />
+
+                {/* Owner-Only Test Data Cleanup */}
+                <Route path="/admin/test-data" element={<AdminTestDataPage />} />
 
                 {/* Curator Professional Profile */}
                 <Route path="/admin/profile" element={<AdminCuratorProfilePage />} />

@@ -59,6 +59,7 @@ import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closing
 import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/companyTemplateInterpolator.js';
 import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
 import { sanitizeUserForClient } from './auth.js';
+import { cleanupOrphanChatsForLot } from '../lib/testDataService.js';
 
 const CANONICAL_POLICY_VERSION = '2026.1';
 
@@ -1131,6 +1132,7 @@ export async function handleData(
       'seller_requests',
       'buyer_applications',
       'candidates',
+      'deal_messages',
       'curator_messages',
       'documents_vault',
     ];
@@ -1180,6 +1182,8 @@ export async function handleData(
         console.warn(`[CascadeDelete] Error cleaning ${col} for ${lotCode}:`, err.message);
       }
     }
+
+    await cleanupOrphanChatsForLot(ydb, lotCode, lotCode).catch(() => 0);
 
     // Invalidate lots cache
     memoryCache.invalidate('lots');
@@ -6000,6 +6004,11 @@ export async function handleData(
       deletedPartnerRecord = await ydb.getItem<any>(collection, id);
     }
 
+    let deletedLotRecord: any = null;
+    if (collection === 'lots') {
+      deletedLotRecord = await ydb.getItem<any>('lots', id).catch(() => null);
+    }
+
     if (collection === 'users' || collection === 'employees') {
       const existingTarget = await ydb.getItem<any>(collection, id).catch(() => null);
       const delGuard = await guardSelfDeletionOrOwnerLockout({
@@ -6019,6 +6028,9 @@ export async function handleData(
     }
 
     await ydb.deleteItem(collection, id);
+    if (collection === 'lots') {
+      await cleanupOrphanChatsForLot(ydb, deletedLotRecord?.lotCode || id, id).catch(() => 0);
+    }
     if (collection === 'users') {
       invalidateAuthUserCache(id);
     }

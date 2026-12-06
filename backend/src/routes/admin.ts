@@ -7,6 +7,13 @@ import { getS3Client } from '../lib/s3Client.js';
 import { getConfig } from '../lib/config.js';
 import { runYdbBackup, listBackups } from '../lib/backupService.js';
 import { logger } from '../lib/logger.js';
+import { parseBody } from '../lib/http.js';
+import {
+  listTestDataInventory,
+  deleteTestDataRecord,
+  bulkDeleteTestData,
+  runOrphanAndFailedJobsMaintenance,
+} from '../lib/testDataService.js';
 
 export async function handleAdmin(
   event: YcHttpEvent,
@@ -201,6 +208,57 @@ export async function handleAdmin(
         error: 'Ошибка при создании резервной копии',
         message: err.message,
       });
+    }
+  }
+
+  // 4. Test Data Cleanup Module (Owner Only)
+  if (subPath === '/test-data' && method === 'GET') {
+    try {
+      const inventory = await listTestDataInventory(ydb, cfg);
+      return json(event, 200, { ok: true, ...inventory });
+    } catch (err: any) {
+      logger.error('Failed to list test data inventory', { meta: { error: err.message } });
+      return json(event, 500, { error: 'Не удалось загрузить реестр тестовых данных' });
+    }
+  }
+
+  if ((subPath === '/test-data/bulk-delete' || subPath === '/test-data/bulk') && (method === 'POST' || method === 'DELETE')) {
+    const body = parseBody<any>(event) || {};
+    try {
+      const result = await bulkDeleteTestData({
+        group: body.group,
+        items: body.items,
+        confirmation: body.confirmation,
+        authUser,
+        ydb,
+        cfg,
+      });
+      return json(event, 200, result);
+    } catch (err: any) {
+      const status = err?.message === 'Cannot delete real data' ? 403 : err?.statusCode || 400;
+      return json(event, status, { error: err?.message || 'Ошибка массового удаления тестовых данных' });
+    }
+  }
+
+  if (subPath === '/test-data/run-maintenance' && method === 'POST') {
+    try {
+      const result = await runOrphanAndFailedJobsMaintenance(ydb, cfg, { maxFailedJobAgeDays: 30 });
+      return json(event, 200, { ok: true, ...result });
+    } catch (err: any) {
+      return json(event, 500, { error: err?.message || 'Ошибка фоновой очистки' });
+    }
+  }
+
+  const testDataItemMatch = subPath.match(/^\/test-data\/([^/]+)\/(.+)$/);
+  if (testDataItemMatch && method === 'DELETE') {
+    const type = decodeURIComponent(testDataItemMatch[1]);
+    const id = decodeURIComponent(testDataItemMatch[2]);
+    try {
+      const result = await deleteTestDataRecord({ type, id, authUser, ydb, cfg });
+      return json(event, 200, result);
+    } catch (err: any) {
+      const status = err?.message === 'Cannot delete real data' ? 403 : err?.statusCode || 400;
+      return json(event, status, { error: err?.message || 'Ошибка удаления тестовой записи' });
     }
   }
 

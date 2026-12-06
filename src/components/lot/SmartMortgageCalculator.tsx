@@ -385,7 +385,7 @@ export const SmartMortgageCalculator: React.FC<SmartMortgageCalculatorProps> = (
         </div>
 
         {/* Output Summary Column — 100% Pure Light Mode Institutional Card (Zero Dark/Phone Frame) */}
-        <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-2xl p-6 text-slate-900 flex flex-col justify-between h-full shadow-sm">
+        <div translate="no" className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-2xl p-6 text-slate-900 flex flex-col justify-between h-full shadow-sm">
           <div className="space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>

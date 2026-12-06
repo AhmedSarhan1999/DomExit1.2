@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   FileText,
   CheckCircle2,
@@ -57,9 +57,15 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
   const [ocrJobs, setOcrJobs] = useState<Record<string, AiOcrJobData>>({});
   const [ocrLoadingDocId, setOcrLoadingDocId] = useState<string | null>(null);
   const [expandedOcrDocId, setExpandedOcrDocId] = useState<string | null>(null);
+  const [aiOcrDisabled, setAiOcrDisabled] = useState<boolean>(false);
+  const prevJobsRef = useRef<Record<string, AiOcrJobData>>({});
 
-  const fetchOcrJobs = async () => {
-    if (!isOcrEnabled || !lot?.lotCode) return;
+  const isAiDisabledErr = (err: any): boolean =>
+    err?.status === 403 ||
+    String(err?.code || err?.data?.error || err?.message || '').includes('AI_FEATURE_DISABLED');
+
+  const fetchOcrJobs = useCallback(async () => {
+    if (!isOcrEnabled || aiOcrDisabled || !lot?.lotCode) return;
     try {
       const res = await apiClient.aiLab.getOcrJobs(lot.lotCode);
       if (res?.jobs) {
@@ -69,18 +75,51 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
             map[j.documentId] = j;
           }
         }
+        for (const [docId, nextJob] of Object.entries(map)) {
+          const prevJob = prevJobsRef.current[docId];
+          const wasActive = prevJob?.status === 'queued' || prevJob?.status === 'processing';
+          if (wasActive && nextJob.status === 'completed') {
+            onNotice(`✓ AI OCR завершён (${nextJob.pagesProcessed || 1} стр.)`);
+          } else if (wasActive && nextJob.status === 'failed') {
+            onNotice(`⚠ Сбой AI OCR: ${nextJob.errorMessage || 'не удалось распознать документ'}`);
+          }
+        }
+        prevJobsRef.current = map;
         setOcrJobs(map);
       }
-    } catch (err) {
+    } catch (err: any) {
+      if (isAiDisabledErr(err)) {
+        setAiOcrDisabled(true);
+        return;
+      }
       console.error('Failed to load OCR jobs:', err);
     }
-  };
+  }, [isOcrEnabled, aiOcrDisabled, lot?.lotCode, onNotice]);
 
   useEffect(() => {
-    fetchOcrJobs();
-  }, [lot?.lotCode, isOcrEnabled]);
+    void fetchOcrJobs();
+  }, [fetchOcrJobs]);
+
+  const hasActiveOcrJob = Object.values(ocrJobs).some(
+    (j) => j.status === 'queued' || j.status === 'processing'
+  );
+
+  useEffect(() => {
+    if (!isOcrEnabled || aiOcrDisabled || !lot?.lotCode || !hasActiveOcrJob) return;
+    let ticks = 0;
+    const interval = setInterval(() => {
+      ticks += 1;
+      if (ticks > 60) {
+        clearInterval(interval);
+        return;
+      }
+      void fetchOcrJobs();
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [isOcrEnabled, aiOcrDisabled, lot?.lotCode, hasActiveOcrJob, fetchOcrJobs]);
 
   const handleTriggerOcr = async (docId: string, force = false) => {
+    if (aiOcrDisabled) return;
     setOcrLoadingDocId(docId);
     try {
       const res = await apiClient.aiLab.startOcrJob({ lotCode: lot.lotCode, documentId: docId, forceReprocess: force });
@@ -88,6 +127,10 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
       await fetchOcrJobs();
       setExpandedOcrDocId(docId);
     } catch (err: any) {
+      if (isAiDisabledErr(err)) {
+        setAiOcrDisabled(true);
+        return;
+      }
       const msg = showErrorToast(err, 'Не удалось запустить распознавание OCR');
       onNotice(`Ошибка OCR: ${msg}`);
     } finally {
@@ -340,7 +383,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {isOcrEnabled && (
+                    {isOcrEnabled && !aiOcrDisabled ? (
                       <>
                         {(() => {
                           const job = ocrJobs[doc.id];
@@ -387,6 +430,10 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                           );
                         })()}
                       </>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 text-xs font-semibold">
+                        AI OCR отключён
+                      </span>
                     )}
 
                     <button
@@ -422,7 +469,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                   </div>
                 </div>
 
-                {isOcrEnabled && expandedOcrDocId === doc.id && ocrJobs[doc.id] && (
+                {isOcrEnabled && !aiOcrDisabled && expandedOcrDocId === doc.id && ocrJobs[doc.id] && (
                   <div className="pt-2">
                     <AiOcrPreAuditCard
                       job={ocrJobs[doc.id]}

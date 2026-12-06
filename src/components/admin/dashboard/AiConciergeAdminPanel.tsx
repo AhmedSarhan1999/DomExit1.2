@@ -9,7 +9,7 @@
  * 4. Pending Warm Handoffs Queue with "Отметить обработанным" button.
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Bot,
   Database,
@@ -31,16 +31,29 @@ interface AiConciergeAdminPanelProps {
   connectors?: any;
   showToast: (msg: string) => void;
   showError: (msg: string) => void;
+  aiDisabledByParent?: boolean;
   onRefreshConfig?: () => Promise<void> | void;
 }
+
+const isAiDisabledError = (err: any): boolean =>
+  err?.status === 403 ||
+  String(err?.code || err?.data?.error || err?.message || '').includes('AI_FEATURE_DISABLED');
 
 export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
   connectors,
   showToast,
   showError,
+  aiDisabledByParent = false,
   onRefreshConfig,
 }) => {
   const ragConnector = connectors?.conciergeRag;
+  const showErrorRef = useRef(showError);
+  showErrorRef.current = showError;
+  const [aiDisabled, setAiDisabled] = useState<boolean>(Boolean(aiDisabledByParent));
+
+  useEffect(() => {
+    setAiDisabled(Boolean(aiDisabledByParent));
+  }, [aiDisabledByParent]);
 
   const [reindexing, setReindexing] = useState(false);
   const [indexMeta, setIndexMeta] = useState<any>(ragConnector || null);
@@ -64,6 +77,7 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const loadHandoffs = useCallback(async () => {
+    if (aiDisabled) return;
     try {
       setLoadingHandoffs(true);
       const res = await apiClient.aiLab.getConciergeHandoffs();
@@ -71,15 +85,21 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
         setHandoffs(res.handoffs || []);
       }
     } catch (err: any) {
-      showError('Ошибка загрузки очереди куратора: ' + err.message);
+      if (isAiDisabledError(err)) {
+        setAiDisabled(true);
+        return;
+      }
+      showErrorRef.current('Ошибка загрузки очереди куратора: ' + err.message);
     } finally {
       setLoadingHandoffs(false);
     }
-  }, [showError]);
+  }, [aiDisabled]);
 
   useEffect(() => {
-    loadHandoffs();
-  }, [loadHandoffs]);
+    if (!aiDisabled) {
+      loadHandoffs();
+    }
+  }, [aiDisabled, loadHandoffs]);
 
   const handleReindex = async () => {
     try {
@@ -137,6 +157,14 @@ export const AiConciergeAdminPanel: React.FC<AiConciergeAdminPanelProps> = ({
       setResolvingId(null);
     }
   };
+
+  if (aiDisabled) {
+    return (
+      <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 mb-6 text-xs text-slate-500">
+        AI-Консьерж отключён (AI Disabled) — модуль выключен в настройках AI Lab.
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden mb-6">

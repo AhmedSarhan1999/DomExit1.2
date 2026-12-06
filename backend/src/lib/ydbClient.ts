@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { getConfig } from './config.js';
 import { FIELD_TO_INDEX_MAP, V2_TABLES_SCHEMA, sanitizeItemForV2 } from './ydbV2Schema.js';
+import { applyIsTestFlag } from './testDataService.js';
 
 export interface QueryRangeCondition {
   op: '=' | '<' | '<=' | '>' | '>=' | 'between' | 'begins_with';
@@ -252,7 +253,8 @@ export class YdbClient {
 
     const resolvedTable = this.resolveTableName(tableName);
     const isV2Write = resolvedTable.endsWith('_v2');
-    const normalizedItem = isV2Write ? sanitizeItemForV2(tableName, item) : item;
+    const stampedItem = applyIsTestFlag(tableName, item);
+    const normalizedItem = isV2Write ? sanitizeItemForV2(tableName, stampedItem) : stampedItem;
 
     const dynamoItem: Record<string, any> = {};
     for (const [k, v] of Object.entries(normalizedItem)) {

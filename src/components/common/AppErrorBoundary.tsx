@@ -1,5 +1,6 @@
 import React from 'react';
-import { AlertTriangle, Home, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Home, RotateCcw, Loader2 } from 'lucide-react';
+import { attemptChunkReloadOnce, isChunkLoadError } from '../../utils/lazyWithRetry';
 
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
@@ -9,6 +10,7 @@ interface AppErrorBoundaryProps {
 interface AppErrorBoundaryState {
   hasError: boolean;
   errorMessage: string;
+  autoReloading: boolean;
 }
 
 /**
@@ -21,15 +23,16 @@ export class AppErrorBoundary extends React.Component<
   public state: AppErrorBoundaryState = {
     hasError: false,
     errorMessage: '',
+    autoReloading: false,
   };
 
   public componentDidUpdate(prevProps: AppErrorBoundaryProps): void {
     if (this.state.hasError && this.props.resetKey !== prevProps.resetKey) {
-      this.setState({ hasError: false, errorMessage: '' });
+      this.setState({ hasError: false, errorMessage: '', autoReloading: false });
     }
   }
 
-  public static getDerivedStateFromError(error: Error): AppErrorBoundaryState {
+  public static getDerivedStateFromError(error: Error): Partial<AppErrorBoundaryState> {
     return {
       hasError: true,
       errorMessage: error?.message || 'Непредвиденная ошибка интерфейса',
@@ -38,6 +41,9 @@ export class AppErrorBoundary extends React.Component<
 
   public componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
     console.error('[AppErrorBoundary] Uncaught UI error:', error, errorInfo);
+    if (isChunkLoadError(error) && attemptChunkReloadOnce()) {
+      this.setState({ autoReloading: true });
+    }
   }
 
   private handleReload = (): void => {
@@ -53,13 +59,25 @@ export class AppErrorBoundary extends React.Component<
       return this.props.children;
     }
 
-    const isChunkError = /chunk|dynamically imported module|loading css chunk|failed to fetch/i.test(
-      this.state.errorMessage || ''
-    );
     const isEn =
       typeof window !== 'undefined' &&
       (localStorage.getItem('domexit_lang') === 'en' ||
         localStorage.getItem('domexit_language') === 'en');
+
+    if (this.state.autoReloading) {
+      return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans text-slate-900">
+          <div className="flex flex-col items-center space-y-3 text-center">
+            <Loader2 className="w-8 h-8 text-emerald-600 animate-spin" />
+            <p className="text-sm font-semibold text-slate-700">
+              {isEn ? 'Updating platform version...' : 'Обновление версии платформы...'}
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    const isChunkError = isChunkLoadError(this.state.errorMessage || '');
 
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 font-sans text-slate-900">
@@ -87,7 +105,7 @@ export class AppErrorBoundary extends React.Component<
                 ? 'Some data could not be displayed properly. Please reload the page or return to the home page.'
                 : 'Часть данных не удалось отобразить корректно. Обновите страницу или вернитесь на главную.'}
             </p>
-            {this.state.errorMessage && (
+            {this.state.errorMessage && !isChunkError && (
               <p className="text-xs font-mono text-red-700 bg-red-50/70 border border-red-100 rounded-lg px-3 py-2 break-words">
                 {this.state.errorMessage}
               </p>

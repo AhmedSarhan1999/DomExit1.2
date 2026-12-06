@@ -54,6 +54,8 @@ function formatMskDateTime(iso?: string | null): string {
 
 export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, showError }) => {
   const sandboxSectionRef = React.useRef<HTMLDivElement>(null);
+  const showErrorRef = React.useRef(showError);
+  showErrorRef.current = showError;
   const [config, setConfig] = useState<any>(null);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [connectors, setConnectors] = useState<any>(null);
@@ -104,11 +106,11 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
       setFeatures(data.config?.features ?? {});
     } catch (err: any) {
       const msg = showErrorToast(err, 'Ошибка загрузки конфигурации AI Lab');
-      showError(msg);
+      showErrorRef.current(msg);
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [showError]);
+  }, []);
 
   useEffect(() => { loadConfig(false); }, [loadConfig]);
 
@@ -841,27 +843,41 @@ export const AiLabControlTab: React.FC<AiLabControlTabProps> = ({ showToast, sho
         </div>
       )}
 
-      {/* AI Concierge & S3 Vector RAG Panel */}
-      <AiConciergeAdminPanel
-        connectors={connectors}
-        showToast={showToast}
-        showError={showError}
-        onRefreshConfig={() => loadConfig(true)}
-      />
+      {config?.masterLabEnabled === false ? (
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 text-center space-y-2">
+          <p className="text-sm font-bold text-slate-800">AI Лаборатория отключена (AI Disabled)</p>
+          <p className="text-xs text-slate-500">
+            Главный выключатель AI Lab выключен. Включите его выше и нажмите «Сохранить настройки», чтобы активировать панели AI-Консьержа, Радара законодательства и Моста агентов.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* AI Concierge & S3 Vector RAG Panel */}
+          <AiConciergeAdminPanel
+            connectors={connectors}
+            showToast={showToast}
+            showError={showError}
+            aiDisabledByParent={config?.features?.aiConciergeRag === 'off'}
+            onRefreshConfig={() => loadConfig(true)}
+          />
 
-      {/* Legislative Radar & Journal Drafts Panel */}
-      <AiLegislativeRadarPanel
-        connectors={connectors}
-        showToast={showToast}
-        showError={showError}
-      />
+          {/* Legislative Radar & Journal Drafts Panel */}
+          <AiLegislativeRadarPanel
+            connectors={connectors}
+            showToast={showToast}
+            showError={showError}
+            aiDisabledByParent={config?.features?.legislativeRadar === 'off'}
+          />
 
-      {/* Agent Research Bridge Panel */}
-      <AiAgentBridgePanel
-        connectors={connectors}
-        showToast={showToast}
-        showError={showError}
-      />
+          {/* Agent Research Bridge Panel */}
+          <AiAgentBridgePanel
+            connectors={connectors}
+            showToast={showToast}
+            showError={showError}
+            aiDisabledByParent={config?.features?.agentResearchBridge === 'off'}
+          />
+        </>
+      )}
 
       {/* Manual EISZhS Modal */}
       {showManualEiszhModal && (

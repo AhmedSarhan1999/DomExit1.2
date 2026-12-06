@@ -12,6 +12,7 @@ import { getAiLabConfig } from '../modules/proptech-ai/aiFeatureFlags.js';
 import { syncCbrKeyRate } from '../modules/proptech-ai/cbrSyncService.js';
 import { runLegislativeRadarScan } from '../modules/legal-core/legislativeRadarService.js';
 import { getUnifiedBuyBox, syncBuyBoxAndUser } from './buyBoxSync.js';
+import { runOrphanAndFailedJobsMaintenance } from './testDataService.js';
 import {
   LotDropConfig,
   BuyerBuyBox,
@@ -32,6 +33,8 @@ export interface SlaSweepResult {
   staleLotsAlertedCount: number;
   prunedRateLimitsCount: number;
   prunedPepOtpsCount: number;
+  prunedOrphanChatsCount?: number;
+  prunedFailedOcrJobsCount?: number;
   dryRun?: boolean;
 }
 
@@ -124,6 +127,8 @@ export async function runSlaSweep(
   let staleLotsAlertedCount = 0;
   let prunedRateLimitsCount = 0;
   let prunedPepOtpsCount = 0;
+  let prunedOrphanChatsCount = 0;
+  let prunedFailedOcrJobsCount = 0;
 
   // Daily heavy/slow tasks execute once per day on the first 15-min run after 03:00 UTC (or when forced in tests)
   const isDailyWindow = now.getUTCHours() === 3 && now.getUTCMinutes() < 15;
@@ -576,6 +581,18 @@ export async function runSlaSweep(
     } catch (err: any) {
       logger.warn('Error in Task 11 (solvency approval expiry sweep)', { meta: { error: err.message } });
     }
+
+    // Task 12: Auto-clean orphan chats & failed OCR jobs older than 30 days
+    try {
+      const maintRes = await runOrphanAndFailedJobsMaintenance(ydb, getConfig(), {
+        dryRun,
+        maxFailedJobAgeDays: 30,
+      });
+      prunedOrphanChatsCount = maintRes.prunedOrphanChatsCount;
+      prunedFailedOcrJobsCount = maintRes.prunedFailedOcrJobsCount;
+    } catch (err: any) {
+      logger.warn('Error in Task 12 (orphan chats & failed OCR cleanup)', { meta: { error: err.message } });
+    }
   }
 
   const result: SlaSweepResult = {
@@ -591,6 +608,8 @@ export async function runSlaSweep(
     staleLotsAlertedCount,
     prunedRateLimitsCount,
     prunedPepOtpsCount,
+    prunedOrphanChatsCount,
+    prunedFailedOcrJobsCount,
     dryRun,
   };
 

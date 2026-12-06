@@ -20,6 +20,7 @@ import {
   Crown,
   Briefcase,
   UserCheck,
+  Trash2,
 } from 'lucide-react';
 
 export const AdminSidebar: React.FC = () => {
@@ -498,6 +499,22 @@ export const AdminSidebar: React.FC = () => {
           <FileText className="w-4 h-4 text-emerald-600" />
           <span>{language === 'ru' ? 'Архив сделок и журнал решений' : 'Deals Archive & Audit Logs'}</span>
         </Link>
+
+        {/* Очистка тестовых данных (Owner Only) */}
+        {isOwner && (
+          <Link
+            to="/admin/test-data"
+            onClick={() => setMobileDrawerOpen(false)}
+            className={`min-h-[44px] flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
+              isActive('/admin/test-data')
+                ? 'bg-rose-50 text-rose-800 border border-rose-200/80 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+            }`}
+          >
+            <Trash2 className="w-4 h-4 text-rose-600" />
+            <span>{language === 'ru' ? 'Тестовые данные (Очистка)' : 'Test Data Cleanup'}</span>
+          </Link>
+        )}
 
         {/* Мой профиль куратора */}
         <Link

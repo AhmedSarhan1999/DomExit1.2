@@ -76,6 +76,7 @@ export interface UserProfile {
   acceptedLegalAt?: string;
   agreedPolicyVersion?: string;
   isBlocked?: boolean;
+  is_test?: boolean;
   tokenVersion?: number;
 }
 

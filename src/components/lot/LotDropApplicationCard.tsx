@@ -616,7 +616,7 @@ export const LotDropApplicationCard: React.FC<LotDropApplicationCardProps> = ({
           !isCapped &&
           !isExpired &&
           remainingText && (
-            <div className="flex items-center space-x-1.5 text-xs font-mono font-bold text-amber-700">
+            <div translate="no" className="flex items-center space-x-1.5 text-xs font-mono font-bold text-amber-700">
               <Clock className="w-3.5 h-3.5" />
               <span>{remainingText}</span>
             </div>

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from 'react';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../i18n/LanguageContext';
 import { formatRubles } from '../utils/formatters';
@@ -37,7 +38,7 @@ import { LegalAndChannelsTab } from '../components/admin/dashboard/LegalAndChann
 import { AiLabControlTab } from '../components/admin/dashboard/AiLabControlTab';
 import { CuratorEmployeeView } from '../components/admin/dashboard/CuratorEmployeeView';
 
-const LegalCmsManager = React.lazy(() =>
+const LegalCmsManager = lazyWithRetry(() =>
   import('../components/admin/LegalCmsManager').then((m) => ({ default: m.LegalCmsManager }))
 );
 
@@ -129,15 +130,15 @@ export const AdminDashboardPage: React.FC = () => {
   const isEmployee = user?.role === 'employee' || user?.activeRole === 'employee';
   const currentEmployeeId = user?.assignedEmployeeId || user?.id || '';
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setNotificationMsg(msg);
     setTimeout(() => setNotificationMsg(null), 4000);
-  };
+  }, []);
 
-  const showError = (msg: string) => {
+  const showError = useCallback((msg: string) => {
     setErrorMsg(msg);
     setTimeout(() => setErrorMsg(null), 5000);
-  };
+  }, []);
 
   const handleCheckPlatformServices = async () => {
     if (checkingServicesHealth) return;

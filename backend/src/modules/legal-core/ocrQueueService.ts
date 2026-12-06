@@ -26,6 +26,7 @@ export interface AiOcrJobRecord {
   rawTextS3Key?: string;
   extractedFields?: ExtractedRealEstateFields;
   errorMessage?: string;
+  is_test?: boolean;
   requestedBy: string;
   createdAt: string;
   startedAt?: string;

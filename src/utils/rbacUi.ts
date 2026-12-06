@@ -9,10 +9,11 @@ export type StaffModuleKey =
   | 'closing'
   | 'brokers'
   | 'archive_logs'
+  | 'test_data'
   | 'profile';
 
 const ALWAYS_ALLOWED_EMPLOYEE_MODULES = new Set<StaffModuleKey>(['dashboard', 'pipeline', 'profile']);
-const OWNER_ONLY_MODULES = new Set<StaffModuleKey>(['brokers', 'archive_logs']);
+const OWNER_ONLY_MODULES = new Set<StaffModuleKey>(['brokers', 'archive_logs', 'test_data']);
 
 /**
  * Checks whether an authenticated staff user is permitted to access a CRM module.
@@ -53,6 +54,7 @@ export function getRequiredModuleForAdminPath(pathname: string): StaffModuleKey 
   if (path.startsWith('/admin/closing')) return 'closing';
   if (path.startsWith('/admin/brokers')) return 'brokers';
   if (path.startsWith('/admin/archive-logs')) return 'archive_logs';
+  if (path.startsWith('/admin/test-data')) return 'test_data';
   if (path.startsWith('/admin/pipeline')) return 'pipeline';
   if (path.startsWith('/admin/dashboard')) return 'dashboard';
   if (path.startsWith('/admin/profile')) return 'profile';

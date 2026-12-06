@@ -5,7 +5,7 @@
  * zero-PII task generation, webhook ingestion, manual review, and market benchmarks storage.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bot,
   Copy,
@@ -33,7 +33,12 @@ interface AiAgentBridgePanelProps {
   connectors?: any;
   showToast: (msg: string) => void;
   showError: (msg: string) => void;
+  aiDisabledByParent?: boolean;
 }
+
+const isAiDisabledError = (err: any): boolean =>
+  err?.status === 403 ||
+  String(err?.code || err?.data?.error || err?.message || '').includes('AI_FEATURE_DISABLED');
 
 const TASK_STATUS_CONFIG: Record<
   string,
@@ -59,7 +64,15 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
   connectors,
   showToast,
   showError,
+  aiDisabledByParent = false,
 }) => {
+  const showErrorRef = useRef(showError);
+  showErrorRef.current = showError;
+  const [aiDisabled, setAiDisabled] = useState<boolean>(Boolean(aiDisabledByParent));
+
+  useEffect(() => {
+    setAiDisabled(Boolean(aiDisabledByParent));
+  }, [aiDisabledByParent]);
   const [tasks, setTasks] = useState<any[]>([]);
   const [benchmarks, setBenchmarks] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -96,6 +109,7 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
   const [reviewing, setReviewing] = useState<boolean>(false);
 
   const loadData = useCallback(async () => {
+    if (aiDisabled) return;
     try {
       setLoading(true);
       const [tasksRes, benchRes] = await Promise.all([
@@ -105,15 +119,21 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
       setTasks(tasksRes.tasks || []);
       setBenchmarks(benchRes.benchmarks || []);
     } catch (err: any) {
-      showError('Ошибка загрузки данных Agent Bridge: ' + err.message);
+      if (isAiDisabledError(err)) {
+        setAiDisabled(true);
+        return;
+      }
+      showErrorRef.current('Ошибка загрузки данных Agent Bridge: ' + err.message);
     } finally {
       setLoading(false);
     }
-  }, [showError]);
+  }, [aiDisabled]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!aiDisabled) {
+      loadData();
+    }
+  }, [aiDisabled, loadData]);
 
   const handleCopyPrompt = (task: any) => {
     navigator.clipboard?.writeText(task.generatedAgentPrompt);
@@ -234,6 +254,14 @@ export const AiAgentBridgePanel: React.FC<AiAgentBridgePanelProps> = ({
   };
 
   const webhookUrl = connectors?.agentBridge?.webhookUrl || '/api/ai/agent-bridge/webhook/result';
+
+  if (aiDisabled) {
+    return (
+      <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 text-xs text-slate-500">
+        Мост внешних агентов отключён (AI Disabled) — модуль выключен в настройках AI Lab.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

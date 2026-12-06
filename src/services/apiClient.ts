@@ -462,6 +462,27 @@ export const apiClient = {
       request<{ success: boolean; message?: string; key?: string; totalRecords?: number }>('/api/admin/backups/run', {
         method: 'POST',
       }),
+    getTestData: () => request<any>('/api/admin/test-data', { method: 'GET', skipCache: true }),
+    deleteTestDataItem: (type: string, id: string) =>
+      request<any>(`/api/admin/test-data/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        skipCache: true,
+      }),
+    bulkDeleteTestData: (payload: {
+      group?: string;
+      items?: Array<{ type: string; id: string }>;
+      confirmation: string;
+    }) =>
+      request<any>('/api/admin/test-data/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+        skipCache: true,
+      }),
+    runTestDataMaintenance: () =>
+      request<any>('/api/admin/test-data/run-maintenance', {
+        method: 'POST',
+        skipCache: true,
+      }),
   },
 
   // Free Russian Legal Toolkit

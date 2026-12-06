@@ -111,7 +111,7 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
         </div>
 
         <div className="flex items-center space-x-2">
-          {onReprocess && isCompleted && (
+          {onReprocess && (isCompleted || isFailed) && (
             <button
               type="button"
               onClick={onReprocess}
@@ -164,7 +164,7 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
       {isCompleted && fields && expanded && (
         <div className="space-y-4">
           {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+          <div translate="no" className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
             <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
               <span className="text-xs text-slate-400 block uppercase font-bold">Страниц</span>
               <span className="text-sm font-black text-slate-800">{job.pagesProcessed || 1} стр.</span>
@@ -207,7 +207,7 @@ export const AiOcrPreAuditCard: React.FC<AiOcrPreAuditCardProps> = ({
           )}
 
           {/* Declared vs Extracted Comparison Table */}
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
+          <div translate="no" className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
             <div className="px-3.5 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-700 text-xs">
               Сверка ключевых параметров (Заявлено куратором vs Распознано ИИ)
             </div>

@@ -196,6 +196,7 @@ const LOT_STAFF_MUTABLE_FIELDS = new Set<string>([
   'eiszhData',
   'eiszhError',
   'eiszhSyncedAt',
+  'is_test',
 ]);
 
 const LOT_SELLER_MUTABLE_FIELDS = new Set<string>([
@@ -292,6 +293,7 @@ const DEAL_STAFF_MUTABLE_FIELDS = new Set<string>([
   'partnerPayoutStatus',
   'partnerRewardRub',
   'notes',
+  'is_test',
 ]);
 
 const DEAL_PARTICIPANT_MUTABLE_FIELDS = new Set<string>([
@@ -638,6 +640,7 @@ const USER_OWNER_MUTABLE_FIELDS = new Set<string>([
   'telegramChatId',
   'avatarUrl',
   'photoUrl',
+  'is_test',
 ]);
 
 const USER_KNOWN_READONLY_FIELDS = new Set<string>([
@@ -997,6 +1000,7 @@ const CREATE_EXTRA_FIELDS: Record<string, readonly string[]> = {
     'createdBy',
     'draftCode',
     'draftLotCode',
+    'is_test',
   ],
   deals: [
     'commissionRub',
@@ -1006,6 +1010,7 @@ const CREATE_EXTRA_FIELDS: Record<string, readonly string[]> = {
     'escrowAccountNumber',
     'buyerId',
     'sellerId',
+    'is_test',
   ],
   seller_requests: [
     'priceRub',
@@ -1038,7 +1043,7 @@ const CREATE_EXTRA_FIELDS: Record<string, readonly string[]> = {
   ],
   partners: ['company', 'agencyName', 'strategy', 'budget', 'source', 'telegram', 'whatsapp', 'website', 'experienceYears'],
   partner_applications: ['company', 'agencyName', 'strategy', 'budget', 'source', 'telegram', 'whatsapp', 'website', 'experienceYears'],
-  users: ['password', 'login', 'photoURL', 'acceptedLegalVersion', 'acceptedLegalAt', 'buyerTier'],
+  users: ['password', 'login', 'photoURL', 'acceptedLegalVersion', 'acceptedLegalAt', 'buyerTier', 'is_test'],
   market_settings: ['keyRate', 'districtYields', 'cbrPenaltyFraction'],
 };
 

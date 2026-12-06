@@ -9,7 +9,7 @@
  * - Human-in-the-Loop: ZERO automatic publishing or policy overwriting.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Radio,
   FileText,
@@ -39,13 +39,26 @@ interface AiLegislativeRadarPanelProps {
   connectors?: any;
   showToast: (msg: string) => void;
   showError: (msg: string) => void;
+  aiDisabledByParent?: boolean;
 }
+
+const isAiDisabledError = (err: any): boolean =>
+  err?.status === 403 ||
+  String(err?.code || err?.data?.error || err?.message || '').includes('AI_FEATURE_DISABLED');
 
 export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = ({
   connectors,
   showToast,
   showError,
+  aiDisabledByParent = false,
 }) => {
+  const showErrorRef = useRef(showError);
+  showErrorRef.current = showError;
+  const [aiDisabled, setAiDisabled] = useState<boolean>(Boolean(aiDisabledByParent));
+
+  useEffect(() => {
+    setAiDisabled(Boolean(aiDisabledByParent));
+  }, [aiDisabledByParent]);
   const [activeSubTab, setActiveSubTab] = useState<'radar' | 'journal'>('radar');
 
   // Radar state
@@ -88,6 +101,7 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
 
   // 1. Load radar items
   const loadRadarItems = useCallback(async () => {
+    if (aiDisabled) return;
     try {
       setRadarLoading(true);
       const params: any = {};
@@ -99,14 +113,19 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
         setRadarItems(res.items || []);
       }
     } catch (err: any) {
-      showError('Ошибка загрузки данных радара: ' + err.message);
+      if (isAiDisabledError(err)) {
+        setAiDisabled(true);
+        return;
+      }
+      showErrorRef.current('Ошибка загрузки данных радара: ' + err.message);
     } finally {
       setRadarLoading(false);
     }
-  }, [statusFilter, categoryFilter, showError]);
+  }, [aiDisabled, statusFilter, categoryFilter]);
 
   // 2. Load journal drafts
   const loadJournalDrafts = useCallback(async () => {
+    if (aiDisabled) return;
     try {
       setDraftsLoading(true);
       const res = await apiClient.aiLab.getJournalDrafts();
@@ -114,19 +133,24 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
         setDrafts(res.drafts || []);
       }
     } catch (err: any) {
-      showError('Ошибка загрузки черновиков статей: ' + err.message);
+      if (isAiDisabledError(err)) {
+        setAiDisabled(true);
+        return;
+      }
+      showErrorRef.current('Ошибка загрузки черновиков статей: ' + err.message);
     } finally {
       setDraftsLoading(false);
     }
-  }, [showError]);
+  }, [aiDisabled]);
 
   useEffect(() => {
+    if (aiDisabled) return;
     if (activeSubTab === 'radar') {
       loadRadarItems();
     } else {
       loadJournalDrafts();
     }
-  }, [activeSubTab, loadRadarItems, loadJournalDrafts]);
+  }, [aiDisabled, activeSubTab, loadRadarItems, loadJournalDrafts]);
 
   // Scan 6 official sources
   const handleRunScan = async () => {
@@ -327,6 +351,14 @@ export const AiLegislativeRadarPanel: React.FC<AiLegislativeRadarPanelProps> = (
     showToast('Пост скопирован в буфер обмена для Telegram!');
     setTimeout(() => setCopiedTelegram(false), 2500);
   };
+
+  if (aiDisabled) {
+    return (
+      <div className="bg-slate-50 rounded-2xl border border-slate-200 p-5 mb-6 text-xs text-slate-500">
+        Радар законодательства отключён (AI Disabled) — модуль выключен в настройках AI Lab.
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden mb-6">
