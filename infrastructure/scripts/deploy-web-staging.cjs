@@ -146,9 +146,13 @@ async function pruneStaleAssets(bucketName, currentRelPaths) {
 }
 
 async function deploy() {
+  const noCacheFlag = process.argv.includes('--no-cache');
   console.log(`=== Deploying DomExit Frontend to Staging Bucket: ${bucket} ===`);
   console.log(`Source Directory: ${DIST_DIR}`);
   console.log(`Region: ${region}`);
+  if (noCacheFlag) {
+    console.log('Cache-Control override: --no-cache (no-cache, no-store, must-revalidate for all uploaded files)');
+  }
 
   const files = getFiles(DIST_DIR);
   console.log(`Found ${files.length} files to upload.\n`);
@@ -160,6 +164,7 @@ async function deploy() {
     const ext = path.extname(file.relPath).toLowerCase();
     const contentType = MIME_MAP[ext] || 'application/octet-stream';
     const isNoCache =
+      noCacheFlag ||
       file.relPath === 'index.html' ||
       file.relPath.startsWith('yandex_') ||
       file.relPath === 'robots.txt' ||

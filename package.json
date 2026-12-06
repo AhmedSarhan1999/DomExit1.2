@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['dist','backend/dist','backend/dist-worker','backend/dist-tests']) fs.rmSync(p,{recursive:true,force:true});\"",
     "typecheck": "tsc --noEmit",
     "test": "npm --prefix backend run test",
     "build": "tsc -b && vite build",

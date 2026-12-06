@@ -380,24 +380,29 @@ async function rekeyDraftAssetsToLot(params: {
       if (tail) {
         const newKey = `documents/${lotCode}/${tail}`;
         const bucket = nextDoc.bucket || cfg.S3_PRIVATE_BUCKET;
-        try {
-          await s3.send(
-            new CopyObjectCommand({
-              Bucket: bucket,
-              CopySource: encodeS3CopySource(bucket, oldKey),
-              Key: newKey,
-            })
-          );
-          await s3.send(
-            new DeleteObjectCommand({
-              Bucket: bucket,
-              Key: oldKey,
-            })
-          ).catch(() => {});
-          nextDoc.objectKey = newKey;
-          if (nextDoc.s3Key !== undefined) nextDoc.s3Key = newKey;
-        } catch (copyErr: any) {
-          console.warn('[seller-intake] Non-fatal S3 document re-key error:', copyErr?.message || copyErr);
+        if (newKey !== oldKey) {
+          try {
+            await s3.send(
+              new CopyObjectCommand({
+                Bucket: bucket,
+                CopySource: encodeS3CopySource(bucket, oldKey),
+                Key: newKey,
+              })
+            );
+            await s3.send(
+              new DeleteObjectCommand({
+                Bucket: bucket,
+                Key: oldKey,
+              })
+            ).catch(() => {});
+            nextDoc.objectKey = newKey;
+            if (nextDoc.s3Key !== undefined) nextDoc.s3Key = newKey;
+          } catch (copyErr: any) {
+            console.warn('[seller-intake] Non-fatal S3 document re-key error:', copyErr?.message || copyErr);
+          }
+        } else {
+          nextDoc.objectKey = oldKey;
+          if (nextDoc.s3Key !== undefined) nextDoc.s3Key = oldKey;
         }
       }
     }
@@ -469,24 +474,29 @@ async function rekeyDraftAssetsToLot(params: {
 
       if (tail) {
         const newKey = `photos/${lotCode}/${tail}`;
-        try {
-          await s3.send(
-            new CopyObjectCommand({
-              Bucket: cfg.S3_PUBLIC_BUCKET,
-              CopySource: encodeS3CopySource(cfg.S3_PUBLIC_BUCKET, oldKey),
-              Key: newKey,
-            })
-          );
-          await s3.send(
-            new DeleteObjectCommand({
-              Bucket: cfg.S3_PUBLIC_BUCKET,
-              Key: oldKey,
-            })
-          ).catch(() => {});
-          pushPhoto(`${endpointPrefix}${newKey}`);
+        if (newKey !== oldKey) {
+          try {
+            await s3.send(
+              new CopyObjectCommand({
+                Bucket: cfg.S3_PUBLIC_BUCKET,
+                CopySource: encodeS3CopySource(cfg.S3_PUBLIC_BUCKET, oldKey),
+                Key: newKey,
+              })
+            );
+            await s3.send(
+              new DeleteObjectCommand({
+                Bucket: cfg.S3_PUBLIC_BUCKET,
+                Key: oldKey,
+              })
+            ).catch(() => {});
+            pushPhoto(`${endpointPrefix}${newKey}`);
+            continue;
+          } catch (copyErr: any) {
+            console.warn('[seller-intake] Non-fatal S3 photo re-key error:', copyErr?.message || copyErr);
+          }
+        } else {
+          pushPhoto(`${endpointPrefix}${oldKey}`);
           continue;
-        } catch (copyErr: any) {
-          console.warn('[seller-intake] Non-fatal S3 photo re-key error:', copyErr?.message || copyErr);
         }
       }
     }
@@ -593,6 +603,14 @@ function isEmployeeOwnDraftLot(authUser: UserProfile | null, lot: Record<string,
   const isDraftOrPreAssignment = ['draft', 'intake_moderation', 'pending_curator_assignment', ''].includes(st);
   const isUnassigned = !lot.assignedEmployeeId && !lot.assignedCuratorId && !lot.curatorId;
   return isDraftOrPreAssignment || isUnassigned;
+}
+
+export function normalizeDraftLotId(raw: unknown): string | null {
+  const cleaned = String(raw || '').trim().replace(/^#+/, '').toUpperCase();
+  if (!cleaned) return null;
+  if (cleaned.startsWith('DOC-') || /^U-TEMP/i.test(cleaned)) return null;
+  if (!/^U-[A-Z0-9-]{4,24}$/.test(cleaned)) return null;
+  return cleaned;
 }
 
 export function isValidLotRecord(item: any): boolean {
@@ -1534,10 +1552,13 @@ export async function handleData(
       }
 
       const incomingDraftCode = String(
-        body.draftCode ||
+        body.draftId ||
+          body.draftCode ||
           body.draftLotCode ||
+          rawLot?.draftId ||
           rawLot?.draftCode ||
           rawLot?.draftLotCode ||
+          rawSellerReq?.draftId ||
           rawSellerReq?.draftCode ||
           rawSellerReq?.draftLotCode ||
           rawLot?.lotCode ||
@@ -1547,10 +1568,17 @@ export async function handleData(
       ).trim();
 
       if (rawLot) {
+        delete rawLot.draftId;
         delete rawLot.draftCode;
         delete rawLot.draftLotCode;
       }
+      if (rawDeal) {
+        delete rawDeal.draftId;
+        delete rawDeal.draftCode;
+        delete rawDeal.draftLotCode;
+      }
       if (rawSellerReq) {
+        delete rawSellerReq.draftId;
         delete rawSellerReq.draftCode;
         delete rawSellerReq.draftLotCode;
       }
@@ -1606,9 +1634,26 @@ export async function handleData(
       }
 
       const nowIso = new Date().toISOString();
-      const lotId = generateServerRecordId('lots');
+      const candidateDraftLotId = normalizeDraftLotId(incomingDraftCode);
+      let lotId = '';
+      if (candidateDraftLotId) {
+        const existingById = await ydb.getItem<any>('lots', candidateDraftLotId).catch(() => null);
+        const existingByCode = existingById
+          ? existingById
+          : ydb.isV2TablesEnabled()
+          ? (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: candidateDraftLotId, limit: 1 }).catch(() => []))[0] || null
+          : null;
+        if (!existingByCode) {
+          lotId = candidateDraftLotId;
+        }
+      }
+      if (!lotId) {
+        lotId = generateServerRecordId('lots');
+      }
       const lotCode = lotId;
-      const dealId = generateServerRecordId('deals');
+      const candidateDealId = `DEAL-${lotCode}`;
+      const existingDeal = await ydb.getItem<any>('deals', candidateDealId).catch(() => null);
+      const dealId = existingDeal ? generateServerRecordId('deals') : candidateDealId;
       const sellerReqId = generateServerRecordId('seller_requests');
 
       const lotItem: Record<string, any> = {
@@ -3935,6 +3980,16 @@ export async function handleData(
       }
     }
 
+    const incomingGenericDraftId =
+      collection === 'lots' && method === 'POST'
+        ? normalizeDraftLotId(body?.draftId || body?.draftCode || body?.draftLotCode)
+        : null;
+    if (collection === 'lots' && method === 'POST' && body && typeof body === 'object') {
+      delete body.draftId;
+      delete body.draftCode;
+      delete body.draftLotCode;
+    }
+
     // 1. Central Schema Validation, Size Cap & Privilege Tampering Check
     const valResult = await validateCollectionPayload({
       collection,
@@ -4209,6 +4264,24 @@ export async function handleData(
                 error: `Лот с кодом #${requestedCode} уже существует`,
                 code: 'RECORD_ALREADY_EXISTS',
               });
+            }
+            const validRequestedId = normalizeDraftLotId(requestedCode);
+            if (validRequestedId) {
+              docId = validRequestedId;
+              payloadToSave.lotCode = validRequestedId;
+            }
+          } else if (incomingGenericDraftId) {
+            const dupById = await ydb.getItem<any>('lots', incomingGenericDraftId).catch(() => null);
+            const dupByCode = dupById
+              ? dupById
+              : ydb.isV2TablesEnabled()
+              ? (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: incomingGenericDraftId, limit: 2 }).catch(() => []))[0] || null
+              : null;
+            if (!dupByCode) {
+              docId = incomingGenericDraftId;
+              payloadToSave.lotCode = incomingGenericDraftId;
+            } else {
+              payloadToSave.lotCode = docId;
             }
           } else {
             payloadToSave.lotCode = docId;
