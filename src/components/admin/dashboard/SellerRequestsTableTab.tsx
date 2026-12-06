@@ -147,11 +147,13 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
       const realLot = validLots.find(
         (l) => l.id === lot.id || safeLower(l.lotCode) === safeLower(lot.lotCode)
       );
+      const targetLotId = realLot ? realLot.id : lot.lotCode;
 
-      if (realLot) {
+      if (targetLotId) {
         const lotPayload: Record<string, any> = {
           assignedEmployeeId: emp.id,
           assignedCuratorId: emp.id,
+          curatorId: emp.id,
           assignedEmployeeName: emp.name,
           assignedCuratorName: emp.name,
           curator: {
@@ -165,23 +167,34 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
             bio: emp.bio,
           },
         };
+        const currentLotStatus = String(realLot?.status || lot.status || '').trim();
         if (
-          !realLot.approvalStatus ||
-          realLot.approvalStatus === 'pending_owner_approval' ||
-          realLot.approvalStatus === 'pending_curator_assignment'
+          ['', 'draft', 'intake_moderation', 'pending_curator_assignment', 'pending_owner_approval', 'pending_owner_review'].includes(
+            currentLotStatus
+          )
+        ) {
+          lotPayload.status = 'pending_legal_audit';
+          lotPayload.currentStage = Math.max(Number(realLot?.currentStage || lot.currentStage) || 0, 1);
+        }
+        const currentApprovalStatus = realLot?.approvalStatus || lot.approvalStatus;
+        if (
+          !currentApprovalStatus ||
+          currentApprovalStatus === 'pending_owner_approval' ||
+          currentApprovalStatus === 'pending_curator_assignment'
         ) {
           lotPayload.approvalStatus = 'pending_legal_audit';
         }
-        await apiClient.put(`/api/data/lots/${encodeURIComponent(realLot.id)}`, lotPayload);
+        await apiClient.put(`/api/data/lots/${encodeURIComponent(targetLotId)}`, lotPayload);
       }
 
       if (srMatch) {
         const srPayload = stripSellerRequestImmutableFields({
-          status: 'approved',
+          status: 'approved_assigned',
           assignedEmployeeId: emp.id,
           assignedEmployeeName: emp.name,
           assignedCuratorId: emp.id,
           assignedCuratorName: emp.name,
+          curatorId: emp.id,
         });
         await apiClient.put(`/api/data/seller_requests/${encodeURIComponent(srMatch.id)}`, srPayload);
       }

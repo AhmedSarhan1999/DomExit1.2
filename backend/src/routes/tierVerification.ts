@@ -8,7 +8,7 @@ import {
   TierVerificationStatus,
   UserProfile,
 } from '../types.js';
-import { json, parseBody } from '../lib/http.js';
+import { json, parseBody, getClientIp } from '../lib/http.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getAuthenticatedUser, invalidateAuthUserCache } from '../lib/cryptoAuth.js';
 import { getConfig } from '../lib/config.js';
@@ -18,6 +18,8 @@ import { recordJournalEvent } from '../lib/journal.js';
 import { callTelegramApi, escapeHtml } from '../lib/telegramClient.js';
 import { findTelegramBindingByUser } from '../lib/telegramWorkflow.js';
 import { createPresignedDownloadUrl, headS3Object } from '../lib/s3Client.js';
+import { isEmployeeAssignedToRecord, getEmployeeAssignedScope } from '../lib/rbac.js';
+import { recordSecurityIncident } from '../lib/anomalyDetector.js';
 import { logger } from '../lib/logger.js';
 
 const ALLOWED_PROOF_TYPES = new Set<TierVerificationProofType>([
@@ -336,9 +338,69 @@ export async function handleTierVerification(
         return json(event, 404, { error: 'Заявка на верификацию не найдена' });
       }
 
-      // Security check: Only staff or the client who submitted can access the private document
-      if (!isStaff && req.userId !== authUser.id) {
-        return json(event, 403, { error: 'У вас нет доступа к документу этой заявки' });
+      // Security check: Only owner, assigned curator for this client/lot/deal, or the submitting client can access the private document
+      const isOwner = authUser.role === 'owner';
+      const isSelf = req.userId === authUser.id;
+      if (!isOwner && !isSelf) {
+        if (authUser.role === 'employee') {
+          let employeeAuthorized = isEmployeeAssignedToRecord(authUser, req as any);
+          if (!employeeAuthorized) {
+            const scope = await getEmployeeAssignedScope(authUser, ydb);
+            employeeAuthorized =
+              scope.assignedLots.some(
+                (l: any) =>
+                  l?.sellerUserId === req.userId ||
+                  l?.sellerId === req.userId ||
+                  l?.ownerId === req.userId ||
+                  l?.buyerUserId === req.userId ||
+                  l?.buyerId === req.userId
+              ) ||
+              scope.assignedDeals.some(
+                (d: any) =>
+                  d?.sellerUserId === req.userId ||
+                  d?.sellerId === req.userId ||
+                  d?.buyerUserId === req.userId ||
+                  d?.buyerId === req.userId
+              );
+
+            if (!employeeAuthorized && scope.assignedLotCodes.size > 0) {
+              const clientApps = ydb.isV2TablesEnabled()
+                ? await ydb.queryAllByIndex<any>({
+                    tableName: 'buyer_applications',
+                    indexName: 'userId-createdAt-index',
+                    hashKey: 'userId',
+                    hashValue: req.userId,
+                    limit: 100,
+                  }).catch(() => [])
+                : ((await ydb.scanAll<any>('buyer_applications', 500).catch(() => [])) || []).filter(
+                    (a: any) => a?.userId === req.userId
+                  );
+              employeeAuthorized = (clientApps || []).some((a: any) => {
+                const lc = String(a?.lotCode || a?.lotId || '').trim().toUpperCase();
+                return Boolean(lc && scope.assignedLotCodes.has(lc));
+              });
+            }
+          }
+
+          if (!employeeAuthorized) {
+            await recordSecurityIncident({
+              type: 'auth_bruteforce_or_probe',
+              severity: 'high',
+              actorUserId: authUser.id,
+              actorRole: authUser.role,
+              clientIp: getClientIp(event),
+              endpoint: `/api/tier-requests/${requestId}/document-url`,
+              summary: `Попытка сотрудника ${authUser.id} получить документ заявки ${requestId} несвязанного клиента ${req.userId}`,
+              details: { requestId, targetUserId: req.userId },
+            }).catch(() => {});
+            return json(event, 403, {
+              error: 'Доступ запрещён: вы не назначены куратором данного клиента или связанной сделки',
+              code: 'FORBIDDEN',
+            });
+          }
+        } else {
+          return json(event, 403, { error: 'У вас нет доступа к документу этой заявки', code: 'FORBIDDEN' });
+        }
       }
 
       const downloadUrl = await createPresignedDownloadUrl({

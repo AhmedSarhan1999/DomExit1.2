@@ -6,7 +6,7 @@ import { getConfig } from '../lib/config.js';
 import { createPresignedUploadUrl, createPresignedDownloadUrl } from '../lib/s3Client.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { consumeQuota, recordSecurityIncident } from '../lib/anomalyDetector.js';
-import { isEmployeeAssignedToRecord } from '../lib/rbac.js';
+import { isEmployeeAssignedToRecord, getEmployeeAssignedScope } from '../lib/rbac.js';
 
 const ALLOWED_PHOTO_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 
@@ -329,8 +329,19 @@ export async function handleStorage(
           error: 'Недопустимый формат изображения (разрешены WebP, JPEG, PNG)',
         });
       }
-      if (fileSize && fileSize > MAX_PHOTO_SIZE) {
-        return json(event, 400, { error: 'Размер фото превышает 15 МБ' });
+      const parsedFileSize = Number(fileSize);
+      if (
+        fileSize === undefined ||
+        fileSize === null ||
+        !Number.isFinite(parsedFileSize) ||
+        !Number.isInteger(parsedFileSize) ||
+        parsedFileSize < 1 ||
+        parsedFileSize > MAX_PHOTO_SIZE
+      ) {
+        return json(event, 400, {
+          code: 'INVALID_FILE_SIZE',
+          error: `Укажите корректный размер фото fileSize (от 1 байта до ${MAX_PHOTO_SIZE / (1024 * 1024)} МБ)`,
+        });
       }
 
       const key =
@@ -344,6 +355,7 @@ export async function handleStorage(
         bucket: cfg.S3_PUBLIC_BUCKET,
         key,
         contentType,
+        contentLength: parsedFileSize,
         expiresInSeconds: 300,
         cacheControl,
       });
@@ -357,6 +369,9 @@ export async function handleStorage(
         bucketType: 'public-photos',
         publicUrl,
         cdnUrl: publicUrl,
+        enforcedContentType: contentType,
+        enforcedContentLength: parsedFileSize,
+        contentLengthRange: [1, MAX_PHOTO_SIZE],
         ...(cacheControl
           ? {
               uploadHeaders: {
@@ -375,8 +390,19 @@ export async function handleStorage(
       });
     }
     const maxDocLimit = contentType.startsWith('video/') ? MAX_VIDEO_SIZE : MAX_DOC_SIZE;
-    if (fileSize && fileSize > maxDocLimit) {
-      return json(event, 400, { error: `Размер файла превышает ${maxDocLimit / (1024 * 1024)} МБ` });
+    const parsedFileSize = Number(fileSize);
+    if (
+      fileSize === undefined ||
+      fileSize === null ||
+      !Number.isFinite(parsedFileSize) ||
+      !Number.isInteger(parsedFileSize) ||
+      parsedFileSize < 1 ||
+      parsedFileSize > maxDocLimit
+    ) {
+      return json(event, 400, {
+        code: 'INVALID_FILE_SIZE',
+        error: `Укажите корректный размер файла fileSize (от 1 байта до ${maxDocLimit / (1024 * 1024)} МБ)`,
+      });
     }
 
     const key = body?.isDraft
@@ -388,6 +414,7 @@ export async function handleStorage(
       bucket: cfg.S3_PRIVATE_BUCKET,
       key,
       contentType,
+      contentLength: parsedFileSize,
       expiresInSeconds: 300,
     });
 
@@ -397,6 +424,9 @@ export async function handleStorage(
       storageKey: key,
       bucketType: 'private-docs',
       publicUrl: null, // Private documents NEVER have publicUrl
+      enforcedContentType: contentType,
+      enforcedContentLength: parsedFileSize,
+      contentLengthRange: [1, maxDocLimit],
     });
   }
 
@@ -412,31 +442,230 @@ export async function handleStorage(
       return json(event, 400, { error: 'Укажите параметр key' });
     }
 
+    const cleanKey = String(key).trim();
+    if (
+      cleanKey.includes('..') ||
+      cleanKey.startsWith('/') ||
+      cleanKey.includes('\\') ||
+      /[\x00-\x1f\x7f]/.test(cleanKey)
+    ) {
+      return json(event, 400, { error: 'Некорректный ключ документа', code: 'INVALID_KEY' });
+    }
+
     // Strict Authorization Check: Only owner, assigned employee, or authorized applicant/seller/buyer can download private documents
     const isOwner = authUser.role === 'owner';
     const isStaff = isOwner || authUser.role === 'employee';
     const ydb = getYdbClient();
 
-    if (isStaff && !isOwner && lotCode) {
-      let lotForStaff = await ydb.getItem('lots', lotCode);
-      if (!lotForStaff) {
+    const findLotOrDeal = async (code: string): Promise<{ lotRecord: any | null; dealRecord: any | null }> => {
+      const cleanCode = String(code || '').trim();
+      const targetUpper = cleanCode.toUpperCase();
+      if (!cleanCode) return { lotRecord: null, dealRecord: null };
+
+      let lotRecord = await ydb.getItem<any>('lots', cleanCode).catch(() => null);
+      if (!lotRecord && targetUpper !== cleanCode) {
+        lotRecord = await ydb.getItem<any>('lots', targetUpper).catch(() => null);
+      }
+      if (!lotRecord) {
         if (ydb.isV2TablesEnabled()) {
-          lotForStaff =
-            (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: String(lotCode).trim(), limit: 5 }))[0] ||
-            (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: String(lotCode).trim().toUpperCase(), limit: 5 }))[0] ||
+          lotRecord =
+            (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: cleanCode, limit: 5 }).catch(() => []))[0] ||
+            (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: targetUpper, limit: 5 }).catch(() => []))[0] ||
             null;
         } else {
-          const allLots = await ydb.scanAll<any>('lots', 500);
-          lotForStaff = (allLots || []).find(
-            (l: any) => String(l.lotCode || l.id || '').toUpperCase() === String(lotCode).toUpperCase()
-          );
+          const allLots = await ydb.scanAll<any>('lots', 500).catch(() => []);
+          lotRecord = (allLots || []).find(
+            (l: any) => String(l.lotCode || l.id || '').toUpperCase() === targetUpper
+          ) || null;
         }
       }
-      if (lotForStaff && !isEmployeeAssignedToRecord(authUser, lotForStaff)) {
+
+      let dealRecord = await ydb.getItem<any>('deals', cleanCode).catch(() => null);
+      if (!dealRecord && targetUpper !== cleanCode) {
+        dealRecord = await ydb.getItem<any>('deals', targetUpper).catch(() => null);
+      }
+      if (!dealRecord) {
+        if (ydb.isV2TablesEnabled()) {
+          dealRecord =
+            (await ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'lotId-createdAt-index', hashKey: 'lotId', hashValue: cleanCode, limit: 5 }).catch(() => []))[0] ||
+            (await ydb.queryAllByIndex<any>({ tableName: 'deals', indexName: 'lotId-createdAt-index', hashKey: 'lotId', hashValue: targetUpper, limit: 5 }).catch(() => []))[0] ||
+            null;
+        } else {
+          const allDeals = await ydb.scanAll<any>('deals', 300).catch(() => []);
+          dealRecord = (allDeals || []).find(
+            (d: any) =>
+              String(d.id || d.dealId || '').toUpperCase() === targetUpper ||
+              String(d.lotCode || '').toUpperCase() === targetUpper
+          ) || null;
+        }
+      }
+
+      if (!lotRecord && dealRecord) {
+        const dealLotKey = String(dealRecord.lotCode || dealRecord.lotId || '').trim();
+        if (dealLotKey) {
+          lotRecord = await ydb.getItem<any>('lots', dealLotKey).catch(() => null);
+          if (!lotRecord && ydb.isV2TablesEnabled()) {
+            lotRecord =
+              (await ydb.queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: dealLotKey.toUpperCase(), limit: 5 }).catch(() => []))[0] ||
+              null;
+          }
+        }
+      }
+
+      return { lotRecord, dealRecord };
+    };
+
+    const userScopedMatch = cleanKey.match(/^documents\/(drafts|general|tier-verification)\/([^/]+)\//i);
+    const keyOwnerUid = userScopedMatch ? userScopedMatch[2] : null;
+    const entityScopedMatch = !userScopedMatch ? cleanKey.match(/^documents\/([^/]+)\//i) : null;
+    const keyEntityCode = entityScopedMatch ? entityScopedMatch[1] : null;
+
+    if (authUser.role === 'employee') {
+      const denyEmployee = async (summary: string) => {
+        await recordSecurityIncident({
+          type: 'auth_bruteforce_or_probe',
+          severity: 'high',
+          actorUserId: authUser.id,
+          actorRole: authUser.role,
+          clientIp: getClientIp(event),
+          endpoint: '/api/storage/presign-download',
+          summary,
+          details: { key: cleanKey, lotCode },
+        }).catch(() => {});
         return json(event, 403, {
-          error: 'У вас нет доступа к приватным документам чужого лота',
-          code: 'NOT_ASSIGNED_TO_LOT',
+          error: 'Доступ запрещён: вы не назначены куратором данного объекта или клиента',
+          code: 'FORBIDDEN',
         });
+      };
+
+      if (keyEntityCode) {
+        const { lotRecord, dealRecord } = await findLotOrDeal(keyEntityCode);
+        if (lotCode) {
+          const reqUpper = String(lotCode).trim().toUpperCase();
+          const validCodes = new Set(
+            [
+              keyEntityCode,
+              lotRecord?.id,
+              lotRecord?.lotCode,
+              dealRecord?.id,
+              dealRecord?.dealId,
+              dealRecord?.lotCode,
+            ]
+              .filter(Boolean)
+              .map((v) => String(v).trim().toUpperCase())
+          );
+          if (!validCodes.has(reqUpper)) {
+            return await denyEmployee(`Несоответствие lotCode (${lotCode}) ключу документа (${cleanKey})`);
+          }
+        }
+
+        const isOwnSellerLot = Boolean(
+          lotRecord &&
+            (lotRecord.sellerUserId === authUser.id ||
+              lotRecord.sellerId === authUser.id ||
+              lotRecord.ownerId === authUser.id)
+        );
+        const authorized =
+          (Boolean(lotRecord) && (isEmployeeAssignedToRecord(authUser, lotRecord) || isOwnSellerLot)) ||
+          (Boolean(dealRecord) && isEmployeeAssignedToRecord(authUser, dealRecord));
+
+        if (!authorized) {
+          return await denyEmployee(`Попытка сотрудника ${authUser.id} скачать документ неназначенного лота/сделки: ${cleanKey}`);
+        }
+      } else if (keyOwnerUid) {
+        if (keyOwnerUid !== authUser.id) {
+          const scope = await getEmployeeAssignedScope(authUser, ydb);
+          if (lotCode) {
+            const reqUpper = String(lotCode).trim().toUpperCase();
+            if (!scope.assignedLotCodes.has(reqUpper) && !scope.assignedDealIds.has(reqUpper)) {
+              const { lotRecord, dealRecord } = await findLotOrDeal(lotCode);
+              const lotAuth = Boolean(lotRecord && isEmployeeAssignedToRecord(authUser, lotRecord));
+              const dealAuth = Boolean(dealRecord && isEmployeeAssignedToRecord(authUser, dealRecord));
+              if (!lotAuth && !dealAuth) {
+                return await denyEmployee(`Попытка сотрудника ${authUser.id} скачать документ клиента ${keyOwnerUid} по неназначенному lotCode ${lotCode}`);
+              }
+            }
+          }
+
+          const linkedOnLotOrDeal =
+            scope.assignedLots.some(
+              (l: any) =>
+                l?.sellerUserId === keyOwnerUid ||
+                l?.sellerId === keyOwnerUid ||
+                l?.ownerId === keyOwnerUid ||
+                l?.buyerUserId === keyOwnerUid ||
+                l?.buyerId === keyOwnerUid
+            ) ||
+            scope.assignedDeals.some(
+              (d: any) =>
+                d?.sellerUserId === keyOwnerUid ||
+                d?.sellerId === keyOwnerUid ||
+                d?.buyerUserId === keyOwnerUid ||
+                d?.buyerId === keyOwnerUid
+            );
+
+          let linkedOnApp = false;
+          if (!linkedOnLotOrDeal) {
+            const clientApps = ydb.isV2TablesEnabled()
+              ? await ydb.queryAllByIndex<any>({
+                  tableName: 'buyer_applications',
+                  indexName: 'userId-createdAt-index',
+                  hashKey: 'userId',
+                  hashValue: keyOwnerUid,
+                  limit: 100,
+                }).catch(() => [])
+              : ((await ydb.scanAll<any>('buyer_applications', 500).catch(() => [])) || []).filter(
+                  (a: any) => a?.userId === keyOwnerUid
+                );
+            linkedOnApp = (clientApps || []).some((a: any) => {
+              const lc = String(a?.lotCode || a?.lotId || '').trim().toUpperCase();
+              if (!lc || !scope.assignedLotCodes.has(lc)) return false;
+              if (lotCode && lc !== String(lotCode).trim().toUpperCase()) return false;
+              return true;
+            });
+          }
+
+          if (!linkedOnLotOrDeal && !linkedOnApp) {
+            return await denyEmployee(`Попытка сотрудника ${authUser.id} скачать документ несвязанного пользователя ${keyOwnerUid}: ${cleanKey}`);
+          }
+        }
+      } else {
+        let matchedVaultDoc: any = null;
+        if (ydb.isV2TablesEnabled()) {
+          if (lotCode) {
+            const docs = await ydb.queryAllByIndex<any>({
+              tableName: 'documents_vault',
+              indexName: 'lotId-uploadedAt-index',
+              hashKey: 'lotId',
+              hashValue: String(lotCode).trim().toUpperCase(),
+              limit: 100,
+            }).catch(() => []);
+            matchedVaultDoc = (docs || []).find((d: any) => d?.objectKey === cleanKey || d?.s3Key === cleanKey) || null;
+          }
+        } else {
+          const docs = await ydb.scanAll<any>('documents_vault', 300).catch(() => []);
+          matchedVaultDoc = (docs || []).find((d: any) => d?.objectKey === cleanKey || d?.s3Key === cleanKey) || null;
+        }
+
+        const isOwnDoc =
+          Boolean(matchedVaultDoc) &&
+          (matchedVaultDoc.uploadedByUid === authUser.id || matchedVaultDoc.ownerId === authUser.id);
+        let authorizedByVault = isOwnDoc;
+        if (!authorizedByVault && matchedVaultDoc) {
+          const targetCode = String(
+            matchedVaultDoc.lotCode || matchedVaultDoc.lotId || matchedVaultDoc.entityId || matchedVaultDoc.dealId || ''
+          ).trim();
+          if (targetCode) {
+            const { lotRecord, dealRecord } = await findLotOrDeal(targetCode);
+            authorizedByVault =
+              (Boolean(lotRecord) && isEmployeeAssignedToRecord(authUser, lotRecord)) ||
+              (Boolean(dealRecord) && isEmployeeAssignedToRecord(authUser, dealRecord));
+          }
+        }
+
+        if (!authorizedByVault) {
+          return await denyEmployee(`Попытка сотрудника ${authUser.id} скачать документ с неразрешённым ключом: ${cleanKey}`);
+        }
       }
     }
 
@@ -541,6 +770,17 @@ export async function handleStorage(
             details: { key, lotCode },
           });
           return json(event, 403, { error: 'У вас нет доступа к этому приватному документу' });
+        }
+      }
+
+      if (keyEntityCode) {
+        const validClientCodes = new Set(
+          [lotCode, lot?.id, lot?.lotCode]
+            .filter(Boolean)
+            .map((v) => String(v).trim().toUpperCase())
+        );
+        if (!validClientCodes.has(keyEntityCode.toUpperCase())) {
+          return json(event, 403, { error: 'Доступ к документу ограничен', code: 'FORBIDDEN' });
         }
       }
     }

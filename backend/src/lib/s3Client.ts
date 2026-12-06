@@ -32,19 +32,34 @@ export async function createPresignedUploadUrl(options: {
   bucket: string;
   key: string;
   contentType: string;
+  contentLength?: number;
   expiresInSeconds?: number;
   cacheControl?: string;
 }): Promise<string> {
   const client = getS3Client();
+  const hasContentLength =
+    typeof options.contentLength === 'number' &&
+    Number.isFinite(options.contentLength) &&
+    options.contentLength > 0;
   const command = new PutObjectCommand({
     Bucket: options.bucket,
     Key: options.key,
     ContentType: options.contentType,
+    ...(hasContentLength ? { ContentLength: options.contentLength } : {}),
     ...(options.cacheControl ? { CacheControl: options.cacheControl } : {}),
   });
 
+  const signableHeaders = new Set<string>(['content-type']);
+  if (hasContentLength) {
+    signableHeaders.add('content-length');
+  }
+  if (options.cacheControl) {
+    signableHeaders.add('cache-control');
+  }
+
   return await getSignedUrl(client, command, {
     expiresIn: options.expiresInSeconds || 300,
+    signableHeaders,
   });
 }
 

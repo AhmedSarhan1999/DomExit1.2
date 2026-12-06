@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import { getYdbClient } from './ydbClient.js';
 import { telegramClient, escapeHtml } from './telegramClient.js';
 import { memoryCache } from './memoryCache.js';
+import { appCache } from './cache.js';
+import { writeServerAuditLog } from './auditLogger.js';
 import { recordJournalEvent } from './journal.js';
 import { logger } from './logger.js';
 import { getConfig } from './config.js';
@@ -139,44 +141,83 @@ export async function assignCuratorToLot(params: {
     throw new Error(`Сотрудник ${employeeId} не найден`);
   }
 
+  const empUsers = await ydb.findByField('users', 'assignedEmployeeId', employee.id).catch(() => []);
+  const canonicalCuratorId = String(empUsers?.[0]?.id || employee.userId || employee.id).trim();
+  const resolvedCuratorName = employee.name || 'Куратор DomExit';
+
+  const preAssignmentStatuses = new Set([
+    '',
+    'draft',
+    'intake_moderation',
+    'pending_curator_assignment',
+    'pending_owner_approval',
+    'pending_owner_review',
+  ]);
+  const nextStatus = preAssignmentStatuses.has(String(lot.status || '').trim())
+    ? 'pending_legal_audit'
+    : lot.status;
+  const nextApprovalStatus =
+    !lot.approvalStatus ||
+    lot.approvalStatus === 'pending_owner_approval' ||
+    lot.approvalStatus === 'pending_curator_assignment'
+      ? 'pending_legal_audit'
+      : lot.approvalStatus;
+
   // 3. Update lot in YDB
   const updatedLot = {
     ...lot,
-    assignedEmployeeId: employee.id,
-    assignedEmployeeName: employee.name || 'Куратор DomExit',
-    status: lot.status === 'intake_moderation' ? 'legal_audit' : lot.status,
+    assignedCuratorId: canonicalCuratorId,
+    assignedEmployeeId: canonicalCuratorId,
+    curatorId: canonicalCuratorId,
+    assignedCuratorName: resolvedCuratorName,
+    assignedEmployeeName: resolvedCuratorName,
+    status: nextStatus,
+    approvalStatus: nextApprovalStatus,
+    currentStage: Math.max(Number(lot.currentStage) || 0, 1),
     updatedAt: new Date().toISOString(),
   };
   await ydb.putItem('lots', updatedLot);
 
   // Invalidate cache
   memoryCache.invalidate('lots');
+  appCache.invalidatePrefix('lots');
+  appCache.invalidatePrefix('lot:');
 
   // Audit log & journal
-  try {
-    await ydb.putItem('audit_logs', {
-      id: `aud-${crypto.randomUUID()}`,
-      action: 'ASSIGN_CURATOR',
-      performedBy: actor.id,
-      userEmail: actor.email,
-      targetLotCode: lotCode,
-      assignedEmployeeId: employee.id,
-      timestamp: new Date().toISOString(),
-    });
-  } catch {}
+  await writeServerAuditLog({
+    actionType: 'curator_assigned',
+    title: `Куратор ${resolvedCuratorName} закреплён за лотом #${lotCode}`,
+    description: `Статус: ${updatedLot.status}, ID куратора: ${canonicalCuratorId}.`,
+    actorId: actor.id,
+    actorName: actor.name || actor.email || 'Владелец платформы',
+    actorRole: actor.role || 'owner',
+    entityType: 'lot',
+    entityId: updatedLot.id,
+    lotCode,
+    payload: {
+      assignedCuratorId: canonicalCuratorId,
+      curatorId: canonicalCuratorId,
+      status: updatedLot.status,
+      approvalStatus: updatedLot.approvalStatus,
+    },
+  });
 
   await recordJournalEvent({
     action: 'UPDATE',
     collection: 'lots',
     recordId: updatedLot.id,
     actor: { userId: actor.id, role: actor.role, email: actor.email },
-    payload: { assignedEmployeeId: employee.id, status: updatedLot.status },
+    payload: {
+      assignedCuratorId: canonicalCuratorId,
+      assignedEmployeeId: canonicalCuratorId,
+      curatorId: canonicalCuratorId,
+      status: updatedLot.status,
+    },
   });
 
   // 4. Send Interactive Task Card to Employee in Telegram
   try {
     // Find employee user binding
-    const empUsers = await ydb.findByField('users', 'assignedEmployeeId', employee.id);
     const empUser = empUsers[0] || (await ydb.getItem('users', employee.id));
     if (empUser) {
       const binding = await findTelegramBindingByUser(empUser.id);

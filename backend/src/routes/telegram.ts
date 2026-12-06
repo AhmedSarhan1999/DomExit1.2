@@ -400,7 +400,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
     }
   }
 
-  // POST /api/telegram/test (Authenticated bound user - 5s IPv4 timeout guard + email fallback)
+  // POST /api/telegram/test (Authenticated bound user - strict 2s timeout guard + immediate email fallback)
   if (action === 'test' && method === 'POST') {
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
@@ -441,7 +441,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
             ].join('\n'),
           }),
           new Promise<{ success: false }>((resolve) => {
-            emailTimeoutHandle = setTimeout(() => resolve({ success: false }), 4000);
+            emailTimeoutHandle = setTimeout(() => resolve({ success: false }), 2500);
           }),
         ]);
         return Boolean(emailRes?.success);
@@ -471,16 +471,16 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
               `Пользователь: <b>${escapeHtml(authUser.email)}</b>`,
             ].join('\n'),
           },
-          { timeoutMs: 5000, retryOnTimeout: false }
+          { timeoutMs: 2000, retryOnTimeout: false }
         ),
         new Promise<{ ok: false; description: string; timedOut: true }>((resolve) => {
           timeoutHandle = setTimeout(() => {
             resolve({
               ok: false,
               timedOut: true,
-              description: 'Не удалось доставить в Telegram за 5 сек — проверьте доступность Telegram',
+              description: 'Не удалось доставить в Telegram за 2 сек — проверьте доступность Telegram',
             });
-          }, 5200);
+          }, 2200);
         }),
       ]);
 
@@ -505,14 +505,16 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
         );
 
         const baseMsg = isTimeout
-          ? 'Не удалось доставить в Telegram за 5 сек — проверьте доступность Telegram'
+          ? 'Не удалось доставить в Telegram за 2 сек — проверьте доступность Telegram'
           : sendRes.description || 'Не удалось доставить уведомление в Telegram';
         const msg = emailFallbackSent ? `${baseMsg}. Отправлено резервное письмо на email.` : baseMsg;
 
         return json(event, 200, {
           ok: true,
           delivered: false,
+          timedOut: isTimeout,
           emailFallbackSent,
+          message: msg,
         });
       }
 
@@ -538,6 +540,7 @@ export async function handleTelegram(event: YcHttpEvent, subPath: string): Promi
         ok: true,
         delivered: false,
         emailFallbackSent,
+        message: emailFallbackSent ? `${msg}. Отправлено резервное письмо на email.` : msg,
       });
     } finally {
       if (timeoutHandle) clearTimeout(timeoutHandle);

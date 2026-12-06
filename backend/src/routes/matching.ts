@@ -3470,8 +3470,12 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   // 11. POST /api/matching/run-sla-sweep (Staff Only: Manual SLA Sweep Trigger)
   // =========================================================================
   if ((subPath === '/run-sla-sweep' || subPath === '/sla-sweep') && method === 'POST') {
-    if (!isStaff) {
-      return json(event, 403, { error: 'Запуск SLA Sweeper разрешен только сотрудникам' });
+    const callerRole = String(authUser.role || '').toLowerCase();
+    if (callerRole !== 'owner' && callerRole !== 'system') {
+      return json(event, 403, {
+        error: 'Запуск SLA Sweeper разрешен только владельцу платформы или системе',
+        code: 'FORBIDDEN',
+      });
     }
 
     const body = parseBody<{ dryRun?: boolean; forceDailyTasks?: boolean }>(event);

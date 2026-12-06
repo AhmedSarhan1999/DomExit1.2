@@ -800,6 +800,24 @@ function stripLegacyEmpCuratorIds(record: Record<string, any>): void {
   }
 }
 
+const PRE_ASSIGNMENT_LOT_STATUSES = new Set([
+  '',
+  'draft',
+  'intake_moderation',
+  'pending_curator_assignment',
+  'pending_owner_approval',
+  'pending_owner_review',
+]);
+
+const LOT_CREATE_STRIPPED_TRUST_FIELDS = [
+  'legalVerifiedAt',
+  'isFeatured',
+  'dropConfig',
+  'publishedAt',
+  'userId',
+  'assignedCuratorId',
+] as const;
+
 async function normalizeCuratorAssignmentOnRecord(
   ydb: ReturnType<typeof getYdbClient>,
   record: Record<string, any>,
@@ -836,10 +854,24 @@ async function normalizeCuratorAssignmentOnRecord(
   }
 
   try {
-    const [allUsers, allEmployees] = await Promise.all([
-      ydb.scanAll<any>('users', 300).catch(() => []),
-      ydb.scanAll<any>('employees', 200).catch(() => []),
-    ]);
+    let allUsers: any[] = [];
+    if (ydb.isV2TablesEnabled()) {
+      const [directUser, ownerUsers, empUsers, adminUsers] = await Promise.all([
+        ydb.getItem<any>('users', rawEmp).catch(() => null),
+        ydb.queryAllByIndex<any>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'owner' }).catch(() => []),
+        ydb.queryAllByIndex<any>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'employee' }).catch(() => []),
+        ydb.queryAllByIndex<any>({ tableName: 'users', indexName: 'role-createdAt-index', hashKey: 'role', hashValue: 'admin' }).catch(() => []),
+      ]);
+      const userMap = new Map<string, any>();
+      for (const u of [directUser, ...(ownerUsers || []), ...(empUsers || []), ...(adminUsers || [])]) {
+        if (u?.id && !userMap.has(u.id)) userMap.set(u.id, u);
+      }
+      allUsers = Array.from(userMap.values());
+    }
+    if (allUsers.length === 0) {
+      allUsers = (await ydb.scanAll<any>('users', 300).catch(() => [])) || [];
+    }
+    const allEmployees = await ydb.scanAll<any>('employees', 200).catch(() => []);
     const staffUsers = (allUsers || []).filter((u: any) => {
       if (!u) return false;
       const r = String(u.role || '').toLowerCase();
@@ -885,13 +917,23 @@ async function normalizeCuratorAssignmentOnRecord(
     const canonicalUsrId = String(matchedUser.id).trim();
     record.assignedEmployeeId = canonicalUsrId;
     record.assignedCuratorId = canonicalUsrId;
+    record.curatorId = canonicalUsrId;
     if (record.curatorEmployeeId !== undefined) {
       record.curatorEmployeeId = canonicalUsrId;
     }
-    if (record.curatorId !== undefined) {
-      record.curatorId = canonicalUsrId;
+    const resolvedName =
+      String(
+        record.assignedCuratorName ||
+          record.assignedEmployeeName ||
+          matchedEmp?.name ||
+          matchedUser?.name ||
+          ''
+      ).trim();
+    if (resolvedName) {
+      record.assignedCuratorName = resolvedName;
+      record.assignedEmployeeName = resolvedName;
     }
-    if (record.curator && typeof record.curator === 'object' && record.curator.id) {
+    if (record.curator && typeof record.curator === 'object') {
       record.curator.id = canonicalUsrId;
     }
     stripLegacyEmpCuratorIds(record);
@@ -1085,7 +1127,11 @@ export function projectLotForAdminSummary(lot: Record<string, any>): Record<stri
     images: firstPhoto ? [firstPhoto] : [],
     curatorApprovedImages: firstPhoto ? [firstPhoto] : [],
     approvedGalleryImages: firstPhoto ? [firstPhoto] : [],
-    assignedCuratorId: lot.assignedCuratorId,
+    assignedEmployeeId: lot.assignedEmployeeId || lot.assignedCuratorId || lot.curatorId,
+    assignedCuratorId: lot.assignedCuratorId || lot.assignedEmployeeId || lot.curatorId,
+    curatorId: lot.curatorId || lot.assignedCuratorId || lot.assignedEmployeeId,
+    assignedEmployeeName: lot.assignedEmployeeName || lot.assignedCuratorName,
+    assignedCuratorName: lot.assignedCuratorName || lot.assignedEmployeeName,
     curator: lot.curator ? { id: lot.curator.id, name: lot.curator.name, phone: lot.curator.phone } : undefined,
     sellerId: lot.sellerId,
     sellerUserId: lot.sellerUserId,
@@ -1662,7 +1708,6 @@ export async function handleData(
         lotCode,
         ownerId: authUser.id,
         createdBy: authUser.id,
-        userId: rawLot.userId || authUser.id,
         sellerUserId: authUser.id,
         sellerId: authUser.id,
         sellerRequestId: sellerReqId,
@@ -1670,6 +1715,9 @@ export async function handleData(
         createdAt: nowIso,
         updatedAt: nowIso,
       };
+      for (const trustField of LOT_CREATE_STRIPPED_TRUST_FIELDS) {
+        delete lotItem[trustField];
+      }
       if (!isStaff) {
         lotItem.isApproved = false;
         lotItem.status = 'intake_moderation';
@@ -3386,8 +3434,11 @@ export async function handleData(
         const cursor = q['cursor'];
         const pageStr = q['page'];
         const rawOffsetParam = q['offset'];
-        const limit = Math.min(50, Math.max(1, parseInt(q['limit'] || '12', 10) || 12));
         const fields = q['fields']; // 'card' | 'summary' | 'full'
+        const isSummaryStaff = isStaff && fields === 'summary';
+        const defaultLimit = isSummaryStaff ? 200 : 12;
+        const maxLimit = isSummaryStaff ? 200 : 50;
+        const limit = Math.min(maxLimit, Math.max(1, parseInt(q['limit'] || String(defaultLimit), 10) || defaultLimit));
         const statusFilter = isStaff ? q['status']?.trim()?.toLowerCase() : undefined;
         const clientPassedStatus = q['status']?.trim()?.toLowerCase();
         const lotCodeFilter = q['lotCode']?.trim()?.toLowerCase();
@@ -3476,11 +3527,16 @@ export async function handleData(
                   'deal_closing',
                   'draft',
                   'pending_legal',
+                  'pending_legal_audit',
+                  'legal_audit',
+                  'approved_for_packaging',
                   'packaging',
                   'sold',
                   'closed',
                   'completed',
                   'rejected',
+                  'blocked',
+                  'withdrawn',
                   'archived',
                   'intake_moderation',
                   'new',
@@ -4307,12 +4363,21 @@ export async function handleData(
         updatedAt: new Date().toISOString(),
       };
 
+      if (collection === 'lots') {
+        for (const trustField of LOT_CREATE_STRIPPED_TRUST_FIELDS) {
+          delete payloadToSave[trustField];
+          delete itemToSave[trustField];
+        }
+      }
+
       // Bind ownership strictly from authenticated actor on POST (BUG-500, BUG-105)
       if (authUser) {
         itemToSave.ownerId = authUser.id;
         itemToSave.createdBy = authUser.id;
         if (!isStaff || authUser.role === 'employee') {
-          itemToSave.userId = itemToSave.userId || authUser.id;
+          if (collection !== 'lots') {
+            itemToSave.userId = itemToSave.userId || authUser.id;
+          }
           if (collection === 'lots' || collection === 'seller_requests') {
             itemToSave.sellerUserId = itemToSave.sellerUserId || authUser.id;
             itemToSave.sellerId = itemToSave.sellerId || authUser.id;
@@ -5137,26 +5202,218 @@ export async function handleData(
         }
       }
 
-      // Stamp real client IP, User-Agent, and user identity for 152-FZ compliance (BUG-318)
+      // Server-side validation & strict construction for user_consents (152-FZ, anti-forgery)
       if (collection === 'user_consents') {
         if (!authUser) {
           return json(event, 401, { error: 'Требуется авторизация для сохранения согласия', code: 'UNAUTHORIZED' });
         }
-        const consentClientIp = getClientIp(event);
+        if (payloadToSave.is_accepted === false || payloadToSave.isAccepted === false) {
+          return json(event, 400, { error: 'Согласие должно быть подтверждено', code: 'CONSENT_NOT_ACCEPTED' });
+        }
+        if (!Array.isArray(payloadToSave.consented_documents) || payloadToSave.consented_documents.length === 0) {
+          return json(event, 400, {
+            error: 'Список документов consented_documents обязателен и не может быть пустым',
+            code: 'INVALID_CONSENT_DOCUMENTS',
+          });
+        }
+
+        const cachedDocs = memoryCache.get<any[]>('legal_documents');
+        const allLegalDocs = cachedDocs || (await ydb.scanAll<any>('legal_documents', 200).catch(() => [])) || [];
+        const docBySlug = new Map<string, any>();
+        for (const d of allLegalDocs) {
+          if (d?.slug) docBySlug.set(String(d.slug).trim().toLowerCase(), d);
+        }
+
+        const CANONICAL_CONSENT_SLUGS = new Set([
+          'terms',
+          'privacy',
+          'consent-pd',
+          'consent-ads',
+          'consent-distribution',
+          'consent-transfer',
+          'listing-rules',
+          'recommendations',
+          'calculators-ai',
+          'deal-regulation',
+          'seller-offer',
+          'buyer-offer',
+          'partner-offer',
+          'pep-agreement',
+          'cookies',
+          'aml-kyc',
+          'anti-corruption',
+          'operator-card',
+          'promotions',
+          'legal-audit-rules',
+          'escrow-settlement',
+          'kyc-policy',
+        ]);
+        const OPTIONAL_MARKETING_SLUGS = new Set(['consent-ads', 'consent-distribution']);
+        const SLUG_RE = /^[a-z0-9_-]{2,64}$/i;
+        const SHA256_RE = /^[a-f0-9]{64}$/i;
+
+        const validatedDocs: Array<{
+          document_slug: string;
+          revision_version: string;
+          sha256_hash: string;
+          is_accepted: boolean;
+        }> = [];
+
+        for (const entry of payloadToSave.consented_documents) {
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+            return json(event, 400, {
+              error: 'Некорректный формат элемента consented_documents',
+              code: 'INVALID_CONSENT_DOCUMENTS',
+            });
+          }
+          const rawSlug = typeof entry.document_slug === 'string' ? entry.document_slug.trim().toLowerCase() : '';
+          if (!rawSlug || !SLUG_RE.test(rawSlug)) {
+            return json(event, 400, {
+              error: 'Некорректный slug документа согласия',
+              code: 'INVALID_DOCUMENT_SLUG',
+            });
+          }
+          const canonicalDoc = docBySlug.get(rawSlug);
+          if (!canonicalDoc && !CANONICAL_CONSENT_SLUGS.has(rawSlug)) {
+            return json(event, 400, {
+              error: `Неизвестный документ согласия: ${rawSlug}`,
+              code: 'INVALID_DOCUMENT_SLUG',
+            });
+          }
+          if (entry.is_accepted === false) {
+            if (OPTIONAL_MARKETING_SLUGS.has(rawSlug)) {
+              continue;
+            }
+            return json(event, 400, {
+              error: 'Обязательные правовые документы должны быть приняты',
+              code: 'CONSENT_NOT_ACCEPTED',
+            });
+          }
+          if (entry.is_accepted !== true) {
+            return json(event, 400, {
+              error: 'Обязательные правовые документы должны быть приняты',
+              code: 'CONSENT_NOT_ACCEPTED',
+            });
+          }
+
+          const clientHash =
+            typeof entry.sha256_hash === 'string'
+              ? entry.sha256_hash.trim()
+              : typeof entry.sha256Hash === 'string'
+              ? entry.sha256Hash.trim()
+              : '';
+          const canonicalHash = canonicalDoc?.active_sha256 ? String(canonicalDoc.active_sha256).trim() : '';
+
+          if (clientHash) {
+            if (!SHA256_RE.test(clientHash)) {
+              return json(event, 400, {
+                error: 'Некорректный формат SHA-256 хэша документа',
+                code: 'INVALID_DOCUMENT_HASH',
+              });
+            }
+            if (canonicalHash && clientHash.toLowerCase() !== canonicalHash.toLowerCase()) {
+              return json(event, 400, {
+                error: 'Хэш (SHA-256) документа не совпадает с актуальной редакцией',
+                code: 'INVALID_DOCUMENT_HASH',
+              });
+            }
+          }
+
+          const resolvedVersion = String(canonicalDoc?.active_version || CANONICAL_POLICY_VERSION);
+          const serverHash =
+            canonicalHash ||
+            clientHash ||
+            crypto.createHash('sha256').update(`${rawSlug}:${resolvedVersion}`).digest('hex');
+
+          validatedDocs.push({
+            document_slug: rawSlug,
+            revision_version: resolvedVersion,
+            sha256_hash: serverHash,
+            is_accepted: true,
+          });
+        }
+
+        if (validatedDocs.length === 0) {
+          return json(event, 400, {
+            error: 'Необходимо подтвердить хотя бы один правовой документ',
+            code: 'INVALID_CONSENT_DOCUMENTS',
+          });
+        }
+
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const consentClientIp = getClientIp(event) || '0.0.0.0';
         const normHeaders = normalizeHeaders(event.headers, event.multiValueHeaders);
-        const userAgent = normHeaders['user-agent'] || itemToSave.userAgent || 'Unknown Browser';
-        itemToSave.ipAddress = consentClientIp;
-        itemToSave.userAgent = userAgent;
-        itemToSave.timestamp = new Date().toISOString();
-        itemToSave.userId = authUser.id;
-        itemToSave.ownerId = authUser.id;
-        itemToSave.createdBy = authUser.id;
-        if ('uid' in itemToSave) itemToSave.uid = authUser.id;
-        itemToSave.userEmail = authUser.email || '';
-        if (authUser.clientCode) itemToSave.clientCode = authUser.clientCode;
-        itemToSave.policyVersion = CANONICAL_POLICY_VERSION;
-        if ('agreedPolicyVersion' in itemToSave) itemToSave.agreedPolicyVersion = CANONICAL_POLICY_VERSION;
-        if ('acceptedLegalVersion' in itemToSave) itemToSave.acceptedLegalVersion = CANONICAL_POLICY_VERSION;
+        const serverUserAgent = String(normHeaders['user-agent'] || 'Unknown Browser').slice(0, 512);
+        const safeFormSource =
+          typeof payloadToSave.formSource === 'string' && payloadToSave.formSource.trim()
+            ? stripHtmlTagsPlain(payloadToSave.formSource, 120)
+            : typeof payloadToSave.action_type === 'string' && payloadToSave.action_type.trim()
+            ? stripHtmlTagsPlain(payloadToSave.action_type, 120)
+            : 'platform_consent';
+
+        itemToSave = {
+          id: docId,
+          userId: authUser.id,
+          user_id: authUser.id,
+          ownerId: authUser.id,
+          createdBy: authUser.id,
+          userEmail: authUser.email || '',
+          email: authUser.email || '',
+          user_name: authUser.name || authUser.email || '',
+          ...(authUser.phone ? { phone: authUser.phone } : {}),
+          ...(authUser.clientCode ? { clientCode: authUser.clientCode } : {}),
+          ip: consentClientIp,
+          ipAddress: consentClientIp,
+          ip_masked: consentClientIp,
+          userAgent: serverUserAgent,
+          user_agent: serverUserAgent,
+          timestamp: nowMs,
+          timestampIso: nowIso,
+          createdAt: nowIso,
+          created_at: nowIso,
+          updatedAt: nowIso,
+          is_accepted: true,
+          policyVersion: CANONICAL_POLICY_VERSION,
+          agreedPolicyVersion: CANONICAL_POLICY_VERSION,
+          acceptedLegalVersion: CANONICAL_POLICY_VERSION,
+          formSource: safeFormSource,
+          action_type: safeFormSource,
+          consented_documents: validatedDocs,
+          consentItems: {
+            pdProcessing: validatedDocs.some((d) => d.document_slug === 'privacy' || d.document_slug === 'consent-pd'),
+            termsAgreed: validatedDocs.some((d) => d.document_slug === 'terms'),
+            ads: validatedDocs.some((d) => d.document_slug === 'consent-ads'),
+            distribution: validatedDocs.some((d) => d.document_slug === 'consent-distribution'),
+          },
+          ...(authUser.is_test === true ? { is_test: true } : {}),
+        };
+      }
+
+      const incomingSrCurator =
+        collection === 'seller_requests' && isUpdate
+          ? extractIncomingCuratorAssignment(payloadToSave)
+          : { hasCuratorField: false, invalidType: false, curatorIds: [], hasOnlyCuratorFields: false };
+
+      if (collection === 'seller_requests' && isUpdate && incomingSrCurator.hasCuratorField) {
+        if (
+          incomingSrCurator.invalidType ||
+          (incomingSrCurator.curatorIds.length === 0 && incomingSrCurator.hasOnlyCuratorFields)
+        ) {
+          return json(event, 400, {
+            error: 'Указан некорректный идентификатор куратора',
+            code: 'INVALID_CURATOR',
+          });
+        }
+        for (const cid of incomingSrCurator.curatorIds) {
+          const curatorCheck = await normalizeCuratorAssignmentOnRecord(ydb, itemToSave, cid);
+          if (!curatorCheck.valid) {
+            return json(event, 400, {
+              error: curatorCheck.error || `Куратор «${cid}» не найден в списке пользователей или сотрудников`,
+              code: 'INVALID_CURATOR',
+            });
+          }
+        }
       }
 
       // Auto-match preliminary requests on seller_requests submission
@@ -5589,6 +5846,119 @@ export async function handleData(
       }
 
       await ydb.putItem(collection, itemToSave);
+      if (collection === 'seller_requests' && isUpdate) {
+        const nextSrCurator = itemToSave.assignedCuratorId || itemToSave.assignedEmployeeId || itemToSave.curatorId;
+        if (
+          nextSrCurator &&
+          (incomingSrCurator.hasCuratorField ||
+            itemToSave.status === 'approved' ||
+            itemToSave.status === 'approved_assigned')
+        ) {
+          try {
+            const srLotCode = String(itemToSave.lotCode || itemToSave.lotId || '').trim().toUpperCase();
+            let linkedLot: any = null;
+            if (itemToSave.lotId) {
+              linkedLot = await ydb.getItem<any>('lots', String(itemToSave.lotId)).catch(() => null);
+            }
+            if (!linkedLot && srLotCode) {
+              linkedLot = await ydb.getItem<any>('lots', srLotCode).catch(() => null);
+              if (!linkedLot && ydb.isV2TablesEnabled()) {
+                linkedLot =
+                  (await ydb.queryAllByIndex<any>({
+                    tableName: 'lots',
+                    indexName: 'lotCode-index',
+                    hashKey: 'lotCode',
+                    hashValue: srLotCode,
+                    limit: 2,
+                  }).catch(() => []))[0] || null;
+              }
+            }
+            if (linkedLot && linkedLot.status !== 'closed' && linkedLot.status !== 'sold') {
+              linkedLot.assignedCuratorId = nextSrCurator;
+              linkedLot.assignedEmployeeId = nextSrCurator;
+              linkedLot.curatorId = nextSrCurator;
+              if (itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName) {
+                const cName = itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName;
+                linkedLot.assignedCuratorName = cName;
+                linkedLot.assignedEmployeeName = cName;
+              }
+              if (PRE_ASSIGNMENT_LOT_STATUSES.has(String(linkedLot.status || '').trim())) {
+                linkedLot.status = 'pending_legal_audit';
+                linkedLot.currentStage = Math.max(Number(linkedLot.currentStage) || 0, 1);
+              }
+              if (
+                !linkedLot.approvalStatus ||
+                linkedLot.approvalStatus === 'pending_owner_approval' ||
+                linkedLot.approvalStatus === 'pending_curator_assignment'
+              ) {
+                linkedLot.approvalStatus = 'pending_legal_audit';
+              }
+              linkedLot.updatedAt = new Date().toISOString();
+              await ydb.putItem('lots', linkedLot);
+              memoryCache.invalidate('lots');
+              appCache.invalidatePrefix('lots');
+              appCache.invalidatePrefix('lot:');
+            }
+            if (srLotCode) {
+              const dealCandidates = ydb.isV2TablesEnabled()
+                ? await Promise.all([
+                    ydb.getItem<any>('deals', `DEAL-${srLotCode}`).catch(() => null),
+                    ydb.queryAllByIndex<any>({
+                      tableName: 'deals',
+                      indexName: 'lotId-createdAt-index',
+                      hashKey: 'lotId',
+                      hashValue: String(linkedLot?.id || srLotCode),
+                      limit: 5,
+                    }).catch(() => []),
+                  ]).then(([d, l]) => [d, ...l].filter(Boolean))
+                : await ydb.scanAll<any>('deals', 300).catch(() => []);
+              const seenDeals = new Set<string>();
+              for (const d of dealCandidates || []) {
+                if (!d?.id || seenDeals.has(d.id)) continue;
+                seenDeals.add(d.id);
+                if (
+                  String(d.lotCode || '').trim().toUpperCase() !== srLotCode &&
+                  String(d.lotId || '').trim() !== String(linkedLot?.id || '')
+                ) {
+                  continue;
+                }
+                if (d.status === 'closed' || d.status === 'cancelled' || d.stage === 'completed') continue;
+                d.assignedCuratorId = nextSrCurator;
+                d.assignedEmployeeId = nextSrCurator;
+                d.curatorId = nextSrCurator;
+                if (itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName) {
+                  const cName = itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName;
+                  d.assignedCuratorName = cName;
+                  d.assignedEmployeeName = cName;
+                  d.curatorName = cName;
+                }
+                d.updatedAt = new Date().toISOString();
+                d.updatedDate = d.updatedAt.split('T')[0];
+                await ydb.putItem('deals', d);
+                memoryCache.invalidate('deals');
+                appCache.invalidatePrefix('deals');
+              }
+            }
+            await writeServerAuditLog({
+              actionType: 'curator_assigned',
+              title: `Куратор ${itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName || nextSrCurator} закреплён за лотом #${srLotCode || docId}`,
+              description: `Заявка ${docId}, статус лота: ${linkedLot?.status || itemToSave.status}.`,
+              authUser: authUser || undefined,
+              entityType: 'lot',
+              entityId: linkedLot?.id || srLotCode || docId,
+              lotCode: srLotCode || undefined,
+              payload: {
+                assignedCuratorId: nextSrCurator,
+                curatorId: nextSrCurator,
+                sellerRequestId: docId,
+                status: linkedLot?.status || itemToSave.status,
+              },
+            });
+          } catch (srSyncErr) {
+            console.warn('[data] Non-fatal seller_requests -> lot/deal curator sync:', srSyncErr);
+          }
+        }
+      }
       if (collection === 'user_consents' && method === 'POST' && authUser) {
         try {
           const dbUser = await ydb.getItem<UserProfile>('users', authUser.id);
@@ -5596,7 +5966,7 @@ export async function handleData(
             const legalVer = CANONICAL_POLICY_VERSION;
             dbUser.agreedPolicyVersion = legalVer;
             dbUser.acceptedLegalVersion = legalVer;
-            dbUser.acceptedLegalAt = itemToSave.timestamp || new Date().toISOString();
+            dbUser.acceptedLegalAt = itemToSave.timestampIso || new Date().toISOString();
             dbUser.updatedAt = new Date().toISOString();
             await ydb.putItem('users', dbUser);
             invalidateAuthUserCache(dbUser.id);
@@ -5778,7 +6148,7 @@ export async function handleData(
         }
 
         const incomingCurator = extractIncomingCuratorAssignment(payloadToSave);
-        if (incomingCurator.hasCuratorField) {
+        if (isUpdate && incomingCurator.hasCuratorField) {
           if (
             incomingCurator.invalidType ||
             (incomingCurator.curatorIds.length === 0 && incomingCurator.hasOnlyCuratorFields)
@@ -5797,7 +6167,28 @@ export async function handleData(
               });
             }
           }
-        } else {
+          const resolvedAssignedCurator =
+            itemToSave.assignedCuratorId || itemToSave.assignedEmployeeId || itemToSave.curatorId;
+          if (resolvedAssignedCurator) {
+            const existingLotStatus = String(existingRecord?.status || '').trim();
+            const requestedLotStatus =
+              typeof payloadToSave.status === 'string' ? payloadToSave.status.trim() : '';
+            if (
+              PRE_ASSIGNMENT_LOT_STATUSES.has(existingLotStatus) &&
+              (!requestedLotStatus || PRE_ASSIGNMENT_LOT_STATUSES.has(requestedLotStatus))
+            ) {
+              itemToSave.status = 'pending_legal_audit';
+              itemToSave.currentStage = Math.max(Number(itemToSave.currentStage) || 0, 1);
+            }
+            if (
+              !itemToSave.approvalStatus ||
+              itemToSave.approvalStatus === 'pending_owner_approval' ||
+              itemToSave.approvalStatus === 'pending_curator_assignment'
+            ) {
+              itemToSave.approvalStatus = 'pending_legal_audit';
+            }
+          }
+        } else if (isUpdate) {
           await normalizeCuratorAssignmentOnRecord(ydb, itemToSave);
         }
 
@@ -6146,13 +6537,24 @@ export async function handleData(
           }
         }
 
-        if (method === 'POST' && authUser?.is_test === true) {
-          itemToSave.is_test = true;
+        if (method === 'POST') {
+          for (const trustField of LOT_CREATE_STRIPPED_TRUST_FIELDS) {
+            delete itemToSave[trustField];
+          }
+          if (authUser?.is_test === true) {
+            itemToSave.is_test = true;
+          }
         }
 
         await ydb.putItem(collection, itemToSave);
 
-        // Auto-sync status with linked seller_requests
+        const nextCurator = itemToSave.assignedCuratorId || itemToSave.assignedEmployeeId || itemToSave.curatorId;
+        const prevCurator =
+          existingLotRecord?.assignedCuratorId ||
+          existingLotRecord?.assignedEmployeeId ||
+          existingLotRecord?.curatorId;
+
+        // Auto-sync status & curator with linked seller_requests
         try {
           const lotCode = itemToSave.lotCode || itemToSave.id;
           let linkedReq: any = itemToSave.sellerRequestId
@@ -6172,28 +6574,63 @@ export async function handleData(
           }
 
           if (linkedReq) {
-            let reqStatusChanged = false;
+            let reqChanged = false;
             if ((itemToSave.isPublished || itemToSave.status === 'available') && linkedReq.status !== 'published') {
               linkedReq.status = 'published';
-              reqStatusChanged = true;
+              reqChanged = true;
             } else if (itemToSave.status === 'in_deal' && linkedReq.status !== 'in_deal') {
               linkedReq.status = 'in_deal';
-              reqStatusChanged = true;
+              reqChanged = true;
             } else if ((itemToSave.status === 'closed' || itemToSave.status === 'completed' || Number(itemToSave.currentStage) === 5) && linkedReq.status !== 'closed') {
               linkedReq.status = 'closed';
-              reqStatusChanged = true;
+              reqChanged = true;
             }
-            if (reqStatusChanged) {
+            if (isUpdate && nextCurator) {
+              if (linkedReq.assignedCuratorId !== nextCurator) {
+                linkedReq.assignedCuratorId = nextCurator;
+                reqChanged = true;
+              }
+              if (linkedReq.assignedEmployeeId !== nextCurator) {
+                linkedReq.assignedEmployeeId = nextCurator;
+                reqChanged = true;
+              }
+              if (linkedReq.curatorId !== nextCurator) {
+                linkedReq.curatorId = nextCurator;
+                reqChanged = true;
+              }
+              const cName = itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName;
+              if (cName && linkedReq.assignedCuratorName !== cName) {
+                linkedReq.assignedCuratorName = cName;
+                linkedReq.assignedEmployeeName = cName;
+                reqChanged = true;
+              }
+              if (
+                ['', 'new', 'pending_owner_review', 'pending_owner_approval', 'pending_curator_assignment', 'intake_moderation'].includes(
+                  String(linkedReq.status || '').trim()
+                )
+              ) {
+                linkedReq.status = 'approved_assigned';
+                reqChanged = true;
+              }
+            }
+            if (reqChanged) {
               linkedReq.updatedAt = new Date().toISOString();
               await ydb.putItem('seller_requests', linkedReq);
+              memoryCache.invalidate('seller_requests');
+              appCache.invalidatePrefix('seller_requests');
             }
           }
         } catch (srErr) {
           console.warn('[data] Non-fatal seller_requests sync in lots:', srErr);
         }
 
-        // Auto-sync linked deal stage & legal clearance flags when lot is verified/published (BUG-624)
-        if (itemToSave.isVerified === true || itemToSave.isPublished === true || itemToSave.status === 'available') {
+        // Auto-sync linked deal curator, stage & legal clearance flags (BUG-624)
+        if (
+          (isUpdate && nextCurator) ||
+          itemToSave.isVerified === true ||
+          itemToSave.isPublished === true ||
+          itemToSave.status === 'available'
+        ) {
           try {
             const lotCodeNorm = String(itemToSave.lotCode || itemToSave.id || docId).trim().toUpperCase();
             const dealCandidates = ydb.isV2TablesEnabled()
@@ -6221,6 +6658,27 @@ export async function handleData(
               if (d.status === 'closed' || d.status === 'cancelled' || d.stage === 'completed') continue;
 
               let dealChanged = false;
+              if (isUpdate && nextCurator) {
+                if (d.assignedCuratorId !== nextCurator) {
+                  d.assignedCuratorId = nextCurator;
+                  dealChanged = true;
+                }
+                if (d.assignedEmployeeId !== nextCurator) {
+                  d.assignedEmployeeId = nextCurator;
+                  dealChanged = true;
+                }
+                if (d.curatorId !== nextCurator) {
+                  d.curatorId = nextCurator;
+                  dealChanged = true;
+                }
+                const cName = itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName;
+                if (cName && d.assignedCuratorName !== cName) {
+                  d.assignedCuratorName = cName;
+                  d.assignedEmployeeName = cName;
+                  d.curatorName = cName;
+                  dealChanged = true;
+                }
+              }
               if (itemToSave.isVerified === true && (!d.fsspClear || !d.efrsbClear)) {
                 d.fsspClear = true;
                 d.efrsbClear = true;
@@ -6234,7 +6692,8 @@ export async function handleData(
                 dealChanged = true;
               }
               if (dealChanged) {
-                d.updatedDate = new Date().toISOString().split('T')[0];
+                d.updatedAt = new Date().toISOString();
+                d.updatedDate = d.updatedAt.split('T')[0];
                 await ydb.putItem('deals', d);
                 memoryCache.invalidate('deals');
                 appCache.invalidatePrefix('deals');
@@ -6255,9 +6714,9 @@ export async function handleData(
         });
 
         const lotCodeVal = itemToSave.lotCode || existingLotRecord?.lotCode || docId;
-        const nextCurator = itemToSave.assignedEmployeeId || itemToSave.assignedCuratorId;
-        const prevCurator = existingLotRecord?.assignedEmployeeId || existingLotRecord?.assignedCuratorId;
-        const isCuratorAssignedNow = Boolean(isUpdate && nextCurator && nextCurator !== prevCurator);
+        const isCuratorAssignedNow = Boolean(
+          isUpdate && nextCurator && (nextCurator !== prevCurator || incomingCurator.hasCuratorField)
+        );
         const isLegalApprovedNow = Boolean(isUpdate && itemToSave.isVerified === true && existingLotRecord?.isVerified !== true);
         const isLegalRejectedNow = Boolean(isUpdate && itemToSave.approvalStatus === 'rejected' && existingLotRecord?.approvalStatus !== 'rejected');
         const isPublishedNow = Boolean(isUpdate && itemToSave.isPublished === true && existingLotRecord?.isPublished !== true);
@@ -6285,7 +6744,7 @@ export async function handleData(
             : isLegalRejectedNow
             ? `Лот #${lotCodeVal} отклонён по итогам проверки`
             : isCuratorAssignedNow
-            ? `Куратор ${itemToSave.assignedEmployeeName || nextCurator} закреплён за лотом #${lotCodeVal}`
+            ? `Куратор ${itemToSave.assignedCuratorName || itemToSave.assignedEmployeeName || nextCurator} закреплён за лотом #${lotCodeVal}`
             : `Обновлены данные лота #${lotCodeVal}`;
 
         await writeServerAuditLog({
@@ -6296,6 +6755,13 @@ export async function handleData(
           entityType: 'lot',
           entityId: docId,
           lotCode: lotCodeVal,
+          payload: {
+            assignedCuratorId: nextCurator || null,
+            curatorId: nextCurator || null,
+            previousCuratorId: prevCurator || null,
+            status: itemToSave.status || existingLotRecord?.status || 'draft',
+            approvalStatus: itemToSave.approvalStatus || null,
+          },
         });
 
         // Notify staff on newly submitted lot

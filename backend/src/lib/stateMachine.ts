@@ -160,6 +160,7 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'blocked',
   ]),
   pending_curator_assignment: new Set([
+    'draft',
     'intake_moderation',
     'pending_curator_assignment',
     'pending_legal_audit',
@@ -174,6 +175,7 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'blocked',
   ]),
   pending_legal_audit: new Set([
+    'draft',
     'pending_legal_audit',
     'legal_audit',
     'approved_for_packaging',
@@ -186,6 +188,7 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'blocked',
   ]),
   legal_audit: new Set([
+    'draft',
     'pending_legal_audit',
     'legal_audit',
     'approved_for_packaging',
@@ -230,6 +233,7 @@ export const ALLOWED_LOT_TRANSITIONS: Record<string, ReadonlySet<string>> = {
     'withdrawn',
   ]),
   approved_assigned: new Set([
+    'draft',
     'approved_assigned',
     'approved_for_packaging',
     'packaging',
