@@ -121,3 +121,18 @@ test('ignores leading garbage, trailing garbage, and stray unclosed braces after
   assert.equal(extracted.pages[0].fullText, 'Стр 1');
   assert.equal(extracted.pages[1].fullText, 'Стр 2');
 });
+
+test('NDJSON-first parser skips malformed middle line and merges all valid pages', () => {
+  const p1 = JSON.stringify(makeVisionChunk(1, 'Первая'));
+  const p2 = JSON.stringify(makeVisionChunk(2, 'Вторая'));
+  const p3 = JSON.stringify(makeVisionChunk(3, 'Третья'));
+  const ndjson = `\n  ${p1}  \nMALFORMED_LINE_WITHOUT_JSON\n${p2}\n\n${p3}\n`;
+
+  const extracted = parseVisionPagesFromRawResponse(ndjson, 15);
+  assert.equal(extracted.completed, true);
+  assert.equal(extracted.pages.length, 3);
+  assert.deepEqual(
+    extracted.pages.map((p) => p.fullText),
+    ['Первая', 'Вторая', 'Третья']
+  );
+});

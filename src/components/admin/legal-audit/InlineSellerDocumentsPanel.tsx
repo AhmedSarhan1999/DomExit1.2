@@ -276,7 +276,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
               )}
               <span>Правоустанавливающий документ / Выписка ЕГРН</span>
             </div>
-            <span className="font-mono text-xs font-bold">
+            <span className="text-xs font-bold">
               {hasApprovedEgrn ? 'Одобрен ✓' : 'Требуется одобрение'}
             </span>
           </div>
@@ -297,7 +297,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                 )}
                 <span>1. Договор ДДУ (ddu_contract)</span>
               </div>
-              <span className="font-mono text-xs font-bold">
+              <span className="text-xs font-bold">
                 {hasApprovedDdu ? 'Одобрен ✓' : 'Требуется одобрение'}
               </span>
             </div>
@@ -317,7 +317,7 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
                 )}
                 <span>2. Справка оплаты застройщика (developer_payment_cert)</span>
               </div>
-              <span className="font-mono text-xs font-bold">
+              <span className="text-xs font-bold">
                 {hasApprovedDevCert ? 'Одобрена ✓' : 'Требуется одобрение'}
               </span>
             </div>

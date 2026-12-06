@@ -348,7 +348,15 @@ export async function deleteTestDataRecord(params: {
   authUser: UserProfile;
   ydb: any;
   cfg: any;
-}): Promise<{ ok: true; type: string; id: string; deletedDbCount: number; deletedS3Count: number }> {
+}): Promise<{
+  ok: true;
+  type: string;
+  id: string;
+  deletedDbCount: number;
+  deletedS3Count: number;
+  lotFilesDeleted: number;
+  dealFilesDeleted: number;
+}> {
   const { id, authUser, ydb, cfg } = params;
   const normalizedType = normalizeTestDataType(params.type);
   const cleanId = String(id || '').trim();
@@ -567,9 +575,13 @@ export async function deleteTestDataRecord(params: {
     }
 
     const dealLotCode = String(deal?.lotCode || deal?.lotId || '').trim().toUpperCase();
+    const dealLotCodeRaw = String(deal?.lotCode || deal?.lotId || '').trim();
     const dealPrefixIds = new Set<string>();
     if (dealIdUpper) dealPrefixIds.add(dealIdUpper);
+    if (deal?.id) dealPrefixIds.add(String(deal.id).trim());
+    if (deal?.dealId) dealPrefixIds.add(String(deal.dealId).trim());
     if (dealLotCode) dealPrefixIds.add(`DEAL-${dealLotCode}`);
+    if (dealLotCodeRaw) dealPrefixIds.add(`DEAL-${dealLotCodeRaw}`);
     for (const dId of dealPrefixIds) {
       await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `documents/${dId}/`, 'deal');
     }
@@ -683,10 +695,11 @@ export async function deleteTestDataRecord(params: {
       if (key) await safeDeleteS3Key(cfg.S3_PUBLIC_BUCKET, key, 'lot');
     }
 
-    const lotKeys = Array.from(new Set([lotCode, lotId.toUpperCase()].filter(Boolean)));
+    const lotKeys = Array.from(new Set([lotCode, lotId, lotId.toUpperCase()].filter(Boolean)));
     const dealPrefixIds = new Set<string>(matchedDealIds);
     for (const k of lotKeys) {
       dealPrefixIds.add(`DEAL-${k}`);
+      dealPrefixIds.add(`DEAL-${k.toUpperCase()}`);
       await safeDeleteS3Prefix(cfg.S3_PUBLIC_BUCKET, `photos/${k}/`, 'lot');
       await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `documents/${k}/`, 'lot');
       await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `_ai_ocr/${k}/`, 'lot');
@@ -871,7 +884,15 @@ export async function deleteTestDataRecord(params: {
     },
   });
 
-  return { ok: true, type: normalizedType, id: cleanId, deletedDbCount, deletedS3Count };
+  return {
+    ok: true,
+    type: normalizedType,
+    id: cleanId,
+    deletedDbCount,
+    deletedS3Count,
+    lotFilesDeleted,
+    dealFilesDeleted,
+  };
 }
 
 /**
@@ -889,6 +910,8 @@ export async function bulkDeleteTestData(params: {
   deletedCount: number;
   deletedDbCount: number;
   deletedS3Count: number;
+  lotFilesDeleted: number;
+  dealFilesDeleted: number;
   errors: Array<{ type: string; id: string; error: string }>;
 }> {
   if (params.confirmation !== 'DELETE') {
@@ -932,6 +955,8 @@ export async function bulkDeleteTestData(params: {
   let deletedCount = 0;
   let deletedDbCount = 0;
   let deletedS3Count = 0;
+  let lotFilesDeleted = 0;
+  let dealFilesDeleted = 0;
   const errors: Array<{ type: string; id: string; error: string; statusCode?: number }> = [];
 
   for (const t of targets) {
@@ -946,6 +971,8 @@ export async function bulkDeleteTestData(params: {
       deletedCount++;
       deletedDbCount += res.deletedDbCount;
       deletedS3Count += res.deletedS3Count;
+      lotFilesDeleted += res.lotFilesDeleted || 0;
+      dealFilesDeleted += res.dealFilesDeleted || 0;
     } catch (err: any) {
       if (err?.statusCode === 404) continue; // Already deleted via earlier cascade
       errors.push({
@@ -964,7 +991,7 @@ export async function bulkDeleteTestData(params: {
     throw err;
   }
 
-  return { ok: true, deletedCount, deletedDbCount, deletedS3Count, errors };
+  return { ok: true, deletedCount, deletedDbCount, deletedS3Count, lotFilesDeleted, dealFilesDeleted, errors };
 }
 
 /**

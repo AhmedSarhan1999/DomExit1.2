@@ -1290,9 +1290,41 @@ export async function handleData(
     }
 
     const lotCode = decodeURIComponent(cascadeMatch[1]);
+    const lotCodeUpper = lotCode.trim().toUpperCase();
     const cfg = getConfig();
 
+    // BUG-1: Enforce strict is_test === true guard on cascade delete
+    let targetLot = await ydb.getItem<any>('lots', lotCode).catch(() => null);
+    if (!targetLot && ydb.isV2TablesEnabled()) {
+      const byCode = await ydb
+        .queryAllByIndex<any>({ tableName: 'lots', indexName: 'lotCode-index', hashKey: 'lotCode', hashValue: lotCode })
+        .catch(() => []);
+      targetLot = byCode[0] || null;
+    }
+    const directDeal = await ydb.getItem<any>('deals', `DEAL-${lotCodeUpper}`).catch(() => null);
+    if ((targetLot && targetLot.is_test !== true) || (!targetLot && directDeal && directDeal.is_test !== true)) {
+      const targetRecord = targetLot || directDeal;
+      await writeServerAuditLog({
+        actionType: 'test_data_deletion_rejected',
+        userId: authUser.id,
+        authUser,
+        entityType: 'lot',
+        entityId: lotCode,
+        lotCode,
+        title: `Отклонена попытка каскадного удаления реального лота (${lotCode})`,
+        description: `Заблокирована попытка DELETE /api/lots/${lotCode}/cascade для записи с is_test=${String(targetRecord?.is_test ?? null)}.`,
+        payload: {
+          action: 'test_data_deletion_rejected',
+          userId: authUser.id,
+          targetId: lotCode,
+          is_test: targetRecord?.is_test ?? null,
+        },
+      });
+      return json(event, 403, { error: 'Cannot delete real data', code: 'FORBIDDEN_REAL_DATA' });
+    }
+
     let deletedDbCount = 0;
+    const matchedDealIds = new Set<string>([`DEAL-${lotCodeUpper}`, `DEAL-${lotCode}`]);
     const collectionsToClean = [
       'lots',
       'deals',
@@ -1342,6 +1374,10 @@ export async function handleData(
           );
         }
         for (const item of toDelete) {
+          if (col === 'deals') {
+            if (item?.id) matchedDealIds.add(String(item.id).trim());
+            if (item?.dealId) matchedDealIds.add(String(item.dealId).trim());
+          }
           await ydb.deleteItem(col, item.id);
           deletedDbCount++;
         }
@@ -1366,21 +1402,45 @@ export async function handleData(
       payload: { targetLotCode: lotCode, deletedDbCount },
     });
 
-    // Delete physical files from S3 buckets
+    // Delete physical files from S3 buckets (lot + deal prefixes)
+    let lotFilesDeleted = 0;
+    let dealFilesDeleted = 0;
     let deletedS3Count = 0;
     try {
-      const publicDeleted = await deleteS3ObjectsByPrefix(
-        cfg.S3_PUBLIC_BUCKET,
-        `photos/${lotCode}/`
-      );
-      const privateDeleted = await deleteS3ObjectsByPrefix(
-        cfg.S3_PRIVATE_BUCKET,
-        `documents/${lotCode}/`
-      );
-      deletedS3Count = publicDeleted + privateDeleted;
+      const lotPrefixes = Array.from(new Set([lotCode, lotCodeUpper].filter(Boolean)));
+      for (const lp of lotPrefixes) {
+        lotFilesDeleted += await deleteS3ObjectsByPrefix(cfg.S3_PUBLIC_BUCKET, `photos/${lp}/`).catch(() => 0);
+        lotFilesDeleted += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `documents/${lp}/`).catch(() => 0);
+        lotFilesDeleted += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `_ai_ocr/${lp}/`).catch(() => 0);
+      }
+      for (const dealPrefixId of matchedDealIds) {
+        dealFilesDeleted += await deleteS3ObjectsByPrefix(
+          cfg.S3_PRIVATE_BUCKET,
+          `documents/${dealPrefixId}/`
+        ).catch(() => 0);
+      }
+      deletedS3Count = lotFilesDeleted + dealFilesDeleted;
     } catch (s3Err: any) {
       console.warn(`[CascadeDelete] S3 deletion error:`, s3Err.message);
     }
+
+    await writeServerAuditLog({
+      actionType: 'test_data_s3_cascade_deleted',
+      userId: authUser.id,
+      authUser,
+      entityType: 'lot',
+      entityId: lotCode,
+      lotCode,
+      title: `Каскадная очистка S3 лота ${lotCode}`,
+      description: `Удалено объектов S3: лот=${lotFilesDeleted}, сделка=${dealFilesDeleted} (всего=${deletedS3Count}).`,
+      payload: {
+        action: 'test_data_s3_cascade_deleted',
+        details: { lotFilesDeleted, dealFilesDeleted },
+        lotFilesDeleted,
+        dealFilesDeleted,
+        totalS3Deleted: deletedS3Count,
+      },
+    });
 
     // Write audit log
     try {
@@ -1392,6 +1452,8 @@ export async function handleData(
         targetLotCode: lotCode,
         deletedDbCount,
         deletedS3Count,
+        lotFilesDeleted,
+        dealFilesDeleted,
         timestamp: new Date().toISOString(),
       });
     } catch {
@@ -1403,6 +1465,9 @@ export async function handleData(
       lotCode,
       deletedDbRecords: deletedDbCount,
       deletedS3Objects: deletedS3Count,
+      deletedS3Count,
+      lotFilesDeleted,
+      dealFilesDeleted,
     });
   }
 
@@ -1556,6 +1621,7 @@ export async function handleData(
         sellerUserId: authUser.id,
         sellerId: authUser.id,
         sellerRequestId: sellerReqId,
+        ...(authUser.is_test === true ? { is_test: true } : {}),
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -1606,6 +1672,7 @@ export async function handleData(
         sellerRequestId: sellerReqId,
         stage: rawDeal.stage || 'initial_audit',
         status: rawDeal.status || 'active',
+        ...(authUser.is_test === true ? { is_test: true } : {}),
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -1633,6 +1700,7 @@ export async function handleData(
         userId: authUser.id,
         sellerUserId: authUser.id,
         sellerId: authUser.id,
+        ...(authUser.is_test === true ? { is_test: true } : {}),
         createdAt: nowIso,
         updatedAt: nowIso,
       };
@@ -4554,6 +4622,10 @@ export async function handleData(
       }
 
       try {
+        if (method === 'POST' && authUser?.is_test === true) {
+          itemToSave.is_test = true;
+        }
+
         await ydb.putItem(collection, itemToSave);
       } catch (putErr: any) {
         if (collection === 'users' && method === 'POST' && typeof body.assignedEmployeeId === 'string' && body.assignedEmployeeId.trim()) {
@@ -4760,6 +4832,9 @@ export async function handleData(
 
       if (collection === 'deals') {
         await normalizeCuratorAssignmentOnRecord(ydb, itemToSave);
+      }
+      if (method === 'POST' && authUser?.is_test === true) {
+        itemToSave.is_test = true;
       }
 
       await ydb.putItem(collection, itemToSave);
@@ -5436,6 +5511,9 @@ export async function handleData(
       if (collection === 'deals') {
         await normalizeCuratorAssignmentOnRecord(ydb, itemToSave);
       }
+      if (method === 'POST' && authUser?.is_test === true) {
+        itemToSave.is_test = true;
+      }
 
       await ydb.putItem(collection, itemToSave);
       if (collection === 'user_consents' && method === 'POST' && authUser) {
@@ -5995,6 +6073,10 @@ export async function handleData(
           }
         }
 
+        if (method === 'POST' && authUser?.is_test === true) {
+          itemToSave.is_test = true;
+        }
+
         await ydb.putItem(collection, itemToSave);
 
         // Auto-sync status with linked seller_requests
@@ -6158,6 +6240,9 @@ export async function handleData(
       if (collection === 'deals') {
         await normalizeCuratorAssignmentOnRecord(ydb, itemToSave);
       }
+      if (method === 'POST' && authUser?.is_test === true) {
+        itemToSave.is_test = true;
+      }
 
       await ydb.putItem(collection, itemToSave);
       if (collection === 'market_settings') {
@@ -6273,6 +6358,32 @@ export async function handleData(
     let deletedLotRecord: any = null;
     if (collection === 'lots') {
       deletedLotRecord = await ydb.getItem<any>('lots', id).catch(() => null);
+    }
+
+    // BUG-1: Global is_test guard on ALL generic DELETE /api/data/:collection/:id
+    const existingTargetForDelete =
+      deletedLotRecord || deletedPartnerRecord || (await ydb.getItem<any>(collection, id).catch(() => null));
+    if (!existingTargetForDelete) {
+      return json(event, 404, { error: 'Запись не найдена' });
+    }
+    if (existingTargetForDelete.is_test !== true) {
+      await writeServerAuditLog({
+        actionType: 'test_data_deletion_rejected',
+        userId: authUser.id,
+        authUser,
+        entityType: collection,
+        entityId: id,
+        title: `Отклонена попытка удаления реальной записи (${collection}: ${id})`,
+        description: `Заблокирована попытка DELETE /api/data/${collection}/${id} для записи с is_test=${String(existingTargetForDelete.is_test ?? null)}.`,
+        payload: {
+          action: 'test_data_deletion_rejected',
+          userId: authUser.id,
+          targetId: id,
+          collection,
+          is_test: existingTargetForDelete.is_test ?? null,
+        },
+      });
+      return json(event, 403, { error: 'Cannot delete real data', code: 'FORBIDDEN_REAL_DATA' });
     }
 
     if (collection === 'users' || collection === 'employees') {

@@ -148,6 +148,9 @@ async function ydbMarkIsTestTrue(table, id) {
 
 const EXPLICIT_QA_LOTS = new Set(['U-315309', 'U-72226']);
 const EXPLICIT_QA_DEALS = new Set(['DEAL-U-72226']);
+const PROTECTED_REAL_LOTS = new Set(['U-882441', 'U-R11-PUB01', 'U-R11-DEAL01', 'U-67603', 'U-90783']);
+const PROTECTED_REAL_DEALS = new Set(['DEAL-BC54F9E68817', 'DEAL-R11-PORTAL-01', 'DEAL-U-67603', 'DEAL-U-90783']);
+const PROTECTED_REAL_EMAILS = new Set(['amaas9499@gmail.com', 'katya2583@yandex.ru']);
 
 const QA_DIRECT_SUBSTRINGS = [
   'test',
@@ -222,11 +225,11 @@ async function main() {
     if (item?.id) matched[t].set(String(item.id), item);
   };
 
-  // 1. users_v2 (STRICT GUARD: NEVER match role === 'owner')
+  // 1. users_v2 (STRICT GUARD: NEVER match role === 'owner' or protected real emails)
   const qaUserIds = new Set();
   for (const u of scanned.users_v2) {
     if (!u?.id) continue;
-    if (u.role === 'owner') continue;
+    if (u.role === 'owner' || PROTECTED_REAL_EMAILS.has(String(u.email || '').trim().toLowerCase())) continue;
     if (
       u.is_test === true ||
       anyFieldMatchesQa([u.name, u.fullName, u.email, u.login, u.id])
@@ -252,6 +255,7 @@ async function main() {
       allExistingLotCodes.add(codeU);
       lotsByCode.set(codeU, l);
     }
+    if (PROTECTED_REAL_LOTS.has(idU) || PROTECTED_REAL_LOTS.has(codeU)) continue;
     const sellerMatched = [l.sellerId, l.sellerUserId, l.ownerId, l.createdBy].some(
       (uid) => uid && qaUserIds.has(String(uid))
     );
@@ -289,6 +293,14 @@ async function main() {
     const lotIdU = upper(d.lotId);
     if (idU) allExistingDealIds.add(idU);
     if (dealIdU) allExistingDealIds.add(dealIdU);
+    if (
+      PROTECTED_REAL_DEALS.has(idU) ||
+      PROTECTED_REAL_DEALS.has(dealIdU) ||
+      PROTECTED_REAL_LOTS.has(lotCodeU) ||
+      PROTECTED_REAL_LOTS.has(lotIdU)
+    ) {
+      continue;
+    }
 
     const userMatched = [d.buyerId, d.buyerUserId, d.sellerId, d.sellerUserId].some(
       (uid) => uid && qaUserIds.has(String(uid))

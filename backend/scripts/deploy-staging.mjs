@@ -256,6 +256,10 @@ manifest.staging.lastDeployedAt = new Date().toISOString();
 fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf-8');
 console.log('✓ Manifest updated with Staging endpoints.');
 
+// 7. Ensure protected real-data records on Staging keep is_test = false
+console.log('\n[6/6] Ensuring protected Staging real-data flags (is_test = false)...');
+execSync('node infrastructure/scripts/revert-staging-real-data-flags.mjs', { cwd: ROOT_DIR, stdio: 'inherit' });
+
 console.log('\n=== Staging Deployment Finished Successfully! ===');
 console.log('Build ID:', buildId);
 console.log('Release Version:', releaseVersion);

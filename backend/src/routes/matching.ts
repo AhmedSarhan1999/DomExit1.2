@@ -408,6 +408,7 @@ async function syncLotAndDealAssignment(
       route: targetLot?.dealRoute || 'ddu_assignment',
       dduContractPrice: targetLot?.dduContractPrice ?? targetLot?.contractPriceRub ?? null,
       cashPaidBySeller: targetLot?.cashPaidBySeller ?? targetLot?.paidAmountRub ?? null,
+      ...(targetLot?.is_test === true ? { is_test: true } : {}),
       createdDate: now.split('T')[0],
       updatedDate: now.split('T')[0],
       createdAt: now,

@@ -93,7 +93,8 @@ export const AdminTestDataPage: React.FC = () => {
     try {
       if (deleteModal.mode === 'single' && deleteModal.type && deleteModal.id) {
         const res = await apiClient.admin.deleteTestDataItem(deleteModal.type, deleteModal.id);
-        const msg = `Удалено: DB ${res.deletedDbCount || 0}, S3 ${res.deletedS3Count || 0}`;
+        const s3Total = res.deletedS3Count ?? ((res.lotFilesDeleted || 0) + (res.dealFilesDeleted || 0));
+        const msg = `Удалено: DB ${res.deletedDbCount || 0}, S3 ${s3Total}`;
         setNotice(msg);
         showSuccessToast(msg);
       } else if (deleteModal.mode === 'group' && deleteModal.group) {
@@ -101,7 +102,8 @@ export const AdminTestDataPage: React.FC = () => {
           group: deleteModal.group,
           confirmation: 'DELETE',
         });
-        const msg = `Массовое удаление завершено: записей ${res.deletedCount || 0}, DB ${res.deletedDbCount || 0}, S3 ${res.deletedS3Count || 0}`;
+        const s3Total = res.deletedS3Count ?? ((res.lotFilesDeleted || 0) + (res.dealFilesDeleted || 0));
+        const msg = `Массовое удаление завершено: записей ${res.deletedCount || 0}, DB ${res.deletedDbCount || 0}, S3 ${s3Total}`;
         setNotice(msg);
         showSuccessToast(msg);
       }

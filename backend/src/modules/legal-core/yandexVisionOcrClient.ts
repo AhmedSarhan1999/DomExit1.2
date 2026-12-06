@@ -242,60 +242,32 @@ export function parseVisionResponseChunks(rawText: string): any[] {
   const trimmed = normalizeJsonInput(rawText);
   if (!trimmed) return [];
 
-  // Pass 1: single valid JSON object/array
-  try {
-    const single = JSON.parse(trimmed);
-    const chunks: any[] = [];
-    pushParsedChunk(chunks, single);
-    return chunks;
-  } catch {
-    // Multi-page Vision OCR responses return NDJSON or concatenated JSON blocks
+  // Pass 1 (NDJSON-first): split by newline, trim, skip empty lines, safely parse each line
+  const ndjsonChunks: any[] = [];
+  let nonEmptyCount = 0;
+  const lines = trimmed.split('\n');
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex].trim();
+    if (!line) continue;
+    nonEmptyCount++;
+    try {
+      const parsed = JSON.parse(line);
+      pushParsedChunk(ndjsonChunks, parsed);
+    } catch {
+      continue;
+    }
+  }
+  if (ndjsonChunks.length > 0 && ndjsonChunks.length === nonEmptyCount) {
+    return ndjsonChunks;
   }
 
-  // Pass 2: balanced JSON object/array extraction (handles multi-line, back-to-back, trailing text)
+  // Pass 2: balanced JSON object/array character scanner (handles pretty-printed multi-line, back-to-back, and noisy lines)
   const balanced = extractBalancedJsonValues(trimmed);
   if (balanced.length > 0) {
     return balanced;
   }
 
-  // Pass 3: line-by-line NDJSON fallback
-  const chunks: any[] = [];
-  const lines = trimmed
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const line = lines[lineIndex];
-    try {
-      const parsed = JSON.parse(line);
-      pushParsedChunk(chunks, parsed);
-    } catch {
-      const lineBalanced = extractBalancedJsonValues(line);
-      if (lineBalanced.length > 0) {
-        chunks.push(...lineBalanced);
-      } else {
-        logger.warn('[VisionOCR] Skipping malformed NDJSON line', {
-          meta: { lineIndex, preview: line.slice(0, 120) },
-        });
-      }
-    }
-  }
-
-  if (chunks.length === 0) {
-    // Pass 4: last-resort regex extraction of outer JSON object if line-by-line failed
-    const match = trimmed.match(/\{[\s\S]*\}/);
-    if (match) {
-      try {
-        const parsed = JSON.parse(match[0]);
-        pushParsedChunk(chunks, parsed);
-      } catch {
-        // Ignore
-      }
-    }
-  }
-
-  return chunks;
+  return ndjsonChunks;
 }
 
 export const parseVisionNdjson = parseVisionResponseChunks;
