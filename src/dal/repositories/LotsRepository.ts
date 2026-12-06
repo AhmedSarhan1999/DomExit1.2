@@ -411,7 +411,7 @@ export class LotsRepository {
     const lot = await this.getByCode(lotCode);
     if (!lot) return null;
 
-    const candidateImages = [
+    const rawCandidates = [
       ...(additionalUpdates?.images || []),
       ...(lot.images || []),
       ...(additionalUpdates?.approvedGalleryImages || []),
@@ -423,6 +423,18 @@ export class LotsRepository {
       ...(additionalUpdates?.sellerSubmittedImages || []),
       ...(lot.sellerSubmittedImages || []),
     ].filter((img): img is string => typeof img === 'string' && img.trim().length > 0);
+
+    const lotPrefixRe = new RegExp(`/photos/${lotCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/?#]+)`, 'i');
+    const canonicalNames = new Set<string>();
+    for (const img of rawCandidates) {
+      const m = img.match(lotPrefixRe);
+      if (m?.[1]) canonicalNames.add(m[1].toLowerCase());
+    }
+    const candidateImages = rawCandidates.filter((img) => {
+      const dm = img.match(/\/(?:photos\/)?drafts\/[^/]+\/([^/?#]+)/i);
+      if (dm && canonicalNames.size > 0) return false;
+      return true;
+    });
 
     const uniqueImages = Array.from(new Set(candidateImages));
     const mainImageUrl =

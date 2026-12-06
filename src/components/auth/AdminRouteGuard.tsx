@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ShieldAlert, ArrowLeft, Loader2, LogIn, Lock } from 'lucide-react';
 import { securityLogger } from '../../dal/telemetry/securityLogger';
-import { getRequiredModuleForAdminPath, hasEmployeeModuleAccess } from '../../utils/rbacUi';
+import { getRequiredModuleForAdminPath, hasEmployeeModuleAccess, isOwnerUser } from '../../utils/rbacUi';
 
 interface AdminRouteGuardProps {
   children?: React.ReactNode;
@@ -21,7 +21,8 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
   const navigate = useNavigate();
 
   const staffRoles = new Set(['owner', 'admin', 'employee']);
-  const isStaff = Boolean(
+  const isOwner = isOwnerUser(user);
+  const isStaff = isOwner || Boolean(
     user &&
       ((user.activeRole && staffRoles.has(user.activeRole)) ||
         (user.role && staffRoles.has(user.role)))
@@ -29,7 +30,7 @@ export const AdminRouteGuard: React.FC<AdminRouteGuardProps> = ({ children }) =>
 
   const requiredModule = getRequiredModuleForAdminPath(location.pathname);
   const hasModulePermission =
-    !requiredModule || hasEmployeeModuleAccess(user, requiredModule);
+    isOwner || !requiredModule || hasEmployeeModuleAccess(user, requiredModule);
 
   React.useEffect(() => {
     if (!loading && !isStaff) {

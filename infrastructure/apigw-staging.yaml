@@ -72,14 +72,14 @@ paths:
       x-yc-apigateway-integration:
         type: cloud_functions
         function_id: d4ep633b03be8trc7d28
-        service_account_id: ajeiih4m2srb9o9m2l9d
+        service_account_id: aje70eogmpm04c84rsnl
     head:
       summary: Search engine robots.txt HEAD
       operationId: robotsTxtHead
       x-yc-apigateway-integration:
         type: cloud_functions
         function_id: d4ep633b03be8trc7d28
-        service_account_id: ajeiih4m2srb9o9m2l9d
+        service_account_id: aje70eogmpm04c84rsnl
   /favicon.svg:
     get:
       summary: Site favicon SVG

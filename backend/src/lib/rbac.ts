@@ -1,3 +1,15 @@
+import { memoryCache } from './memoryCache.js';
+
+export function isOwnerAuthUser(
+  authUser: { role?: string; activeRole?: string; roles?: string[] } | null | undefined
+): boolean {
+  if (!authUser) return false;
+  const role = String(authUser.role || '').trim().toLowerCase();
+  const activeRole = String(authUser.activeRole || '').trim().toLowerCase();
+  if (role === 'owner' || activeRole === 'owner') return true;
+  return Array.isArray(authUser.roles) && authUser.roles.some((r) => String(r || '').trim().toLowerCase() === 'owner');
+}
+
 export function hasExplicitCuratorAssignment(
   record: { assignedEmployeeId?: string; assignedCuratorId?: string; curatorEmployeeId?: string; curatorId?: string; curator?: any } | null | undefined
 ): boolean {
@@ -42,12 +54,12 @@ export function getEmployeeStaffIds(
  * Owner always passes; employees only pass when explicitly assigned to the target lot/deal.
  */
 export function isEmployeeAssignedToRecord(
-  authUser: { id?: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string } | null | undefined,
+  authUser: { id?: string; userId?: string; role?: string; activeRole?: string; roles?: string[]; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string } | null | undefined,
   record: { assignedEmployeeId?: string; assignedCuratorId?: string; curatorEmployeeId?: string; curatorId?: string; curator?: any; assignedEmployeeName?: string; assignedCuratorName?: string } | null | undefined
 ): boolean {
   if (!authUser) return false;
-  if (authUser.role === 'owner') return true;
-  if (authUser.role !== 'employee') return false;
+  if (isOwnerAuthUser(authUser)) return true;
+  if (authUser.role !== 'employee' && authUser.activeRole !== 'employee') return false;
 
   const candidateIds = [
     record?.assignedEmployeeId,
@@ -97,11 +109,11 @@ function normalizeStaffModuleKey(key: string): string {
  * Employees require the target module in `permissions` / `modules` (with fallback defaults only when permissions array was never configured).
  */
 export function hasEmployeeModuleAccess(
-  authUser: { role?: string; activeRole?: string; permissions?: string[]; modules?: string[] } | null | undefined,
+  authUser: { role?: string; activeRole?: string; roles?: string[]; permissions?: string[]; modules?: string[] } | null | undefined,
   moduleKey: StaffModuleKey
 ): boolean {
   if (!authUser) return false;
-  if (authUser.role === 'owner' || authUser.activeRole === 'owner') return true;
+  if (isOwnerAuthUser(authUser)) return true;
   if (authUser.role !== 'employee' && authUser.activeRole !== 'employee') return false;
   if (moduleKey === 'brokers') return false;
   if (moduleKey === 'dashboard' || moduleKey === 'pipeline') return true;
@@ -125,8 +137,28 @@ export function hasEmployeeModuleAccess(
   return normalizedPerms.has(normalizeStaffModuleKey(moduleKey));
 }
 
+export type EmployeeAssignedScope = {
+  assignedLots: any[];
+  assignedDeals: any[];
+  assignedLotCodes: Set<string>;
+  assignedDealIds: Set<string>;
+};
+
+const EMPLOYEE_SCOPE_CACHE_TTL_MS = 20_000;
+const inFlightEmployeeScopes = new Map<string, Promise<EmployeeAssignedScope>>();
+
+export function invalidateEmployeeScopeCache(userId?: string): void {
+  if (userId) {
+    memoryCache.delete(`employee:scope:${userId}`);
+  } else {
+    memoryCache.invalidatePrefix('employee:scope:');
+  }
+}
+
 /**
  * Resolves all lots & deals explicitly assigned to an employee (BUG-314).
+ * Uses short-lived caching & in-flight deduplication so concurrent dashboard fetches
+ * share one YDB query.
  */
 export async function getEmployeeAssignedScope(
   authUser: { id: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string },
@@ -135,12 +167,35 @@ export async function getEmployeeAssignedScope(
     isV2TablesEnabled?: () => boolean;
     queryAllByIndex?: <T = any>(params: any, maxPages?: number) => Promise<T[]>;
   }
-): Promise<{
-  assignedLots: any[];
-  assignedDeals: any[];
-  assignedLotCodes: Set<string>;
-  assignedDealIds: Set<string>;
-}> {
+): Promise<EmployeeAssignedScope> {
+  const cacheKey = `employee:scope:${authUser.id || authUser.userId || 'unknown'}`;
+  const cached = memoryCache.get<EmployeeAssignedScope>(cacheKey);
+  if (cached) return cached;
+
+  const existingInFlight = inFlightEmployeeScopes.get(cacheKey);
+  if (existingInFlight) return existingInFlight;
+
+  const promise = computeEmployeeAssignedScope(authUser, ydb)
+    .then((scope) => {
+      memoryCache.set(cacheKey, scope, EMPLOYEE_SCOPE_CACHE_TTL_MS);
+      return scope;
+    })
+    .finally(() => {
+      inFlightEmployeeScopes.delete(cacheKey);
+    });
+
+  inFlightEmployeeScopes.set(cacheKey, promise);
+  return promise;
+}
+
+async function computeEmployeeAssignedScope(
+  authUser: { id: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string },
+  ydb: {
+    scanAll: <T = any>(table: string, limit?: number) => Promise<T[]>;
+    isV2TablesEnabled?: () => boolean;
+    queryAllByIndex?: <T = any>(params: any, maxPages?: number) => Promise<T[]>;
+  }
+): Promise<EmployeeAssignedScope> {
   const useV2 = Boolean(ydb.isV2TablesEnabled?.() && ydb.queryAllByIndex);
   let rawLots: any[] = [];
   let rawDeals: any[] = [];
@@ -327,14 +382,14 @@ export async function getEmployeeAssignedClientUserIds(
  * falls within an employee's assigned curator scope.
  */
 export function isRecordInEmployeeScope(
-  authUser: { id?: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string } | null | undefined,
+  authUser: { id?: string; userId?: string; role?: string; activeRole?: string; roles?: string[]; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string } | null | undefined,
   record: Record<string, any> | null | undefined,
   scope: { assignedLotCodes: Set<string> },
   assignedClientUserIds?: Set<string>
 ): boolean {
   if (!authUser || !record) return false;
-  if (authUser.role === 'owner') return true;
-  if (authUser.role !== 'employee') return false;
+  if (isOwnerAuthUser(authUser)) return true;
+  if (authUser.role !== 'employee' && authUser.activeRole !== 'employee') return false;
 
   if (hasExplicitCuratorAssignment(record)) {
     return isEmployeeAssignedToRecord(authUser, record);

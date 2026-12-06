@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
-import { hasEmployeeModuleAccess, StaffModuleKey } from '../../utils/rbacUi';
+import { isOwnerUser, hasEmployeeModuleAccess, StaffModuleKey } from '../../utils/rbacUi';
 import { apiClient } from '../../services/apiClient';
 import {
   LayoutDashboard,
@@ -67,15 +67,8 @@ export const AdminSidebar: React.FC = () => {
     };
   }, [mobileDrawerOpen]);
 
-  const isEmployee = Boolean(user && user.activeRole === 'employee');
-  const isOwner = Boolean(
-    user &&
-      (user.activeRole === 'owner' ||
-        user.activeRole === 'admin' ||
-        user.role === 'owner' ||
-        user.role === 'admin' ||
-        user.roles?.includes('owner'))
-  );
+  const isOwner = isOwnerUser(user);
+  const isEmployee = !isOwner && Boolean(user && (user.activeRole === 'employee' || user.role === 'employee'));
 
   const allNavItems: Array<{
     path: string;
@@ -480,41 +473,45 @@ export const AdminSidebar: React.FC = () => {
           );
         })}
 
-        <div className="pt-4 pb-2 px-3">
-          <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">
-            {language === 'ru' ? 'Журналы и комплаенс' : 'Logs & Compliance'}
-          </span>
-        </div>
-
-        {/* Архив сделок и журнал решений */}
-        <Link
-          to="/admin/archive-logs"
-          onClick={() => setMobileDrawerOpen(false)}
-          className={`min-h-[44px] flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
-            isActive('/admin/archive-logs')
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-          }`}
-        >
-          <FileText className="w-4 h-4 text-emerald-600" />
-          <span>{language === 'ru' ? 'Архив сделок и журнал решений' : 'Deals Archive & Audit Logs'}</span>
-        </Link>
-
-        {/* Очистка тестовых данных (Owner Only) */}
         {isOwner && (
-          <Link
-            to="/admin/test-data"
-            onClick={() => setMobileDrawerOpen(false)}
-            className={`min-h-[44px] flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
-              isActive('/admin/test-data')
-                ? 'bg-rose-50 text-rose-800 border border-rose-200/80 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-            }`}
-          >
-            <Trash2 className="w-4 h-4 text-rose-600" />
-            <span>{language === 'ru' ? 'Тестовые данные (Очистка)' : 'Test Data Cleanup'}</span>
-          </Link>
+          <>
+            <div className="pt-4 pb-2 px-3">
+              <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">
+                {language === 'ru' ? 'Журналы и комплаенс' : 'Logs & Compliance'}
+              </span>
+            </div>
+
+            {/* Архив сделок и журнал решений */}
+            <Link
+              to="/admin/archive-logs"
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`min-h-[44px] flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                isActive('/admin/archive-logs')
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/80 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <FileText className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'ru' ? 'Архив сделок и журнал решений' : 'Deals Archive & Audit Logs'}</span>
+            </Link>
+
+            {/* Очистка тестовых данных (Owner Only) */}
+            <Link
+              to="/admin/test-data"
+              onClick={() => setMobileDrawerOpen(false)}
+              className={`min-h-[44px] flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                isActive('/admin/test-data')
+                  ? 'bg-rose-50 text-rose-800 border border-rose-200/80 shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+              }`}
+            >
+              <Trash2 className="w-4 h-4 text-rose-600" />
+              <span>{language === 'ru' ? 'Тестовые данные (Очистка)' : 'Test Data Cleanup'}</span>
+            </Link>
+          </>
         )}
+
+        {!isOwner && <div className="pt-3 border-t border-slate-200/70 mt-3" />}
 
         {/* Мой профиль куратора */}
         <Link

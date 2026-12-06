@@ -5,6 +5,7 @@ import { Bell, User, Settings, LogOut } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { UserProfileModal } from '../profile/UserProfileModal';
 import { apiClient } from '../../services/apiClient';
+import { isOwnerUser } from '../../utils/rbacUi';
 
 interface AdminHeaderProps {
   title: string;
@@ -15,6 +16,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ title, subtitle }) => 
   const navigate = useNavigate();
   const { language, setLanguage } = useLanguage();
   const { user, logout } = useAuth();
+  const isOwner = isOwnerUser(user);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -127,16 +129,18 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({ title, subtitle }) => 
               </span>
             </button>
 
-            {/* Notification Bell -> Archive Logs */}
-            <Link
-              to="/admin/archive-logs"
-              title={language === 'ru' ? 'Журнал решений и уведомлений' : 'Audit Logs & Alerts'}
-              aria-label={language === 'ru' ? 'Журнал решений и уведомлений' : 'Audit Logs & Alerts'}
-              className="relative p-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-200 transition-colors cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1 right-1 w-2 h-2 bg-emerald-500 rounded-full" />
-            </Link>
+            {/* Notification Bell -> Archive Logs (Owner Only) */}
+            {isOwner && (
+              <Link
+                to="/admin/archive-logs"
+                title={language === 'ru' ? 'Журнал решений и уведомлений' : 'Audit Logs & Alerts'}
+                aria-label={language === 'ru' ? 'Журнал решений и уведомлений' : 'Audit Logs & Alerts'}
+                className="relative p-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:text-slate-900 hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                <Bell className="w-4 h-4" />
+                <span className="absolute top-1 right-1 w-2 h-2 bg-emerald-500 rounded-full" />
+              </Link>
+            )}
 
             {/* Personal Profile & Security Modal Button */}
             <button

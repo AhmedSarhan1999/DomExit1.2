@@ -27,7 +27,12 @@ export async function handleAdmin(
     return json(event, 401, { error: 'Требуется авторизация' });
   }
 
-  if (authUser.role !== 'owner') {
+  const isOwnerActor =
+    authUser.role === 'owner' ||
+    authUser.activeRole === 'owner' ||
+    (Array.isArray((authUser as any).roles) && (authUser as any).roles.includes('owner'));
+
+  if (!isOwnerActor) {
     return json(event, 403, { error: 'Доступ разрешен только владельцу платформы (owner)' });
   }
 

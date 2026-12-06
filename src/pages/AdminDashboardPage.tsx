@@ -180,6 +180,40 @@ export const AdminDashboardPage: React.FC = () => {
   // Data Loading
   const loadAllData = async () => {
     try {
+      if (isEmployee && !isOwner) {
+        const [lotsData, candData, allDealsData] = await Promise.all([
+          LotsRepository.getSummary(),
+          CandidatesRepository.getAll(),
+          DealsRepository.getSummary(),
+        ]);
+
+        const seenLotCodes = new Set<string>();
+        const deduplicatedLots = [...lotsData].filter((l) => {
+          const code = (l.lotCode || l.id || '').toUpperCase();
+          if (!code || seenLotCodes.has(code)) return false;
+          seenLotCodes.add(code);
+          return true;
+        });
+
+        setLots(deduplicatedLots);
+        setCandidates(candData);
+        setAllDeals(allDealsData);
+
+        const aliases = getEmployeeAliases(user);
+        const myLotCodes = new Set(
+          deduplicatedLots
+            .filter((l) => matchesEmployeeAliases(l, aliases))
+            .map((l) => String(l.lotCode || '').toUpperCase())
+        );
+        const myDeals = allDealsData.filter(
+          (d) =>
+            matchesEmployeeAliases(d, aliases) ||
+            (d.lotCode && myLotCodes.has(String(d.lotCode).toUpperCase()))
+        );
+        setEmployeeDeals(myDeals);
+        return;
+      }
+
       const [
         kpiData,
         lotsData,
@@ -239,21 +273,6 @@ export const AdminDashboardPage: React.FC = () => {
       setAllDeals(allDealsData);
       setDeveloperRequests(devReqsData);
       setDevelopersList(allDevsData);
-
-      if (isEmployee) {
-        const aliases = getEmployeeAliases(user);
-        const myLotCodes = new Set(
-          deduplicatedLots
-            .filter((l) => matchesEmployeeAliases(l, aliases))
-            .map((l) => String(l.lotCode || '').toUpperCase())
-        );
-        const myDeals = allDealsData.filter(
-          (d) =>
-            matchesEmployeeAliases(d, aliases) ||
-            (d.lotCode && myLotCodes.has(String(d.lotCode).toUpperCase()))
-        );
-        setEmployeeDeals(myDeals);
-      }
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
     } finally {

@@ -15,14 +15,27 @@ export type StaffModuleKey =
 const ALWAYS_ALLOWED_EMPLOYEE_MODULES = new Set<StaffModuleKey>(['dashboard', 'pipeline', 'profile']);
 const OWNER_ONLY_MODULES = new Set<StaffModuleKey>(['brokers', 'archive_logs', 'test_data']);
 
+export function isOwnerUser(user: UserProfile | null | undefined): boolean {
+  if (!user) return false;
+  const role = String(user.role || '').trim().toLowerCase();
+  const activeRole = String(user.activeRole || '').trim().toLowerCase();
+  if (role === 'owner' || role === 'admin' || activeRole === 'owner' || activeRole === 'admin') {
+    return true;
+  }
+  return Array.isArray(user.roles) && user.roles.some((r) => {
+    const low = String(r || '').trim().toLowerCase();
+    return low === 'owner' || low === 'admin';
+  });
+}
+
 /**
  * Checks whether an authenticated staff user is permitted to access a CRM module.
  * Mirrors backend `hasEmployeeModuleAccess` in `backend/src/lib/rbac.ts`.
  */
 export function hasEmployeeModuleAccess(user: UserProfile | null | undefined, moduleKey: StaffModuleKey): boolean {
   if (!user) return false;
-  if (user.role === 'owner' || user.role === 'admin') return true;
-  if (user.role !== 'employee') return false;
+  if (isOwnerUser(user)) return true;
+  if (user.role !== 'employee' && user.activeRole !== 'employee') return false;
   if (OWNER_ONLY_MODULES.has(moduleKey)) return false;
   if (ALWAYS_ALLOWED_EMPLOYEE_MODULES.has(moduleKey)) return true;
 

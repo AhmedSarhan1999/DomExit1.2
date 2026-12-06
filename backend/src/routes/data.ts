@@ -44,6 +44,7 @@ import {
   getEmployeeAssignedScope,
   hasExplicitCuratorAssignment,
   getEmployeeStaffIds,
+  invalidateEmployeeScopeCache,
 } from '../lib/rbac.js';
 import { validateArticleForPublish } from '../modules/proptech-ai/journalSeoService.js';
 import { writeServerAuditLog, CLIENT_AUDIT_ACTION_LABELS } from '../lib/auditLogger.js';
@@ -431,9 +432,13 @@ async function rekeyDraftAssetsToLot(params: {
   // Re-key photos from draft paths to photos/{lotCode}/...
   const rawPhotoCandidates = [
     ...(Array.isArray(lotItem.photos) ? lotItem.photos : []),
+    ...(Array.isArray(lotItem.photoUrls) ? lotItem.photoUrls : []),
+    ...(Array.isArray(lotItem.images) ? lotItem.images : []),
+    ...(Array.isArray(lotItem.approvedGalleryImages) ? lotItem.approvedGalleryImages : []),
+    ...(Array.isArray(lotItem.galleryImages) ? lotItem.galleryImages : []),
+    ...(Array.isArray(lotItem.curatorApprovedImages) ? lotItem.curatorApprovedImages : []),
     ...(Array.isArray(lotItem.sellerUploadedPhotos) ? lotItem.sellerUploadedPhotos : []),
     ...(Array.isArray(lotItem.sellerSubmittedImages) ? lotItem.sellerSubmittedImages : []),
-    ...(Array.isArray(lotItem.images) ? lotItem.images : []),
     ...(lotItem.imageUrl ? [lotItem.imageUrl] : []),
     ...(Array.isArray(sellerRequestItem.photos) ? sellerRequestItem.photos : []),
     ...(Array.isArray(sellerRequestItem.sellerUploadedPhotos) ? sellerRequestItem.sellerUploadedPhotos : []),
@@ -545,13 +550,17 @@ async function rekeyDraftAssetsToLot(params: {
   }
 
   if (rekeyedPhotos.length > 0) {
-    lotItem.imageUrl = rekeyedPhotos[0];
-    lotItem.images = rekeyedPhotos;
-    lotItem.photos = rekeyedPhotos;
-    lotItem.sellerUploadedPhotos = rekeyedPhotos;
-    lotItem.sellerSubmittedImages = rekeyedPhotos;
-    sellerRequestItem.photos = rekeyedPhotos;
-    sellerRequestItem.sellerUploadedPhotos = rekeyedPhotos;
+    const cleanRekeyed = normalizeLotPhotoList(rekeyedPhotos, lotCode);
+    lotItem.imageUrl = cleanRekeyed[0] || '';
+    lotItem.images = cleanRekeyed;
+    lotItem.photos = cleanRekeyed;
+    lotItem.photoUrls = cleanRekeyed;
+    lotItem.approvedGalleryImages = cleanRekeyed;
+    lotItem.galleryImages = cleanRekeyed;
+    lotItem.sellerUploadedPhotos = cleanRekeyed;
+    lotItem.sellerSubmittedImages = cleanRekeyed;
+    sellerRequestItem.photos = cleanRekeyed;
+    sellerRequestItem.sellerUploadedPhotos = cleanRekeyed;
   }
 
   if (mergedDocIds.length > 0 || rekeyedPhotos.length > 0) {
@@ -977,11 +986,81 @@ const OWNER_ONLY_COLLECTIONS = new Set([
   'users',
 ]);
 
+export function normalizeLotPhotoList(rawUrls: unknown, lotCode?: string): string[] {
+  if (!Array.isArray(rawUrls)) return [];
+  const cleaned = rawUrls
+    .map((u) => (typeof u === 'string' ? u.trim() : ''))
+    .filter(Boolean);
+  if (cleaned.length === 0) return [];
+
+  const canonicalFilenames = new Set<string>();
+  const lotPrefixRe = lotCode
+    ? new RegExp(`/photos/${String(lotCode).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/?#]+)`, 'i')
+    : /\/photos\/(?!drafts\/)[^/]+\/([^/?#]+)/i;
+
+  for (const url of cleaned) {
+    const m = url.match(lotPrefixRe);
+    if (m?.[1]) {
+      canonicalFilenames.add(m[1].toLowerCase());
+    }
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const url of cleaned) {
+    const draftMatch = url.match(/\/(?:photos\/)?drafts\/[^/]+\/([^/?#]+)/i);
+    if (draftMatch) {
+      const draftFile = draftMatch[1]?.toLowerCase();
+      if (canonicalFilenames.size > 0 && (canonicalFilenames.has(draftFile) || lotCode)) {
+        continue;
+      }
+    }
+    if (!seen.has(url)) {
+      seen.add(url);
+      result.push(url);
+    }
+  }
+  return result.slice(0, 20);
+}
+
+export function sanitizeLotPhotoFields(lot: Record<string, any>): Record<string, any> {
+  if (!lot || typeof lot !== 'object') return lot;
+  const lotCode = String(lot.lotCode || lot.code || lot.id || '').trim() || undefined;
+  const out: Record<string, any> = { ...lot };
+  for (const field of [
+    'images',
+    'photos',
+    'photoUrls',
+    'approvedGalleryImages',
+    'galleryImages',
+    'curatorApprovedImages',
+    'sellerUploadedPhotos',
+    'sellerSubmittedImages',
+  ] as const) {
+    if (Array.isArray(out[field])) {
+      out[field] = normalizeLotPhotoList(out[field], lotCode);
+    }
+  }
+  const primaryPool =
+    (Array.isArray(out.curatorApprovedImages) && out.curatorApprovedImages.length > 0 && out.curatorApprovedImages) ||
+    (Array.isArray(out.approvedGalleryImages) && out.approvedGalleryImages.length > 0 && out.approvedGalleryImages) ||
+    (Array.isArray(out.images) && out.images.length > 0 && out.images) ||
+    (Array.isArray(out.photos) && out.photos.length > 0 && out.photos) ||
+    [];
+  if (typeof out.imageUrl === 'string' && /\/(?:photos\/)?drafts\//i.test(out.imageUrl) && primaryPool[0]) {
+    out.imageUrl = primaryPool[0];
+  } else if (!out.imageUrl && primaryPool[0]) {
+    out.imageUrl = primaryPool[0];
+  }
+  return out;
+}
+
 export function sanitizeLotForPublic(lot: Record<string, any>, authUser: UserProfile | null): Record<string, any> {
   return toScopedLotDto(lot, authUser) ?? toPublicLotDto(lot);
 }
 
 export function projectLotForCard(lot: Record<string, any>): Record<string, any> {
+  const lotCode = String(lot.lotCode || lot.code || lot.id || '').trim() || undefined;
   const rawPhotos = Array.isArray(lot.curatorApprovedImages) && lot.curatorApprovedImages.length > 0
     ? lot.curatorApprovedImages
     : Array.isArray(lot.approvedGalleryImages) && lot.approvedGalleryImages.length > 0
@@ -992,9 +1071,13 @@ export function projectLotForCard(lot: Record<string, any>): Record<string, any>
     ? lot.images
     : [];
 
-  const photos = rawPhotos.slice(0, 4);
-  const images = rawPhotos.slice(0, 3);
-  const imageUrl = lot.imageUrl || rawPhotos[0] || '';
+  const cleanPhotos = normalizeLotPhotoList(rawPhotos, lotCode);
+  const photos = cleanPhotos.slice(0, 12);
+  const images = cleanPhotos.slice(0, 12);
+  const imageUrl =
+    (lot.imageUrl && !/\/(?:photos\/)?drafts\//i.test(String(lot.imageUrl)) ? lot.imageUrl : '') ||
+    cleanPhotos[0] ||
+    '';
 
   const areaM2 = lot.areaM2 ?? lot.area ?? 0;
   const totalFloors = lot.totalFloors ?? lot.floorsTotal ?? 0;
@@ -3340,14 +3423,14 @@ export async function handleData(
                 code: 'NOT_ASSIGNED_TO_LOT',
               });
             }
-            const lotRespDto = isAssignedEmp ? toScopedLotDto(item, authUser) : item;
+            const lotRespDto = sanitizeLotPhotoFields(isAssignedEmp ? toScopedLotDto(item, authUser)! : item);
             return json(event, 200, { item: lotRespDto }, {
               extraHeaders: { 'Cache-Control': 'private, no-store' },
             });
           }
 
           if (authUser?.role === 'owner') {
-            return json(event, 200, { item }, {
+            return json(event, 200, { item: sanitizeLotPhotoFields(item) }, {
               extraHeaders: { 'Cache-Control': 'private, no-store' },
             });
           }
@@ -3725,7 +3808,7 @@ export async function handleData(
           activeCount: matching.filter((l: any) => l.status === 'active' || l.status === 'available').length,
         };
 
-        const sliced = matching.slice(offset, offset + limit);
+        const sliced = matching.slice(offset, offset + limit).map(sanitizeLotPhotoFields);
         const finalItems =
           isStaff && fields === 'summary'
             ? sliced.map(projectLotForAdminSummary)
@@ -4770,7 +4853,14 @@ export async function handleData(
           itemToSave.is_test = true;
         }
 
-        await ydb.putItem(collection, itemToSave);
+        if (collection === 'lots') {
+        itemToSave = sanitizeLotPhotoFields(itemToSave);
+      }
+
+      await ydb.putItem(collection, itemToSave);
+      if (collection === 'lots' || collection === 'deals' || collection === 'seller_requests') {
+        invalidateEmployeeScopeCache();
+      }
       } catch (putErr: any) {
         if (collection === 'users' && method === 'POST' && typeof body.assignedEmployeeId === 'string' && body.assignedEmployeeId.trim()) {
           await rollbackOrphanEmployeeIfUnlinked(ydb, body.assignedEmployeeId);
@@ -4981,7 +5071,14 @@ export async function handleData(
         itemToSave.is_test = true;
       }
 
+      if (collection === 'lots') {
+        itemToSave = sanitizeLotPhotoFields(itemToSave);
+      }
+
       await ydb.putItem(collection, itemToSave);
+      if (collection === 'lots' || collection === 'deals' || collection === 'seller_requests') {
+        invalidateEmployeeScopeCache();
+      }
       if (collection === 'employees') {
         appCache.invalidatePrefix('auth:user:');
         memoryCache.invalidate('curators');
@@ -5864,7 +5961,14 @@ export async function handleData(
         itemToSave.is_test = true;
       }
 
+      if (collection === 'lots') {
+        itemToSave = sanitizeLotPhotoFields(itemToSave);
+      }
+
       await ydb.putItem(collection, itemToSave);
+      if (collection === 'lots' || collection === 'deals' || collection === 'seller_requests') {
+        invalidateEmployeeScopeCache();
+      }
       if (collection === 'seller_requests' && isUpdate) {
         const nextSrCurator = itemToSave.assignedCuratorId || itemToSave.assignedEmployeeId || itemToSave.curatorId;
         if (
@@ -6571,7 +6675,14 @@ export async function handleData(
           }
         }
 
-        await ydb.putItem(collection, itemToSave);
+        if (collection === 'lots') {
+        itemToSave = sanitizeLotPhotoFields(itemToSave);
+      }
+
+      await ydb.putItem(collection, itemToSave);
+      if (collection === 'lots' || collection === 'deals' || collection === 'seller_requests') {
+        invalidateEmployeeScopeCache();
+      }
 
         const nextCurator = itemToSave.assignedCuratorId || itemToSave.assignedEmployeeId || itemToSave.curatorId;
         const prevCurator =
@@ -6808,7 +6919,14 @@ export async function handleData(
         itemToSave.is_test = true;
       }
 
+      if (collection === 'lots') {
+        itemToSave = sanitizeLotPhotoFields(itemToSave);
+      }
+
       await ydb.putItem(collection, itemToSave);
+      if (collection === 'lots' || collection === 'deals' || collection === 'seller_requests') {
+        invalidateEmployeeScopeCache();
+      }
       if (collection === 'market_settings') {
         memoryCache.invalidate('market_settings');
         appCache.invalidatePrefix('market_settings');
