@@ -480,6 +480,8 @@ export async function deleteTestDataRecord(params: {
 
   let deletedDbCount = 0;
   let deletedS3Count = 0;
+  let lotFilesDeleted = 0;
+  let dealFilesDeleted = 0;
 
   const safeDeleteDb = async (table: string, itemId: string) => {
     if (!itemId) return;
@@ -487,14 +489,26 @@ export async function deleteTestDataRecord(params: {
     deletedDbCount++;
   };
 
-  const safeDeleteS3Key = async (bucket: string, key?: string) => {
+  const safeDeleteS3Key = async (bucket: string, key?: string, category: 'lot' | 'deal' = 'lot') => {
     const cleanKey = String(key || '').trim();
     if (!bucket || !cleanKey) return;
     try {
       await deleteS3Object(bucket, cleanKey);
       deletedS3Count++;
+      if (category === 'deal') dealFilesDeleted++;
+      else lotFilesDeleted++;
     } catch {
       // non-fatal if object already absent
+    }
+  };
+
+  const safeDeleteS3Prefix = async (bucket: string, prefix: string, category: 'lot' | 'deal' = 'lot') => {
+    if (!bucket || !prefix) return;
+    const count = await deleteS3ObjectsByPrefix(bucket, prefix).catch(() => 0);
+    if (count > 0) {
+      deletedS3Count += count;
+      if (category === 'deal') dealFilesDeleted += count;
+      else lotFilesDeleted += count;
     }
   };
 
@@ -531,7 +545,7 @@ export async function deleteTestDataRecord(params: {
     const deletedDocIds = new Set<string>();
     for (const doc of (vaultDocs || []).filter(matchesDeal)) {
       if (doc.id) deletedDocIds.add(String(doc.id));
-      await safeDeleteS3Key(doc.bucket || cfg.S3_PRIVATE_BUCKET, doc.objectKey || doc.s3Key);
+      await safeDeleteS3Key(doc.bucket || cfg.S3_PRIVATE_BUCKET, doc.objectKey || doc.s3Key, 'deal');
       await safeDeleteDb('documents_vault', doc.id);
     }
 
@@ -540,7 +554,7 @@ export async function deleteTestDataRecord(params: {
       if (!job?.id) continue;
       if (matchesDeal(job) || (job.documentId && deletedDocIds.has(String(job.documentId)))) {
         deletedOcrJobIds.add(String(job.id));
-        await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, job.rawTextS3Key);
+        await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, job.rawTextS3Key, 'deal');
         await safeDeleteDb('ai_ocr_jobs', job.id);
       }
     }
@@ -552,8 +566,18 @@ export async function deleteTestDataRecord(params: {
       }
     }
 
-    if (dealIdUpper) {
-      deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `documents/${dealIdUpper}/`).catch(() => 0);
+    const dealLotCode = String(deal?.lotCode || deal?.lotId || '').trim().toUpperCase();
+    const dealPrefixIds = new Set<string>();
+    if (dealIdUpper) dealPrefixIds.add(dealIdUpper);
+    if (dealLotCode) dealPrefixIds.add(`DEAL-${dealLotCode}`);
+    for (const dId of dealPrefixIds) {
+      await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `documents/${dId}/`, 'deal');
+    }
+    if (dealLotCode) {
+      const linkedLot = await ydb.getItem('lots', dealLotCode).catch(() => null);
+      if (!linkedLot || linkedLot.is_test === true) {
+        await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `documents/${dealLotCode}/`, 'lot');
+      }
     }
   };
 
@@ -612,7 +636,15 @@ export async function deleteTestDataRecord(params: {
     const deletedDocIds = new Set<string>();
     for (const doc of (vaultDocs || []).filter(matchesLotOrDeal)) {
       if (doc.id) deletedDocIds.add(String(doc.id));
-      await safeDeleteS3Key(doc.bucket || cfg.S3_PRIVATE_BUCKET, doc.objectKey || doc.s3Key);
+      const docKey = String(doc.objectKey || doc.s3Key || '').trim();
+      const docDid = String(doc.dealId || '').trim().toUpperCase();
+      const docEid = String(doc.entityId || '').trim().toUpperCase();
+      const isDealDoc =
+        doc.entityType === 'deal' ||
+        (docDid && matchedDealIds.has(docDid)) ||
+        (docEid && matchedDealIds.has(docEid)) ||
+        docKey.toUpperCase().startsWith('DOCUMENTS/DEAL-');
+      await safeDeleteS3Key(doc.bucket || cfg.S3_PRIVATE_BUCKET, docKey, isDealDoc ? 'deal' : 'lot');
       await safeDeleteDb('documents_vault', doc.id);
     }
 
@@ -621,7 +653,7 @@ export async function deleteTestDataRecord(params: {
       if (!job?.id) continue;
       if (matchesLotOrDeal(job) || (job.documentId && deletedDocIds.has(String(job.documentId)))) {
         deletedOcrJobIds.add(String(job.id));
-        await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, job.rawTextS3Key);
+        await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, job.rawTextS3Key, 'lot');
         await safeDeleteDb('ai_ocr_jobs', job.id);
       }
     }
@@ -648,16 +680,19 @@ export async function deleteTestDataRecord(params: {
     );
     for (const rawUrl of rawPhotos) {
       const key = normalizeS3KeyFromUrl(String(rawUrl), cfg.S3_ENDPOINT, cfg.S3_PUBLIC_BUCKET);
-      if (key) await safeDeleteS3Key(cfg.S3_PUBLIC_BUCKET, key);
+      if (key) await safeDeleteS3Key(cfg.S3_PUBLIC_BUCKET, key, 'lot');
     }
 
-    if (lotCode) {
-      deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PUBLIC_BUCKET, `photos/${lotCode}/`).catch(() => 0);
-      deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `documents/${lotCode}/`).catch(() => 0);
-      deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `_ai_ocr/${lotCode}/`).catch(() => 0);
+    const lotKeys = Array.from(new Set([lotCode, lotId.toUpperCase()].filter(Boolean)));
+    const dealPrefixIds = new Set<string>(matchedDealIds);
+    for (const k of lotKeys) {
+      dealPrefixIds.add(`DEAL-${k}`);
+      await safeDeleteS3Prefix(cfg.S3_PUBLIC_BUCKET, `photos/${k}/`, 'lot');
+      await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `documents/${k}/`, 'lot');
+      await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `_ai_ocr/${k}/`, 'lot');
     }
-    for (const dealId of matchedDealIds) {
-      deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `documents/${dealId}/`).catch(() => 0);
+    for (const dealId of dealPrefixIds) {
+      await safeDeleteS3Prefix(cfg.S3_PRIVATE_BUCKET, `documents/${dealId}/`, 'deal');
     }
   };
 
@@ -796,6 +831,28 @@ export async function deleteTestDataRecord(params: {
   appCache.invalidatePrefix('lot:');
 
   const nowIso = new Date().toISOString();
+  if (normalizedType === 'lot' || normalizedType === 'deal' || lotFilesDeleted > 0 || dealFilesDeleted > 0) {
+    await writeServerAuditLog({
+      actionType: 'test_data_s3_cascade_deleted',
+      userId: authUser.id,
+      authUser,
+      entityType: normalizedType,
+      entityId: cleanId,
+      ...(record.lotCode ? { lotCode: String(record.lotCode) } : {}),
+      ...(normalizedType === 'deal' ? { dealId: cleanId } : {}),
+      title: `Каскадная очистка S3 (${normalizedType}: ${cleanId})`,
+      description: `Удалено объектов S3: лот=${lotFilesDeleted}, сделка=${dealFilesDeleted} (всего=${deletedS3Count}).`,
+      payload: {
+        action: 'test_data_s3_cascade_deleted',
+        details: { lotFilesDeleted, dealFilesDeleted },
+        lotFilesDeleted,
+        dealFilesDeleted,
+        totalS3Deleted: deletedS3Count,
+        deletedAt: nowIso,
+      },
+    });
+  }
+
   await writeServerAuditLog({
     actionType: 'test_data_deleted',
     title: `Удалены тестовые данные (${normalizedType}: ${cleanId})`,
@@ -808,6 +865,8 @@ export async function deleteTestDataRecord(params: {
       deletedId: cleanId,
       deletedDbCount,
       deletedS3Count,
+      lotFilesDeleted,
+      dealFilesDeleted,
       deletedAt: nowIso,
     },
   });

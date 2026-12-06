@@ -29,6 +29,7 @@ export const AUDIT_ACTION_TYPES = [
   'ai_config_updated',
   'test_data_deleted',
   'test_data_deletion_rejected',
+  'test_data_s3_cascade_deleted',
   'other',
 ] as const;
 
@@ -70,6 +71,7 @@ export const CLIENT_AUDIT_ACTION_LABELS: Record<string, string> = {
   ai_config_updated: 'Обновление конфигурации AI Lab',
   test_data_deleted: 'Удаление тестовых данных',
   test_data_deletion_rejected: 'Блокировка удаления реальных данных',
+  test_data_s3_cascade_deleted: 'Каскадная очистка S3 тестовых данных',
   client_portal_view: 'Просмотр клиентского портала',
   ui_telemetry_event: 'Телеметрия интерфейса',
 };

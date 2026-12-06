@@ -282,6 +282,19 @@ export function parseVisionResponseChunks(rawText: string): any[] {
     }
   }
 
+  if (chunks.length === 0) {
+    // Pass 4: last-resort regex extraction of outer JSON object if line-by-line failed
+    const match = trimmed.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        const parsed = JSON.parse(match[0]);
+        pushParsedChunk(chunks, parsed);
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   return chunks;
 }
 

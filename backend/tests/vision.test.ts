@@ -109,3 +109,15 @@ test('parseStructuredGptJson extracts first balanced JSON object when GPT append
   const parsed = parseStructuredGptJson(gptResponse);
   assert.deepEqual(parsed, { developerConsentRequired: false, summary: 'OK' });
 });
+
+test('ignores leading garbage, trailing garbage, and stray unclosed braces after valid multi-page JSON', () => {
+  const p1 = JSON.stringify(makeVisionChunk(1, 'Стр 1'));
+  const p2 = JSON.stringify(makeVisionChunk(2, 'Стр 2'));
+  const noisyPayload = `LOG_PREFIX_GARBAGE ${p1}\n${p2}\nTRAILING_GARBAGE {unclosed_brace_noise`;
+
+  const extracted = parseVisionPagesFromRawResponse(noisyPayload, 15);
+  assert.equal(extracted.completed, true);
+  assert.equal(extracted.pages.length, 2);
+  assert.equal(extracted.pages[0].fullText, 'Стр 1');
+  assert.equal(extracted.pages[1].fullText, 'Стр 2');
+});
