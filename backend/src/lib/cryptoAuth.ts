@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { AuthSessionPayload, UserProfile, YcHttpEvent } from '../types.js';
-import { normalizeHeaders, parseCookies } from './http.js';
+import { normalizeHeaders, parseCookies, DEFAULT_SESSION_TTL_SECONDS } from './http.js';
+
+export const SESSION_TTL_SECONDS = DEFAULT_SESSION_TTL_SECONDS;
+export const SESSION_REFRESH_THRESHOLD_SECONDS = 900;
 import { getConfig } from './config.js';
 import { getYdbClient } from './ydbClient.js';
 import { appCache } from './cache.js';
@@ -55,7 +58,7 @@ function base64UrlDecode(str: string): string {
 export function createJwt(
   payload: Record<string, any>,
   secret: string,
-  expiresInSeconds = 604800
+  expiresInSeconds = SESSION_TTL_SECONDS
 ): string {
   const header = { alg: 'HS256', typ: 'JWT' };
   const now = Math.floor(Date.now() / 1000);
@@ -149,7 +152,12 @@ export function invalidateAuthUserCache(userId?: string | null): void {
   appCache.delete(getAuthUserCacheKey(userId));
 }
 
-export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProfile | null> {
+export type ResolveAuthResult =
+  | { status: 'ok'; user: UserProfile; payload: AuthSessionPayload }
+  | { status: 'unauthenticated' }
+  | { status: 'transient_error'; error: string };
+
+export async function resolveAuthenticatedUser(event: YcHttpEvent): Promise<ResolveAuthResult> {
   const cookies = parseCookies(event);
   let token = cookies['domexit_session'];
   if (!token) {
@@ -159,11 +167,11 @@ export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProf
       token = authHdr.slice(7).trim();
     }
   }
-  if (!token) return null;
+  if (!token) return { status: 'unauthenticated' };
 
   const cfg = getConfig();
   const payload = verifyJwt<AuthSessionPayload>(token, cfg.JWT_SIGNING_SECRET);
-  if (!payload?.userId) return null;
+  if (!payload?.userId) return { status: 'unauthenticated' };
 
   try {
     const cacheKey = getAuthUserCacheKey(payload.userId);
@@ -171,8 +179,13 @@ export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProf
 
     if (!user) {
       const ydb = getYdbClient();
-      user = await ydb.getItem<UserProfile>('users', payload.userId);
-      if (!user) return null;
+      try {
+        user = await ydb.getItem<UserProfile>('users', payload.userId);
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        user = await ydb.getItem<UserProfile>('users', payload.userId);
+      }
+      if (!user) return { status: 'unauthenticated' };
       if (user.role === 'employee' || user.role === 'owner') {
         try {
           const empId = user.assignedEmployeeId || (user.id === 'usr-staff-002' ? 'emp-1' : undefined);
@@ -225,13 +238,13 @@ export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProf
     const uAny = user as any;
     if (uAny.isBlocked === true || uAny.blocked === true || uAny.status === 'blocked') {
       appCache.delete(cacheKey);
-      return null;
+      return { status: 'unauthenticated' };
     }
 
     // Verify token version for session invalidation (defaults to 1 if unset)
     const expectedTokenVersion = user.tokenVersion ?? 1;
     if (payload.tv !== undefined && payload.tv !== expectedTokenVersion) {
-      return null;
+      return { status: 'unauthenticated' };
     }
 
     // Never expose passwordHash; compute secure provider and password status
@@ -250,9 +263,14 @@ export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProf
       tokenVersion: expectedTokenVersion,
     };
     delete cleanUser.passwordHash;
-    return cleanUser;
+    return { status: 'ok', user: cleanUser, payload };
   } catch (err: any) {
-    console.error('[getAuthenticatedUser] Failed reading user from YDB:', err.message);
-    return null;
+    console.error('[resolveAuthenticatedUser] Failed reading user from YDB:', err.message);
+    return { status: 'transient_error', error: err?.message || 'YDB_TRANSIENT_ERROR' };
   }
+}
+
+export async function getAuthenticatedUser(event: YcHttpEvent): Promise<UserProfile | null> {
+  const res = await resolveAuthenticatedUser(event);
+  return res.status === 'ok' ? res.user : null;
 }

@@ -18,7 +18,12 @@ import { recordJournalEvent } from '../lib/journal.js';
 import { callTelegramApi, escapeHtml } from '../lib/telegramClient.js';
 import { findTelegramBindingByUser } from '../lib/telegramWorkflow.js';
 import { createPresignedDownloadUrl, headS3Object } from '../lib/s3Client.js';
-import { isEmployeeAssignedToRecord, getEmployeeAssignedScope } from '../lib/rbac.js';
+import {
+  isEmployeeAssignedToRecord,
+  getEmployeeAssignedScope,
+  getEmployeeAssignedClientUserIds,
+  isRecordInEmployeeScope,
+} from '../lib/rbac.js';
 import { recordSecurityIncident } from '../lib/anomalyDetector.js';
 import { logger } from '../lib/logger.js';
 
@@ -307,6 +312,12 @@ export async function handleTierVerification(
         filtered.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       }
 
+      if (authUser.role === 'employee') {
+        const scope = await getEmployeeAssignedScope(authUser, ydb);
+        const assignedClientUserIds = await getEmployeeAssignedClientUserIds(scope, ydb);
+        filtered = filtered.filter((r) => isRecordInEmployeeScope(authUser, r, scope, assignedClientUserIds));
+      }
+
       const total = filtered.length;
       const totalPages = Math.ceil(total / limit) || 1;
       const startIndex = (page - 1) * limit;
@@ -452,6 +463,17 @@ export async function handleTierVerification(
       const req = await ydb.getItem<TierVerificationRequest>('tier_verification_requests', requestId);
       if (!req) {
         return json(event, 404, { error: 'Заявка не найдена' });
+      }
+
+      if (authUser.role === 'employee') {
+        const scope = await getEmployeeAssignedScope(authUser, ydb);
+        const assignedClientUserIds = await getEmployeeAssignedClientUserIds(scope, ydb);
+        if (!isRecordInEmployeeScope(authUser, req, scope, assignedClientUserIds)) {
+          return json(event, 403, {
+            error: 'Доступ ограничен: вы не назначены куратором этого клиента или заявки',
+            code: 'FORBIDDEN_CURATOR_SCOPE',
+          });
+        }
       }
 
       if (req.status !== 'pending') {

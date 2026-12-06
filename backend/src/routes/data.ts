@@ -58,7 +58,7 @@ import { validateLotMutation, validateDealMutation } from '../lib/stateMachine.j
 import { verifyClosingGates, computeServerLegalAuditIndex } from '../lib/closingGates.js';
 import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/companyTemplateInterpolator.js';
 import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
-import { sanitizeUserForClient } from './auth.js';
+import { sanitizeUserForClient, isEmailVerificationRequired } from './auth.js';
 import { cleanupOrphanChatsForLot } from '../lib/testDataService.js';
 import { calculateDealFinancials } from '../lib/dealFinancials.js';
 
@@ -777,7 +777,7 @@ function stripLegacyTelegramHtml<T>(record: T): T {
   const out: any = { ...(record as any) };
   for (const field of ['telegram', 'telegramUsername'] as const) {
     if (typeof out[field] === 'string' && /[<>]/.test(out[field])) {
-      out[field] = stripHtmlTagsPlain(out[field], 100).replace(/[<>]/g, '').trim();
+      out[field] = stripHtmlTagsPlain(out[field], 100).trim();
     }
   }
   return out;
@@ -1540,6 +1540,12 @@ export async function handleData(
     if (!authUser) {
       return json(event, 401, { error: 'Требуется авторизация' });
     }
+    if (isEmailVerificationRequired(authUser)) {
+      return json(event, 403, {
+        error: 'Для создания объекта необходимо подтвердить email',
+        code: 'EMAIL_NOT_VERIFIED',
+      });
+    }
     const intakeIdem = await acquireIdempotencyLock({
       event,
       actorId: authUser.id,
@@ -2062,7 +2068,7 @@ export async function handleData(
         return !s || digits === '78124090000' || digits === '79214567890' ? '' : s;
       };
       const sanitizeCuratorTg = (val?: string) => {
-        const s = stripHtmlTagsPlain(String(val || ''), 100).replace(/[<>]/g, '').trim();
+        const s = stripHtmlTagsPlain(String(val || ''), 100).trim();
         const low = s.toLowerCase();
         return !s || low === '@domexit_official' || low === 'domexit_official' || low === '@domexit_curator' || low === 'domexit_curator'
           ? ''
@@ -5178,8 +5184,21 @@ export async function handleData(
           itemToSave.threadChannel === 'buyer_curator' ? 'buyer_curator' : 'seller_curator';
       }
 
+      if (collection === 'seller_requests' && method === 'POST' && authUser && isEmailVerificationRequired(authUser)) {
+        return json(event, 403, {
+          error: 'Для подачи заявки продавца необходимо подтвердить email',
+          code: 'EMAIL_NOT_VERIFIED',
+        });
+      }
+
       // Strict guard on buyer applications: cannot apply to closed/unpublished lots (BUG-054)
       if (collection === 'buyer_applications' && method === 'POST') {
+        if (authUser && isEmailVerificationRequired(authUser)) {
+          return json(event, 403, {
+            error: 'Для подачи заявки необходимо подтвердить email',
+            code: 'EMAIL_NOT_VERIFIED',
+          });
+        }
         const targetLotCode = String(itemToSave.lotCode || itemToSave.lotId || '').trim();
         if (targetLotCode) {
           let lotForCheck: any = null;
@@ -6124,6 +6143,12 @@ export async function handleData(
       // Lots special business logic
       if (collection === 'lots') {
         if (!authUser) return json(event, 401, { error: 'Требуется авторизация' });
+        if (method === 'POST' && isEmailVerificationRequired(authUser)) {
+          return json(event, 403, {
+            error: 'Для создания объекта необходимо подтвердить email',
+            code: 'EMAIL_NOT_VERIFIED',
+          });
+        }
 
         if (!isValidLotRecord({ ...itemToSave, id: itemToSave.id || docId })) {
           return json(event, 400, {

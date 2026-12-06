@@ -22,7 +22,12 @@ import crypto from 'node:crypto';
 import { YcHttpEvent, YcHttpResponse } from '../types.js';
 import { json, normalizeHeaders } from '../lib/http.js';
 import { getAuthenticatedUser } from '../lib/cryptoAuth.js';
-import { isEmployeeAssignedToRecord } from '../lib/rbac.js';
+import {
+  isEmployeeAssignedToRecord,
+  getEmployeeAssignedScope,
+  getEmployeeAssignedClientUserIds,
+  isRecordInEmployeeScope,
+} from '../lib/rbac.js';
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getConfig } from '../lib/config.js';
 import { consumeQuota } from '../lib/anomalyDetector.js';
@@ -2083,7 +2088,13 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     }
 
     try {
-      const handoffs = await getPendingHandoffs();
+      let handoffs = await getPendingHandoffs();
+      if (userRole === 'employee') {
+        const ydb = getYdbClient();
+        const scope = await getEmployeeAssignedScope(authUser, ydb);
+        const assignedClientUserIds = await getEmployeeAssignedClientUserIds(scope, ydb);
+        handoffs = handoffs.filter((s) => isRecordInEmployeeScope(authUser, s, scope, assignedClientUserIds));
+      }
       return json(event, 200, { ok: true, handoffs });
     } catch (err: any) {
       return json(event, 500, { error: err.message || 'Ошибка загрузки запросов куратора' });
@@ -2100,6 +2111,21 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
 
     const sessionId = subPath.replace('/concierge/handoffs/', '').trim();
     try {
+      if (userRole === 'employee') {
+        const ydb = getYdbClient();
+        const session = await ydb.getItem<any>('ai_concierge_sessions', sessionId);
+        if (!session) {
+          return json(event, 404, { error: 'Сессия не найдена' });
+        }
+        const scope = await getEmployeeAssignedScope(authUser, ydb);
+        const assignedClientUserIds = await getEmployeeAssignedClientUserIds(scope, ydb);
+        if (!isRecordInEmployeeScope(authUser, session, scope, assignedClientUserIds)) {
+          return json(event, 403, {
+            error: 'Доступ ограничен: вы не назначены куратором этого клиента',
+            code: 'FORBIDDEN_CURATOR_SCOPE',
+          });
+        }
+      }
       const res = await resolveHandoff(sessionId, authUser.id);
       return json(event, 200, res);
     } catch (err: any) {
@@ -2153,14 +2179,25 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     }
 
     const lotCode = (event.queryStringParameters?.lotCode || '').trim();
+    const ydb = getYdbClient();
+    const employeeScope = userRole === 'employee' ? await getEmployeeAssignedScope(authUser, ydb) : null;
+
     if (lotCode) {
+      if (employeeScope && !employeeScope.assignedLotCodes.has(lotCode.toUpperCase())) {
+        return json(event, 403, {
+          error: 'Доступ ограничен: вы не назначены куратором этого объекта',
+          code: 'FORBIDDEN_CURATOR_SCOPE',
+        });
+      }
       const records = await getKycChecksForLot(lotCode);
       return json(event, 200, { ok: true, records });
     }
 
-    const ydb = getYdbClient();
     try {
-      const records = await ydb.scanAll<any>('kyc_checks', 50).catch(() => []);
+      let records = await ydb.scanAll<any>('kyc_checks', 50).catch(() => []);
+      if (employeeScope) {
+        records = records.filter((r) => isRecordInEmployeeScope(authUser, r, employeeScope));
+      }
       const sorted = records.sort((a, b) => (b.checkedAt || '').localeCompare(a.checkedAt || ''));
       return json(event, 200, { ok: true, records: sorted });
     } catch (err: any) {
@@ -2181,6 +2218,17 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
     const check = await getCachedCheckById(checkId);
     if (!check || !check.protocolS3Key) {
       return json(event, 404, { error: 'Протокол проверки не найден' });
+    }
+
+    if (userRole === 'employee') {
+      const ydb = getYdbClient();
+      const scope = await getEmployeeAssignedScope(authUser, ydb);
+      if (!isRecordInEmployeeScope(authUser, check, scope)) {
+        return json(event, 403, {
+          error: 'Доступ ограничен: вы не назначены куратором этого объекта',
+          code: 'FORBIDDEN_CURATOR_SCOPE',
+        });
+      }
     }
 
     const downloadUrl = await getProtocolDownloadUrl(check.protocolS3Key);

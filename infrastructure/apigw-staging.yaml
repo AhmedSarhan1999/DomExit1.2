@@ -67,13 +67,19 @@ paths:
         service_account_id: aje70eogmpm04c84rsnl
   /robots.txt:
     get:
-      summary: Search engine robots.txt
+      summary: Search engine robots.txt (Staging Disallow All)
       operationId: robotsTxt
       x-yc-apigateway-integration:
-        type: object_storage
-        bucket: domexit-web-staging
-        object: robots.txt
-        service_account_id: aje70eogmpm04c84rsnl
+        type: cloud_functions
+        function_id: d4ep633b03be8trc7d28
+        service_account_id: ajeiih4m2srb9o9m2l9d
+    head:
+      summary: Search engine robots.txt HEAD
+      operationId: robotsTxtHead
+      x-yc-apigateway-integration:
+        type: cloud_functions
+        function_id: d4ep633b03be8trc7d28
+        service_account_id: ajeiih4m2srb9o9m2l9d
   /favicon.svg:
     get:
       summary: Site favicon SVG

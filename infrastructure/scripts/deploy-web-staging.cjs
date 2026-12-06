@@ -177,7 +177,10 @@ async function deploy() {
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=86400';
 
-    const fileBuffer = fs.readFileSync(file.fullPath);
+    const fileBuffer =
+      file.relPath === 'robots.txt'
+        ? Buffer.from('User-agent: *\nDisallow: /\n', 'utf-8')
+        : fs.readFileSync(file.fullPath);
     totalBytes += fileBuffer.length;
 
     const cmd = new PutObjectCommand({

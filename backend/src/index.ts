@@ -238,17 +238,19 @@ async function serveRootHtmlWithHeaders(event: YcHttpEvent, cfg: any, pathname: 
   }
 
   const routeMeta = await resolveSpaRouteMeta(pathname);
-  const renderedHtml = applySeoMetaToHtml(html, routeMeta);
+  const effectiveMeta: SpaRouteMeta =
+    cfg.APP_ENV !== 'production' ? { ...routeMeta, noindex: true } : routeMeta;
+  const renderedHtml = applySeoMetaToHtml(html, effectiveMeta);
 
   return {
-    statusCode: routeMeta.matched ? 200 : 404,
+    statusCode: effectiveMeta.matched ? 200 : 404,
     headers: {
       ...MANDATORY_SECURITY_HEADERS,
       ...resolveCorsHeaders(event, cfg.PUBLIC_BASE_URL, cfg.APP_ENV, cfg.PROD_CUSTOM_DOMAIN),
       'Content-Security-Policy': PUBLIC_HTML_CSP,
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
-      ...(routeMeta.noindex ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
+      ...(effectiveMeta.noindex ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
     },
     body: renderedHtml,
     isBase64Encoded: false,
@@ -312,8 +314,36 @@ export async function handler(event: YcHttpEvent, context?: any): Promise<YcHttp
   let response: YcHttpResponse;
 
   try {
+    // -1. Environment-aware robots.txt (Staging strictly Disallow: /)
+    if (path === '/robots.txt' && (method === 'GET' || method === 'HEAD')) {
+      const robotsBody =
+        cfg.APP_ENV !== 'production'
+          ? 'User-agent: *\nDisallow: /\n'
+          : [
+              'User-agent: *',
+              'Allow: /',
+              'Disallow: /admin',
+              'Disallow: /portal',
+              'Disallow: /login',
+              'Disallow: /register',
+              'Disallow: /api/',
+              'Sitemap: https://domexit.ru/sitemap.xml',
+              '',
+            ].join('\n');
+      response = {
+        statusCode: 200,
+        headers: {
+          ...MANDATORY_SECURITY_HEADERS,
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+          ...(cfg.APP_ENV !== 'production' ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
+        },
+        body: method === 'HEAD' ? '' : robotsBody,
+        isBase64Encoded: false,
+      };
+    }
     // 0. Root HTML & all public SPA subpaths with strict HTTP security headers (BUG-203, 403)
-    if (method === 'GET' && isSpaHtmlSubpath(path)) {
+    else if (method === 'GET' && isSpaHtmlSubpath(path)) {
       response = await serveRootHtmlWithHeaders(event, cfg, path);
     }
     // 1. Health Check

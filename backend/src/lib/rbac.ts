@@ -251,6 +251,109 @@ export async function getEmployeeAssignedScope(
 }
 
 /**
+ * Collects client user IDs (sellers, buyers, applicants) belonging to an employee's assigned lots/deals.
+ */
+export async function getEmployeeAssignedClientUserIds(
+  scope: {
+    assignedLots: any[];
+    assignedDeals: any[];
+    assignedLotCodes: Set<string>;
+  },
+  ydb: {
+    scanAll: <T = any>(table: string, limit?: number) => Promise<T[]>;
+    isV2TablesEnabled?: () => boolean;
+    queryAllByIndex?: <T = any>(params: any, maxPages?: number) => Promise<T[]>;
+  }
+): Promise<Set<string>> {
+  const clientIds = new Set<string>();
+  const addId = (val: unknown) => {
+    const clean = String(val || '').trim();
+    if (clean) clientIds.add(clean);
+  };
+
+  for (const l of scope.assignedLots || []) {
+    addId(l?.sellerId);
+    addId(l?.sellerUserId);
+    addId(l?.ownerId);
+    addId(l?.buyerId);
+    addId(l?.buyerUserId);
+  }
+
+  for (const d of scope.assignedDeals || []) {
+    addId(d?.sellerId);
+    addId(d?.sellerUserId);
+    addId(d?.buyerId);
+    addId(d?.buyerUserId);
+  }
+
+  if (scope.assignedLotCodes.size > 0) {
+    const useV2 = Boolean(ydb.isV2TablesEnabled?.() && ydb.queryAllByIndex);
+    let apps: any[] = [];
+    if (useV2 && ydb.queryAllByIndex) {
+      const lotKeys = Array.from(scope.assignedLotCodes).slice(0, 30);
+      const chunks = await Promise.all(
+        lotKeys.map((lk) =>
+          ydb
+            .queryAllByIndex!<any>({
+              tableName: 'buyer_applications',
+              indexName: 'lotId-createdAt-index',
+              hashKey: 'lotId',
+              hashValue: lk,
+              limit: 100,
+            })
+            .catch(() => [])
+        )
+      );
+      apps = chunks.flat();
+    } else {
+      const allApps = await ydb.scanAll<any>('buyer_applications', 500).catch(() => []);
+      apps = (allApps || []).filter((a: any) => {
+        const lc = String(a?.lotCode || a?.lotId || '').trim().toUpperCase();
+        return Boolean(lc && scope.assignedLotCodes.has(lc));
+      });
+    }
+    for (const a of apps) {
+      addId(a?.userId);
+      addId(a?.buyerId);
+      addId(a?.buyerUserId);
+    }
+  }
+
+  return clientIds;
+}
+
+/**
+ * Fail-closed check verifying whether a record (tier request, KYC check, concierge session)
+ * falls within an employee's assigned curator scope.
+ */
+export function isRecordInEmployeeScope(
+  authUser: { id?: string; userId?: string; role?: string; assignedEmployeeId?: string; employeeAliases?: string[]; email?: string } | null | undefined,
+  record: Record<string, any> | null | undefined,
+  scope: { assignedLotCodes: Set<string> },
+  assignedClientUserIds?: Set<string>
+): boolean {
+  if (!authUser || !record) return false;
+  if (authUser.role === 'owner') return true;
+  if (authUser.role !== 'employee') return false;
+
+  if (hasExplicitCuratorAssignment(record)) {
+    return isEmployeeAssignedToRecord(authUser, record);
+  }
+
+  const lc = String(record.lotCode || record.lotId || '').trim().toUpperCase();
+  if (lc && scope.assignedLotCodes.has(lc)) {
+    return true;
+  }
+
+  const uid = String(record.userId || '').trim();
+  if (uid && assignedClientUserIds && assignedClientUserIds.has(uid)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Returns role- and 152-FZ-scoped chat messages for owner, assigned employee, seller, or buyer.
  */
 export async function getVisibleChatMessages(

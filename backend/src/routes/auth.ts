@@ -10,6 +10,7 @@ import {
   clearSessionCookie,
   createOAuthStateCookie,
   clearOAuthStateCookie,
+  DEFAULT_SESSION_TTL_SECONDS,
 } from '../lib/http.js';
 import { getConfig } from '../lib/config.js';
 import { getYdbClient } from '../lib/ydbClient.js';
@@ -19,6 +20,8 @@ import {
   createJwt,
   verifyJwt,
   getAuthenticatedUser,
+  resolveAuthenticatedUser,
+  SESSION_REFRESH_THRESHOLD_SECONDS,
   invalidateAuthUserCache,
   checkLoginRateLimit,
   recordFailedLogin,
@@ -40,6 +43,15 @@ import { validateTelegramHandle } from '../lib/validationAndGuards.js';
 
 const CLIENT_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const CANONICAL_POLICY_VERSION = '2026.1';
+
+export function isEmailVerificationRequired(user: UserProfile | null | undefined): boolean {
+  if (!user) return true;
+  if (user.emailVerified === false) return true;
+  if (user.role !== 'owner' && user.role !== 'employee' && user.emailVerified !== true) {
+    return true;
+  }
+  return false;
+}
 
 /**
  * Strips sensitive authentication & verification secrets from a user record
@@ -1146,10 +1158,23 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
 
   // GET /api/auth/me
   if (subPath === '/me' && method === 'GET') {
-    const user = await getAuthenticatedUser(event);
-    if (!user) {
-      return json(event, 401, { error: 'Не авторизован' }, { cookies: [clearSessionCookie()] });
+    const authResult = await resolveAuthenticatedUser(event);
+    if (authResult.status === 'transient_error') {
+      return json(event, 503, {
+        error: 'Временная ошибка проверки сессии, повторите запрос',
+        code: 'SESSION_CHECK_TRANSIENT_ERROR',
+      });
     }
+    if (authResult.status === 'unauthenticated') {
+      const hasSessionCookie = Boolean(parseCookies(event)['domexit_session']);
+      return json(
+        event,
+        401,
+        { error: 'Не авторизован' },
+        hasSessionCookie ? { cookies: [clearSessionCookie()] } : undefined
+      );
+    }
+    const user = authResult.user;
 
     // Auto-sync Telegram binding into user profile if missing in users table
     if (!user.telegram || !user.telegramUsername) {
@@ -1207,7 +1232,68 @@ export async function handleAuth(event: YcHttpEvent, subPath: string): Promise<Y
       ...((user as any).employeeAliases ? { employeeAliases: (user as any).employeeAliases } : {}),
     });
 
-    return json(event, 200, { user: cleanMe });
+    const nowSec = Math.floor(Date.now() / 1000);
+    const shouldRefreshSession =
+      !authResult.payload.iat || nowSec - authResult.payload.iat >= SESSION_REFRESH_THRESHOLD_SECONDS;
+    const refreshCookies = shouldRefreshSession
+      ? [
+          createSessionCookie(
+            createJwt(
+              {
+                userId: user.id,
+                role: user.role,
+                email: user.email,
+                tv: user.tokenVersion ?? 1,
+              },
+              cfg.JWT_SIGNING_SECRET,
+              DEFAULT_SESSION_TTL_SECONDS
+            ),
+            DEFAULT_SESSION_TTL_SECONDS
+          ),
+        ]
+      : undefined;
+
+    return json(
+      event,
+      200,
+      { user: cleanMe },
+      refreshCookies ? { cookies: refreshCookies } : undefined
+    );
+  }
+
+  // POST /api/auth/refresh — silent sliding session renewal
+  if (subPath === '/refresh' && method === 'POST') {
+    const authResult = await resolveAuthenticatedUser(event);
+    if (authResult.status === 'transient_error') {
+      return json(event, 503, {
+        error: 'Временная ошибка обновления сессии, повторите запрос',
+        code: 'SESSION_REFRESH_TRANSIENT_ERROR',
+      });
+    }
+    if (authResult.status === 'unauthenticated') {
+      return json(event, 401, { error: 'Не авторизован' });
+    }
+    const user = authResult.user;
+    const refreshedToken = createJwt(
+      {
+        userId: user.id,
+        role: user.role,
+        email: user.email,
+        tv: user.tokenVersion ?? 1,
+      },
+      cfg.JWT_SIGNING_SECRET,
+      DEFAULT_SESSION_TTL_SECONDS
+    );
+    return json(
+      event,
+      200,
+      {
+        ok: true,
+        expiresInSeconds: DEFAULT_SESSION_TTL_SECONDS,
+        user: sanitizeUserForClient(user),
+      },
+      { cookies: [createSessionCookie(refreshedToken, DEFAULT_SESSION_TTL_SECONDS)] }
+    );
   }
 
   // PATCH /api/auth/profile

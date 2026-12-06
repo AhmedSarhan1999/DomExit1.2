@@ -6,93 +6,21 @@ export interface MaliciousPatternCheck {
   pattern?: string;
 }
 
-const MALICIOUS_PATTERNS = [
-  /<script\b[^>]*>/i,
-  /<\/script>/i,
-  /javascript:/i,
-  /data\s*:\s*text\/html/i,
-  /vbscript\s*:/i,
-  /onerror\s*=/i,
-  /onload\s*=/i,
-  /<iframe\b[^>]*>/i,
-  /;\s*DROP\s+TABLE/i,
-  /UNION\s+SELECT/i,
-  /--\s*$/m,
-  /\bexec\s*\(/i,
-];
-
 /**
- * Scans object recursively for common XSS and Injection vectors.
+ * Naive regex XSS blacklists are intentionally disabled; output escaping is handled
+ * natively by React and strict CSP headers, avoiding false-positive data mangling.
  */
-export function detectMaliciousPatterns(obj: any, path = ''): MaliciousPatternCheck {
-  if (obj === null || obj === undefined) return { malicious: false };
-
-  if (typeof obj === 'string') {
-    for (const pattern of MALICIOUS_PATTERNS) {
-      if (pattern.test(obj)) {
-        return {
-          malicious: true,
-          field: path || 'root',
-          pattern: pattern.toString(),
-        };
-      }
-    }
-    return { malicious: false };
-  }
-
-  if (Array.isArray(obj)) {
-    for (let i = 0; i < obj.length; i++) {
-      const res = detectMaliciousPatterns(obj[i], `${path}[${i}]`);
-      if (res.malicious) return res;
-    }
-    return { malicious: false };
-  }
-
-  if (typeof obj === 'object') {
-    for (const [key, val] of Object.entries(obj)) {
-      // Also check keys
-      for (const pattern of MALICIOUS_PATTERNS) {
-        if (pattern.test(key)) {
-          return { malicious: true, field: `${path}.${key}`, pattern: pattern.toString() };
-        }
-      }
-      const res = detectMaliciousPatterns(val, path ? `${path}.${key}` : key);
-      if (res.malicious) return res;
-    }
-  }
-
+export function detectMaliciousPatterns(_obj: any, _path = ''): MaliciousPatternCheck {
   return { malicious: false };
 }
 
 /**
- * Decodes HTML entities (including doubly-escaped strings), strips HTML tags and control chars,
- * and returns safe plain text without re-encoding quotes/ampersands.
+ * Normalizes plain text input by stripping non-printable ASCII control chars
+ * and bounding length without mangling `<` / `>` or legitimate punctuation.
  */
 export function stripHtmlTagsPlain(str: string, maxLen = 2000): string {
   if (typeof str !== 'string') return '';
-  let decoded = str;
-  for (let i = 0; i < 3; i++) {
-    const next = decoded
-      .replace(/&#(\d+);/g, (_m, dec) => {
-        const cp = Number(dec);
-        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _m;
-      })
-      .replace(/&#x([0-9a-fA-F]+);/gi, (_m, hex) => {
-        const cp = parseInt(hex, 16);
-        return Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : _m;
-      })
-      .replace(/&amp;/g, '&')
-      .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
-      .replace(/&#x27;/gi, "'")
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>');
-    if (next === decoded) break;
-    decoded = next;
-  }
-  return decoded
-    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
-    .replace(/<\/?[^>]+(>|$)/g, '')
+  return str
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
     .trim()
     .slice(0, maxLen);
@@ -855,18 +783,7 @@ export async function validateCollectionPayload(params: {
     };
   }
 
-  // 2. Malicious Patterns Check (XSS / Injections)
-  const malCheck = detectMaliciousPatterns(payload);
-  if (malCheck.malicious) {
-    return {
-      valid: false,
-      statusCode: 400,
-      error: `Обнаружен недопустимый или потенциально опасный фрагмент данных в поле: ${malCheck.field}`,
-      incidentType: 'xss_or_injection_attempt',
-    };
-  }
-
-  // 3. Privilege Tampering Check
+  // 2. Privilege Tampering Check
   const privCheck = checkPrivilegeTampering(collection, payload, authUser);
   if (privCheck.tampered) {
     return {

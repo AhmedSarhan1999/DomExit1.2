@@ -23,6 +23,7 @@ import { consumeQuota, recordSecurityIncident, maskEmail } from '../lib/anomalyD
 import { lookupIdempotencyResponse, storeIdempotencyResponse } from '../lib/writeGuards.js';
 import { writeServerAuditLog } from '../lib/auditLogger.js';
 import { sanitizeLotForPublic } from './data.js';
+import { isEmailVerificationRequired } from './auth.js';
 import {
   computeMatchScore,
   computeClosingScore,
@@ -1293,6 +1294,12 @@ export async function handleMatching(event: YcHttpEvent, subPath: string): Promi
   // =========================================================================
   const applyMatch = subPath.match(/^\/lots\/([^/]+)\/apply$/);
   if (applyMatch && method === 'POST') {
+    if (isEmailVerificationRequired(authUser)) {
+      return json(event, 403, {
+        error: 'Для подачи заявки на лот необходимо подтвердить email',
+        code: 'EMAIL_NOT_VERIFIED',
+      });
+    }
     const lotCode = applyMatch[1];
 
     const applyIdem = await lookupIdempotencyResponse({

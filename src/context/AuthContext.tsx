@@ -165,6 +165,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  // Silent sliding session keepalive (prevents abrupt session drops after idle)
+  useEffect(() => {
+    if (!user?.id) return;
+    let lastRefreshAt = Date.now();
+    const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+    const VISIBILITY_THRESHOLD_MS = 5 * 60 * 1000;
+
+    const triggerSilentRefresh = () => {
+      lastRefreshAt = Date.now();
+      void apiClient.post('/api/auth/refresh', undefined, { skipCache: true }).catch(() => {});
+    };
+
+    const intervalId = window.setInterval(triggerSilentRefresh, REFRESH_INTERVAL_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastRefreshAt >= VISIBILITY_THRESHOLD_MS) {
+        triggerSilentRefresh();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [user?.id]);
+
   const openAuthModal = (
     intentText?: string,
     callback?: () => void,

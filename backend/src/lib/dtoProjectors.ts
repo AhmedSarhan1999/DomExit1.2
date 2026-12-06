@@ -24,16 +24,14 @@ const PUBLIC_LOT_ALLOWLIST = [
   'thumbnailUrl',
   'images',
   'photos',
+  'photoUrls',
   'floorPlanUrl',
   'isVerified',
   'legalVerifiedAt',
   'headline',
   'description',
   'highlights',
-  'dduContractPrice',
   'todayDeveloperPrice',
-  'cashPaidBySeller',
-  'remainingInstallmentDebt',
   'discountPercent',
   'savingsPercent',
   'developerConsentPolicy',
@@ -41,6 +39,31 @@ const PUBLIC_LOT_ALLOWLIST = [
   'publishedAt',
   'createdAt',
 ] as const;
+
+const DRAFT_OR_USER_PATH_RE =
+  /\/drafts\/|^drafts\/|photos\/drafts\/|documents\/drafts\/|\/draft-[a-z0-9_-]+|\/usr-[a-z0-9_-]+/i;
+
+export function sanitizePublicPhotoUrl(url: unknown): string | undefined {
+  if (typeof url !== 'string') return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+  if (DRAFT_OR_USER_PATH_RE.test(trimmed)) return undefined;
+  return trimmed;
+}
+
+export function sanitizePublicPhotoArray(arr: unknown): string[] | undefined {
+  if (!Array.isArray(arr)) return undefined;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of arr) {
+    const clean = sanitizePublicPhotoUrl(item);
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
 
 function roundGeoCoord(val: unknown): number | undefined {
   if (val === null || val === undefined || val === '') return undefined;
@@ -115,6 +138,38 @@ export function toPublicLotDto(lot: Record<string, any>): Record<string, any> {
   if (cleanDrop) {
     dto.dropConfig = cleanDrop;
   }
+
+  // Sanitize public photo URLs (strip draft S3 paths / user IDs)
+  const cleanImageUrl = sanitizePublicPhotoUrl(dto.imageUrl);
+  if (cleanImageUrl) dto.imageUrl = cleanImageUrl;
+  else delete dto.imageUrl;
+
+  const cleanThumbUrl = sanitizePublicPhotoUrl(dto.thumbnailUrl);
+  if (cleanThumbUrl) dto.thumbnailUrl = cleanThumbUrl;
+  else delete dto.thumbnailUrl;
+
+  const cleanFloorPlanUrl = sanitizePublicPhotoUrl(dto.floorPlanUrl);
+  if (cleanFloorPlanUrl) dto.floorPlanUrl = cleanFloorPlanUrl;
+  else delete dto.floorPlanUrl;
+
+  const cleanImages = sanitizePublicPhotoArray(dto.images);
+  if (cleanImages !== undefined) dto.images = cleanImages;
+
+  const cleanPhotos = sanitizePublicPhotoArray(dto.photos);
+  if (cleanPhotos !== undefined) dto.photos = cleanPhotos;
+
+  const cleanPhotoUrls = sanitizePublicPhotoArray(dto.photoUrls);
+  if (cleanPhotoUrls !== undefined) dto.photoUrls = cleanPhotoUrls;
+
+  if (!dto.imageUrl) {
+    const firstSafe = dto.images?.[0] || dto.photos?.[0] || dto.photoUrls?.[0];
+    if (firstSafe) dto.imageUrl = firstSafe;
+  }
+
+  // Defense-in-depth: never leak internal seller financials in public catalog DTOs
+  delete dto.dduContractPrice;
+  delete dto.cashPaidBySeller;
+  delete dto.remainingInstallmentDebt;
 
   return dto;
 }

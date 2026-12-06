@@ -116,16 +116,22 @@ export function resolveCorsHeaders(
   return cors;
 }
 
+export const DEFAULT_SESSION_TTL_SECONDS = Math.max(
+  86400,
+  Number(process.env.SESSION_TTL_SECONDS) || 86400
+);
+
 export const MANDATORY_SECURITY_HEADERS: Record<string, string> = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=()',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 };
 
 export const PUBLIC_HTML_CSP =
-  "default-src 'self' https://storage.yandexcloud.net https://*.yandexcloud.net https://login.yandex.ru https://oauth.yandex.ru https://*.yandex.ru https://*.yandex.net; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://api-maps.yandex.ru https://*.yandex.ru https://*.yandex.net https://yastatic.net; style-src 'self' 'unsafe-inline' https://yastatic.net; img-src 'self' data: blob: https://storage.yandexcloud.net https://*.yandexcloud.net https://avatars.yandex.net https://*.yandex.net https://*.yandex.ru https://avatars.mds.yandex.net https://api-maps.yandex.ru https://yastatic.net; font-src 'self' data: https://yastatic.net; connect-src 'self' https://storage.yandexcloud.net https://*.yandexcloud.net https://login.yandex.ru https://oauth.yandex.ru https://*.yandex.ru https://*.yandex.net https://suggest-maps.yandex.ru https://geocode-maps.yandex.ru https://api-maps.yandex.ru https://yastatic.net; worker-src 'self' blob:; child-src 'self' blob: https://storage.yandexcloud.net https://*.yandexcloud.net; frame-src 'self' blob: https://storage.yandexcloud.net https://*.yandexcloud.net; frame-ancestors 'none';";
+  "default-src 'self' https://storage.yandexcloud.net https://*.yandexcloud.net https://login.yandex.ru https://oauth.yandex.ru https://*.yandex.ru https://*.yandex.net; script-src 'self' https://api-maps.yandex.ru https://*.yandex.ru https://*.yandex.net https://yastatic.net; style-src 'self' 'unsafe-inline' https://yastatic.net; img-src 'self' data: blob: https://storage.yandexcloud.net https://*.yandexcloud.net https://avatars.yandex.net https://*.yandex.net https://*.yandex.ru https://avatars.mds.yandex.net https://api-maps.yandex.ru https://yastatic.net; font-src 'self' data: https://yastatic.net; connect-src 'self' https://storage.yandexcloud.net https://*.yandexcloud.net https://login.yandex.ru https://oauth.yandex.ru https://*.yandex.ru https://*.yandex.net https://suggest-maps.yandex.ru https://geocode-maps.yandex.ru https://api-maps.yandex.ru https://yastatic.net; worker-src 'self' blob:; child-src 'self' blob: https://storage.yandexcloud.net https://*.yandexcloud.net; frame-src 'self' blob: https://storage.yandexcloud.net https://*.yandexcloud.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests;";
 
 export function json(
   event: YcHttpEvent,
@@ -227,7 +233,7 @@ export function handleOptions(
   };
 }
 
-export function createSessionCookie(token: string, maxAgeSeconds = 604800): string {
+export function createSessionCookie(token: string, maxAgeSeconds = DEFAULT_SESSION_TTL_SECONDS): string {
   return `domexit_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
 }
 
