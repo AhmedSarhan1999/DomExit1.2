@@ -166,6 +166,15 @@ export function toPublicLotDto(lot: Record<string, any>): Record<string, any> {
     if (firstSafe) dto.imageUrl = firstSafe;
   }
 
+  // Server-computed non-sensitive placeholder flag & public reference display price
+  const rawDdu = Number(lot.dduContractPrice || 0);
+  const rawCash = Number(lot.cashPaidBySeller || 0);
+  const rawToday = Number(lot.todayDeveloperPrice || 0);
+  dto.isPlaceholder = rawDdu <= 0 && rawCash <= 0;
+  if (rawToday > 0) {
+    dto.publicPrice = rawToday;
+  }
+
   // Defense-in-depth: never leak internal seller financials in public catalog DTOs
   delete dto.dduContractPrice;
   delete dto.cashPaidBySeller;

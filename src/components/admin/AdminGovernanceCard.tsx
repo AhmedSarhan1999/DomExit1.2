@@ -16,7 +16,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
-import { SecurityIncidentsRepository } from '../../dal/repositories/SecurityIncidentsRepository';
+import { SecurityIncidentsRepository, isIncidentOpen, isIncidentClosed } from '../../dal/repositories/SecurityIncidentsRepository';
 import { SecurityIncidentRecord } from '../../types';
 
 interface SystemHealthData {
@@ -186,8 +186,8 @@ export const AdminGovernanceCard: React.FC<AdminGovernanceCardProps> = ({
   const recentIncidents = incidents.filter(
     (i) => new Date(i.timestamp || (i as any).createdAt || 0).getTime() > dayAgo
   );
-  const openIncidents = incidents.filter((i) => i.status !== 'resolved');
-  const resolvedIncidents = incidents.filter((i) => i.status === 'resolved');
+  const openIncidents = incidents.filter(isIncidentOpen);
+  const resolvedIncidents = incidents.filter(isIncidentClosed);
   const openCriticalCount = openIncidents.filter(
     (i) => i.severity === 'high' || i.severity === 'critical'
   ).length;
@@ -566,7 +566,7 @@ export const AdminGovernanceCard: React.FC<AdminGovernanceCardProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {displayedIncidents.map((inc) => {
                     const dateStr = new Date(inc.timestamp || (inc as any).createdAt || 0).toLocaleString('ru-RU');
-                    const isResolved = inc.status === 'resolved';
+                    const isResolved = isIncidentClosed(inc);
 
                     return (
                       <tr key={inc.id} className="hover:bg-slate-50 transition-colors">

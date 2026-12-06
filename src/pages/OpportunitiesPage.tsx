@@ -362,7 +362,7 @@ export const OpportunitiesPage: React.FC = () => {
         return false;
       }
       if (appliedFilters.developer && appliedFilters.developer !== 'all') {
-        if (!safeLower(l.developer).includes(safeLower(appliedFilters.developer))) return false;
+        if (!safeLower(l.developer || l.developerName).includes(safeLower(appliedFilters.developer))) return false;
       }
       if (appliedFilters.maxCash && finiteNum(l.cashPaidBySeller, 0) > finiteNum(appliedFilters.maxCash, 0)) return false;
       if (
@@ -398,7 +398,7 @@ export const OpportunitiesPage: React.FC = () => {
       if (appliedFilters.rooms && appliedFilters.rooms !== 'all' && l.rooms !== appliedFilters.rooms) return false;
       if (appliedFilters.urgentOnly && !l.isUrgentExit) return false;
       if (cleanQuery) {
-        const hay = [l.complexName, l.developer, l.district, l.lotCode, l.streetAddress]
+        const hay = [l.complexName, l.developer, l.developerName, l.district, l.lotCode, l.streetAddress]
           .map(safeLower)
           .join(' ');
         if (!hay.includes(cleanQuery)) return false;
@@ -440,7 +440,7 @@ export const OpportunitiesPage: React.FC = () => {
     const processingCount = pool.filter((l) => l.status === 'processing' || l.status === 'in_deal').length;
     const closedCount = pool.filter((l) => l.status === 'closed' || (l.status as string) === 'sold').length;
     const totalVolumeRub = pool.reduce(
-      (acc, l) => acc + finiteNum(l.dduContractPrice || l.cashPaidBySeller || (l as any).price, 0),
+      (acc, l) => acc + finiteNum(l.dduContractPrice || l.publicPrice || l.todayDeveloperPrice || l.cashPaidBySeller || (l as any).price, 0),
       0
     );
     const maxSavingsPct =
@@ -448,9 +448,12 @@ export const OpportunitiesPage: React.FC = () => {
         ? pool.reduce((max, l) => {
             const today = finiteNum(l.todayDeveloperPrice, 0);
             const ddu = finiteNum(l.dduContractPrice, 0);
-            if (today <= 0 || ddu <= 0 || today <= ddu) return max;
-            const pct = Math.round(((today - ddu) / today) * 100);
-            return Number.isFinite(pct) && pct > max ? pct : max;
+            if (today > 0 && ddu > 0 && today > ddu) {
+              const pct = Math.round(((today - ddu) / today) * 100);
+              return Number.isFinite(pct) && pct > max ? pct : max;
+            }
+            const fallbackPct = Math.round(finiteNum(l.discountPercent ?? (l as any).savingsPercent, 0));
+            return Number.isFinite(fallbackPct) && fallbackPct > max ? fallbackPct : max;
           }, 0)
         : 0;
     const volMillions = totalVolumeRub / 1_000_000;

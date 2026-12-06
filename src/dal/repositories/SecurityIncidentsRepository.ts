@@ -4,6 +4,17 @@ import { PaginatedResult } from '../../services/apiClient';
 
 const COLLECTION = 'security_incidents';
 
+const CLOSED_INCIDENT_STATUSES = new Set(['resolved', 'closed', 'archived', 'dismissed']);
+
+export function isIncidentClosed(inc: { status?: string } | null | undefined): boolean {
+  const status = String(inc?.status || '').trim().toLowerCase();
+  return CLOSED_INCIDENT_STATUSES.has(status);
+}
+
+export function isIncidentOpen(inc: { status?: string } | null | undefined): boolean {
+  return !isIncidentClosed(inc);
+}
+
 export class SecurityIncidentsRepository {
   static async getAll(): Promise<SecurityIncidentRecord[]> {
     return DatabaseGateway.getAll<SecurityIncidentRecord>(COLLECTION, []);

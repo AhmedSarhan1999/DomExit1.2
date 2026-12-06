@@ -191,7 +191,8 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
       const geo = resolveLotGeoDetails(lot);
       if (!Number.isFinite(geo.coordinates.lat) || !Number.isFinite(geo.coordinates.lng)) return;
       const isSelected = selectedLot?.lotCode === lot.lotCode;
-      const priceText = formatCompactMillions(lot.cashPaidBySeller, language);
+      const displayPrice = Number(lot.cashPaidBySeller || lot.publicPrice || lot.todayDeveloperPrice || 0);
+      const priceText = formatCompactMillions(displayPrice, language);
 
       // Create custom HTML marker DOM
       const markerEl = document.createElement('div');
@@ -365,7 +366,7 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <span className="text-xs font-black text-emerald-300 font-mono">
-                        {formatRubles(lot.cashPaidBySeller)}
+                        {formatRubles(lot.cashPaidBySeller || lot.publicPrice || lot.todayDeveloperPrice || 0)}
                       </span>
                       <Link
                         to={`/opportunities/${lot.lotCode || lot.id}`}
@@ -426,12 +427,28 @@ export const YandexCatalogMap: React.FC<YandexCatalogMapProps> = ({
               </p>
 
               <div className="pt-1">
-                <span className="text-xs text-slate-500 block uppercase font-bold tracking-wider">
-                  {language === 'ru' ? 'Кэш продавцу (100%):' : 'Cash to seller (100%):'}
-                </span>
-                <div className="text-base font-black text-emerald-700 font-mono">
-                  {formatRubles(selectedLot.cashPaidBySeller)}
-                </div>
+                {(() => {
+                  const hasCash = Number(selectedLot.cashPaidBySeller || 0) > 0;
+                  const displayVal = hasCash
+                    ? selectedLot.cashPaidBySeller
+                    : selectedLot.publicPrice || selectedLot.todayDeveloperPrice || 0;
+                  return (
+                    <>
+                      <span className="text-xs text-slate-500 block uppercase font-bold tracking-wider">
+                        {hasCash
+                          ? language === 'ru'
+                            ? 'Кэш продавцу (100%):'
+                            : 'Cash to seller (100%):'
+                          : language === 'ru'
+                          ? 'Цена у застройщика:'
+                          : 'Developer price:'}
+                      </span>
+                      <div className="text-base font-black text-emerald-700 font-mono">
+                        {formatRubles(displayVal)}
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>

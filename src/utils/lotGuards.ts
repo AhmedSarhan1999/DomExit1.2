@@ -6,8 +6,21 @@ export function isTestNoiseLot(item: any): boolean {
   if (!item || typeof item !== 'object') return false;
   const lc = String(item.lotCode ?? item.code ?? '').trim();
   if (/^U-TEMP/i.test(lc)) return true;
-  const textBlob = `${item.complexName || ''} ${item.developer || ''} ${item.lotTitle || ''}`.toLowerCase();
+  const textBlob = `${item.complexName || ''} ${item.developer || item.developerName || ''} ${item.lotTitle || ''}`.toLowerCase();
   if (/(qa\s*тест|тест\s*раунд)/i.test(textBlob)) return true;
+
+  // Prefer server-computed placeholder flag on public DTOs where seller financials are stripped
+  if (typeof item.isPlaceholder === 'boolean') {
+    return item.isPlaceholder;
+  }
+
+  // If seller financial fields were stripped from a public payload, do not treat the lot as noise
+  const hasSellerFinancialKeys =
+    item.dduContractPrice !== undefined || item.cashPaidBySeller !== undefined;
+  if (!hasSellerFinancialKeys) {
+    return false;
+  }
+
   const ddu = Number(item.dduContractPrice || 0);
   const cash = Number(item.cashPaidBySeller || 0);
   if (ddu <= 0 && cash <= 0) return true;

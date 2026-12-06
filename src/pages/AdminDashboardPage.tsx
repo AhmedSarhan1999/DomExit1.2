@@ -318,32 +318,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   const pendingSellerCount = useMemo(() => {
     const validLots = lots.filter(isValidLotRecord);
-    const existingLotCodes = new Set(
-      validLots.map((l) => safeLower(l.lotCode || l.id).toUpperCase())
-    );
-    const missingSellerLots = sellerRequests
-      .filter(
-        (sr) =>
-          sr.lotCode &&
-          !safeLower(sr.id).startsWith('doc-') &&
-          !safeLower(sr.lotCode).startsWith('doc-') &&
-          !existingLotCodes.has(safeLower(sr.lotCode).toUpperCase())
-      )
-      .map((sr: any) => ({
-        id: sr.id,
-        lotCode: sr.lotCode,
-        complexName: sr.complexName || `Заявка #${sr.lotCode}`,
-        developer: sr.developer || 'Застройщик РФ',
-        approvalStatus:
-          sr.status === 'pending_owner_review' || sr.status === 'new' || sr.status === 'intake_moderation'
-            ? 'pending_curator_assignment'
-            : 'pending_owner_approval',
-        assignedEmployeeId: sr.assignedEmployeeId || sr.assignedCuratorId,
-        assignedCuratorId: sr.assignedCuratorId,
-      }));
-
-    const mergedRows = [...validLots, ...missingSellerLots];
-    return mergedRows.filter((lot: any) => {
+    return validLots.filter((lot: any) => {
       const srMatch = sellerRequests.find(
         (r) => safeLower(r.lotCode) === safeLower(lot.lotCode)
       );

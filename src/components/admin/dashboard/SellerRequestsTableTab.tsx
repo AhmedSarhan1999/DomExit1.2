@@ -39,6 +39,7 @@ import { PartnersRepository } from '../../../dal/repositories/PartnersRepository
 import { DevelopersRepository } from '../../../dal/repositories/DevelopersRepository';
 import { apiClient } from '../../../services/apiClient';
 import { clientCache } from '../../../services/clientCache';
+import { showErrorToast, showSuccessToast } from '../../../utils/globalToast';
 
 const SELLER_REQUEST_IMMUTABLE_KEYS = new Set<string>([
   'sellerUserId',
@@ -129,7 +130,9 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
       srMatch?.assignedEmployeeId ||
       (srMatch as any)?.assignedCuratorId;
     if (!empId) {
-      showError('Выберите штатного куратора для закрепления объекта перед одобрением.');
+      const msg = 'Выберите штатного куратора для закрепления объекта перед одобрением.';
+      showError(msg);
+      showErrorToast(msg);
       return;
     }
     const emp = employees.find(
@@ -139,7 +142,9 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
         (e as any).assignedEmployeeId === empId
     );
     if (!emp) {
-      showError('Выбранный куратор не найден в актуальном штате. Обновите список.');
+      const msg = 'Выбранный куратор не найден в актуальном штате. Обновите список.';
+      showError(msg);
+      showErrorToast(msg);
       return;
     }
 
@@ -147,7 +152,15 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
       const realLot = validLots.find(
         (l) => l.id === lot.id || safeLower(l.lotCode) === safeLower(lot.lotCode)
       );
-      const targetLotId = realLot ? realLot.id : lot.lotCode;
+      if (!realLot) {
+        const msg = `Лот #${lot.lotCode} не найден в реестре (возможно, запись была удалена). Обновляем список.`;
+        showError(msg);
+        showErrorToast(msg);
+        setModalLot(null);
+        await loadAllData();
+        return;
+      }
+      const targetLotId = realLot.id;
 
       if (targetLotId) {
         const lotPayload: Record<string, any> = {
@@ -203,11 +216,27 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
       clientCache.invalidatePrefix('/api/data/seller_requests');
       clientCache.invalidatePrefix('/api/data/deals');
 
-      showToast(`Заявка #${lot.lotCode} одобрена и закреплена за куратором: ${emp.name}`);
+      const okMsg = `Заявка #${lot.lotCode} одобрена и закреплена за куратором: ${emp.name}`;
+      showToast(okMsg);
+      showSuccessToast(okMsg);
       setModalLot(null);
       await loadAllData();
     } catch (err: any) {
-      showError(err?.data?.error || err?.message || 'Ошибка при одобрении заявки и назначении куратора');
+      const isNotFound =
+        err?.status === 404 ||
+        err?.data?.code === 'RECORD_NOT_FOUND' ||
+        /404|не найден/i.test(String(err?.message || ''));
+      if (isNotFound) {
+        const msg = `Лот #${lot.lotCode} не найден на сервере (404) — возможно, он был удалён. Обновляем список.`;
+        showError(msg);
+        showErrorToast(err, msg);
+        setModalLot(null);
+        await loadAllData();
+        return;
+      }
+      const msg = err?.data?.error || err?.message || 'Ошибка при одобрении заявки и назначении куратора';
+      showError(msg);
+      showErrorToast(err, msg);
     }
   };
 
@@ -341,46 +370,9 @@ export const SellerRequestsTableTab: React.FC<SellerRequestsTableTabProps> = ({
 
   const [editingDeveloper, setEditingDeveloper] = useState<{ id: string; name: string; inn: string } | null>(null);
 
-  // Merge lots with any valid sellerRequests that don't have a lot entry so no valid seller request is dropped
+  // Reconcile queue rows against existing lot records so orphaned sellerRequests never render stale approve buttons
   const validLots = lots.filter(isValidLotRecord);
-  const existingLotCodes = new Set(validLots.map((l) => safeLower(l.lotCode || l.id).toUpperCase()));
-  const missingSellerLots: Lot[] = sellerRequests
-    .filter((sr) => sr.lotCode && !safeLower(sr.id).startsWith('doc-') && !safeLower(sr.lotCode).startsWith('doc-') && !existingLotCodes.has(safeLower(sr.lotCode).toUpperCase()))
-    .map((sr: any) => ({
-      id: sr.id,
-      lotCode: sr.lotCode,
-      city: sr.city || 'msk',
-      district: sr.district || '—',
-      complexName: sr.complexName || 'Новый объект от продавца',
-      developer: sr.developer || '—',
-      areaM2: sr.areaM2 || 0,
-      floor: sr.floor || 1,
-      totalFloors: sr.totalFloors || 1,
-      rooms: sr.rooms || '1k',
-      dduContractPrice: sr.contractPriceRub || sr.dduContractPrice || 0,
-      cashPaidBySeller: sr.paidAmountRub || sr.cashPaidBySeller || sr.sellerReturnRub || 0,
-      remainingMortgageDebt: sr.remainingDebtRub || sr.remainingMortgageDebt || 0,
-      todayDeveloperPrice: sr.todayDeveloperPrice || sr.contractPriceRub || 0,
-      marketPrice: sr.contractPriceRub || 0,
-      status: sr.status || 'intake_moderation',
-      approvalStatus: sr.approvalStatus || 'pending_owner_approval',
-      assignedEmployeeId: sr.assignedEmployeeId || (sr as any).assignedCuratorId || (sr as any).curatorId,
-      assignedCuratorId: (sr as any).assignedCuratorId || sr.assignedEmployeeId || (sr as any).curatorId,
-      createdAt: sr.timestamp || new Date().toISOString(),
-      updatedAt: sr.timestamp || new Date().toISOString(),
-      isPublished: false,
-      photos: [],
-      sellerName: sr.sellerName,
-      sellerPhone: sr.sellerPhone,
-      deliveryDate: sr.deliveryDate || '2026-12-31',
-      deliveryYear: 2026,
-      finishing: sr.finishing || 'subordinated',
-      imageUrl: '',
-      tags: [],
-    } as unknown as Lot))
-    .filter(isValidLotRecord);
-
-  const allDisplayLots = [...validLots, ...missingSellerLots];
+  const allDisplayLots = validLots;
 
   const findSellerRequestForLot = (lotCode: string): SellerExitRequest | undefined => {
     const target = safeLower(lotCode);

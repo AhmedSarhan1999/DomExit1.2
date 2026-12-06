@@ -49,9 +49,14 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
 
   const todayDev = finiteNum(lot.todayDeveloperPrice, 0);
   const dduPrice = finiteNum(lot.dduContractPrice, 0);
+  const cashPaid = finiteNum(lot.cashPaidBySeller, 0);
+  const publicDisplayPrice = finiteNum(lot.publicPrice ?? lot.todayDeveloperPrice, 0);
+  const remainingDebt = finiteNum(lot.remainingInstallmentDebt, 0);
   const savingsRub = todayDev > 0 && dduPrice > 0 ? Math.max(0, todayDev - dduPrice) : 0;
   const savingsPercent =
-    todayDev > 0 ? Math.max(0, (savingsRub / todayDev) * 100) : finiteNum(lot.discountPercent, 0);
+    todayDev > 0 && dduPrice > 0
+      ? Math.max(0, (savingsRub / todayDev) * 100)
+      : finiteNum(lot.discountPercent ?? (lot as any).savingsPercent, 0);
 
   const lotStatus = lot.status || 'available';
   const cardImage =
@@ -173,7 +178,7 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
             )}
           </div>
           <p className="text-xs text-slate-600 mt-0.5">
-            {lot.developer || (language === 'ru' ? 'Застройщик' : 'Developer')}
+            {lot.developer || lot.developerName || (language === 'ru' ? 'Застройщик' : 'Developer')}
             {(lot.areaM2 || (lot as any).area) ? ` • ${lot.areaM2 || (lot as any).area} ${language === 'ru' ? 'м²' : 'm²'}` : ''}
             {lot.rooms ? ` • ${lot.rooms === 'studio' ? (language === 'ru' ? 'Студия' : 'Studio') : `${String(lot.rooms ?? '').replace('-room', '')}-${language === 'ru' ? 'комн.' : 'rm'}`}` : ''}
             {floorLabel ? ` • ${floorLabel}` : ''}
@@ -195,7 +200,13 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
         {/* Cash Box (Light Gray) */}
         <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-slate-500 font-medium">{t.common.cashToSeller}</span>
+            <span className="text-xs text-slate-500 font-medium">
+              {cashPaid > 0
+                ? t.common.cashToSeller
+                : language === 'ru'
+                ? 'Цена у застройщика'
+                : 'Developer Price'}
+            </span>
             {Boolean(lot.is_negotiable || lot.isNegotiable) ? (
               <span className="text-xs font-bold text-amber-700 bg-amber-100 border border-amber-200 px-1.5 py-0.5 rounded">
                 {language === 'ru' ? 'Возможен торг' : 'Negotiable'}
@@ -207,7 +218,13 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
             )}
           </div>
           <div className="text-xl font-black text-slate-950 tracking-tight mt-0.5">
-            {formatRubles(lot.cashPaidBySeller)}
+            {cashPaid > 0
+              ? formatRubles(cashPaid)
+              : publicDisplayPrice > 0
+              ? formatRubles(publicDisplayPrice)
+              : language === 'ru'
+              ? 'По запросу'
+              : 'On request'}
           </div>
         </div>
 
@@ -230,7 +247,7 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
               </div>
             )}
           </div>
-        ) : todayDev > 0 ? (
+        ) : cashPaid > 0 && todayDev > 0 ? (
           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs flex justify-between items-center">
             <span className="text-slate-600 font-medium">{t.common.todayPrice}</span>
             <span className="font-bold text-slate-900">{formatRubles(todayDev)}</span>
@@ -239,16 +256,33 @@ export const LotCardComponent: React.FC<LotCardProps> = ({ lot }) => {
 
         {/* 3-Row Compact Specifications Table */}
         <div className="text-xs space-y-1.5 pt-1 text-slate-600 border-t border-slate-100">
-          <div className="flex justify-between">
-            <span className="text-slate-400">{language === 'ru' ? 'Цена м² по ДДУ:' : 'DDU Price / m²:'}</span>
-            <span className="font-bold text-emerald-700">
-              {formatRubles(Math.round(dduPrice / Math.max(finiteNum(lot.areaM2, 1), 1)))}/{language === 'ru' ? 'м²' : 'm²'}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-400">{language === 'ru' ? 'Остаток застройщику:' : 'Remaining to Dev:'}</span>
-            <span className="font-medium text-slate-800">{formatRubles(finiteNum(lot.remainingInstallmentDebt, 0))}</span>
-          </div>
+          {dduPrice > 0 ? (
+            <>
+              <div className="flex justify-between">
+                <span className="text-slate-400">{language === 'ru' ? 'Цена м² по ДДУ:' : 'DDU Price / m²:'}</span>
+                <span className="font-bold text-emerald-700">
+                  {formatRubles(Math.round(dduPrice / Math.max(finiteNum(lot.areaM2, 1), 1)))}/{language === 'ru' ? 'м²' : 'm²'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">{language === 'ru' ? 'Остаток застройщику:' : 'Remaining to Dev:'}</span>
+                <span className="font-medium text-slate-800">{formatRubles(remainingDebt)}</span>
+              </div>
+            </>
+          ) : publicDisplayPrice > 0 ? (
+            <>
+              <div className="flex justify-between">
+                <span className="text-slate-400">{language === 'ru' ? 'Ориентир цены м²:' : 'Est. Price / m²:'}</span>
+                <span className="font-bold text-emerald-700">
+                  {formatRubles(Math.round(publicDisplayPrice / Math.max(finiteNum(lot.areaM2 || (lot as any).area, 1), 1)))}/{language === 'ru' ? 'м²' : 'm²'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">{language === 'ru' ? 'Условия выкупа:' : 'Assignment Terms:'}</span>
+                <span className="font-medium text-slate-800">{language === 'ru' ? 'После входа в кабинет' : 'Sign in to view'}</span>
+              </div>
+            </>
+          ) : null}
         </div>
 
         {/* Action Button: Emerald CTA */}

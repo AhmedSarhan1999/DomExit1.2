@@ -288,7 +288,7 @@ export const HomePage: React.FC<{ skipSeoMeta?: boolean }> = ({ skipSeoMeta = fa
                     <div className="text-2xl sm:text-3xl font-black text-emerald-600">
                       {(() => {
                         const vol = allPublishedLots.reduce(
-                          (acc, l) => acc + finiteNum(l.dduContractPrice, 0),
+                          (acc, l) => acc + finiteNum(l.dduContractPrice || l.publicPrice || l.todayDeveloperPrice, 0),
                           0
                         );
                         const m = (vol / 1_000_000).toFixed(1);
@@ -583,22 +583,26 @@ export const HomePage: React.FC<{ skipSeoMeta?: boolean }> = ({ skipSeoMeta = fa
                     )}
                   </div>
                   <div className="space-y-1.5 py-2 border-y border-slate-100 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">{language === 'ru' ? 'Кэш владельцу:' : 'Cash to Seller:'}</span>
-                      <span className="font-bold text-slate-900">
-                        {formatRubles(lot.cashPaidBySeller || lot.sellerReturnRub || 0)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ:' : 'Original DDU Price:'}</span>
-                      <span className="font-semibold text-slate-700">
-                        {formatRubles(lot.dduContractPrice || 0)}
-                      </span>
-                    </div>
+                    {finiteNum(lot.cashPaidBySeller || lot.sellerReturnRub, 0) > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{language === 'ru' ? 'Кэш владельцу:' : 'Cash to Seller:'}</span>
+                        <span className="font-bold text-slate-900">
+                          {formatRubles(lot.cashPaidBySeller || lot.sellerReturnRub || 0)}
+                        </span>
+                      </div>
+                    )}
+                    {lotDdu > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">{language === 'ru' ? 'Цена в ДДУ:' : 'Original DDU Price:'}</span>
+                        <span className="font-semibold text-slate-700">
+                          {formatRubles(lotDdu)}
+                        </span>
+                      </div>
+                    )}
                     {lotToday > 0 && (
                       <div className="flex justify-between">
                         <span className="text-slate-500">{language === 'ru' ? 'Цена застройщика сейчас:' : 'Current Developer Price:'}</span>
-                        <span className="font-semibold text-rose-600 line-through">
+                        <span className={lotDdu > 0 ? 'font-semibold text-rose-600 line-through' : 'font-bold text-slate-900'}>
                           {formatRubles(lotToday)}
                         </span>
                       </div>

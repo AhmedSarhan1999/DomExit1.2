@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLanguage } from '../../../i18n/LanguageContext';
 import { apiClient } from '../../../services/apiClient';
-import { SecurityIncidentsRepository } from '../../../dal/repositories/SecurityIncidentsRepository';
+import { SecurityIncidentsRepository, isIncidentOpen } from '../../../dal/repositories/SecurityIncidentsRepository';
 import {
   Database,
   HardDrive,
@@ -55,7 +55,7 @@ export const AdminSlimStatusBar: React.FC<AdminSlimStatusBarProps> = ({
       }
 
       if (Array.isArray(incidentsRes)) {
-        const open = incidentsRes.filter((i) => i.status !== 'resolved').length;
+        const open = incidentsRes.filter(isIncidentOpen).length;
         setIncidentCount(open);
       }
     } finally {

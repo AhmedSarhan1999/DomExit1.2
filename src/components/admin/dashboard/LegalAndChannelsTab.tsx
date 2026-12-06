@@ -24,7 +24,7 @@ import { CompanyLegalProfile, PublicChannelsConfig, SecurityIncidentRecord } fro
 import { useCompanyProfileStore } from '../../../stores/useCompanyProfileStore';
 import { usePublicChannelsStore } from '../../../stores/usePublicChannelsStore';
 import { usePlatformSettingsStore } from '../../../stores/usePlatformSettingsStore';
-import { SecurityIncidentsRepository } from '../../../dal/repositories/SecurityIncidentsRepository';
+import { SecurityIncidentsRepository, isIncidentOpen, isIncidentClosed } from '../../../dal/repositories/SecurityIncidentsRepository';
 import { AuditLogsRepository } from '../../../dal/repositories/AuditLogsRepository';
 import { withAsyncTimeout, ASYNC_NETWORK_TIMEOUT_MESSAGE } from '../../../utils/asyncGuard';
 
@@ -227,8 +227,8 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
   const showLegalAndChannels = section === 'all' || section === 'legal_requisites';
   const showPdnIncidents = section === 'all' || section === 'pdn_incidents';
 
-  const openPdnIncidents = incidents.filter((i) => i.status !== 'resolved');
-  const resolvedPdnIncidents = incidents.filter((i) => i.status === 'resolved');
+  const openPdnIncidents = incidents.filter(isIncidentOpen);
+  const resolvedPdnIncidents = incidents.filter(isIncidentClosed);
   const displayedIncidents = activePdnTab === 'active' ? openPdnIncidents : resolvedPdnIncidents;
 
   return (
@@ -810,14 +810,14 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
 
                     <span
                       className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                        inc.status === 'resolved'
+                        isIncidentClosed(inc)
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                           : inc.status === 'notified_rkn'
                           ? 'bg-sky-100 text-sky-800 border border-sky-300'
                           : 'bg-rose-100 text-rose-800 border border-rose-300 animate-pulse'
                       }`}
                     >
-                      {inc.status === 'resolved'
+                      {isIncidentClosed(inc)
                         ? 'Инцидент закрыт ✓'
                         : inc.status === 'notified_rkn'
                         ? 'РКН уведомлен'
@@ -854,7 +854,7 @@ export const LegalAndChannelsTab: React.FC<LegalAndChannelsTabProps> = ({
                           Отметить отправку в РКН
                         </button>
                       )}
-                      {inc.status !== 'resolved' && (
+                      {isIncidentOpen(inc) && (
                         <button
                           type="button"
                           onClick={() => handleUpdateIncidentStatus(inc, 'resolved')}

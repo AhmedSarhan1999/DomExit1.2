@@ -67,6 +67,9 @@ export interface Lot {
   lotCode: string; // e.g. U-10566, U-14102
   complexName: string; // e.g. ЖК «Чистое Небо», ЖК «Pulse Premier»
   developer: string; // e.g. Setl Group, ПИК, Группа ЛСР
+  developerName?: string;
+  publicPrice?: number;
+  isPlaceholder?: boolean;
   city: RussianCityCode;
   district: string; // e.g. Приморский район, Пресненский район
   streetAddress?: string; // e.g. Комендантский пр., уч. 4
@@ -1005,7 +1008,7 @@ export interface SecurityIncidentRecord {
   roskomnadzorNotificationDate?: string;
   resolvedAt?: string;
   deadline24h?: string;
-  status: 'open' | 'investigating' | 'notified_rkn' | 'contained' | 'resolved';
+  status: 'open' | 'investigating' | 'notified_rkn' | 'contained' | 'resolved' | 'closed';
   actorUserId?: string;
   actorRole?: string;
   ipHash?: string;
