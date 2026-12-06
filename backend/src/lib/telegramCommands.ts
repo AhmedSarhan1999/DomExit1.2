@@ -899,6 +899,71 @@ export async function showStageMenu(
   });
 }
 
+const recentStartLocks = new Map<string, number>();
+
+export function maskTelegramEmail(email?: string): string {
+  if (!email || typeof email !== 'string') return '***';
+  const trimmed = email.trim();
+  const atIdx = trimmed.indexOf('@');
+  if (atIdx <= 0 || atIdx === trimmed.length - 1) return '***';
+  const local = trimmed.slice(0, atIdx);
+  const domain = trimmed.slice(atIdx + 1);
+  const maskedLocal = `${local.charAt(0)}***`;
+  const domainParts = domain.split('.');
+  const maskedDomain =
+    domainParts.length >= 2 && domainParts[0].length > 0
+      ? `${domainParts[0].charAt(0)}***.${domainParts.slice(1).join('.')}`
+      : `${domain.charAt(0) || '*'}***`;
+  return `${maskedLocal}@${maskedDomain}`;
+}
+
+async function acquireStartDebounceLock(
+  chatId: string | number,
+  scopeKey: string,
+  ydb: any,
+  ttlMs: number
+): Promise<boolean> {
+  const now = Date.now();
+  const lockKey = `tg_start_lock:${chatId}:${scopeKey}`;
+
+  if (recentStartLocks.size > 500) {
+    for (const [k, exp] of recentStartLocks.entries()) {
+      if (exp <= now) recentStartLocks.delete(k);
+    }
+  }
+
+  const localExp = recentStartLocks.get(lockKey) || 0;
+  if (now < localExp) {
+    return false;
+  }
+  recentStartLocks.set(lockKey, now + ttlMs);
+
+  if (typeof ydb?.callApi === 'function') {
+    try {
+      await ydb.callApi('DynamoDB_20120810.PutItem', {
+        TableName: ydb.resolveTableName('rate_limits'),
+        Item: {
+          id: { S: lockKey },
+          scope: { S: 'tg_start_debounce' },
+          expiresAt: { N: String(now + ttlMs) },
+          createdAt: { S: new Date(now).toISOString() },
+        },
+        ConditionExpression: 'attribute_not_exists(id) OR expiresAt < :now',
+        ExpressionAttributeValues: {
+          ':now': { N: String(now) },
+        },
+      });
+    } catch (err: any) {
+      const msg = String(err?.message || err || '');
+      if (/ConditionalCheckFailed|condition/i.test(msg)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
 export async function handleTelegramMessage(
   msg: any,
   binding: any,
@@ -913,6 +978,15 @@ export async function handleTelegramMessage(
   // Command: /start or /start bind_<token>
   if (text.startsWith('/start')) {
     const bindMatch = text.match(/\/start\s+bind_([a-f0-9]{32,64})/i);
+    const debounceKey = bindMatch ? `bind:${bindMatch[1]}` : 'plain';
+    const debounceTtl = bindMatch ? 15_000 : 5_000;
+    const lockAcquired = await acquireStartDebounceLock(chatId, debounceKey, ydb, debounceTtl);
+    if (!lockAcquired) {
+      logger.info('Duplicate /start suppressed by debounce lock', {
+        meta: { chatId, debounceKey },
+      });
+      return;
+    }
 
     if (bindMatch) {
       const token = bindMatch[1];
@@ -960,13 +1034,16 @@ export async function handleTelegramMessage(
       // 1:1 Invariant Guard: Prevent binding collisions and silent overwrites
       const existingChatBinding = await ydb.getItem('telegram_bindings', `chat:${chatId}`);
       if (existingChatBinding && existingChatBinding.userId !== linkToken.userId) {
+        const maskedProfile = existingChatBinding.userEmail
+          ? maskTelegramEmail(existingChatBinding.userEmail)
+          : 'ранее привязанному профилю';
         logger.warn('Telegram binding collision rejected', {
           event: 'TELEGRAM_BIND_COLLISION',
           meta: {
             chatId,
             attemptedUserId: linkToken.userId,
             existingUserId: existingChatBinding.userId,
-            existingEmail: existingChatBinding.userEmail,
+            existingEmail: maskedProfile,
           },
         });
         await telegramClient.sendMessage({
@@ -974,7 +1051,7 @@ export async function handleTelegramMessage(
           text: [
             `⚠️ <b>Конфликт привязки Telegram-аккаунта</b>`,
             ``,
-            `Этот Telegram-аккаунт уже привязан к профилю <b>${escapeHtml(existingChatBinding.userEmail || existingChatBinding.userId)}</b>.`,
+            `Этот Telegram-аккаунт уже привязан к профилю <b>${escapeHtml(maskedProfile)}</b>.`,
             ``,
             `Платформа DomExit обеспечивает строгое разделение прав доступа (1:1). Чтобы перепривязать этот Telegram к другому пользователю:`,
             `1. Отправьте команду /unlink в этот чат, или`,

@@ -1,3 +1,42 @@
+export function hasExplicitCuratorAssignment(
+  record: { assignedEmployeeId?: string; assignedCuratorId?: string; curatorEmployeeId?: string; curatorId?: string; curator?: any } | null | undefined
+): boolean {
+  if (!record || typeof record !== 'object') return false;
+  return [
+    record.assignedEmployeeId,
+    record.assignedCuratorId,
+    record.curatorEmployeeId,
+    record.curatorId,
+    record.curator?.id,
+  ].some((v) => Boolean(v && String(v).trim()));
+}
+
+export function getEmployeeStaffIds(
+  authUser: { id?: string; userId?: string; assignedEmployeeId?: string; employeeAliases?: string[] } | null | undefined
+): string[] {
+  if (!authUser) return [];
+  const staffIds = new Set(
+    [
+      authUser.id,
+      authUser.userId,
+      authUser.assignedEmployeeId,
+      ...(Array.isArray(authUser.employeeAliases) ? authUser.employeeAliases : []),
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).trim())
+  );
+
+  // Canonical employee mapping only for usr-staff-002 (prevents cross-employee leakage)
+  const primaryId = String(authUser.id || authUser.userId || '').trim();
+  if (primaryId === 'usr-staff-002') {
+    staffIds.add('usr-staff-002');
+    staffIds.add('emp-1');
+    staffIds.add('emp-2');
+  }
+
+  return Array.from(staffIds);
+}
+
 /**
  * Shared RBAC helper for staff assignment checks across routes.
  * Owner always passes; employees only pass when explicitly assigned to the target lot/deal.
@@ -22,23 +61,7 @@ export function isEmployeeAssignedToRecord(
 
   if (candidateIds.length === 0) return false;
 
-  const staffIds = new Set(
-    [
-      authUser.id,
-      authUser.userId,
-      authUser.assignedEmployeeId,
-      ...(Array.isArray(authUser.employeeAliases) ? authUser.employeeAliases : []),
-    ]
-      .filter(Boolean)
-      .map((v) => String(v).trim())
-  );
-
-  // Canonical employee mapping: usr-staff-002 is emp-1 / emp-2 and vice versa
-  if (staffIds.has('usr-staff-002') || staffIds.has('emp-1') || staffIds.has('emp-2')) {
-    staffIds.add('usr-staff-002');
-    staffIds.add('emp-1');
-    staffIds.add('emp-2');
-  }
+  const staffIds = new Set(getEmployeeStaffIds(authUser));
 
   for (const assignedEmp of candidateIds) {
     if (staffIds.has(assignedEmp)) return true;
@@ -123,21 +146,7 @@ export async function getEmployeeAssignedScope(
   let rawDeals: any[] = [];
 
   if (useV2 && ydb.queryAllByIndex) {
-    const staffIds = Array.from(
-      new Set(
-        [
-          authUser.id,
-          authUser.userId,
-          authUser.assignedEmployeeId,
-          ...(Array.isArray(authUser.employeeAliases) ? authUser.employeeAliases : []),
-        ].filter(Boolean) as string[]
-      )
-    );
-    if (staffIds.includes('usr-staff-002') || staffIds.includes('emp-1') || staffIds.includes('emp-2')) {
-      if (!staffIds.includes('usr-staff-002')) staffIds.push('usr-staff-002');
-      if (!staffIds.includes('emp-1')) staffIds.push('emp-1');
-      if (!staffIds.includes('emp-2')) staffIds.push('emp-2');
-    }
+    const staffIds = getEmployeeStaffIds(authUser);
     const [lotLists, directDealLists, scannedLots, scannedDeals] = await Promise.all([
       Promise.all(
         staffIds.map((sid) =>
@@ -195,11 +204,17 @@ export async function getEmployeeAssignedScope(
 
   const dealMap = new Map<string, any>();
   const assignedDealIds = new Set<string>();
-  for (const d of rawDeals || []) {
+  const isDealAssignedToEmployee = (d: any): boolean => {
+    if (!d) return false;
+    if (hasExplicitCuratorAssignment(d)) {
+      return isEmployeeAssignedToRecord(authUser, d);
+    }
     const lc = String(d.lotCode || d.lotId || '').trim().toUpperCase();
-    const isLinkedToAssignedLot = Boolean(lc && assignedLotCodes.has(lc));
-    const isOrphanAssignedDeal = !lc && isEmployeeAssignedToRecord(authUser, d);
-    if (isLinkedToAssignedLot || isOrphanAssignedDeal) {
+    return Boolean(lc && assignedLotCodes.has(lc));
+  };
+
+  for (const d of rawDeals || []) {
+    if (isDealAssignedToEmployee(d)) {
       if (d.id) {
         dealMap.set(d.id, d);
         assignedDealIds.add(String(d.id).trim().toUpperCase());
@@ -217,11 +232,13 @@ export async function getEmployeeAssignedScope(
       )
     );
     for (const d of linkedDeals.flat()) {
-      if (d?.id) {
-        dealMap.set(d.id, d);
-        assignedDealIds.add(String(d.id).trim().toUpperCase());
+      if (isDealAssignedToEmployee(d)) {
+        if (d?.id) {
+          dealMap.set(d.id, d);
+          assignedDealIds.add(String(d.id).trim().toUpperCase());
+        }
+        if (d?.dealId) assignedDealIds.add(String(d.dealId).trim().toUpperCase());
       }
-      if (d?.dealId) assignedDealIds.add(String(d.dealId).trim().toUpperCase());
     }
   }
 

@@ -42,6 +42,8 @@ import {
   getVisibleChatMessages,
   hasEmployeeModuleAccess,
   getEmployeeAssignedScope,
+  hasExplicitCuratorAssignment,
+  getEmployeeStaffIds,
 } from '../lib/rbac.js';
 import { validateArticleForPublish } from '../modules/proptech-ai/journalSeoService.js';
 import { writeServerAuditLog, CLIENT_AUDIT_ACTION_LABELS } from '../lib/auditLogger.js';
@@ -2316,7 +2318,8 @@ export async function handleData(
         return json(event, 401, { error: 'Требуется авторизация' });
       }
 
-      const isStaff = authUser.role === 'owner' || authUser.role === 'employee';
+      const isOwner = authUser.role === 'owner';
+      const isStaff = isOwner || authUser.role === 'employee';
       const isPartner = Boolean(
         authUser.isPartnerApproved ||
         authUser.roles?.includes('partner') ||
@@ -2435,13 +2438,23 @@ export async function handleData(
           const itemLotCode = String(item.lotCode || item.lotId || (item.entityType === 'lot' ? item.entityId : '') || '').trim().toUpperCase();
           const itemDealId = String(item.dealId || (collection === 'deals' ? item.id : '') || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
           const itemEntityId = String(item.entityId || '').trim().toUpperCase();
+          const isOwnClientRecord = Boolean(
+            item.sellerUserId === authUser.id ||
+              item.sellerId === authUser.id ||
+              item.buyerUserId === authUser.id ||
+              item.buyerId === authUser.id ||
+              item.userId === authUser.id ||
+              item.uid === authUser.id ||
+              item.ownerId === authUser.id
+          );
 
           let isAssignedDocOrRecord = false;
           if (collection === 'deals') {
             isAssignedDocOrRecord = Boolean(
-              (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
-                (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
-                (!itemLotCode && isEmployeeAssignedToRecord(authUser, item))
+              isEmployeeAssignedToRecord(authUser, item) ||
+                (!hasExplicitCuratorAssignment(item) &&
+                  ((itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
+                    (itemDealId && scope.assignedDealIds.has(itemDealId))))
             );
           } else if (collection === 'documents_vault') {
             isAssignedDocOrRecord = Boolean(
@@ -2449,10 +2462,13 @@ export async function handleData(
                 (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
                 (itemEntityId && (scope.assignedLotCodes.has(itemEntityId) || scope.assignedDealIds.has(itemEntityId)))
             );
+          } else if (isOwnClientRecord) {
+            isAssignedDocOrRecord = true;
+          } else if (hasExplicitCuratorAssignment(item)) {
+            isAssignedDocOrRecord = isEmployeeAssignedToRecord(authUser, item);
           } else {
             isAssignedDocOrRecord = Boolean(
-              isEmployeeAssignedToRecord(authUser, item) ||
-                (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
+              (itemLotCode && scope.assignedLotCodes.has(itemLotCode)) ||
                 (itemDealId && scope.assignedDealIds.has(itemDealId)) ||
                 (itemEntityId && (scope.assignedLotCodes.has(itemEntityId) || scope.assignedDealIds.has(itemEntityId)))
             );
@@ -2481,6 +2497,8 @@ export async function handleData(
       // Employee server-side scoping across ALL client-isolated operational collections (BUG-314 & BUG-105 self-seller)
       if (authUser.role === 'employee') {
         const scope = await getEmployeeAssignedScope(authUser, ydb);
+        const staffIds = getEmployeeStaffIds(authUser);
+        const statusParamEmp = event.queryStringParameters?.status?.trim()?.toLowerCase();
         const isOwnClientRecord = (item: any): boolean =>
           Boolean(
             item &&
@@ -2492,6 +2510,21 @@ export async function handleData(
                 item.uid === authUser.id ||
                 item.ownerId === authUser.id)
           );
+        const isRecordAssignedOrOwnedByEmployee = (item: any): boolean => {
+          if (!item) return false;
+          if (isOwnClientRecord(item)) return true;
+          if (hasExplicitCuratorAssignment(item)) {
+            return isEmployeeAssignedToRecord(authUser, item);
+          }
+          const lc = String(item.lotCode || item.lotId || (item.entityType === 'lot' ? item.entityId : '') || '').trim().toUpperCase();
+          const did = String(item.dealId || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
+          const eid = String(item.entityId || '').trim().toUpperCase();
+          return Boolean(
+            (lc && scope.assignedLotCodes.has(lc)) ||
+              (did && scope.assignedDealIds.has(did)) ||
+              (eid && (scope.assignedLotCodes.has(eid) || scope.assignedDealIds.has(eid)))
+          );
+        };
 
         let empItems: any[] = [];
         if (collection === 'deals') {
@@ -2500,6 +2533,92 @@ export async function handleData(
             if (d?.id) byId.set(d.id, d);
           }
           empItems = Array.from(byId.values());
+        } else if (collection === 'buyer_applications') {
+          let candidateApps: any[] = [];
+          if (ydb.isV2TablesEnabled()) {
+            const lotKeys = Array.from(scope.assignedLotCodes).slice(0, 50);
+            const [byCurator, byLot, byUser] = await Promise.all([
+              Promise.all(
+                staffIds.map((sid) =>
+                  ydb.queryAllByIndex<any>({
+                    tableName: 'buyer_applications',
+                    indexName: 'assignedCuratorId-createdAt-index',
+                    hashKey: 'assignedCuratorId',
+                    hashValue: sid,
+                    scanIndexForward: false,
+                  }).catch(() => [])
+                )
+              ),
+              Promise.all(
+                lotKeys.map((lk) =>
+                  ydb.queryAllByIndex<any>({
+                    tableName: 'buyer_applications',
+                    indexName: 'lotId-createdAt-index',
+                    hashKey: 'lotId',
+                    hashValue: lk,
+                    scanIndexForward: false,
+                  }).catch(() => [])
+                )
+              ),
+              ydb.queryAllByIndex<any>({
+                tableName: 'buyer_applications',
+                indexName: 'userId-createdAt-index',
+                hashKey: 'userId',
+                hashValue: authUser.id,
+                scanIndexForward: false,
+              }).catch(() => []),
+            ]);
+            const byId = new Map<string, any>();
+            for (const a of [...byCurator.flat(), ...byLot.flat(), ...(byUser || [])]) {
+              if (a?.id && !byId.has(a.id)) byId.set(a.id, a);
+            }
+            candidateApps = Array.from(byId.values());
+          } else {
+            candidateApps = (await ydb.scanAll<any>('buyer_applications', 500).catch(() => [])) || [];
+          }
+          empItems = candidateApps.filter(isRecordAssignedOrOwnedByEmployee);
+        } else if (collection === 'seller_requests') {
+          let candidateReqs: any[] = [];
+          if (ydb.isV2TablesEnabled()) {
+            const sellerReqIds = Array.from(
+              new Set(
+                scope.assignedLots
+                  .map((l: any) => String(l?.sellerRequestId || '').trim())
+                  .filter(Boolean)
+              )
+            ).slice(0, 50);
+            const [byCurator, byUser, byDirectIds] = await Promise.all([
+              Promise.all(
+                staffIds.map((sid) =>
+                  ydb.queryAllByIndex<any>({
+                    tableName: 'seller_requests',
+                    indexName: 'assignedCuratorId-createdAt-index',
+                    hashKey: 'assignedCuratorId',
+                    hashValue: sid,
+                    scanIndexForward: false,
+                  }).catch(() => [])
+                )
+              ),
+              ydb.queryAllByIndex<any>({
+                tableName: 'seller_requests',
+                indexName: 'userId-createdAt-index',
+                hashKey: 'userId',
+                hashValue: authUser.id,
+                scanIndexForward: false,
+              }).catch(() => []),
+              Promise.all(
+                sellerReqIds.map((reqId) => ydb.getItem<any>('seller_requests', reqId).catch(() => null))
+              ),
+            ]);
+            const byId = new Map<string, any>();
+            for (const r of [...byCurator.flat(), ...(byUser || []), ...byDirectIds]) {
+              if (r?.id && !byId.has(r.id)) byId.set(r.id, r);
+            }
+            candidateReqs = Array.from(byId.values());
+          } else {
+            candidateReqs = (await ydb.scanAll<any>('seller_requests', 500).catch(() => [])) || [];
+          }
+          empItems = candidateReqs.filter(isRecordAssignedOrOwnedByEmployee);
         } else {
           const allCol = await ydb.scanAll<any>(collection, 500);
           if (collection === 'buy_boxes') {
@@ -2528,18 +2647,14 @@ export async function handleData(
               );
             });
           } else {
-            empItems = (allCol || []).filter((item: any) => {
-              if (isOwnClientRecord(item) || isEmployeeAssignedToRecord(authUser, item)) return true;
-              const lc = String(item.lotCode || item.lotId || (item.entityType === 'lot' ? item.entityId : '') || '').trim().toUpperCase();
-              const did = String(item.dealId || (item.entityType === 'deal' ? item.entityId : '') || '').trim().toUpperCase();
-              const eid = String(item.entityId || '').trim().toUpperCase();
-              return (
-                (lc && scope.assignedLotCodes.has(lc)) ||
-                (did && scope.assignedDealIds.has(did)) ||
-                (eid && (scope.assignedLotCodes.has(eid) || scope.assignedDealIds.has(eid)))
-              );
-            });
+            empItems = (allCol || []).filter(isRecordAssignedOrOwnedByEmployee);
           }
+        }
+
+        if (statusParamEmp && !isPaginated) {
+          empItems = empItems.filter(
+            (item: any) => String(item?.status || '').trim().toLowerCase() === statusParamEmp
+          );
         }
 
         const fields = event.queryStringParameters?.fields;
@@ -2547,15 +2662,19 @@ export async function handleData(
           empItems = empItems.map(projectDealForAdminSummary);
         }
         return isPaginated
-          ? json(event, 200, applyPaginationAndFilters(empItems, event.queryStringParameters))
-          : json(event, 200, { items: empItems });
+          ? json(event, 200, applyPaginationAndFilters(empItems, event.queryStringParameters), {
+              extraHeaders: { 'Cache-Control': 'private, no-store' },
+            })
+          : json(event, 200, { items: empItems }, {
+              extraHeaders: { 'Cache-Control': 'private, no-store' },
+            });
       }
 
       const statusParam = event.queryStringParameters?.status?.trim();
       let all: any[] = [];
 
       if (ydb.isV2TablesEnabled()) {
-        if (!isStaff && !isPartner) {
+        if (!isOwner && !isPartner) {
           if (collection === 'buy_boxes' || collection === 'buyer_applications' || collection === 'seller_requests') {
             all = await ydb.queryAllByIndex<any>({
               tableName: collection,
@@ -2652,7 +2771,7 @@ export async function handleData(
             all = await ydb.scanAll(collection);
           }
         } else if (
-          isStaff &&
+          isOwner &&
           statusParam &&
           (collection === 'deals' || collection === 'buyer_applications' || collection === 'seller_requests' || collection === 'buy_boxes')
         ) {
@@ -2670,7 +2789,7 @@ export async function handleData(
         all = await ydb.scanAll(collection);
       }
 
-      let visibleItems = isStaff
+      let visibleItems = isOwner
         ? all
         : all.filter((item: any) => {
             const isOwnerOfRecord =
@@ -2705,7 +2824,7 @@ export async function handleData(
 
       const fields = event.queryStringParameters?.fields;
       if (collection === 'deals') {
-        if (isStaff) {
+        if (isOwner) {
           if (fields === 'summary') {
             visibleItems = visibleItems.map(projectDealForAdminSummary);
           }
@@ -2834,18 +2953,15 @@ export async function handleData(
             return json(event, 404, { error: 'Запись лота не найдена' });
           }
           if (authUser?.role === 'employee') {
-            const isOwnSellerLot =
-              item.sellerUserId === authUser.id ||
-              item.sellerId === authUser.id ||
-              item.createdBy === authUser.id ||
-              item.ownerId === authUser.id;
-            if (!isEmployeeAssignedToRecord(authUser, item) && !isOwnSellerLot) {
+            const isAssignedEmp = isEmployeeAssignedToRecord(authUser, item);
+            const isOwnUnassignedDraft = isEmployeeOwnDraftLot(authUser, item);
+            if (!isAssignedEmp && !isOwnUnassignedDraft) {
               return json(event, 403, {
                 error: 'Доступ ограничен: вы не назначены куратором этого объекта',
                 code: 'NOT_ASSIGNED_TO_LOT',
               });
             }
-            const lotRespDto = isEmployeeAssignedToRecord(authUser, item) ? toScopedLotDto(item, authUser) : item;
+            const lotRespDto = isAssignedEmp ? toScopedLotDto(item, authUser) : item;
             return json(event, 200, { item: lotRespDto }, {
               extraHeaders: { 'Cache-Control': 'private, no-store' },
             });

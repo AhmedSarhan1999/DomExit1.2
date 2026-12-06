@@ -814,7 +814,7 @@ export async function handleAiLab(event: YcHttpEvent, subPath: string): Promise<
         lotCode,
         documentId,
         objectKey,
-        docCategory: doc.category || doc.type || 'other',
+        docCategory: doc.docCategory || doc.category || doc.type || 'other',
         requestedBy: authUser.id,
         forceReprocess: Boolean(body.forceReprocess),
       });

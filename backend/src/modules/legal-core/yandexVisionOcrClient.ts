@@ -101,8 +101,9 @@ function extractTextFromAnnotation(annotation: any): { fullText: string; blocksC
     }
   }
 
+  const fullText = lines.join('\n').trim() || (typeof annotation.fullText === 'string' ? annotation.fullText.trim() : '');
   return {
-    fullText: lines.join('\n').trim(),
+    fullText,
     blocksCount: blocks.length,
   };
 }
@@ -139,6 +140,100 @@ async function fetchVisionWithRetry(
   (upstreamErr as any).isUpstream = true;
   (upstreamErr as any).step = step;
   throw upstreamErr;
+}
+
+function parseVisionNdjson(rawText: string): any[] {
+  const trimmed = (rawText || '').trim();
+  if (!trimmed) return [];
+
+  try {
+    const single = JSON.parse(trimmed);
+    return single ? [single] : [];
+  } catch {
+    // Multi-page Vision OCR responses return NDJSON (newline-delimited JSON)
+  }
+
+  const chunks: any[] = [];
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    try {
+      const parsed = JSON.parse(line);
+      if (parsed && typeof parsed === 'object') {
+        chunks.push(parsed);
+      }
+    } catch {
+      logger.warn('[VisionOCR] Skipping malformed NDJSON line', {
+        meta: { lineIndex, preview: line.slice(0, 120) },
+      });
+    }
+  }
+
+  return chunks;
+}
+
+function extractPagesFromVisionChunks(
+  chunks: any[],
+  maxPages: number
+): { completed: boolean; error?: any; pages: OcrPageResult[] } {
+  for (const chunk of chunks) {
+    if (chunk?.error) {
+      return { completed: true, error: chunk.error, pages: [] };
+    }
+  }
+
+  const completed = chunks.some(
+    (chunk) =>
+      chunk?.done === true ||
+      Boolean(chunk?.result?.textAnnotation) ||
+      Boolean(chunk?.textAnnotation) ||
+      Array.isArray(chunk?.result?.results) ||
+      Array.isArray(chunk?.response?.results) ||
+      Boolean(chunk?.response?.textAnnotation)
+  );
+
+  if (!completed) {
+    return { completed: false, pages: [] };
+  }
+
+  const pages: OcrPageResult[] = [];
+  for (const chunk of chunks) {
+    if (pages.length >= maxPages) break;
+    const resp = chunk?.response || chunk?.result || chunk;
+
+    if (Array.isArray(resp?.results)) {
+      for (const item of resp.results) {
+        if (pages.length >= maxPages) break;
+        const ann = item?.textAnnotation || item;
+        const { fullText, blocksCount } = extractTextFromAnnotation(ann);
+        const explicitPage = Number(item?.page);
+        pages.push({
+          pageNumber: Number.isInteger(explicitPage) && explicitPage > 0 ? explicitPage : pages.length + 1,
+          fullText,
+          blocksCount,
+          width: ann?.width,
+          height: ann?.height,
+        });
+      }
+    } else if (resp?.textAnnotation) {
+      const { fullText, blocksCount } = extractTextFromAnnotation(resp.textAnnotation);
+      const explicitPage = Number(resp?.page ?? chunk?.result?.page ?? chunk?.page);
+      pages.push({
+        pageNumber: Number.isInteger(explicitPage) && explicitPage > 0 ? explicitPage : pages.length + 1,
+        fullText,
+        blocksCount,
+        width: resp.textAnnotation?.width,
+        height: resp.textAnnotation?.height,
+      });
+    }
+  }
+
+  pages.sort((a, b) => a.pageNumber - b.pageNumber);
+  return { completed: true, pages };
 }
 
 /**
@@ -259,9 +354,10 @@ export async function recognizeDocumentWithYandexVision(
     );
 
     if (syncFallback.ok) {
-      const syncData = await syncFallback.json() as any;
-      const { fullText, blocksCount } = extractTextFromAnnotation(syncData?.result?.textAnnotation);
-      return [{ pageNumber: 1, fullText, blocksCount }];
+      const syncRaw = await syncFallback.text();
+      const syncChunks = parseVisionNdjson(syncRaw);
+      const syncExtracted = extractPagesFromVisionChunks(syncChunks, maxPages);
+      return syncExtracted.pages.length > 0 ? syncExtracted.pages : [{ pageNumber: 1, fullText: '', blocksCount: 0 }];
     }
 
     const err = new Error(`Failed to initiate Yandex Vision async OCR (${asyncInitRes.status}): ${errText}`);
@@ -300,7 +396,7 @@ export async function recognizeDocumentWithYandexVision(
             Authorization: `Bearer ${iamToken}`,
             'x-folder-id': folderId,
           },
-          signal: AbortSignal.timeout(10000),
+          signal: AbortSignal.timeout(20000),
         });
         if (resCandidate.ok) {
           pollRes = resCandidate;
@@ -315,42 +411,26 @@ export async function recognizeDocumentWithYandexVision(
 
     if (!pollRes) continue;
 
-    const opData = await pollRes.json() as any;
-    const isCompleted = opData.done === true || Boolean(opData?.result?.textAnnotation) || Array.isArray(opData?.result?.results);
-    if (isCompleted) {
-      if (opData.error) {
-        const err = new Error(`Yandex Vision OCR operation failed: ${JSON.stringify(opData.error)}`);
-        (err as any).isUpstream = true;
-        throw err;
-      }
+    const rawPollText = await pollRes.text();
+    const chunks = parseVisionNdjson(rawPollText);
+    if (chunks.length === 0) {
+      logger.warn('[VisionOCR] Empty or unparseable poll response', { meta: { operationId } });
+      continue;
+    }
 
-      // Check results structure (supports both Operation response and direct getRecognition payload)
-      const pages: OcrPageResult[] = [];
-      const resp = opData.response || opData.result || opData;
+    const extracted = extractPagesFromVisionChunks(chunks, maxPages);
+    if (extracted.error) {
+      const err = new Error(`Yandex Vision OCR operation failed: ${JSON.stringify(extracted.error)}`);
+      (err as any).isUpstream = true;
+      throw err;
+    }
 
-      if (Array.isArray(resp?.results)) {
-        for (let i = 0; i < Math.min(resp.results.length, maxPages); i++) {
-          const item = resp.results[i];
-          const ann = item?.textAnnotation || item;
-          const { fullText, blocksCount } = extractTextFromAnnotation(ann);
-          pages.push({
-            pageNumber: i + 1,
-            fullText,
-            blocksCount,
-            width: ann?.width,
-            height: ann?.height,
-          });
-        }
-      } else if (resp?.textAnnotation) {
-        const { fullText, blocksCount } = extractTextFromAnnotation(resp.textAnnotation);
-        pages.push({ pageNumber: 1, fullText, blocksCount });
-      }
-
+    if (extracted.completed) {
       logger.info('[VisionOCR] Recognition completed successfully', {
-        meta: { operationId, pagesCount: pages.length, durationMs: Date.now() - startTime },
+        meta: { operationId, pagesCount: extracted.pages.length, chunksCount: chunks.length, durationMs: Date.now() - startTime },
       });
 
-      return pages.length > 0 ? pages : [{ pageNumber: 1, fullText: '', blocksCount: 0 }];
+      return extracted.pages.length > 0 ? extracted.pages : [{ pageNumber: 1, fullText: '', blocksCount: 0 }];
     }
   }
 

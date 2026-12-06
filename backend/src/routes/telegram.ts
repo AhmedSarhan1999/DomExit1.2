@@ -43,19 +43,46 @@ async function isDuplicateUpdateDistributed(updateId: number, ydb: any): Promise
   // 1. Fast L1 memory check
   if (isDuplicateUpdateL1(updateId)) return true;
 
-  // 2. Distributed L2 check in YDB rate_limits
+  // 2. Distributed L2 check in YDB rate_limits (atomic conditional PutItem when available)
   try {
     const key = `tg_update:${updateId}`;
+    const nowMs = Date.now();
+    const expiresAt = nowMs + 3600_000;
+
+    if (typeof ydb?.callApi === 'function') {
+      try {
+        await ydb.callApi('DynamoDB_20120810.PutItem', {
+          TableName: ydb.resolveTableName('rate_limits'),
+          Item: {
+            id: { S: key },
+            scope: { S: 'tg_update_dedupe' },
+            expiresAt: { N: String(expiresAt) },
+            createdAt: { S: new Date(nowMs).toISOString() },
+          },
+          ConditionExpression: 'attribute_not_exists(id) OR expiresAt < :now',
+          ExpressionAttributeValues: {
+            ':now': { N: String(nowMs) },
+          },
+        });
+        return false;
+      } catch (condErr: any) {
+        const msg = String(condErr?.message || condErr || '');
+        if (/ConditionalCheckFailed|condition/i.test(msg)) {
+          seenUpdates.add(updateId);
+          return true;
+        }
+      }
+    }
+
     const existing = await ydb.getItem('rate_limits', key).catch(() => null);
     if (existing) {
       seenUpdates.add(updateId);
       return true;
     }
-    const expiresAt = Date.now() + 3600_000;
     await ydb.putItem('rate_limits', {
       id: key,
       expiresAt,
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(nowMs).toISOString(),
     }).catch(() => null);
   } catch (err: any) {
     logger.warn('Distributed telegram dedupe fallback to L1 memory', { meta: { error: err.message, updateId } });

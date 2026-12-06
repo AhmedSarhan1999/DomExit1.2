@@ -15,6 +15,7 @@ import { getYdbClient } from '../../lib/ydbClient.js';
 import { getConfig } from '../../lib/config.js';
 import { logger } from '../../lib/logger.js';
 import { completeJson, GptUsageStats } from './yandexGptClient.js';
+import { getOcrJobsForLot } from './ocrQueueService.js';
 
 export interface KeyClauseItem {
   topic: 'developer_consent' | 'penalty' | 'matkap' | 'escrow' | 'encumbrance' | 'other';
@@ -72,10 +73,43 @@ interface RawOcrTranscript {
   pages: RawOcrTranscriptPage[];
 }
 
+const NON_DDU_DOC_CATEGORIES = new Set([
+  'developer_payment_cert',
+  'payment_proof',
+  'rosreestr_extract',
+  'egrn',
+  'buyer_proof',
+  'passport',
+  'spouse_consent',
+  'bank_statement',
+  'mortgage_approval',
+]);
+
+function isDduContractOcrJob(job: any, vaultDoc?: any): boolean {
+  const cat = String(job?.docCategory || vaultDoc?.docCategory || vaultDoc?.category || '').trim().toLowerCase();
+  if (cat === 'ddu_contract') return true;
+  if (cat && NON_DDU_DOC_CATEGORIES.has(cat)) return false;
+  return job?.extractedFields?.detectedDocType === 'ddu_contract';
+}
+
+function formatRubOrNotSpecified(val: unknown): string {
+  const num = Number(val);
+  if (val === undefined || val === null || val === '' || !Number.isFinite(num) || num <= 0) {
+    return 'Не указано';
+  }
+  return `${num.toLocaleString('ru-RU')} ₽`;
+}
+
 /**
  * Smart assembly of text context for DDU analysis, prioritizing risk pages (FinOps <= 24k chars).
  */
-function assembleSmartContext(pages: RawOcrTranscriptPage[], lotMeta: any, riskFlags: any[]): string {
+function assembleSmartContext(
+  pages: RawOcrTranscriptPage[],
+  lotMeta: any,
+  riskFlags: any[],
+  dduExtracted?: any,
+  paymentCertExtracted?: any
+): string {
   const selectedPages = new Set<number>();
 
   // Always include first 3 pages (parties, subject, price, escrow)
@@ -124,36 +158,59 @@ function assembleSmartContext(pages: RawOcrTranscriptPage[], lotMeta: any, riskF
     currentLength += textToAdd.length;
   }
 
-  const lotSummaryHeader = `СВЕДЕНИЯ ПО ОБЪЕКТУ ИЗ БАЗЫ:
-- Код лота: #${lotMeta?.lotCode || 'Н/Д'}
-- Заявленная цена: ${lotMeta?.priceRub ? Number(lotMeta.priceRub).toLocaleString('ru-RU') + ' ₽' : 'Н/Д'}
-- Проектная площадь: ${lotMeta?.areaSqm || 'Н/Д'} кв.м
+  const dduPriceRub = lotMeta?.dduContractPrice ?? lotMeta?.originalPurchasePriceRub ?? lotMeta?.priceRub;
+  const paidRub = lotMeta?.cashPaidBySeller ?? lotMeta?.paidAmountRub;
+  const remainingDebtRub =
+    lotMeta?.remainingInstallmentDebt ??
+    (dduPriceRub !== undefined && paidRub !== undefined
+      ? Math.max(0, Number(dduPriceRub) - Number(paidRub))
+      : undefined);
+  const areaVal = lotMeta?.areaM2 ?? lotMeta?.areaSqm ?? lotMeta?.area;
+
+  const lotSummaryHeader = `СВЕДЕНИЯ ПО ОБЪЕКТУ И ОПЛАТЕ ИЗ БАЗЫ И OCR:
+- Код лота: #${lotMeta?.lotCode || 'Не указано'}
+- Общая цена ДДУ (из карточки лота): ${formatRubOrNotSpecified(dduPriceRub)}
+- Фактически оплачено продавцом (из карточки лота): ${paidRub !== undefined && paidRub !== null && Number.isFinite(Number(paidRub)) ? Number(paidRub).toLocaleString('ru-RU') + ' ₽' : 'Не указано'}
+- Остаток неоплаченного долга / рассрочки (из карточки лота): ${remainingDebtRub !== undefined && Number.isFinite(Number(remainingDebtRub)) ? Number(remainingDebtRub).toLocaleString('ru-RU') + ' ₽' : 'Не указано'}
+- Проектная площадь (из карточки лота): ${areaVal || 'Не указано'} кв.м
 - Трек сделки: ${lotMeta?.dealTrack || 'primary_ddu'}
+- Цена ДДУ (извлечено OCR из ДДУ): ${formatRubOrNotSpecified(dduExtracted?.fullPriceRub)}
+- Оплачено по ДДУ (извлечено OCR из ДДУ): ${dduExtracted?.paidAmountRub !== undefined ? formatRubOrNotSpecified(dduExtracted?.paidAmountRub) : 'Не указано'}
+- Справка об оплате от застройщика (OCR): ${paymentCertExtracted ? `оплачено ${formatRubOrNotSpecified(paymentCertExtracted.paidAmountRub)}, цена договора ${formatRubOrNotSpecified(paymentCertExtracted.fullPriceRub)}` : 'Не указано / не загружена'}
 `;
 
   return `${lotSummaryHeader}\nИЗВЛЕЧЕННЫЙ ТЕКСТ ДОГОВОРА УЧАСТИЯ В ДОЛЕВОМ СТРОИТЕЛЬСТВЕ (ДДУ):${chunks.join('')}`;
 }
 
-const SYSTEM_PROMPT = `Ты — ведущий юрист по недвижимости РФ и эксперт по банкротному праву (214-ФЗ, 127-ФЗ «О несостоятельности», ст. 302 ГК РФ, Постановление Пленума ВАС РФ № 63 от 23.12.2010).
-Твоя задача — провести глубокий предварительный правовой аудит договора участия в долевом строительстве (ДДУ) для закрытой инвестиционной платформы DomExit.
+const SYSTEM_PROMPT = `Ты — ведущий юрист по недвижимости РФ и эксперт по банкротному праву (214-ФЗ, 127-ФЗ «О несостоятельности», ст. 302 ГК РФ).
+Твоя задача — провести строгий, исключительно фактологический предварительный правовой аудит договора участия в долевом строительстве (ДДУ) для закрытой инвестиционной платформы DomExit.
 
 ПРАВИЛА И СТРОГИЕ ОГРАНИЧЕНИЯ:
-1. Выдели все существенные условия и рисковые пункты:
+1. СТРОГИЙ ЗАПРЕТ НА ВЫДУМЫВАНИЕ СУДЕБНОЙ ПРАКТИКИ И ЦИТАТ:
+   - КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО выдумывать, домысливать или ссылаться на конкретные судебные прецеденты, постановления пленумов, определения ВС РФ, номера дел или статьи, не подтверждённые текстом (включая любые выдуманные ссылки на ВАС РФ № 63 и т.п.).
+   - В поле "quote" указывай ТОЛЬКО дословную короткую цитату из переданного текста ДДУ. Если подходящей цитаты нет — не добавляй выдуманный пункт.
+2. СТРОГИЙ УЧЁТ ОПЛАТЫ (ФАКТИЧЕСКИ ОПЛАЧЕНО vs ОБЩАЯ ЦЕНА ДДУ):
+   - КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО предполагать или утверждать, что договор оплачен на 100%, если в предоставленном тексте и сводных данных нет прямого документального подтверждения полной оплаты всей цены ДДУ.
+   - Всегда сравнивай фактически оплаченную сумму (paidAmount) с общей ценой договора (total DDU price) и явно отражай остаток долга / рассрочки в "contractSummaryRu" и в оси "developer_settlement".
+   - Если оплата неполная или справка об оплате отсутствует/не подтверждает 100% оплату, статус "developer_settlement" НЕ может быть "verified_safe" — ставь "needs_attention" или "high_risk".
+3. ПРОТИВОРЕЧИВЫЕ ИЛИ ОТСУТСТВУЮЩИЕ ДАННЫЕ:
+   - Если какие-либо данные отсутствуют в тексте ДДУ или противоречат друг другу (например, разные суммы цены, оплаты или площади в карточке лота и в тексте ДДУ), НЕ угадывай и НЕ сглаживай противоречие — прямо пиши "Не указано" (и зафиксируй расхождение в замечании), а для числовых полей "developerPenaltyPct" и "developerConsentFeeRub" возвращай null, если точное значение не указано в тексте.
+4. Выдели существенные условия и рисковые пункты из текста ДДУ:
    - Требуется ли согласие застройщика на уступку прав требований (цессию)? Есть ли плата/комиссия за согласие?
    - Штрафы или неустойки за расторжение договора дольщиком (developerPenaltyPct).
    - Риск использования материнского (семейного) капитала (maternalCapitalRisk: "none" | "suspected" | "confirmed"). Если упомянут — "confirmed", если есть сомнения в источниках оплаты — "suspected".
    - Ипотечные обременения или залог прав (encumbranceRisk: "none" | "mortgage" | "arrest" | "other").
-2. СТРОГОЕ ПРАВИЛО ДЛЯ 5 ОСЕЙ ПРОВЕРКИ (suggestedAxes):
+5. СТРОГОЕ ПРАВИЛО ДЛЯ 5 ОСЕЙ ПРОВЕРКИ (suggestedAxes):
    - title_encumbrances (Титул и обременения)
    - bankruptcy_debts (Банкротство и задолженности): ЗАПРЕЩЕНО указывать "verified_safe", так как договор не доказывает отсутствие банкротства! Всегда указывай "needs_attention" с пояснением «По договору рисков не выявлено, требуется обязательная проверка продавца по базам ЕФРСБ, ФССП и КАД Арбитр».
-   - developer_settlement (Расчеты с застройщиком и эскроу): проверяй наличие справки об оплате и раскрытие эскроу-счета.
+   - developer_settlement (Расчеты с застройщиком и эскроу): проверяй фактическую сумму оплаты против цены ДДУ, наличие справки об оплате и условия эскроу-счета.
    - family_matkap (Семейный статус и маткапитал): проверяй привлечение маткапитала и необходимость согласия супруга.
    - cession_escrow (Уступка прав и перевод долга): отражай требования согласия застройщика.
-3. МЕМОРАНДУМ 61.2 ФЗ-127 (draftProtectionMemo612Ru):
-   Сформируй четкое юридическое обоснование добросовестности будущего приобретателя (ст. 302 ГК РФ, п. 1 и п. 2 ст. 61.2 ФЗ-127) с указанием рыночности цены, отсутствия аффилированности и обязательной полноты безналичных расчетов.
-4. Выведи ответ СТРОГО в формате JSON по следующей схеме:
+6. МЕМОРАНДУМ 61.2 ФЗ-127 (draftProtectionMemo612Ru):
+   Сформируй краткий фактологический чек-лист добросовестности будущего приобретателя (ст. 302 ГК РФ, ст. 61.2 ФЗ-127, 214-ФЗ) строго на основе переданных данных: укажи реальный статус оплаты (без домысливания 100% оплаты), необходимость проверки рыночности цены, отсутствия аффилированности и проведения безналичных расчетов. Без выдуманных судебных дел.
+7. Выведи ответ СТРОГО в формате JSON по следующей схеме:
 {
-  "contractSummaryRu": "Краткое резюме договора (стороны, объект, цена, сроки сдачи)",
+  "contractSummaryRu": "Краткое резюме договора (стороны, объект, цена ДДУ, фактически оплаченная сумма / остаток или 'Не указано', сроки сдачи)",
   "developerPenaltyPct": 10,
   "developerConsentFeeRub": 0,
   "developerConsentRequired": true,
@@ -177,7 +234,7 @@ const SYSTEM_PROMPT = `Ты — ведущий юрист по недвижим�
       "confidence": 85
     }
   ],
-  "draftProtectionMemo612Ru": "Юридический проект мотивировочной части заключения добросовестности...",
+  "draftProtectionMemo612Ru": "Юридический проект чек-листа добросовестности строго по фактам...",
   "missingDocsRecommendationRu": [
     "Справка от застройщика о полной оплате цены договора",
     "Справка из банка об остатке задолженности по ипотеке"
@@ -201,65 +258,82 @@ export async function analyzeLotFromOcr(params: {
     meta: { lotCode, ocrJobId: params.ocrJobId, force: params.forceReanalyze },
   });
 
-  // 1. Check Idempotency Cache in ai_legal_analyses_v2
+  // 1. Resolve Target OCR Job for ddu_contract FIRST (never pick a payment cert or non-DDU job)
+  const lotJobs = await getOcrJobsForLot(lotCode);
+  const completedJobs = lotJobs.filter((j) => j.status === 'completed' && Boolean(j.rawTextS3Key));
+  const paymentCertJob = completedJobs.find((j) => {
+    const cat = String(j.docCategory || '').trim().toLowerCase();
+    return cat === 'developer_payment_cert' || cat === 'payment_proof';
+  });
+
+  let ocrJob: any = null;
+  if (params.ocrJobId) {
+    const requestedJob = await ydb.getItem<any>('ai_ocr_jobs', params.ocrJobId);
+    if (requestedJob && requestedJob.status === 'completed' && requestedJob.rawTextS3Key) {
+      const vaultDoc = requestedJob.documentId
+        ? await ydb.getItem<any>('documents_vault', requestedJob.documentId).catch(() => null)
+        : null;
+      if (isDduContractOcrJob(requestedJob, vaultDoc)) {
+        ocrJob = requestedJob;
+      } else {
+        logger.warn('[DduLegalCopilot] Requested ocrJobId is not ddu_contract; falling back to lot DDU job', {
+          meta: { lotCode, requestedOcrJobId: params.ocrJobId, docCategory: requestedJob.docCategory },
+        });
+      }
+    }
+  }
+
+  if (!ocrJob) {
+    ocrJob = completedJobs.find(
+      (j) => String(j.docCategory || '').trim().toLowerCase() === 'ddu_contract'
+    );
+  }
+
+  if (!ocrJob) {
+    for (const candidate of completedJobs) {
+      const cat = String(candidate.docCategory || '').trim().toLowerCase();
+      if (cat && NON_DDU_DOC_CATEGORIES.has(cat)) continue;
+      const vaultDoc = candidate.documentId
+        ? await ydb.getItem<any>('documents_vault', candidate.documentId).catch(() => null)
+        : null;
+      if (isDduContractOcrJob(candidate, vaultDoc)) {
+        ocrJob = candidate;
+        break;
+      }
+    }
+  }
+
+  if (!ocrJob || ocrJob.status !== 'completed') {
+    throw new Error(
+      `Сначала загрузите договор ДДУ (категория ddu_contract) и запустите Vision OCR именно для договора ДДУ лота #${lotCode}.`
+    );
+  }
+
+  if (!ocrJob.rawTextS3Key) {
+    throw new Error(`В задаче OCR #${ocrJob.id} отсутствует ключ распознанного текста в S3.`);
+  }
+
+  // 2. Check Idempotency Cache in ai_legal_analyses_v2 against the resolved DDU ocrJob.id
   if (!params.forceReanalyze) {
     try {
-      if (params.ocrJobId) {
-        const res = await ydb.queryByIndex<AiLegalAnalysisRecord>({
-          tableName: 'ai_legal_analyses',
-          indexName: 'ocrJobId-index',
-          hashKey: 'ocrJobId',
-          hashValue: params.ocrJobId,
+      const res = await ydb.queryByIndex<AiLegalAnalysisRecord>({
+        tableName: 'ai_legal_analyses',
+        indexName: 'ocrJobId-index',
+        hashKey: 'ocrJobId',
+        hashValue: ocrJob.id,
+      });
+      const cached = res?.items?.[0];
+      if (cached && cached.status === 'completed') {
+        logger.info('[DduLegalCopilot] Returning cached analysis for DDU ocrJobId', {
+          meta: { id: cached.id, ocrJobId: ocrJob.id },
         });
-        const cached = res?.items?.[0];
-        if (cached && cached.status === 'completed') {
-          logger.info('[DduLegalCopilot] Returning cached analysis by ocrJobId', { meta: { id: cached.id } });
-          return { ...cached, isCached: true };
-        }
-      } else {
-        const res = await ydb.queryByIndex<AiLegalAnalysisRecord>({
-          tableName: 'ai_legal_analyses',
-          indexName: 'lotCode-createdAt-index',
-          hashKey: 'lotCode',
-          hashValue: lotCode,
-          limit: 1,
-        });
-        const cachedByLot = res?.items?.[0];
-        if (cachedByLot && cachedByLot.status === 'completed') {
-          logger.info('[DduLegalCopilot] Returning cached analysis by lotCode', { meta: { id: cachedByLot.id } });
-          return { ...cachedByLot, isCached: true };
-        }
+        return { ...cached, isCached: true };
       }
     } catch (cacheErr: any) {
       logger.warn('[DduLegalCopilot] Cache lookup failed, proceeding to fresh analysis', {
         meta: { error: cacheErr.message },
       });
     }
-  }
-
-  // 2. Fetch OCR Job
-  let ocrJob: any = null;
-  if (params.ocrJobId) {
-    ocrJob = await ydb.getItem('ai_ocr_jobs', params.ocrJobId);
-  } else {
-    const jobs = await ydb.queryAllByIndex<any>({
-      tableName: 'ai_ocr_jobs',
-      indexName: 'lotCode-createdAt-index',
-      hashKey: 'lotCode',
-      hashValue: lotCode,
-      limit: 5,
-    });
-    ocrJob = jobs.find((j) => j.status === 'completed');
-  }
-
-  if (!ocrJob || ocrJob.status !== 'completed') {
-    throw new Error(
-      `Сначала запустите OCR-распознавание договора ДДУ для лота #${lotCode} (в разделе документов ДДУ нажмите кнопку «Vision OCR»).`
-    );
-  }
-
-  if (!ocrJob.rawTextS3Key) {
-    throw new Error(`В задаче OCR #${ocrJob.id} отсутствует ключ распознанного текста в S3.`);
   }
 
   // 3. Download Full Transcript from S3
@@ -294,7 +368,9 @@ export async function analyzeLotFromOcr(params: {
   const smartContext = assembleSmartContext(
     pages,
     lotMeta || { lotCode },
-    ocrJob.extractedFields?.riskFlags || []
+    ocrJob.extractedFields?.riskFlags || [],
+    ocrJob.extractedFields,
+    paymentCertJob?.extractedFields
   );
 
   // 5. Invoke YandexGPT Pro (Tier: pro, temperature: 0.1, maxTokens: 2200)
@@ -313,7 +389,18 @@ export async function analyzeLotFromOcr(params: {
 
   const gptData = completionResult.data;
 
-  // 6. Ensure Strict Rule: bankruptcy_debts MUST NOT be verified_safe
+  // 6. Ensure Strict Rules:
+  //    - bankruptcy_debts MUST NOT be verified_safe
+  //    - developer_settlement MUST NOT be verified_safe when unpaid balance exists or payment cert is absent
+  const lotDduPrice = lotMeta?.dduContractPrice ?? lotMeta?.originalPurchasePriceRub ?? lotMeta?.priceRub;
+  const lotPaid = lotMeta?.cashPaidBySeller ?? lotMeta?.paidAmountRub;
+  const lotRemainingDebt =
+    lotMeta?.remainingInstallmentDebt ??
+    (lotDduPrice !== undefined && lotPaid !== undefined ? Math.max(0, Number(lotDduPrice) - Number(lotPaid)) : undefined);
+  const hasUnpaidBalance =
+    (lotDduPrice !== undefined && lotPaid !== undefined && Number(lotPaid) < Number(lotDduPrice)) ||
+    (lotRemainingDebt !== undefined && Number(lotRemainingDebt) > 0);
+
   const normalizedAxes: SuggestedAxisItem[] = (gptData.suggestedAxes || []).map((ax: any) => {
     if (ax.axisId === 'bankruptcy_debts' && ax.suggestedStatus === 'verified_safe') {
       return {
@@ -322,6 +409,16 @@ export async function analyzeLotFromOcr(params: {
         draftNoteRu:
           ax.draftNoteRu ||
           'По тексту ДДУ обременений не выявлено. Требуется обязательная проверка продавца по базам ЕФРСБ, ФССП и КАД Арбитр.',
+      };
+    }
+    if (ax.axisId === 'developer_settlement' && ax.suggestedStatus === 'verified_safe' && (hasUnpaidBalance || !paymentCertJob)) {
+      const suffix = hasUnpaidBalance
+        ? ' Выявлена неполная оплата цены ДДУ / остаток задолженности.'
+        : ' Отсутствует OCR-подтверждённая справка застройщика о полной оплате.';
+      return {
+        ...ax,
+        suggestedStatus: 'needs_attention',
+        draftNoteRu: ax.draftNoteRu ? `${ax.draftNoteRu}${suffix}` : suffix.trim(),
       };
     }
     return ax;
