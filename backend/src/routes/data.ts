@@ -5,7 +5,7 @@ import { json, notModified, normalizeHeaders, parseBody, getClientIp } from '../
 import { getYdbClient } from '../lib/ydbClient.js';
 import { getAuthenticatedUser, invalidateAuthUserCache } from '../lib/cryptoAuth.js';
 import { getConfig } from '../lib/config.js';
-import { deleteS3ObjectsByPrefix, getS3Client } from '../lib/s3Client.js';
+import { deleteS3ObjectsByPrefix, getS3Client, checkS3ObjectExists } from '../lib/s3Client.js';
 import { memoryCache, CACHEABLE_COLLECTIONS } from '../lib/memoryCache.js';
 import { appCache, generateETag } from '../lib/cache.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
@@ -60,6 +60,173 @@ import { getCompanyTemplateTokenMap, interpolateRecordTemplates } from '../lib/c
 import { isPubliclyVisibleLot } from '../lib/lotVisibility.js';
 import { sanitizeUserForClient } from './auth.js';
 import { cleanupOrphanChatsForLot } from '../lib/testDataService.js';
+import { calculateDealFinancials } from '../lib/dealFinancials.js';
+
+const LOT_PHOTO_ARRAY_FIELDS = [
+  'images',
+  'photos',
+  'approvedGalleryImages',
+  'galleryImages',
+  'curatorApprovedImages',
+  'sellerUploadedPhotos',
+  'sellerSubmittedImages',
+] as const;
+
+function extractPublicS3PhotoKey(rawUrl: string, cfg: ReturnType<typeof getConfig>): string | null {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return null;
+  if (/^(?:photos|drafts)\/[a-zA-Z0-9._/-]+$/i.test(trimmed)) {
+    return trimmed.replace(/^\/+/, '');
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const cleanPath = decodeURIComponent(parsed.pathname || '').replace(/^\/+/, '');
+    if (!cleanPath) return null;
+    const bucket = String(cfg.S3_PUBLIC_BUCKET || '').trim();
+    if (bucket && cleanPath.startsWith(`${bucket}/`)) {
+      return cleanPath.slice(bucket.length + 1);
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (bucket && host.startsWith(`${bucket.toLowerCase()}.`)) {
+      return cleanPath;
+    }
+    if (/^(?:photos|drafts)\//i.test(cleanPath)) {
+      return cleanPath;
+    }
+    const idx = cleanPath.search(/(?:photos|drafts)\//i);
+    if (idx >= 0) {
+      return cleanPath.slice(idx);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function isInvalidOrPlaceholderPhotoUrl(rawUrl: unknown): boolean {
+  if (typeof rawUrl !== 'string') return true;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return true;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('blob:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('javascript:') ||
+    lower.includes('lot-placeholder.svg')
+  ) {
+    return true;
+  }
+  if (/^(?:photos|drafts)\/[a-zA-Z0-9._/-]+$/i.test(trimmed)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol !== 'https:' && parsed.protocol !== 'http:';
+  } catch {
+    return true;
+  }
+}
+
+async function inspectAndPurgeLotPhotosForPublish(
+  lotRecord: Record<string, any>,
+  cfg: ReturnType<typeof getConfig>
+): Promise<{
+  validPhotos: string[];
+  brokenPhotos: string[];
+  failedRecordsCount: number;
+}> {
+  const failedUrls = new Set<string>();
+  let failedRecordsCount = 0;
+
+  for (const metaKey of ['photoRecords', 'uploadResults', 'mediaRecords'] as const) {
+    const metaList = lotRecord[metaKey];
+    if (!Array.isArray(metaList)) continue;
+    for (const entry of metaList) {
+      if (!entry || typeof entry !== 'object') continue;
+      const st = String(entry.status || entry.uploadStatus || '').trim().toLowerCase();
+      if (st === 'failed' || st === 'error' || entry.error || entry.failed === true) {
+        failedRecordsCount++;
+        const u = String(entry.url || entry.publicUrl || entry.cdnUrl || entry.objectKey || '').trim();
+        if (u) failedUrls.add(u);
+      }
+    }
+  }
+
+  const candidateSet = new Set<string>();
+  for (const field of LOT_PHOTO_ARRAY_FIELDS) {
+    if (Array.isArray(lotRecord[field])) {
+      for (const item of lotRecord[field]) {
+        if (typeof item === 'string' && item.trim()) {
+          candidateSet.add(item.trim());
+        } else if (item !== undefined && item !== null && item !== '') {
+          failedRecordsCount++;
+        }
+      }
+    }
+  }
+  if (typeof lotRecord.imageUrl === 'string' && lotRecord.imageUrl.trim()) {
+    candidateSet.add(lotRecord.imageUrl.trim());
+  }
+
+  const brokenSet = new Set<string>(failedUrls);
+  const candidatesToCheck: Array<{ url: string; s3Key: string | null }> = [];
+
+  for (const url of candidateSet) {
+    if (failedUrls.has(url) || isInvalidOrPlaceholderPhotoUrl(url)) {
+      brokenSet.add(url);
+      continue;
+    }
+    const s3Key = extractPublicS3PhotoKey(url, cfg);
+    if (!s3Key) {
+      // Must be a valid S3 URL / key
+      brokenSet.add(url);
+      continue;
+    }
+    candidatesToCheck.push({ url, s3Key });
+  }
+
+  const s3Results = await Promise.all(
+    candidatesToCheck.map(async ({ url, s3Key }) => {
+      if (!s3Key || !cfg.S3_PUBLIC_BUCKET) return { url, status: 'exists' as const };
+      const status = await checkS3ObjectExists(cfg.S3_PUBLIC_BUCKET, s3Key);
+      return { url, status };
+    })
+  );
+
+  const validPhotos: string[] = [];
+  for (const res of s3Results) {
+    if (res.status === 'exists') {
+      validPhotos.push(res.url);
+    } else {
+      brokenSet.add(res.url);
+    }
+  }
+
+  // Automatically purge dead/invalid photo references from all lot photo arrays
+  for (const field of LOT_PHOTO_ARRAY_FIELDS) {
+    if (Array.isArray(lotRecord[field])) {
+      lotRecord[field] = lotRecord[field]
+        .filter((item: unknown): item is string => typeof item === 'string')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0 && !brokenSet.has(s));
+    }
+  }
+  if (typeof lotRecord.imageUrl === 'string') {
+    const trimmedCover = lotRecord.imageUrl.trim();
+    if (!trimmedCover || brokenSet.has(trimmedCover)) {
+      lotRecord.imageUrl = validPhotos[0] || '';
+    }
+  } else if (validPhotos.length > 0) {
+    lotRecord.imageUrl = validPhotos[0];
+  }
+
+  return {
+    validPhotos,
+    brokenPhotos: Array.from(brokenSet),
+    failedRecordsCount,
+  };
+}
 
 const CANONICAL_POLICY_VERSION = '2026.1';
 
@@ -2113,12 +2280,19 @@ export async function handleData(
       }
 
       if (collection === 'legal_documents' || collection === 'legal_revisions') {
-        const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
-        const interpolated = (all || []).map((entry: any) => interpolateRecordTemplates(entry, tokenMap));
-        if (isPaginated) {
-          return json(event, 200, applyPaginationAndFilters(interpolated, event.queryStringParameters));
+        try {
+          const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
+          const interpolated = (all || []).map((entry: any) => interpolateRecordTemplates(entry, tokenMap));
+          if (isPaginated) {
+            return json(event, 200, applyPaginationAndFilters(interpolated, event.queryStringParameters));
+          }
+          return json(event, 200, { items: interpolated });
+        } catch {
+          if (isPaginated) {
+            return json(event, 200, applyPaginationAndFilters(all, event.queryStringParameters));
+          }
+          return json(event, 200, { items: all });
         }
-        return json(event, 200, { items: interpolated });
       }
 
       if (isPaginated) {
@@ -2869,37 +3043,71 @@ export async function handleData(
       const ifNoneMatch = normalizeHeaders(event.headers, event.multiValueHeaders)['if-none-match'];
 
       if (id) {
-        let item = await ydb.getItem(collection, id);
+        let item: any = null;
+        try {
+          item = await ydb.getItem(collection, id);
+        } catch (getErr: any) {
+          if (collection === 'legal_revisions' || collection === 'legal_documents') {
+            console.warn(`[data] Non-fatal ${collection} getItem error for "${id}":`, getErr?.message || getErr);
+            item = null;
+          } else {
+            throw getErr;
+          }
+        }
         if (!item && collection === 'legal_documents') {
           const cleanId = id.trim().toLowerCase();
           const candidateIds = [cleanId, `doc-${cleanId}`, cleanId.replace(/^doc-/, '')];
           for (const cand of candidateIds) {
-            item = await ydb.getItem('legal_documents', cand);
-            if (item) break;
+            if (!cand) continue;
+            try {
+              item = await ydb.getItem('legal_documents', cand);
+              if (item) break;
+            } catch {
+              item = null;
+            }
           }
           if (!item) {
-            const allDocs = await ydb.scanAll('legal_documents', 100);
-            item = (allDocs || []).find((d: any) =>
-              (d.slug && d.slug.toLowerCase() === cleanId) ||
-              (d.id && d.id.toLowerCase() === cleanId) ||
-              (d.id && d.id.toLowerCase() === `doc-${cleanId}`)
-            ) || null;
+            try {
+              const allDocs = await ydb.scanAll('legal_documents', 100);
+              item = (allDocs || []).find((d: any) =>
+                (typeof d?.slug === 'string' && d.slug.toLowerCase() === cleanId) ||
+                (typeof d?.id === 'string' && d.id.toLowerCase() === cleanId) ||
+                (typeof d?.id === 'string' && d.id.toLowerCase() === `doc-${cleanId}`)
+              ) || null;
+            } catch {
+              item = null;
+            }
           }
         }
         if (!item && collection === 'legal_revisions') {
           const cleanId = id.trim().toLowerCase();
           const candidateIds = [cleanId, `rev-${cleanId}`, cleanId.replace(/^rev-/, '')];
           for (const cand of candidateIds) {
-            item = await ydb.getItem('legal_revisions', cand);
-            if (item) break;
+            if (!cand) continue;
+            try {
+              item = await ydb.getItem('legal_revisions', cand);
+              if (item) break;
+            } catch {
+              item = null;
+            }
           }
           if (!item) {
-            const allRevs = await ydb.scanAll('legal_revisions', 100);
-            item = (allRevs || []).find((r: any) =>
-              (r.document_slug && r.document_slug.toLowerCase() === cleanId) ||
-              (r.id && r.id.toLowerCase() === cleanId) ||
-              (r.document_id && r.document_id.toLowerCase() === cleanId)
-            ) || null;
+            try {
+              const allRevs = await ydb.scanAll('legal_revisions', 100);
+              item = (allRevs || []).find((r: any) =>
+                (typeof r?.document_slug === 'string' && r.document_slug.toLowerCase() === cleanId) ||
+                (typeof r?.id === 'string' && r.id.toLowerCase() === cleanId) ||
+                (typeof r?.document_id === 'string' && r.document_id.toLowerCase() === cleanId)
+              ) || null;
+            } catch {
+              item = null;
+            }
+          }
+          if (!item) {
+            return json(event, 404, {
+              error: 'Редакция документа не найдена',
+              code: 'LEGAL_REVISION_NOT_FOUND',
+            });
           }
         }
         if (!item && collection === 'lots') {
@@ -3048,8 +3256,12 @@ export async function handleData(
           });
         }
         if (collection === 'legal_documents' || collection === 'legal_revisions') {
-          const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
-          return json(event, 200, { item: interpolateRecordTemplates(item, tokenMap) });
+          try {
+            const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
+            return json(event, 200, { item: interpolateRecordTemplates(item, tokenMap) });
+          } catch {
+            return json(event, 200, { item });
+          }
         }
         return json(event, 200, { item });
       }
@@ -3473,12 +3685,19 @@ export async function handleData(
       }
 
       if (collection === 'legal_documents' || collection === 'legal_revisions') {
-        const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
-        const interpolated = (all || []).map((entry: any) => interpolateRecordTemplates(entry, tokenMap));
-        if (isPaginated) {
-          return json(event, 200, applyPaginationAndFilters(interpolated, event.queryStringParameters));
+        try {
+          const tokenMap = await getCompanyTemplateTokenMap(ydb, cfg.PUBLIC_BASE_URL);
+          const interpolated = (all || []).map((entry: any) => interpolateRecordTemplates(entry, tokenMap));
+          if (isPaginated) {
+            return json(event, 200, applyPaginationAndFilters(interpolated, event.queryStringParameters));
+          }
+          return json(event, 200, { items: interpolated });
+        } catch {
+          if (isPaginated) {
+            return json(event, 200, applyPaginationAndFilters(all, event.queryStringParameters));
+          }
+          return json(event, 200, { items: all });
         }
-        return json(event, 200, { items: interpolated });
       }
 
       if (isPaginated) {
@@ -5085,6 +5304,19 @@ export async function handleData(
           itemToSave.lotId = targetLot.id || itemToSave.lotId;
           itemToSave.lotCode = canonicalCode;
 
+          const syncedFin = calculateDealFinancials(itemToSave, targetLot);
+          itemToSave.settlementAmountRub = syncedFin.settlementAmountRub;
+          itemToSave.sellerReturnRub = syncedFin.sellerCashRub;
+          itemToSave.sellerCashRub = syncedFin.sellerCashRub;
+          itemToSave.commissionBaseRub = syncedFin.commissionBaseRub;
+          if (itemToSave.escrowWorkflow && typeof itemToSave.escrowWorkflow === 'object') {
+            itemToSave.escrowWorkflow = {
+              ...itemToSave.escrowWorkflow,
+              platformFeeRub: syncedFin.platformFeeRub,
+              depositedAmountRub: syncedFin.depositedAmountRub,
+            };
+          }
+
           const postFinLimitsCheck = validateDealClosingFinancialLimits({
             payload: payloadToSave,
             deal: itemToSave,
@@ -5111,6 +5343,20 @@ export async function handleData(
 
         if (isUpdate && existingRecord) {
           const linkedLotForGate = await resolveTargetLotForDeal();
+          if (linkedLotForGate) {
+            const syncedFin = calculateDealFinancials(itemToSave, linkedLotForGate);
+            itemToSave.settlementAmountRub = syncedFin.settlementAmountRub;
+            itemToSave.sellerReturnRub = syncedFin.sellerCashRub;
+            itemToSave.sellerCashRub = syncedFin.sellerCashRub;
+            itemToSave.commissionBaseRub = syncedFin.commissionBaseRub;
+            if (itemToSave.escrowWorkflow && typeof itemToSave.escrowWorkflow === 'object') {
+              itemToSave.escrowWorkflow = {
+                ...itemToSave.escrowWorkflow,
+                platformFeeRub: syncedFin.platformFeeRub,
+                depositedAmountRub: syncedFin.depositedAmountRub,
+              };
+            }
+          }
           const finLimitsCheck = validateDealClosingFinancialLimits({
             payload: payloadToSave,
             deal: itemToSave,
@@ -5590,7 +5836,8 @@ export async function handleData(
         const explicitlyTransitionsToPublished =
           (payloadToSave.isPublished === true && existingLotRecord?.isPublished !== true) ||
           (payloadToSave.status === 'available' && existingLotRecord?.status !== 'available') ||
-          (!isUpdate && (payloadToSave.isPublished === true || payloadToSave.status === 'available'));
+          (payloadToSave.status === 'published' && existingLotRecord?.status !== 'published') ||
+          (!isUpdate && (payloadToSave.isPublished === true || payloadToSave.status === 'available' || payloadToSave.status === 'published'));
 
         if (!isExistingClosedLot && !incomingSetsNonPublished && explicitlyTransitionsToPublished) {
           const isLegallyApproved =
@@ -5620,18 +5867,37 @@ export async function handleData(
             itemToSave.todayDeveloperPrice
           );
 
-          // Support photos across all image arrays and promote if needed
-          const imageList = [
-            ...(Array.isArray(itemToSave.images) ? itemToSave.images : []),
-            ...(Array.isArray(itemToSave.photos) ? itemToSave.photos : []),
-            ...(Array.isArray(itemToSave.approvedGalleryImages) ? itemToSave.approvedGalleryImages : []),
-            ...(Array.isArray(itemToSave.galleryImages) ? itemToSave.galleryImages : []),
-            ...(Array.isArray(itemToSave.curatorApprovedImages) ? itemToSave.curatorApprovedImages : []),
-            ...(Array.isArray(itemToSave.sellerUploadedPhotos) ? itemToSave.sellerUploadedPhotos : []),
-            ...(Array.isArray(itemToSave.sellerSubmittedImages) ? itemToSave.sellerSubmittedImages : []),
-            ...(itemToSave.imageUrl ? [itemToSave.imageUrl] : []),
-          ].filter((x) => typeof x === 'string' && x.trim().length > 0);
+          // Ghost Photos Publish Guard: verify S3 objects & purge dead/failed references
+          const photoAudit = await inspectAndPurgeLotPhotosForPublish(itemToSave, cfg);
+          if (photoAudit.brokenPhotos.length > 0 || photoAudit.failedRecordsCount > 0) {
+            if (isUpdate && existingLotRecord?.id) {
+              try {
+                const purgedExisting: Record<string, any> = { ...existingLotRecord };
+                for (const field of LOT_PHOTO_ARRAY_FIELDS) {
+                  if (Array.isArray(itemToSave[field])) {
+                    purgedExisting[field] = itemToSave[field];
+                  }
+                }
+                if (typeof itemToSave.imageUrl === 'string') {
+                  purgedExisting.imageUrl = itemToSave.imageUrl;
+                }
+                await ydb.putItem('lots', purgedExisting);
+                memoryCache.invalidate('lots');
+                appCache.invalidatePrefix('lots');
+                appCache.invalidatePrefix('lot:');
+              } catch {
+                // non-fatal cleanup error
+              }
+            }
+            return json(event, 400, {
+              error: `Публикация заблокирована: обнаружены битые или незагруженные фото в S3 (${photoAudit.brokenPhotos.length + photoAudit.failedRecordsCount} шт.). Битые ссылки автоматически очищены.`,
+              code: 'GHOST_PHOTOS_DETECTED',
+              removedBrokenPhotos: photoAudit.brokenPhotos,
+              remainingValidPhotosCount: photoAudit.validPhotos.length,
+            });
+          }
 
+          const imageList = photoAudit.validPhotos;
           const hasImage = imageList.length > 0;
           if (hasImage) {
             if (!itemToSave.imageUrl || String(itemToSave.imageUrl).trim() === '') {

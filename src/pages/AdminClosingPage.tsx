@@ -262,9 +262,9 @@ export const AdminClosingPage: React.FC = () => {
   const currentStep = deal?.escrowWorkflow?.step || 'curator_review';
 
   const financials = calculateDealFinancials(deal, lot);
-  const sellerReturnRub = financials.settlementAmountRub;
+  const sellerReturnRub = financials.sellerCashRub;
   const platformFeeRub = financials.platformFeeRub;
-  const totalEscrowDepositRub = financials.totalEscrowDepositRub;
+  const totalEscrowDepositRub = financials.depositedAmountRub;
   const remainingDebtRub =
     lot?.remainingInstallmentDebt ??
     Math.max(0, (lot?.dduContractPrice || sellerReturnRub) - sellerReturnRub);
@@ -462,6 +462,8 @@ export const AdminClosingPage: React.FC = () => {
         }),
         bankName: bankInput.trim() || deal.escrowWorkflow?.bankName || 'ПАО Сбербанк',
         escrowAccountNumber: sbrAccountInput.trim() || deal.escrowWorkflow?.escrowAccountNumber || '',
+        depositedAmountRub: totalEscrowDepositRub,
+        platformFeeRub,
         rosreestrKuvdNumber: kuvdInput.trim() || deal.escrowWorkflow?.rosreestrKuvdNumber,
         notaryConsentConfirmed: notaryConfirmed || Boolean(deal.escrowWorkflow?.notaryConsentConfirmed),
         sellerPayoutConfirmed: sellerPayoutConfirmed || Boolean(deal.escrowWorkflow?.sellerPayoutConfirmed),
@@ -532,6 +534,8 @@ export const AdminClosingPage: React.FC = () => {
         }),
         bankName: bankInput.trim() || deal.escrowWorkflow?.bankName || 'ПАО Сбербанк',
         escrowAccountNumber: sbrAccountInput.trim() || deal.escrowWorkflow?.escrowAccountNumber || '',
+        depositedAmountRub: totalEscrowDepositRub,
+        platformFeeRub,
         rosreestrKuvdNumber: kuvdInput.trim() || deal.escrowWorkflow?.rosreestrKuvdNumber,
         notaryConsentConfirmed: notaryConfirmed || Boolean(deal.escrowWorkflow?.notaryConsentConfirmed),
         sellerPayoutConfirmed: sellerPayoutConfirmed || Boolean(deal.escrowWorkflow?.sellerPayoutConfirmed),
@@ -603,6 +607,8 @@ export const AdminClosingPage: React.FC = () => {
         step: nextStep,
         bankName: bankInput.trim(),
         escrowAccountNumber: sbrAccountInput.trim(),
+        depositedAmountRub: totalEscrowDepositRub,
+        platformFeeRub,
         rosreestrKuvdNumber: kuvdInput.trim(),
         notaryConsentConfirmed: notaryConfirmed,
         sellerPayoutConfirmed,
@@ -1292,7 +1298,7 @@ export const AdminClosingPage: React.FC = () => {
 
               {/* Safe Bank Settlement Assistant & Calculator */}
               <BankSettlementAssistant
-                dealPriceRub={lot?.dduContractPrice || deal?.sellerReturnRub || 10000000}
+                dealPriceRub={sellerReturnRub}
                 dealTrack={lot?.dealTrack || deal?.dealTrack}
                 className="my-6"
               />

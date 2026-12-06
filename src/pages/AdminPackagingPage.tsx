@@ -111,8 +111,46 @@ export const AdminPackagingPage: React.FC = () => {
   const [sellerPhotos, setSellerPhotos] = useState<string[]>([]);
   const [approvedPhotos, setApprovedPhotos] = useState<string[]>([]);
   const [coverImageUrl, setCoverImageUrl] = useState<string>('');
+  const [brokenPhotoUrls, setBrokenPhotoUrls] = useState<Set<string>>(new Set());
   const [headline, setHeadline] = useState<string>('');
   const [description, setDescription] = useState<string>('');
+
+  const isValidPublicPhotoUrl = (url: string): boolean => {
+    const trimmed = String(url || '').trim();
+    if (!trimmed) return false;
+    const lower = trimmed.toLowerCase();
+    if (
+      lower.startsWith('blob:') ||
+      lower.startsWith('data:') ||
+      lower.startsWith('javascript:') ||
+      lower.includes('lot-placeholder.svg')
+    ) {
+      return false;
+    }
+    if (/^(?:photos|drafts)\/[a-zA-Z0-9._/-]+$/i.test(trimmed)) return true;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  };
+
+  const purgeBrokenPhotosFromState = (badUrls: Iterable<string>) => {
+    const badSet = new Set(Array.from(badUrls).map((u) => String(u).trim()).filter(Boolean));
+    if (badSet.size === 0) return;
+    setApprovedPhotos((prev) => {
+      const next = prev.filter((u) => !badSet.has(u.trim()));
+      setCoverImageUrl((curCover) => (!curCover || badSet.has(curCover.trim()) ? next[0] || '' : curCover));
+      return next;
+    });
+    setSellerPhotos((prev) => prev.filter((u) => !badSet.has(u.trim())));
+    setBrokenPhotoUrls((prev) => {
+      const next = new Set(prev);
+      badSet.forEach((u) => next.delete(u));
+      return next;
+    });
+  };
 
   // AI Lab: Feature Flags & External Agent Bridge
   const { isFeatureEnabled } = useAiFeatureFlags();
@@ -126,6 +164,7 @@ export const AdminPackagingPage: React.FC = () => {
 
   const hydrateLotState = (data: Lot) => {
     setLot(data);
+    setBrokenPhotoUrls(new Set());
 
     // 152-FZ
     setHideFloor(data.ownerDossier?.hideExactFloor ?? true);
@@ -579,6 +618,19 @@ export const AdminPackagingPage: React.FC = () => {
     setNotificationMsg(null);
 
     const updatedLot = buildUpdatedLotData();
+    const candidatePhotos = Array.isArray(updatedLot.images) ? updatedLot.images : [];
+    const invalidOrBrokenPhotos = candidatePhotos.filter(
+      (url) => brokenPhotoUrls.has(url) || !isValidPublicPhotoUrl(url)
+    );
+    if (invalidOrBrokenPhotos.length > 0) {
+      purgeBrokenPhotosFromState(invalidOrBrokenPhotos);
+      setMissingPublishFields((prev) => new Set([...prev, 'photos']));
+      const msg = `Публикация заблокирована: обнаружены и очищены битые/незагруженные фото (${invalidOrBrokenPhotos.length} шт.). Загрузите корректные фото в S3 перед публикацией.`;
+      setPublishError(msg);
+      showErrorToast(msg);
+      return;
+    }
+
     const missingFields: string[] = [];
     const missingKeys = new Set<string>();
     if (!hasAssignedCurator) {
@@ -637,6 +689,10 @@ export const AdminPackagingPage: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Packaging publication error:', err);
+      if (err?.data?.code === 'GHOST_PHOTOS_DETECTED' && Array.isArray(err?.data?.removedBrokenPhotos)) {
+        purgeBrokenPhotosFromState(err.data.removedBrokenPhotos);
+        setMissingPublishFields((prev) => new Set([...prev, 'photos']));
+      }
       const serverMissing = Array.isArray(err?.data?.missingRequirements)
         ? ` (${err.data.missingRequirements.join('; ')})`
         : '';
@@ -1800,6 +1856,19 @@ export const AdminPackagingPage: React.FC = () => {
                                 />
                               </label>
 
+                              {brokenPhotoUrls.size > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    purgeBrokenPhotosFromState(brokenPhotoUrls);
+                                    setNotificationMsg('Битые фото удалены из галереи.');
+                                    setTimeout(() => setNotificationMsg(null), 3000);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer transition-colors"
+                                >
+                                  Удалить битые фото ({brokenPhotoUrls.size})
+                                </button>
+                              )}
                               {allAvailablePhotos.length > 0 && (
                                 <button
                                   type="button"
@@ -1854,8 +1923,19 @@ export const AdminPackagingPage: React.FC = () => {
                                         className="w-full h-full object-cover"
                                         onError={(e) => {
                                           e.currentTarget.src = '/images/lot-placeholder.svg';
+                                          setBrokenPhotoUrls((prev) => {
+                                            if (prev.has(photo)) return prev;
+                                            const next = new Set(prev);
+                                            next.add(photo);
+                                            return next;
+                                          });
                                         }}
                                       />
+                                      {brokenPhotoUrls.has(photo) && (
+                                        <span className="absolute bottom-1.5 left-1.5 bg-rose-600 text-white text-xs px-2 py-0.5 rounded-full font-bold shadow-xs">
+                                          404 / Недоступно в S3
+                                        </span>
+                                      )}
                                       
                                       <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
                                         <span className="bg-black/75 text-white text-xs px-2 py-0.5 rounded-full font-mono">

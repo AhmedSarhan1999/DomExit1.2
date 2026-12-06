@@ -1046,9 +1046,9 @@ export class LotsRepository {
     const lot = await this.getByCode(lotCode);
     if (!lot) return null;
     const baseFavs =
-      typeof lot.favoritesCount === 'number'
+      typeof lot.favoritesCount === 'number' && Number.isFinite(lot.favoritesCount)
         ? lot.favoritesCount
-        : 12 + (lot.lotCode.charCodeAt(lot.lotCode.length - 1) % 19);
+        : 0;
     lot.favoritesCount = Math.max(0, baseFavs + delta);
     try {
       await DatabaseGateway.save<Lot>(COLLECTION, lot);

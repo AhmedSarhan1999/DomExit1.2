@@ -5,65 +5,68 @@
 
 export interface DealFinancialSummary {
   settlementAmountRub: number;
+  sellerCashRub: number;
   commissionBaseRub: number;
   platformFeePercent: number;
   platformFeeRub: number;
   totalEscrowDepositRub: number;
+  depositedAmountRub: number;
   sellerPayoutRub: number;
   sellerFeePercent: number;
   developerConsentFeeRub: number;
   netPlatformRevenueRub: number;
 }
 
+function positiveFinite(val: unknown): number | undefined {
+  if (val === null || val === undefined || val === '') return undefined;
+  const num = Number(val);
+  return Number.isFinite(num) && num > 0 ? num : undefined;
+}
+
+function nonNegativeFinite(val: unknown): number | undefined {
+  if (val === null || val === undefined || val === '') return undefined;
+  const num = Number(val);
+  return Number.isFinite(num) && num >= 0 ? num : undefined;
+}
+
 export function calculateDealFinancials(deal?: any, lot?: any): DealFinancialSummary {
-  // 1. Settlement Amount: the agreed net cash payout to the seller
-  const settlementAmountRub = Number(
-    deal?.settlementAmountRub ??
-    deal?.sellerReturnRub ??
-    lot?.cashPaidBySeller ??
-    deal?.agreedPriceRub ??
-    0
-  );
+  // 1. Settlement Amount / Seller Cash: single source of truth derived from Lot's economic fields first
+  const settlementAmountRub =
+    positiveFinite(lot?.cashPaidBySeller) ??
+    positiveFinite(lot?.sellerReturnRub) ??
+    positiveFinite(deal?.sellerCashRub) ??
+    positiveFinite(deal?.settlementAmountRub) ??
+    positiveFinite(deal?.sellerReturnRub) ??
+    positiveFinite(deal?.agreedPriceRub) ??
+    0;
 
-  // 2. Commission Base: unified base for platform fee (defaults to settlementAmountRub)
-  const commissionBaseRub = Number(
-    deal?.commissionBaseRub ??
-    settlementAmountRub
-  );
+  // 2. Commission Base: always unified with seller cash payout
+  const commissionBaseRub = settlementAmountRub;
 
-  // 3. Platform Fee: exactly 2.5% of the commissionBaseRub
-  const platformFeePercent = Number(
-    deal?.commissionPercent ??
-    2.5
-  );
+  // 3. Platform Fee: 2.5% of commissionBaseRub (never trust stale stored platformFeeRub)
+  const platformFeePercent = positiveFinite(deal?.commissionPercent) ?? 2.5;
+  const platformFeeRub = Math.round(commissionBaseRub * (platformFeePercent / 100));
 
-  const platformFeeRub = Number(
-    deal?.escrowWorkflow?.platformFeeRub ??
-    Math.round(commissionBaseRub * (platformFeePercent / 100))
-  );
-
-  // 4. Total Escrow Deposit required from the buyer: settlement + platform fee
-  const totalEscrowDepositRub = Number(
-    deal?.escrowWorkflow?.depositedAmountRub ??
-    (settlementAmountRub + platformFeeRub)
-  );
+  // 4. Total Escrow Deposit required from buyer: settlement + platform fee (never trust stale stored depositedAmountRub)
+  const totalEscrowDepositRub = settlementAmountRub + platformFeeRub;
 
   // 5. Developer Consent Fee (if any)
-  const developerConsentFeeRub = Number(
-    deal?.developerConsentFeeRub ??
-    lot?.developerConsentFeeRub ??
-    0
-  );
+  const developerConsentFeeRub =
+    nonNegativeFinite(lot?.developerConsentFeeRub) ??
+    nonNegativeFinite(deal?.developerConsentFeeRub) ??
+    0;
 
   // 6. Net Platform Revenue after developer consent fee
   const netPlatformRevenueRub = platformFeeRub - developerConsentFeeRub;
 
   return {
     settlementAmountRub,
+    sellerCashRub: settlementAmountRub,
     commissionBaseRub,
     platformFeePercent,
     platformFeeRub,
     totalEscrowDepositRub,
+    depositedAmountRub: totalEscrowDepositRub,
     sellerPayoutRub: settlementAmountRub,
     sellerFeePercent: 0,
     developerConsentFeeRub,

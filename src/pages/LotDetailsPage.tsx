@@ -53,7 +53,6 @@ import {
   FolderLock,
   Award,
   Compass,
-  Eye,
   Calendar,
   Building2,
   AlertCircle,
@@ -471,15 +470,6 @@ export const LotDetailsPage: React.FC = () => {
     const formatted = formatMskLongDateTime(raw, 'ru-RU');
     return formatted === '—' ? '28 октября 2026, 14:30' : formatted;
   })();
-  const codeStr = String(lot.lotCode || lot.id || 'LOT');
-  const viewsCount =
-    typeof lot.viewsCount === 'number'
-      ? lot.viewsCount
-      : 112 + (codeStr.charCodeAt(codeStr.length - 1) % 90);
-  const favoritesCount =
-    typeof lot.favoritesCount === 'number'
-      ? lot.favoritesCount
-      : 14 + (codeStr.charCodeAt(codeStr.length - 1) % 19);
 
   // District Yield & Capital Growth Engine Formulas (Task 4)
   const monthlyRentPercent = roundRateClean(districtYield?.monthlyRentPercentOfMarket ?? 0.65, 2);
@@ -705,14 +695,6 @@ export const LotDetailsPage: React.FC = () => {
                 </span>
               </div>
 
-              <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-semibold">
-                <Eye className="w-3.5 h-3.5 text-emerald-600" />
-                <span>
-                  {language === 'ru' ? 'Просмотры:' : 'Views:'}{' '}
-                  <strong className="text-slate-900">{viewsCount}</strong>
-                </span>
-              </div>
-
               {Boolean(lot.is_negotiable || lot.isNegotiable) && (
                 <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 font-bold">
                   <span>{language === 'ru' ? '🤝 Возможен торг с продавцом' : '🤝 Open to Seller Negotiation'}</span>
@@ -734,7 +716,15 @@ export const LotDetailsPage: React.FC = () => {
                     favorited ? 'fill-rose-500 text-rose-500' : 'text-rose-500'
                   }`}
                 />
-                <span className="font-bold text-slate-900">{favoritesCount}</span>
+                <span className="font-bold text-slate-900">
+                  {favorited
+                    ? language === 'ru'
+                      ? 'В избранном'
+                      : 'Saved'
+                    : language === 'ru'
+                    ? 'В избранное'
+                    : 'Save'}
+                </span>
               </button>
             </div>
           </div>

@@ -194,7 +194,7 @@ export class PropertyLifecycleService {
       developerInn: payload.developerInn,
       developerAccreditationStatus: isAccreditedDev ? 'accredited' : 'pending_bank_accreditation',
       publishedAt: nowIso,
-      viewsCount: 1,
+      viewsCount: 0,
       favoritesCount: 0,
       city: payload.city,
       district: payload.district || districtGeo.nameRu,

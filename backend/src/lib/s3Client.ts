@@ -110,6 +110,29 @@ export async function headS3Object(bucket: string, key: string): Promise<boolean
   }
 }
 
+export async function checkS3ObjectExists(
+  bucket: string,
+  key: string
+): Promise<'exists' | 'not_found' | 'error'> {
+  const client = getS3Client();
+  try {
+    await client.send(
+      new HeadObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      })
+    );
+    return 'exists';
+  } catch (err: any) {
+    const statusCode = err?.$metadata?.httpStatusCode;
+    const code = err?.name || err?.Code || '';
+    if (statusCode === 404 || code === 'NotFound' || code === 'NoSuchKey') {
+      return 'not_found';
+    }
+    return 'error';
+  }
+}
+
 export async function putS3JsonObject(bucket: string, key: string, payload: unknown): Promise<void> {
   const client = getS3Client();
   await client.send(

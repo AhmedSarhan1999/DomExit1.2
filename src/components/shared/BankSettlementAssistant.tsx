@@ -78,7 +78,7 @@ const METHODS: SettlementMethod[] = [
 ];
 
 export const BankSettlementAssistant: React.FC<BankSettlementAssistantProps> = ({
-  dealPriceRub = 10000000,
+  dealPriceRub = 0,
   dealTrack = 'ddu_cession',
   className = '',
   onSelectMethod,
