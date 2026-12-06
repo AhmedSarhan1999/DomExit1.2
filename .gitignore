@@ -16,6 +16,7 @@ backend/dist
 backend/dist-backup
 backend/dist-sweeper
 backend/dist-worker
+backend/dist-tests
 *.local
 .env
 .env.*

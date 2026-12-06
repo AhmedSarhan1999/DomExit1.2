@@ -199,6 +199,61 @@ function cleanJsonString(raw: string): string {
   return cleaned;
 }
 
+function extractFirstBalancedJsonSubstring(text: string): string | null {
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+  let startIdx = -1;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      if (depth > 0) inString = true;
+      continue;
+    }
+
+    if (ch === '{' || ch === '[') {
+      if (depth === 0) startIdx = i;
+      depth++;
+      continue;
+    }
+
+    if (ch === '}' || ch === ']') {
+      if (depth === 0) continue;
+      depth--;
+      if (depth === 0 && startIdx !== -1) {
+        return text.slice(startIdx, i + 1);
+      }
+    }
+  }
+
+  return null;
+}
+
+export function parseStructuredGptJson(raw: string): any {
+  const cleaned = cleanJsonString(raw);
+  try {
+    return JSON.parse(cleaned);
+  } catch (directErr) {
+    const balanced = extractFirstBalancedJsonSubstring(cleaned);
+    if (balanced) {
+      return JSON.parse(balanced);
+    }
+    throw directErr;
+  }
+}
+
 /**
  * Executes a structured JSON completion with YandexGPT.
  */
@@ -302,10 +357,8 @@ export async function completeJson<T>(options: CompleteJsonOptions<T>): Promise<
       void notifyOwnerGptCapAlert(tracker.callsCount, dailyCap);
     }
 
-    const cleanedText = cleanJsonString(textOutput);
-
     try {
-      const parsed = JSON.parse(cleanedText);
+      const parsed = parseStructuredGptJson(textOutput);
       if (options.validator && !options.validator(parsed)) {
         throw new Error('JSON structure did not pass schema validator');
       }
@@ -334,7 +387,7 @@ export async function completeJson<T>(options: CompleteJsonOptions<T>): Promise<
     } catch (parseErr: any) {
       lastError = parseErr;
       logger.warn('[YandexGPT] Failed to parse JSON response on attempt', {
-        meta: { attempt, error: parseErr.message, preview: cleanedText.slice(0, 200) },
+        meta: { attempt, error: parseErr.message, preview: cleanJsonString(textOutput).slice(0, 200) },
       });
       // On retry, nudge user message to be strictly raw JSON
       if (attempt < 2) {

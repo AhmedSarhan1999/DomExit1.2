@@ -14,7 +14,7 @@ import { getS3Client } from './lib/s3Client.js';
 import { getYdbClient } from './lib/ydbClient.js';
 import { getConfig } from './lib/config.js';
 import { logger } from './lib/logger.js';
-import { recognizeDocumentWithYandexVision } from './modules/legal-core/yandexVisionOcrClient.js';
+import { recognizeDocumentWithYandexVision, formatOcrUserError } from './modules/legal-core/yandexVisionOcrClient.js';
 import { parseRussianRealEstateDoc, runCrossCheck } from './modules/legal-core/russianRealEstateDocParser.js';
 import { AiOcrJobRecord } from './modules/legal-core/ocrQueueService.js';
 
@@ -176,9 +176,10 @@ export async function processOcrJob(
 
     return job;
   } catch (err: any) {
-    logger.error('[AiWorker] Job processing failed', { meta: { jobId: job.id, error: err.message } });
+    const userMessage = formatOcrUserError(err);
+    logger.error('[AiWorker] Job processing failed', { meta: { jobId: job.id, error: err?.message, userMessage } });
     job.status = 'failed';
-    job.errorMessage = err.message || 'Ошибка обработки документа';
+    job.errorMessage = userMessage;
     job.updatedAt = new Date().toISOString();
     await ydb.putItem('ai_ocr_jobs', job);
     throw err;

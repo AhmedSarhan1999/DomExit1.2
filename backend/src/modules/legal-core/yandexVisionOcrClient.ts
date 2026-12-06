@@ -142,17 +142,123 @@ async function fetchVisionWithRetry(
   throw upstreamErr;
 }
 
-function parseVisionNdjson(rawText: string): any[] {
-  const trimmed = (rawText || '').trim();
-  if (!trimmed) return [];
+export const OCR_MULTIPAGE_PARSE_ERROR_RU = 'Ошибка обработки многостраничного документа';
 
-  try {
-    const single = JSON.parse(trimmed);
-    return single ? [single] : [];
-  } catch {
-    // Multi-page Vision OCR responses return NDJSON (newline-delimited JSON)
+export function formatOcrUserError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  if (
+    err instanceof SyntaxError ||
+    /Unexpected (?:non-whitespace|token|end)|JSON\.parse|is not valid JSON/i.test(msg)
+  ) {
+    return OCR_MULTIPAGE_PARSE_ERROR_RU;
+  }
+  return msg || 'Ошибка обработки документа';
+}
+
+function normalizeJsonInput(rawText: string): string {
+  return String(rawText || '').replace(/^\uFEFF/, '').trim();
+}
+
+function pushParsedChunk(chunks: any[], parsed: unknown): void {
+  if (Array.isArray(parsed)) {
+    for (const item of parsed) {
+      if (item && typeof item === 'object') {
+        chunks.push(item);
+      }
+    }
+    return;
+  }
+  if (parsed && typeof parsed === 'object') {
+    chunks.push(parsed);
+  }
+}
+
+/**
+ * Extracts all balanced top-level JSON objects/arrays from a raw string.
+ * Handles NDJSON, pretty-printed concatenated JSON blocks, back-to-back `{...}{...}`,
+ * and JSON followed by trailing non-JSON text without throwing.
+ */
+export function extractBalancedJsonValues(rawText: string): any[] {
+  const text = normalizeJsonInput(rawText);
+  if (!text) return [];
+
+  const chunks: any[] = [];
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+  let startIdx = -1;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      if (depth > 0) {
+        inString = true;
+      }
+      continue;
+    }
+
+    if (ch === '{' || ch === '[') {
+      if (depth === 0) {
+        startIdx = i;
+      }
+      depth++;
+      continue;
+    }
+
+    if (ch === '}' || ch === ']') {
+      if (depth === 0) continue;
+      depth--;
+      if (depth === 0 && startIdx !== -1) {
+        const candidate = text.slice(startIdx, i + 1);
+        startIdx = -1;
+        try {
+          const parsed = JSON.parse(candidate);
+          pushParsedChunk(chunks, parsed);
+        } catch {
+          logger.warn('[VisionOCR] Skipping malformed JSON block', {
+            meta: { preview: candidate.slice(0, 120) },
+          });
+        }
+      }
+    }
   }
 
+  return chunks;
+}
+
+export function parseVisionResponseChunks(rawText: string): any[] {
+  const trimmed = normalizeJsonInput(rawText);
+  if (!trimmed) return [];
+
+  // Pass 1: single valid JSON object/array
+  try {
+    const single = JSON.parse(trimmed);
+    const chunks: any[] = [];
+    pushParsedChunk(chunks, single);
+    return chunks;
+  } catch {
+    // Multi-page Vision OCR responses return NDJSON or concatenated JSON blocks
+  }
+
+  // Pass 2: balanced JSON object/array extraction (handles multi-line, back-to-back, trailing text)
+  const balanced = extractBalancedJsonValues(trimmed);
+  if (balanced.length > 0) {
+    return balanced;
+  }
+
+  // Pass 3: line-by-line NDJSON fallback
   const chunks: any[] = [];
   const lines = trimmed
     .split(/\r?\n/)
@@ -163,20 +269,25 @@ function parseVisionNdjson(rawText: string): any[] {
     const line = lines[lineIndex];
     try {
       const parsed = JSON.parse(line);
-      if (parsed && typeof parsed === 'object') {
-        chunks.push(parsed);
-      }
+      pushParsedChunk(chunks, parsed);
     } catch {
-      logger.warn('[VisionOCR] Skipping malformed NDJSON line', {
-        meta: { lineIndex, preview: line.slice(0, 120) },
-      });
+      const lineBalanced = extractBalancedJsonValues(line);
+      if (lineBalanced.length > 0) {
+        chunks.push(...lineBalanced);
+      } else {
+        logger.warn('[VisionOCR] Skipping malformed NDJSON line', {
+          meta: { lineIndex, preview: line.slice(0, 120) },
+        });
+      }
     }
   }
 
   return chunks;
 }
 
-function extractPagesFromVisionChunks(
+export const parseVisionNdjson = parseVisionResponseChunks;
+
+export function extractPagesFromVisionChunks(
   chunks: any[],
   maxPages: number
 ): { completed: boolean; error?: any; pages: OcrPageResult[] } {
@@ -193,6 +304,7 @@ function extractPagesFromVisionChunks(
       Boolean(chunk?.textAnnotation) ||
       Array.isArray(chunk?.result?.results) ||
       Array.isArray(chunk?.response?.results) ||
+      Array.isArray(chunk?.results) ||
       Boolean(chunk?.response?.textAnnotation)
   );
 
@@ -200,40 +312,103 @@ function extractPagesFromVisionChunks(
     return { completed: false, pages: [] };
   }
 
-  const pages: OcrPageResult[] = [];
+  const rawPages: Array<OcrPageResult & { explicitPage?: number }> = [];
   for (const chunk of chunks) {
-    if (pages.length >= maxPages) break;
+    if (rawPages.length >= maxPages) break;
     const resp = chunk?.response || chunk?.result || chunk;
+    const resultsList = Array.isArray(resp?.results)
+      ? resp.results
+      : Array.isArray(chunk?.results)
+      ? chunk.results
+      : null;
 
-    if (Array.isArray(resp?.results)) {
-      for (const item of resp.results) {
-        if (pages.length >= maxPages) break;
+    if (resultsList) {
+      for (const item of resultsList) {
+        if (rawPages.length >= maxPages) break;
         const ann = item?.textAnnotation || item;
         const { fullText, blocksCount } = extractTextFromAnnotation(ann);
-        const explicitPage = Number(item?.page);
-        pages.push({
-          pageNumber: Number.isInteger(explicitPage) && explicitPage > 0 ? explicitPage : pages.length + 1,
+        const rawPage = item?.page ?? item?.pageNumber;
+        const parsedPage = rawPage !== undefined && rawPage !== null && rawPage !== '' ? Number(rawPage) : NaN;
+        rawPages.push({
+          pageNumber: rawPages.length + 1,
+          explicitPage: Number.isInteger(parsedPage) && parsedPage >= 0 ? parsedPage : undefined,
           fullText,
           blocksCount,
           width: ann?.width,
           height: ann?.height,
         });
       }
-    } else if (resp?.textAnnotation) {
-      const { fullText, blocksCount } = extractTextFromAnnotation(resp.textAnnotation);
-      const explicitPage = Number(resp?.page ?? chunk?.result?.page ?? chunk?.page);
-      pages.push({
-        pageNumber: Number.isInteger(explicitPage) && explicitPage > 0 ? explicitPage : pages.length + 1,
+    } else if (resp?.textAnnotation || chunk?.textAnnotation) {
+      const ann = resp?.textAnnotation || chunk?.textAnnotation;
+      const { fullText, blocksCount } = extractTextFromAnnotation(ann);
+      const rawPage = resp?.page ?? chunk?.result?.page ?? chunk?.page ?? resp?.pageNumber;
+      const parsedPage = rawPage !== undefined && rawPage !== null && rawPage !== '' ? Number(rawPage) : NaN;
+      rawPages.push({
+        pageNumber: rawPages.length + 1,
+        explicitPage: Number.isInteger(parsedPage) && parsedPage >= 0 ? parsedPage : undefined,
         fullText,
         blocksCount,
-        width: resp.textAnnotation?.width,
-        height: resp.textAnnotation?.height,
+        width: ann?.width,
+        height: ann?.height,
       });
     }
   }
 
+  const hasZeroBased = rawPages.some((p) => p.explicitPage === 0);
+  const pages: OcrPageResult[] = rawPages.map((p, idx) => {
+    const resolvedPage =
+      p.explicitPage !== undefined
+        ? hasZeroBased
+          ? p.explicitPage + 1
+          : p.explicitPage
+        : idx + 1;
+    return {
+      pageNumber: resolvedPage > 0 ? resolvedPage : idx + 1,
+      fullText: p.fullText,
+      blocksCount: p.blocksCount,
+      width: p.width,
+      height: p.height,
+    };
+  });
+
   pages.sort((a, b) => a.pageNumber - b.pageNumber);
+
+  // Deduplicate any colliding page numbers sequentially
+  const seen = new Set<number>();
+  for (let i = 0; i < pages.length; i++) {
+    if (seen.has(pages[i].pageNumber)) {
+      let next = i + 1;
+      while (seen.has(next)) next++;
+      pages[i].pageNumber = next;
+    }
+    seen.add(pages[i].pageNumber);
+  }
+
   return { completed: true, pages };
+}
+
+export function parseVisionPagesFromRawResponse(
+  rawText: string,
+  maxPages = 15
+): { completed: boolean; error?: any; pages: OcrPageResult[]; chunksCount: number } {
+  const trimmed = normalizeJsonInput(rawText);
+  if (!trimmed) {
+    return { completed: false, pages: [], chunksCount: 0 };
+  }
+
+  const chunks = parseVisionResponseChunks(trimmed);
+  if (chunks.length === 0) {
+    const err = new Error(OCR_MULTIPAGE_PARSE_ERROR_RU);
+    (err as any).code = 'OCR_PARSE_ERROR';
+    (err as any).isUpstream = true;
+    throw err;
+  }
+
+  const extracted = extractPagesFromVisionChunks(chunks, maxPages);
+  return {
+    ...extracted,
+    chunksCount: chunks.length,
+  };
 }
 
 /**
@@ -288,19 +463,15 @@ export async function recognizeDocumentWithYandexVision(
       throw err;
     }
 
-    const data = await res.json() as any;
-    const annotation = data?.result?.textAnnotation;
-    const { fullText, blocksCount } = extractTextFromAnnotation(annotation);
+    const rawText = await res.text();
+    const extracted = parseVisionPagesFromRawResponse(rawText, maxPages);
+    if (extracted.error) {
+      const err = new Error(`Yandex Vision OCR error: ${JSON.stringify(extracted.error)}`);
+      (err as any).isUpstream = true;
+      throw err;
+    }
 
-    return [
-      {
-        pageNumber: 1,
-        fullText,
-        blocksCount,
-        width: annotation?.width,
-        height: annotation?.height,
-      },
-    ];
+    return extracted.pages.length > 0 ? extracted.pages : [{ pageNumber: 1, fullText: '', blocksCount: 0 }];
   }
 
   // Multi-page PDF or complex documents: use recognizeTextAsync with explicit mimeType: 'application/pdf'
@@ -355,8 +526,12 @@ export async function recognizeDocumentWithYandexVision(
 
     if (syncFallback.ok) {
       const syncRaw = await syncFallback.text();
-      const syncChunks = parseVisionNdjson(syncRaw);
-      const syncExtracted = extractPagesFromVisionChunks(syncChunks, maxPages);
+      const syncExtracted = parseVisionPagesFromRawResponse(syncRaw, maxPages);
+      if (syncExtracted.error) {
+        const err = new Error(`Yandex Vision OCR error: ${JSON.stringify(syncExtracted.error)}`);
+        (err as any).isUpstream = true;
+        throw err;
+      }
       return syncExtracted.pages.length > 0 ? syncExtracted.pages : [{ pageNumber: 1, fullText: '', blocksCount: 0 }];
     }
 
@@ -365,10 +540,16 @@ export async function recognizeDocumentWithYandexVision(
     throw err;
   }
 
-  const asyncInitData = await asyncInitRes.json() as any;
+  const initRawText = await asyncInitRes.text();
+  const initChunks = parseVisionResponseChunks(initRawText);
+  const asyncInitData = initChunks.find((c) => c && typeof c.id === 'string') || initChunks[0];
   const operationId = asyncInitData?.id;
   if (!operationId) {
-    const err = new Error('Yandex Vision OCR did not return an operation ID');
+    const err = new Error(
+      initChunks.length === 0
+        ? OCR_MULTIPAGE_PARSE_ERROR_RU
+        : 'Yandex Vision OCR did not return an operation ID'
+    );
     (err as any).isUpstream = true;
     throw err;
   }
@@ -379,6 +560,7 @@ export async function recognizeDocumentWithYandexVision(
   const startTime = Date.now();
   const timeoutMs = 120000;
   const pollIntervalMs = 2000;
+  let consecutiveParseFailures = 0;
 
   while (Date.now() - startTime < timeoutMs) {
     await new Promise((r) => setTimeout(r, pollIntervalMs));
@@ -412,11 +594,23 @@ export async function recognizeDocumentWithYandexVision(
     if (!pollRes) continue;
 
     const rawPollText = await pollRes.text();
-    const chunks = parseVisionNdjson(rawPollText);
+    const chunks = parseVisionResponseChunks(rawPollText);
     if (chunks.length === 0) {
-      logger.warn('[VisionOCR] Empty or unparseable poll response', { meta: { operationId } });
+      if (rawPollText.trim().length > 0) {
+        consecutiveParseFailures++;
+        logger.warn('[VisionOCR] Empty or unparseable poll response', {
+          meta: { operationId, consecutiveParseFailures },
+        });
+        if (consecutiveParseFailures >= 3) {
+          const parseErr = new Error(OCR_MULTIPAGE_PARSE_ERROR_RU);
+          (parseErr as any).code = 'OCR_PARSE_ERROR';
+          (parseErr as any).isUpstream = true;
+          throw parseErr;
+        }
+      }
       continue;
     }
+    consecutiveParseFailures = 0;
 
     const extracted = extractPagesFromVisionChunks(chunks, maxPages);
     if (extracted.error) {
