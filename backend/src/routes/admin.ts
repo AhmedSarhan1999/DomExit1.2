@@ -235,8 +235,15 @@ export async function handleAdmin(
       });
       return json(event, 200, result);
     } catch (err: any) {
-      const status = err?.message === 'Cannot delete real data' ? 403 : err?.statusCode || 400;
-      return json(event, status, { error: err?.message || 'Ошибка массового удаления тестовых данных' });
+      const isForbidden =
+        err?.statusCode === 403 ||
+        err?.code === 'FORBIDDEN_REAL_DATA' ||
+        err?.message === 'Cannot delete real data';
+      const status = isForbidden ? 403 : err?.statusCode || 400;
+      return json(event, status, {
+        error: err?.message || 'Ошибка массового удаления тестовых данных',
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   }
 
@@ -257,8 +264,15 @@ export async function handleAdmin(
       const result = await deleteTestDataRecord({ type, id, authUser, ydb, cfg });
       return json(event, 200, result);
     } catch (err: any) {
-      const status = err?.message === 'Cannot delete real data' ? 403 : err?.statusCode || 400;
-      return json(event, status, { error: err?.message || 'Ошибка удаления тестовой записи' });
+      const isForbidden =
+        err?.statusCode === 403 ||
+        err?.code === 'FORBIDDEN_REAL_DATA' ||
+        err?.message === 'Cannot delete real data';
+      const status = isForbidden ? 403 : err?.statusCode || 400;
+      return json(event, status, {
+        error: err?.message || 'Ошибка удаления тестовой записи',
+        ...(err?.code ? { code: err.code } : {}),
+      });
     }
   }
 

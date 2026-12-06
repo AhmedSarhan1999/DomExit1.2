@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { DocumentMetadata, Lot } from '../../../types';
-import { SELLER_MANDATORY_DOC_SLOTS, StorageService } from '../../../dal/StorageService';
+import { SELLER_MANDATORY_DOC_SLOTS, StorageService, isPaymentProofCategory } from '../../../dal/StorageService';
 import { useAiFeatureFlags } from '../../../hooks/useAiFeatureFlags';
 import { apiClient } from '../../../services/apiClient';
 import { AiOcrPreAuditCard, AiOcrJobData } from './AiOcrPreAuditCard';
@@ -139,11 +139,20 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
   };
 
   const isSecondary = lot.dealTrack === 'secondary_dkp';
-  const hasApprovedDdu = documents.some((d) => d.category === 'ddu_contract' && d.status === 'approved');
-  const hasApprovedDevCert = documents.some((d) => d.category === 'developer_payment_cert' && d.status === 'approved');
-  const hasApprovedEgrn = documents.some(
-    (d) => (d.category === 'rosreestr_extract' || d.category === 'ddu_contract') && d.status === 'approved'
-  );
+  const getDocCategory = (d: DocumentMetadata): string =>
+    String(d.docCategory || d.category || '').trim().toLowerCase();
+  const isDocApproved = (d: DocumentMetadata): boolean =>
+    String(d.status || '').trim().toLowerCase() === 'approved';
+  const hasApprovedDdu = documents.some((d) => getDocCategory(d) === 'ddu_contract' && isDocApproved(d));
+  const hasApprovedDevCert = documents.some((d) => isPaymentProofCategory(getDocCategory(d)) && isDocApproved(d));
+  const hasApprovedEgrn = documents.some((d) => {
+    const cat = getDocCategory(d);
+    return (cat === 'rosreestr_extract' || cat === 'ddu_contract') && isDocApproved(d);
+  });
+  const requiredMandatoryTotal = isSecondary ? 1 : 2;
+  const approvedMandatoryCount = isSecondary
+    ? (hasApprovedEgrn ? 1 : 0)
+    : (hasApprovedDdu ? 1 : 0) + (hasApprovedDevCert ? 1 : 0);
 
   const handlePreviewDoc = async (doc: DocumentMetadata) => {
     const objKey = doc.objectKey || (doc as any).storageKey || (doc as any).key;
@@ -203,8 +212,18 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
               ОБЯЗАТЕЛЬНЫЕ ДОКУМЕНТЫ ПРОДАВЦА (S3 PRIVATE VAULT)
             </span>
           </div>
-          <h3 className="text-lg font-black text-slate-900">
-            Проверка оригиналов и сканов по лоту #{lot.lotCode}
+          <h3 className="text-lg font-black text-slate-900 flex flex-wrap items-center gap-2">
+            <span>Проверка оригиналов и сканов по лоту #{lot.lotCode}</span>
+            <span
+              translate="no"
+              className={`px-2.5 py-0.5 rounded-full text-xs font-mono font-bold border ${
+                approvedMandatoryCount >= requiredMandatoryTotal
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}
+            >
+              {`${approvedMandatoryCount}/${requiredMandatoryTotal} одобрено`}
+            </span>
           </h3>
           <p className="text-xs text-slate-500">
             Для допуска к упаковке и выдачи штампа необходимо просмотреть и одобрить обязательные документы продавца.
@@ -322,8 +341,8 @@ export const InlineSellerDocumentsPanel: React.FC<InlineSellerDocumentsPanelProp
         <div className="space-y-3">
           {documents.map((doc) => {
             const slotMeta = SELLER_MANDATORY_DOC_SLOTS.find((s) => s.category === doc.category);
-            const isApprovedDoc = doc.status === 'approved';
-            const isRejectedDoc = doc.status === 'rejected';
+            const isApprovedDoc = isDocApproved(doc);
+            const isRejectedDoc = String(doc.status || '').trim().toLowerCase() === 'rejected';
             const isBusy = busyDocId === doc.id;
 
             return (

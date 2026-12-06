@@ -125,23 +125,23 @@ export const LegalAuditHeaderCard: React.FC<LegalAuditHeaderCardProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 pt-1 text-xs font-bold">
+        <div translate="no" className="grid grid-cols-3 gap-2 pt-1 text-xs font-bold">
           <div className="bg-white/80 rounded-xl p-2 border border-slate-200/80 text-center">
             <span className="text-xs text-slate-500 block font-normal">Документы</span>
             <span className="text-slate-900 font-mono">
-              {progress.approvedMandatoryDocsCount} из {progress.requiredMandatoryDocsTotal}
+              {`${progress.approvedMandatoryDocsCount}/${progress.requiredMandatoryDocsTotal} одобрено`}
             </span>
           </div>
           <div className="bg-white/80 rounded-xl p-2 border border-slate-200/80 text-center">
             <span className="text-xs text-slate-500 block font-normal">Госреестры</span>
             <span className="text-slate-900 font-mono">
-              {progress.passedRequiredRadarCount} из {progress.requiredRadarTotal}
+              {`${progress.passedRequiredRadarCount}/${progress.requiredRadarTotal}`}
             </span>
           </div>
           <div className="bg-white/80 rounded-xl p-2 border border-slate-200/80 text-center">
             <span className="text-xs text-slate-500 block font-normal">Разделы</span>
             <span className="text-slate-900 font-mono">
-              {progress.evaluatedAxesCount} из {progress.axesTotal}
+              {`${progress.evaluatedAxesCount}/${progress.axesTotal}`}
             </span>
           </div>
         </div>

@@ -281,7 +281,7 @@ export const AdminLegalAuditPage: React.FC = () => {
       setAxes(loadedAxes);
       setRadarChecks(Array.isArray(found.legalRadarChecks) ? found.legalRadarChecks : []);
       await Promise.all([
-        loadDocumentsForLot(found.lotCode),
+        loadDocumentsForLot(found.lotCode || found.id),
         loadCopilotAnalysis(found.lotCode),
       ]);
     } else {
@@ -698,12 +698,12 @@ export const AdminLegalAuditPage: React.FC = () => {
                     <span>1. Документы и Госреестры</span>
                   </span>
                   <span
+                    translate="no"
                     className={`px-2 py-0.5 rounded-full text-xs font-mono ${
                       activeTab === 1 ? 'bg-white/15 text-white' : 'bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {progress.approvedMandatoryDocsCount}/{progress.requiredMandatoryDocsTotal} док •{' '}
-                    {progress.passedRequiredRadarCount}/{progress.requiredRadarTotal} рег
+                    {`${progress.approvedMandatoryDocsCount}/${progress.requiredMandatoryDocsTotal} одобрено • ${progress.passedRequiredRadarCount}/${progress.requiredRadarTotal} рег`}
                   </span>
                 </button>
 
@@ -894,8 +894,10 @@ export const AdminLegalAuditPage: React.FC = () => {
                         }`}
                       >
                         <span className="font-bold">Обязательные документы продавца (S3 Vault)</span>
-                        <span className="font-mono font-black">
-                          {progress.approvedMandatoryDocsCount >= progress.requiredMandatoryDocsTotal ? '✓ Готово' : '✗ Ожидает'}
+                        <span translate="no" className="font-mono font-black">
+                          {progress.approvedMandatoryDocsCount >= progress.requiredMandatoryDocsTotal
+                            ? `✓ ${progress.approvedMandatoryDocsCount}/${progress.requiredMandatoryDocsTotal} одобрено`
+                            : `✗ ${progress.approvedMandatoryDocsCount}/${progress.requiredMandatoryDocsTotal} одобрено`}
                         </span>
                       </div>
 

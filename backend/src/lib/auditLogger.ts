@@ -28,6 +28,7 @@ export const AUDIT_ACTION_TYPES = [
   'sla_drop_closed',
   'ai_config_updated',
   'test_data_deleted',
+  'test_data_deletion_rejected',
   'other',
 ] as const;
 
@@ -68,6 +69,7 @@ export const CLIENT_AUDIT_ACTION_LABELS: Record<string, string> = {
   company_profile_updated: 'Обновление реквизитов платформы',
   ai_config_updated: 'Обновление конфигурации AI Lab',
   test_data_deleted: 'Удаление тестовых данных',
+  test_data_deletion_rejected: 'Блокировка удаления реальных данных',
   client_portal_view: 'Просмотр клиентского портала',
   ui_telemetry_event: 'Телеметрия интерфейса',
 };

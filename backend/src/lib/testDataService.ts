@@ -15,8 +15,12 @@ export const TEST_TAGGED_TABLES = new Set([
   'ai_ocr_jobs',
 ]);
 
+const QA_KEYWORD_REGEX = /(?:^|[^a-zа-яё0-9])qa(?:$|[^a-zа-яё0-9])|\+qa|qastaff/i;
+
 function containsTestKeyword(val: unknown): boolean {
-  return typeof val === 'string' && val.toLowerCase().includes('test');
+  if (typeof val !== 'string' || !val) return false;
+  const lower = val.toLowerCase();
+  return lower.includes('test') || lower.includes('тест') || QA_KEYWORD_REGEX.test(val);
 }
 
 /**
@@ -139,13 +143,13 @@ function normalizeS3KeyFromUrl(rawUrl: string, endpoint: string, bucket: string)
  */
 export async function listTestDataInventory(ydb: any, cfg: any): Promise<TestDataInventory> {
   const [users, lots, deals, dealMsgs, curatorMsgs, ocrJobs, vaultDocs] = await Promise.all([
-    ydb.scanAll('users', 500).catch(() => []),
-    ydb.scanAll('lots', 500).catch(() => []),
-    ydb.scanAll('deals', 500).catch(() => []),
-    ydb.scanAll('deal_messages', 500).catch(() => []),
-    ydb.scanAll('curator_messages', 500).catch(() => []),
-    ydb.scanAll('ai_ocr_jobs', 500).catch(() => []),
-    ydb.scanAll('documents_vault', 500).catch(() => []),
+    ydb.scanAll('users', 1000).catch(() => []),
+    ydb.scanAll('lots', 1000).catch(() => []),
+    ydb.scanAll('deals', 1000).catch(() => []),
+    ydb.scanAll('deal_messages', 1000).catch(() => []),
+    ydb.scanAll('curator_messages', 1000).catch(() => []),
+    ydb.scanAll('ai_ocr_jobs', 1000).catch(() => []),
+    ydb.scanAll('documents_vault', 1000).catch(() => []),
   ]);
 
   const existingLotKeys = new Set<string>();
@@ -226,9 +230,10 @@ export async function listTestDataInventory(ydb: any, cfg: any): Promise<TestDat
     const docLot = String(doc.lotCode || doc.lotId || doc.entityId || '').trim().toUpperCase();
     const isTestDoc =
       doc.is_test === true ||
-      (docLot && testLotCodes.has(docLot)) ||
-      (doc.ownerId && testUserIds.has(String(doc.ownerId))) ||
-      (doc.uploadedByUid && testUserIds.has(String(doc.uploadedByUid)));
+      (doc.is_test !== false &&
+        ((docLot && testLotCodes.has(docLot)) ||
+          (doc.ownerId && testUserIds.has(String(doc.ownerId))) ||
+          (doc.uploadedByUid && testUserIds.has(String(doc.uploadedByUid)))));
     if (!isTestDoc) continue;
     const fileId = `doc:${doc.id}`;
     if (seenS3Ids.has(fileId)) continue;
@@ -269,6 +274,7 @@ export async function listTestDataInventory(ydb: any, cfg: any): Promise<TestDat
       new Set([
         ...(Array.isArray(lot.photos) ? lot.photos : []),
         ...(Array.isArray(lot.images) ? lot.images : []),
+        ...(Array.isArray(lot.galleryImages) ? lot.galleryImages : []),
         ...(Array.isArray(lot.sellerUploadedPhotos) ? lot.sellerUploadedPhotos : []),
         ...(Array.isArray(lot.curatorApprovedImages) ? lot.curatorApprovedImages : []),
         ...(lot.imageUrl ? [lot.imageUrl] : []),
@@ -380,7 +386,10 @@ export async function deleteTestDataRecord(params: {
         const docLotCode = String(doc.lotCode || doc.lotId || doc.entityId || '').trim();
         const linkedLot = docLotCode ? await ydb.getItem('lots', docLotCode).catch(() => null) : null;
         const linkedOwner = doc.ownerId ? await ydb.getItem('users', doc.ownerId).catch(() => null) : null;
-        const isTestLinked = Boolean(doc.is_test === true || linkedLot?.is_test === true || linkedOwner?.is_test === true);
+        const isTestLinked = Boolean(
+          doc.is_test === true ||
+            (doc.is_test !== false && (linkedLot?.is_test === true || linkedOwner?.is_test === true))
+        );
         record = { ...doc, is_test: isTestLinked };
         s3Resolved = {
           bucket: doc.bucket || cfg.S3_PRIVATE_BUCKET,
@@ -444,9 +453,29 @@ export async function deleteTestDataRecord(params: {
   }
 
   // HARDCODED REGRESSION GUARD: Never delete real production/user data
-  if (!record.is_test) throw new Error('Cannot delete real data');
-  if (normalizedType === 'account' && record.role === 'owner') {
-    throw new Error('Cannot delete real data');
+  if (record.is_test !== true || (normalizedType === 'account' && record.role === 'owner')) {
+    await writeServerAuditLog({
+      actionType: 'test_data_deletion_rejected',
+      userId: authUser.id,
+      authUser,
+      entityType: normalizedType,
+      entityId: cleanId,
+      title: `Отклонена попытка удаления реальных данных (${normalizedType}: ${cleanId})`,
+      description: `Попытка удаления записи без флага is_test=true (is_test=${String(record.is_test ?? null)}) пользователем ${authUser.email} заблокирована (403 Forbidden).`,
+      payload: {
+        action: 'test_data_deletion_rejected',
+        userId: authUser.id,
+        targetId: cleanId,
+        targetType: normalizedType,
+        is_test: record.is_test ?? null,
+        role: record.role ?? null,
+        rejectedAt: new Date().toISOString(),
+      },
+    });
+    const err = new Error('Cannot delete real data');
+    (err as any).statusCode = 403;
+    (err as any).code = 'FORBIDDEN_REAL_DATA';
+    throw err;
   }
 
   let deletedDbCount = 0;
@@ -469,21 +498,83 @@ export async function deleteTestDataRecord(params: {
     }
   };
 
+  const cascadeDeleteDealByRecord = async (deal: any) => {
+    const dealRowId = String(deal?.id || '').trim();
+    const dealIdUpper = String(deal?.dealId || deal?.id || '').trim().toUpperCase();
+    if (!dealRowId && !dealIdUpper) return;
+    if (dealRowId) await safeDeleteDb('deals', dealRowId);
+
+    const [dealMsgs, curatorMsgs, pepSigs, vaultDocs, ocrJobs, legalAnalyses] = await Promise.all([
+      ydb.scanAll('deal_messages', 1000).catch(() => []),
+      ydb.scanAll('curator_messages', 1000).catch(() => []),
+      ydb.scanAll('pep_signatures', 1000).catch(() => []),
+      ydb.scanAll('documents_vault', 1000).catch(() => []),
+      ydb.scanAll('ai_ocr_jobs', 1000).catch(() => []),
+      ydb.scanAll('ai_legal_analyses', 1000).catch(() => []),
+    ]);
+
+    const matchesDeal = (r: any) => {
+      if (!r || !dealIdUpper) return false;
+      const rDeal = String(r.dealId || '').trim().toUpperCase();
+      const rEntity = String(r.entityId || '').trim().toUpperCase();
+      return (
+        rDeal === dealIdUpper ||
+        (r.entityType === 'deal' && rEntity === dealIdUpper) ||
+        rEntity === dealIdUpper
+      );
+    };
+
+    for (const dm of (dealMsgs || []).filter(matchesDeal)) await safeDeleteDb('deal_messages', dm.id);
+    for (const cm of (curatorMsgs || []).filter(matchesDeal)) await safeDeleteDb('curator_messages', cm.id);
+    for (const ps of (pepSigs || []).filter(matchesDeal)) await safeDeleteDb('pep_signatures', ps.id);
+
+    const deletedDocIds = new Set<string>();
+    for (const doc of (vaultDocs || []).filter(matchesDeal)) {
+      if (doc.id) deletedDocIds.add(String(doc.id));
+      await safeDeleteS3Key(doc.bucket || cfg.S3_PRIVATE_BUCKET, doc.objectKey || doc.s3Key);
+      await safeDeleteDb('documents_vault', doc.id);
+    }
+
+    const deletedOcrJobIds = new Set<string>();
+    for (const job of ocrJobs || []) {
+      if (!job?.id) continue;
+      if (matchesDeal(job) || (job.documentId && deletedDocIds.has(String(job.documentId)))) {
+        deletedOcrJobIds.add(String(job.id));
+        await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, job.rawTextS3Key);
+        await safeDeleteDb('ai_ocr_jobs', job.id);
+      }
+    }
+
+    for (const an of legalAnalyses || []) {
+      if (!an?.id) continue;
+      if (matchesDeal(an) || (an.ocrJobId && deletedOcrJobIds.has(String(an.ocrJobId)))) {
+        await safeDeleteDb('ai_legal_analyses', an.id);
+      }
+    }
+
+    if (dealIdUpper) {
+      deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `documents/${dealIdUpper}/`).catch(() => 0);
+    }
+  };
+
   const cascadeDeleteLotByRecord = async (lot: any) => {
     const lotId = String(lot.id || '');
     const lotCode = String(lot.lotCode || lot.id || '').trim().toUpperCase();
     await safeDeleteDb('lots', lotId);
 
-    const [deals, sellerReqs, buyerApps, dealMsgs, curatorMsgs, vaultDocs, ocrJobs, legalAnalyses] = await Promise.all([
-      ydb.scanAll('deals', 500).catch(() => []),
-      ydb.scanAll('seller_requests', 500).catch(() => []),
-      ydb.scanAll('buyer_applications', 500).catch(() => []),
-      ydb.scanAll('deal_messages', 500).catch(() => []),
-      ydb.scanAll('curator_messages', 500).catch(() => []),
-      ydb.scanAll('documents_vault', 500).catch(() => []),
-      ydb.scanAll('ai_ocr_jobs', 500).catch(() => []),
-      ydb.scanAll('ai_legal_analyses', 500).catch(() => []),
-    ]);
+    const [deals, sellerReqs, buyerApps, dealMsgs, curatorMsgs, pepSigs, vaultDocs, ocrJobs, legalAnalyses, packagingResults] =
+      await Promise.all([
+        ydb.scanAll('deals', 1000).catch(() => []),
+        ydb.scanAll('seller_requests', 1000).catch(() => []),
+        ydb.scanAll('buyer_applications', 1000).catch(() => []),
+        ydb.scanAll('deal_messages', 1000).catch(() => []),
+        ydb.scanAll('curator_messages', 1000).catch(() => []),
+        ydb.scanAll('pep_signatures', 1000).catch(() => []),
+        ydb.scanAll('documents_vault', 1000).catch(() => []),
+        ydb.scanAll('ai_ocr_jobs', 1000).catch(() => []),
+        ydb.scanAll('ai_legal_analyses', 1000).catch(() => []),
+        ydb.scanAll('ai_packaging_results', 1000).catch(() => []),
+      ]);
 
     const matchesLot = (item: any) => {
       const lc = String(item?.lotCode || '').trim().toUpperCase();
@@ -495,27 +586,78 @@ export async function deleteTestDataRecord(params: {
       );
     };
 
-    for (const d of (deals || []).filter(matchesLot)) await safeDeleteDb('deals', d.id);
+    const matchedDeals = (deals || []).filter(matchesLot);
+    const matchedDealIds = new Set<string>();
+    for (const d of matchedDeals) {
+      const dId = String(d.id || '').trim().toUpperCase();
+      const dDealId = String(d.dealId || '').trim().toUpperCase();
+      if (dId) matchedDealIds.add(dId);
+      if (dDealId) matchedDealIds.add(dDealId);
+      await safeDeleteDb('deals', d.id);
+    }
+
+    const matchesLotOrDeal = (item: any) => {
+      if (matchesLot(item)) return true;
+      const did = String(item?.dealId || '').trim().toUpperCase();
+      const eid = String(item?.entityId || '').trim().toUpperCase();
+      return (did && matchedDealIds.has(did)) || (eid && matchedDealIds.has(eid));
+    };
+
     for (const sr of (sellerReqs || []).filter(matchesLot)) await safeDeleteDb('seller_requests', sr.id);
     for (const ba of (buyerApps || []).filter(matchesLot)) await safeDeleteDb('buyer_applications', ba.id);
-    for (const dm of (dealMsgs || []).filter(matchesLot)) await safeDeleteDb('deal_messages', dm.id);
-    for (const cm of (curatorMsgs || []).filter(matchesLot)) await safeDeleteDb('curator_messages', cm.id);
-    for (const doc of (vaultDocs || []).filter(matchesLot)) {
+    for (const dm of (dealMsgs || []).filter(matchesLotOrDeal)) await safeDeleteDb('deal_messages', dm.id);
+    for (const cm of (curatorMsgs || []).filter(matchesLotOrDeal)) await safeDeleteDb('curator_messages', cm.id);
+    for (const ps of (pepSigs || []).filter(matchesLotOrDeal)) await safeDeleteDb('pep_signatures', ps.id);
+
+    const deletedDocIds = new Set<string>();
+    for (const doc of (vaultDocs || []).filter(matchesLotOrDeal)) {
+      if (doc.id) deletedDocIds.add(String(doc.id));
       await safeDeleteS3Key(doc.bucket || cfg.S3_PRIVATE_BUCKET, doc.objectKey || doc.s3Key);
       await safeDeleteDb('documents_vault', doc.id);
     }
-    for (const job of (ocrJobs || []).filter(matchesLot)) {
-      await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, job.rawTextS3Key);
-      await safeDeleteDb('ai_ocr_jobs', job.id);
+
+    const deletedOcrJobIds = new Set<string>();
+    for (const job of ocrJobs || []) {
+      if (!job?.id) continue;
+      if (matchesLotOrDeal(job) || (job.documentId && deletedDocIds.has(String(job.documentId)))) {
+        deletedOcrJobIds.add(String(job.id));
+        await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, job.rawTextS3Key);
+        await safeDeleteDb('ai_ocr_jobs', job.id);
+      }
     }
-    for (const an of (legalAnalyses || []).filter(matchesLot)) {
-      await safeDeleteDb('ai_legal_analyses', an.id);
+
+    for (const an of legalAnalyses || []) {
+      if (!an?.id) continue;
+      if (matchesLotOrDeal(an) || (an.ocrJobId && deletedOcrJobIds.has(String(an.ocrJobId)))) {
+        await safeDeleteDb('ai_legal_analyses', an.id);
+      }
+    }
+    for (const pkg of (packagingResults || []).filter(matchesLot)) {
+      await safeDeleteDb('ai_packaging_results', pkg.id);
+    }
+
+    const rawPhotos = Array.from(
+      new Set([
+        ...(Array.isArray(lot.photos) ? lot.photos : []),
+        ...(Array.isArray(lot.images) ? lot.images : []),
+        ...(Array.isArray(lot.galleryImages) ? lot.galleryImages : []),
+        ...(Array.isArray(lot.sellerUploadedPhotos) ? lot.sellerUploadedPhotos : []),
+        ...(Array.isArray(lot.curatorApprovedImages) ? lot.curatorApprovedImages : []),
+        ...(lot.imageUrl ? [lot.imageUrl] : []),
+      ])
+    );
+    for (const rawUrl of rawPhotos) {
+      const key = normalizeS3KeyFromUrl(String(rawUrl), cfg.S3_ENDPOINT, cfg.S3_PUBLIC_BUCKET);
+      if (key) await safeDeleteS3Key(cfg.S3_PUBLIC_BUCKET, key);
     }
 
     if (lotCode) {
       deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PUBLIC_BUCKET, `photos/${lotCode}/`).catch(() => 0);
       deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `documents/${lotCode}/`).catch(() => 0);
       deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `_ai_ocr/${lotCode}/`).catch(() => 0);
+    }
+    for (const dealId of matchedDealIds) {
+      deletedS3Count += await deleteS3ObjectsByPrefix(cfg.S3_PRIVATE_BUCKET, `documents/${dealId}/`).catch(() => 0);
     }
   };
 
@@ -530,16 +672,19 @@ export async function deleteTestDataRecord(params: {
     }
     await ydb.deleteItem('buy_boxes', `bb:${cleanId}`).catch(() => {});
 
-    const [lots, deals, buyerApps, sellerReqs, dealMsgs, curatorMsgs, vaultDocs, ocrJobs] = await Promise.all([
-      ydb.scanAll('lots', 500).catch(() => []),
-      ydb.scanAll('deals', 500).catch(() => []),
-      ydb.scanAll('buyer_applications', 500).catch(() => []),
-      ydb.scanAll('seller_requests', 500).catch(() => []),
-      ydb.scanAll('deal_messages', 500).catch(() => []),
-      ydb.scanAll('curator_messages', 500).catch(() => []),
-      ydb.scanAll('documents_vault', 500).catch(() => []),
-      ydb.scanAll('ai_ocr_jobs', 500).catch(() => []),
-    ]);
+    const [lots, deals, buyerApps, sellerReqs, dealMsgs, curatorMsgs, vaultDocs, ocrJobs, pepSigs, tierReqs] =
+      await Promise.all([
+        ydb.scanAll('lots', 1000).catch(() => []),
+        ydb.scanAll('deals', 1000).catch(() => []),
+        ydb.scanAll('buyer_applications', 1000).catch(() => []),
+        ydb.scanAll('seller_requests', 1000).catch(() => []),
+        ydb.scanAll('deal_messages', 1000).catch(() => []),
+        ydb.scanAll('curator_messages', 1000).catch(() => []),
+        ydb.scanAll('documents_vault', 1000).catch(() => []),
+        ydb.scanAll('ai_ocr_jobs', 1000).catch(() => []),
+        ydb.scanAll('pep_signatures', 1000).catch(() => []),
+        ydb.scanAll('tier_verification_requests', 1000).catch(() => []),
+      ]);
 
     const belongsToUser = (r: any) =>
       r &&
@@ -559,7 +704,9 @@ export async function deleteTestDataRecord(params: {
       }
     }
     for (const d of deals || []) {
-      if (belongsToUser(d) && d.is_test === true) await safeDeleteDb('deals', d.id);
+      if (belongsToUser(d) && d.is_test === true) {
+        await cascadeDeleteDealByRecord(d);
+      }
     }
     for (const ba of buyerApps || []) {
       if (belongsToUser(ba)) await safeDeleteDb('buyer_applications', ba.id);
@@ -572,6 +719,15 @@ export async function deleteTestDataRecord(params: {
     }
     for (const cm of curatorMsgs || []) {
       if (belongsToUser(cm)) await safeDeleteDb('curator_messages', cm.id);
+    }
+    for (const ps of pepSigs || []) {
+      if (belongsToUser(ps)) await safeDeleteDb('pep_signatures', ps.id);
+    }
+    for (const tr of tierReqs || []) {
+      if (belongsToUser(tr)) {
+        if (tr.documentKey) await safeDeleteS3Key(cfg.S3_PRIVATE_BUCKET, tr.documentKey);
+        await safeDeleteDb('tier_verification_requests', tr.id);
+      }
     }
     for (const doc of vaultDocs || []) {
       if (belongsToUser(doc)) {
@@ -588,22 +744,7 @@ export async function deleteTestDataRecord(params: {
   } else if (normalizedType === 'lot') {
     await cascadeDeleteLotByRecord(record);
   } else if (normalizedType === 'deal') {
-    await safeDeleteDb('deals', cleanId);
-    const dealIdUpper = String(record.dealId || record.id || cleanId).trim().toUpperCase();
-    const [dealMsgs, curatorMsgs, vaultDocs] = await Promise.all([
-      ydb.scanAll('deal_messages', 500).catch(() => []),
-      ydb.scanAll('curator_messages', 500).catch(() => []),
-      ydb.scanAll('documents_vault', 500).catch(() => []),
-    ]);
-    const matchesDeal = (r: any) =>
-      String(r?.dealId || '').trim().toUpperCase() === dealIdUpper ||
-      (r?.entityType === 'deal' && String(r?.entityId || '').trim().toUpperCase() === dealIdUpper);
-    for (const dm of (dealMsgs || []).filter(matchesDeal)) await safeDeleteDb('deal_messages', dm.id);
-    for (const cm of (curatorMsgs || []).filter(matchesDeal)) await safeDeleteDb('curator_messages', cm.id);
-    for (const doc of (vaultDocs || []).filter(matchesDeal)) {
-      await safeDeleteS3Key(doc.bucket || cfg.S3_PRIVATE_BUCKET, doc.objectKey || doc.s3Key);
-      await safeDeleteDb('documents_vault', doc.id);
-    }
+    await cascadeDeleteDealByRecord(record);
   } else if (normalizedType === 'chat' && chatSourceTable) {
     await safeDeleteDb(chatSourceTable, cleanId);
   } else if (normalizedType === 'ocr_job') {
@@ -639,7 +780,16 @@ export async function deleteTestDataRecord(params: {
     }
   }
 
-  for (const col of ['users', 'lots', 'deals', 'documents_vault', 'buyer_applications', 'seller_requests']) {
+  for (const col of [
+    'users',
+    'lots',
+    'deals',
+    'documents_vault',
+    'buyer_applications',
+    'seller_requests',
+    'pep_signatures',
+    'tier_verification_requests',
+  ]) {
     memoryCache.invalidate(col);
     appCache.invalidatePrefix(col);
   }
@@ -723,7 +873,7 @@ export async function bulkDeleteTestData(params: {
   let deletedCount = 0;
   let deletedDbCount = 0;
   let deletedS3Count = 0;
-  const errors: Array<{ type: string; id: string; error: string }> = [];
+  const errors: Array<{ type: string; id: string; error: string; statusCode?: number }> = [];
 
   for (const t of targets) {
     try {
@@ -739,8 +889,20 @@ export async function bulkDeleteTestData(params: {
       deletedS3Count += res.deletedS3Count;
     } catch (err: any) {
       if (err?.statusCode === 404) continue; // Already deleted via earlier cascade
-      errors.push({ type: t.type, id: t.id, error: err?.message || 'Delete failed' });
+      errors.push({
+        type: t.type,
+        id: t.id,
+        error: err?.message || 'Delete failed',
+        statusCode: err?.statusCode,
+      });
     }
+  }
+
+  if (deletedCount === 0 && errors.some((e) => e.statusCode === 403)) {
+    const err = new Error('Cannot delete real data');
+    (err as any).statusCode = 403;
+    (err as any).code = 'FORBIDDEN_REAL_DATA';
+    throw err;
   }
 
   return { ok: true, deletedCount, deletedDbCount, deletedS3Count, errors };

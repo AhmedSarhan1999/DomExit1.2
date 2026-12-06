@@ -6,6 +6,7 @@ import {
   Lot,
 } from '../../../types';
 import { createInitialCheckpoints } from './legalAuditConstants';
+import { isPaymentProofCategory } from '../../../dal/StorageService';
 
 export const REQUIRED_RADAR_IDS = ['fssp', 'fedresurs', 'sudrf', 'nash_dom_rf'] as const;
 
@@ -69,12 +70,17 @@ export function computeLegalVerificationProgress(params: {
   const missingItems: MissingGateItem[] = [];
 
   // 1. Mandatory Seller Documents in documents_vault
-  const approvedDocs = documents.filter((d) => d.status === 'approved');
-  const hasApprovedDdu = approvedDocs.some((d) => d.category === 'ddu_contract');
-  const hasApprovedDevCert = approvedDocs.some((d) => d.category === 'developer_payment_cert');
-  const hasApprovedSecondaryTitle = approvedDocs.some(
-    (d) => d.category === 'rosreestr_extract' || d.category === 'ddu_contract'
+  const getDocCategory = (d: DocumentMetadata): string =>
+    String(d.docCategory || d.category || '').trim().toLowerCase();
+  const approvedDocs = documents.filter(
+    (d) => String(d.status || '').trim().toLowerCase() === 'approved'
   );
+  const hasApprovedDdu = approvedDocs.some((d) => getDocCategory(d) === 'ddu_contract');
+  const hasApprovedDevCert = approvedDocs.some((d) => isPaymentProofCategory(getDocCategory(d)));
+  const hasApprovedSecondaryTitle = approvedDocs.some((d) => {
+    const cat = getDocCategory(d);
+    return cat === 'rosreestr_extract' || cat === 'ddu_contract';
+  });
 
   let approvedMandatoryDocsCount = 0;
   const requiredMandatoryDocsTotal = isSecondary ? 1 : 2;
